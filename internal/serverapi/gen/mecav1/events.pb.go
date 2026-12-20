@@ -990,21 +990,28 @@ func (x *RunCompletion) GetStatistics() *Statistics {
 }
 
 type SwarmAssignment struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Revision      uint32                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
-	Time          string                 `protobuf:"bytes,4,opt,name=time,proto3" json:"time,omitempty"`
-	Mode          string                 `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`
-	Title         string                 `protobuf:"bytes,6,opt,name=title,proto3" json:"title,omitempty"`
-	Phase         string                 `protobuf:"bytes,7,opt,name=phase,proto3" json:"phase,omitempty"`
-	Tool          string                 `protobuf:"bytes,8,opt,name=tool,proto3" json:"tool,omitempty"`
-	Progress      string                 `protobuf:"bytes,9,opt,name=progress,proto3" json:"progress,omitempty"`
-	Updated       string                 `protobuf:"bytes,10,opt,name=updated,proto3" json:"updated,omitempty"`
-	Attempt       uint32                 `protobuf:"varint,11,opt,name=attempt,proto3" json:"attempt,omitempty"`
-	SourceTask    uint32                 `protobuf:"varint,12,opt,name=source_task,json=sourceTask,proto3" json:"source_task,omitempty"`
-	Author        string                 `protobuf:"bytes,13,opt,name=author,proto3" json:"author,omitempty"`
-	Notify        string                 `protobuf:"bytes,14,opt,name=notify,proto3" json:"notify,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Revision   uint32                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Status     string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	Time       string                 `protobuf:"bytes,4,opt,name=time,proto3" json:"time,omitempty"`
+	Mode       string                 `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`
+	Title      string                 `protobuf:"bytes,6,opt,name=title,proto3" json:"title,omitempty"`
+	Phase      string                 `protobuf:"bytes,7,opt,name=phase,proto3" json:"phase,omitempty"`
+	Tool       string                 `protobuf:"bytes,8,opt,name=tool,proto3" json:"tool,omitempty"`
+	Progress   string                 `protobuf:"bytes,9,opt,name=progress,proto3" json:"progress,omitempty"`
+	Updated    string                 `protobuf:"bytes,10,opt,name=updated,proto3" json:"updated,omitempty"`
+	Attempt    uint32                 `protobuf:"varint,11,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	SourceTask uint32                 `protobuf:"varint,12,opt,name=source_task,json=sourceTask,proto3" json:"source_task,omitempty"`
+	Author     string                 `protobuf:"bytes,13,opt,name=author,proto3" json:"author,omitempty"`
+	Notify     string                 `protobuf:"bytes,14,opt,name=notify,proto3" json:"notify,omitempty"`
+	// Offsets from request start for this attempt. A blocked task may never launch.
+	QueuedMs      int64  `protobuf:"varint,15,opt,name=queued_ms,json=queuedMs,proto3" json:"queued_ms,omitempty"`
+	LaunchedMs    *int64 `protobuf:"varint,16,opt,name=launched_ms,json=launchedMs,proto3,oneof" json:"launched_ms,omitempty"`
+	FinishedMs    *int64 `protobuf:"varint,17,opt,name=finished_ms,json=finishedMs,proto3,oneof" json:"finished_ms,omitempty"`
+	Recipients    uint32 `protobuf:"varint,18,opt,name=recipients,proto3" json:"recipients,omitempty"`                         // Participants that received at least one instruction.
+	Slot          uint32 `protobuf:"varint,20,opt,name=slot,proto3" json:"slot,omitempty"`                                     // Stable one-based position within this request.
+	ChangedFiles  uint32 `protobuf:"varint,19,opt,name=changed_files,json=changedFiles,proto3" json:"changed_files,omitempty"` // Distinct paths observed through file tools.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1135,6 +1142,48 @@ func (x *SwarmAssignment) GetNotify() string {
 		return x.Notify
 	}
 	return ""
+}
+
+func (x *SwarmAssignment) GetQueuedMs() int64 {
+	if x != nil {
+		return x.QueuedMs
+	}
+	return 0
+}
+
+func (x *SwarmAssignment) GetLaunchedMs() int64 {
+	if x != nil && x.LaunchedMs != nil {
+		return *x.LaunchedMs
+	}
+	return 0
+}
+
+func (x *SwarmAssignment) GetFinishedMs() int64 {
+	if x != nil && x.FinishedMs != nil {
+		return *x.FinishedMs
+	}
+	return 0
+}
+
+func (x *SwarmAssignment) GetRecipients() uint32 {
+	if x != nil {
+		return x.Recipients
+	}
+	return 0
+}
+
+func (x *SwarmAssignment) GetSlot() uint32 {
+	if x != nil {
+		return x.Slot
+	}
+	return 0
+}
+
+func (x *SwarmAssignment) GetChangedFiles() uint32 {
+	if x != nil {
+		return x.ChangedFiles
+	}
+	return 0
 }
 
 type AssignmentUpdate struct {
@@ -1711,7 +1760,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"\x06FAILED\x10\x02\x12\x0f\n" +
 	"\vINTERRUPTED\x10\x03\x12\r\n" +
-	"\tEXHAUSTED\x10\x05\"\x04\b\x04\x10\x04\"\xde\x02\n" +
+	"\tEXHAUSTED\x10\x05\"\x04\b\x04\x10\x04\"\xc0\x04\n" +
 	"\x0fSwarmAssignment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x12\x16\n" +
@@ -1728,7 +1777,19 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\vsource_task\x18\f \x01(\rR\n" +
 	"sourceTask\x12\x16\n" +
 	"\x06author\x18\r \x01(\tR\x06author\x12\x16\n" +
-	"\x06notify\x18\x0e \x01(\tR\x06notify\"Z\n" +
+	"\x06notify\x18\x0e \x01(\tR\x06notify\x12\x1b\n" +
+	"\tqueued_ms\x18\x0f \x01(\x03R\bqueuedMs\x12$\n" +
+	"\vlaunched_ms\x18\x10 \x01(\x03H\x00R\n" +
+	"launchedMs\x88\x01\x01\x12$\n" +
+	"\vfinished_ms\x18\x11 \x01(\x03H\x01R\n" +
+	"finishedMs\x88\x01\x01\x12\x1e\n" +
+	"\n" +
+	"recipients\x18\x12 \x01(\rR\n" +
+	"recipients\x12\x12\n" +
+	"\x04slot\x18\x14 \x01(\rR\x04slot\x12#\n" +
+	"\rchanged_files\x18\x13 \x01(\rR\fchangedFilesB\x0e\n" +
+	"\f_launched_msB\x0e\n" +
+	"\f_finished_ms\"Z\n" +
 	"\x10AssignmentUpdate\x12\x18\n" +
 	"\areplace\x18\x01 \x01(\bR\areplace\x12,\n" +
 	"\x04rows\x18\x02 \x03(\v2\x18.meca.v1.SwarmAssignmentR\x04rows\"m\n" +
@@ -1872,6 +1933,7 @@ func file_meca_v1_events_proto_init() {
 	file_meca_v1_workspace_proto_init()
 	file_meca_v1_events_proto_msgTypes[1].OneofWrappers = []any{}
 	file_meca_v1_events_proto_msgTypes[2].OneofWrappers = []any{}
+	file_meca_v1_events_proto_msgTypes[9].OneofWrappers = []any{}
 	file_meca_v1_events_proto_msgTypes[12].OneofWrappers = []any{
 		(*Event_Message)(nil),
 		(*Event_Work)(nil),

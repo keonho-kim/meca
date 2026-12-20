@@ -77,6 +77,23 @@ func expression(call tool.Call) string {
 			args["id"] = args[route.IDField]
 			delete(args, route.IDField)
 		}
+		for k, v := range map[string]string{"member_name": "name", "work_ref": "workRef", "depends_on": "dependsOn"} {
+			if a, ok := args[k]; ok {
+				args[v] = a
+				delete(args, k)
+			}
+		}
+		if call.Name == "discuss" {
+			for k, v := range map[string]string{"mentions": "to", "reply_to": "replyTo"} {
+				if a, ok := args[k]; ok {
+					args[v] = a
+					delete(args, k)
+				}
+			}
+		}
+		if call.Name == "read_team_messages" {
+			args["source"] = json.RawMessage(`"messages"`)
+		}
 		if call.Name == tool.BrowserInspect {
 			if v, ok := args["view"]; ok {
 				args["action"] = v
@@ -106,6 +123,12 @@ func expression(call tool.Call) string {
 		args["background"] = json.RawMessage("true")
 	}
 	if len(args) > 0 {
+		for k, v := range map[string]string{"start_line": "startLine", "end_line": "endLine"} {
+			if a, ok := args[k]; ok {
+				args[v] = a
+				delete(args, k)
+			}
+		}
 		options, _ := json.Marshal(args)
 		values = append(values, string(options))
 	}

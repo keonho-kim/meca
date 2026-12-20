@@ -6,6 +6,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,9 +21,12 @@ import (
 func (s *Store) ReadPost(ctx context.Context, a board.Actor, id int64, out tool.HistoryOutput, mask func() func(string, bool) string) (err error) {
 	var origin, branch, body, kind string
 	var source int64
-	err = s.db.QueryRowContext(ctx, `SELECT origin,branch,source,body,tool FROM board_posts WHERE sequence=? AND `+boardAccess, id, a.Space, a.Branch, a.Branch).Scan(&origin, &branch, &source, &body, &kind)
-	if err != nil {
+	err = s.db.QueryRowContext(ctx, `SELECT origin,branch,source,body,tool FROM board_posts WHERE sequence=? AND `+boardAccess, id, a.Space, a.Session, a.Session, a.Session, a.Branch, a.Branch).Scan(&origin, &branch, &source, &body, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
 		return history.ErrNotFound
+	}
+	if err != nil {
+		return err
 	}
 	if source == 0 {
 		out.ResetText()

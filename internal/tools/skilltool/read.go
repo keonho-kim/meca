@@ -58,9 +58,7 @@ func Execute(ctx context.Context, reader *skills.Reader, spec catalog.Specificat
 			Content: resource.Text, MediaType: resource.MediaType, Binary: resource.Binary,
 			NextCursor: observation.FileCursor{Revision: resource.Revision, Offset: resource.NextOffset}.Encode(),
 		}
-		if !resource.Binary {
-			result.SkillFile = &instruction.ReferenceRead{ID: file.ID, Path: input.Path, Revision: resource.Revision, Offset: resource.Offset}
-		}
+
 	}
 	if err != nil {
 		return toolapi.Result{}, err

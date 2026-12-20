@@ -7,8 +7,8 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/media"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"strconv"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"

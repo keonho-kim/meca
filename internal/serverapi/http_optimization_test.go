@@ -22,7 +22,7 @@ func TestJSONCompressionNegotiatesAndPreservesBody(t *testing.T) {
 		request := httptest.NewRequest("POST", "http://localhost/v1/command", nil)
 		request.Header.Set("Accept-Encoding", encoding)
 		response := httptest.NewRecorder()
-		writeJSONBody(response, request, body, 200)
+		writeReplyBody(response, request, body, 200)
 		actual := response.Body.Bytes()
 		if encoding == "gzip" {
 			if response.Header().Get("Content-Encoding") != "gzip" || len(actual) >= len(body) {

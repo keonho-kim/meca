@@ -6,14 +6,17 @@ package work
 
 type Assignment struct {
 	ID                 string
-	SourceTask         uint32
+	Slot, SourceTask   uint32
 	Revision, Attempt  uint32
 	Updated            string
 	Status, Time, Mode string
-	// Title is the redacted parent objective. Incremental notices omit it.
-	Title                 string
-	Phase, Tool, Progress string
-	Author, Notify        string
+	// Title is the redacted parent objective. Activity-only notices omit it.
+	Title                          string
+	Phase, Tool, Progress          string
+	Author, Notify                 string
+	QueuedMillis                   int64
+	LaunchedMillis, FinishedMillis *int64
+	Recipients, ChangedFiles       uint32
 }
 
 type AssignmentUpdate struct {

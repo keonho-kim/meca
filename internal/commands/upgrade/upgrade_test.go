@@ -15,17 +15,14 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/install"
 )
 
-func installedFixture(t *testing.T) string {
+func upgradeHome(t *testing.T) string {
 	t.Helper()
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
+	home := t.TempDir()
+	binary := install.BinaryPath(home)
+	if err := os.MkdirAll(filepath.Dir(binary), 0700); err != nil {
 		t.Fatal(err)
 	}
-	old := filepath.Join(t.TempDir(), "previous")
-	if err := os.WriteFile(old, []byte("previous installed binary"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := install.Install(context.Background(), install.Options{Home: home, Executable: old, Shell: "/bin/sh", Path: "/usr/bin:/bin"}); err != nil {
+	if err := os.WriteFile(binary, []byte("previous installed binary"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return home
@@ -43,7 +40,7 @@ func TestUpgradeFailurePreservesInstallation(t *testing.T) {
 	archive := tarball(t, archiveEntry{name: "meca", content: "not an executable format"})
 	for _, scenario := range []string{"checksum", "missing asset", "network", "cancelled", "invalid executable"} {
 		t.Run(scenario, func(t *testing.T) {
-			home := installedFixture(t)
+			home := upgradeHome(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			client := releaseFixture(t, archive, func(release *release, manifest *string) {

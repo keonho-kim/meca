@@ -39,6 +39,15 @@ type wireIdentity struct {
 // request. Consume them with Encode or TokenizerBody before changing originals;
 // native arguments and continuation bytes remain owned by the current caller.
 func (e *Encoder) Messages(kind connection.ProviderKind, model string, source []modelapi.Message) ([]Message, error) {
+	return e.prepareMessages(kind, model, source, Controls{})
+}
+
+// RequestMessages invalidates old wire bytes before reusing a cached call/result pair.
+func (e *Encoder) RequestMessages(kind connection.ProviderKind, request modelapi.Request, controls Controls) ([]Message, error) {
+	return e.prepareMessages(kind, request.ModelID, request.Messages, controls)
+}
+
+func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, source []modelapi.Message, controls Controls) ([]Message, error) {
 	if kind == connection.Claude || kind == connection.Gemini {
 		return e.cloudMessages(kind, model, source)
 	}
@@ -46,10 +55,10 @@ func (e *Encoder) Messages(kind connection.ProviderKind, model string, source []
 	if e == nil {
 		return Messages(kind, source)
 	}
-	if e.kind != kind || e.model != model {
+	if e.kind != kind || e.model != model || e.functionTools != controls.FunctionTools {
 		e.Clear()
 	}
-	e.kind, e.model = kind, model
+	e.kind, e.model, e.functionTools = kind, model, controls.FunctionTools
 	if size < cacheThreshold {
 		e.clearHistory()
 		return Messages(kind, source)

@@ -56,7 +56,7 @@ const (
 	RunSkillReaderIsUnavailableForExplicitMentions           Message = "skill reader is unavailable for explicit mentions"
 	RunToolReportedFailure                                   Message = "tool reported failure"
 	RunUnavailableIncompleteOrExcessiveNativeToolCalls       Message = "unavailable, incomplete or excessive native tool calls"
-	RunUnknownToolSelectADeclaredNativeFunction              Message = "unknown tool. Use catalog.search inside codemode to find an available tool."
+	RunUnknownToolSelectADeclaredNativeFunction              Message = "unknown tool. In codemode use const {status, value} = await catalog.search(query) and check value.entries."
 	RunUserContextRequiresItsCommittedPublicSequence         Message = "user context requires its committed public sequence"
 	SelectionEffortRequiresAnExplicitThinkingSetting         Message = "effort requires an explicit Thinking setting"
 	SelectionInvalidModelSelection                           Message = "invalid model selection"

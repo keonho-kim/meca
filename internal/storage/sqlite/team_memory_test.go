@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	record "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )

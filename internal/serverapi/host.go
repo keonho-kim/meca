@@ -13,6 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
+	"google.golang.org/protobuf/proto"
 )
 
 func (a *API) RegisterHost(ctx context.Context, v *v1.HostRegistration) (*v1.HostConnection, error) {
@@ -22,11 +23,8 @@ func (a *API) RegisterHost(ctx context.Context, v *v1.HostRegistration) (*v1.Hos
 	if err := ctx.Err(); err != nil {
 		return nil, a.rpcError(err)
 	}
-	if len(v.GetRegistrationJson()) > 1<<20 {
-		return nil, a.rpcError(fault.New(diag.ResourceExhausted, diag.HostCapacity))
-	}
-	var registration host.Registration
-	if err := host.Decode(v.GetRegistrationJson(), &registration); err != nil {
+	registration, err := decodeRegistration(v)
+	if err != nil {
 		return nil, a.rpcError(err)
 	}
 	c, err := a.Host.Register(registration)
@@ -36,6 +34,42 @@ func (a *API) RegisterHost(ctx context.Context, v *v1.HostRegistration) (*v1.Hos
 	admission.ReleaseInput(ctx)
 	return &v1.HostConnection{Id: c.ID, Protocol: c.Protocol, App: c.App, Version: c.Version, MaxCalls: int32(c.MaxCalls), MaxPayloadBytes: int64(c.MaxPayloadBytes), MaxEventBytes: int64(c.MaxEventBytes)}, nil
 }
+func decodeRegistration(v *v1.HostRegistration) (host.Registration, error) {
+	var r host.Registration
+	m := v.GetManifest()
+	if len(v.GetRegistrationJson()) > 1<<20 || proto.Size(m) > 1<<20 || len(m.GetModels()) > 128 {
+		return r, fault.New(diag.ResourceExhausted, diag.HostCapacity)
+	}
+	if m == nil {
+		err := host.Decode(v.GetRegistrationJson(), &r)
+		return r, err
+	}
+	if len(v.RegistrationJson) != 0 {
+		return r, fault.New(diag.InvalidArgument, diag.HostInvalid, "ambiguous registration")
+	}
+	r = host.Registration{Protocol: m.Protocol, App: m.App, Version: m.Version, Key: m.Key, Replace: m.Replace}
+	if len(m.ToolsJson) != 0 {
+		if err := host.Decode(m.ToolsJson, &r.Tools); err != nil {
+			return r, err
+		}
+	}
+	for _, model := range m.Models {
+		i := model.GetInfo()
+		if i == nil {
+			return r, fault.New(diag.InvalidArgument, diag.HostInvalid, "model info")
+		}
+		info := connection.ModelInfo{ID: i.Id, ContextWindow: int(i.ContextWindow), MaxInput: int(i.MaxInput), MaxOutput: int(i.MaxOutput), ThoughtSummary: i.ThoughtSummary, Notice: i.Notice}
+		if x := i.Reasoning; x != nil {
+			info.Reasoning = &connection.Reasoning{On: x.On, Off: x.Off, Default: x.Default, DefaultOn: x.DefaultOn, Levels: x.Levels}
+		}
+		if x := i.ImageInput; x != nil {
+			info.ImageInput = connection.ImageInput{State: x.State, Source: x.Source, Detail: x.Detail}
+		}
+		r.Models = append(r.Models, host.Model{Ref: model.Ref, Source: model.Source, Info: info, Streaming: model.Streaming, Tools: model.Tools, TokenComparison: model.TokenComparison})
+	}
+	return r, nil
+}
+
 func (a *API) RespondHost(ctx context.Context, v *v1.HostResponse) (*v1.HostAcknowledgement, error) {
 	if a.Host == nil {
 		return nil, a.rpcError(fault.New(diag.Unavailable, diag.HostUnavailable))

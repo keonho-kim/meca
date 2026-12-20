@@ -1,6 +1,6 @@
 // Purpose: Verify page-local reuse preserves originals, projection, cancellation and integrity boundaries.
 // Pattern: Storage hydration lifecycle regression tests.
-// Usage: Run TestPagePayload and TestPageReference with -race.
+// Usage: Run TestPagePayload with -race.
 // Related: internal/storage/sqlite/page_payloads.go, internal/storage/sqlite/page_references.go.
 package sqlite
 
@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -87,32 +86,5 @@ func TestPagePayloadBudgetDoesNotRestrictLargeOriginals(t *testing.T) {
 	body, err := p.unpack(0, page[0], nil)
 	if err != nil || !strings.Contains(string(body), text) || p.bytes != 0 {
 		t.Fatal("cache budget constrained an accepted original", err)
-	}
-}
-
-func TestPageReferenceIndexStaysBoundedAndTracksExistingReferences(t *testing.T) {
-	last, err := indexPayloadRefs(nil, nil, 0, []byte(`{"[\"output\"]":"kept"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	refs := make(map[string]string, pageReferenceEntries*2)
-	for i := range pageReferenceEntries * 2 {
-		refs[fmt.Sprintf("field%d", i)] = fmt.Sprintf("payload%d", i)
-	}
-	body, err := json.Marshal(refs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	last, err = indexPayloadRefs(last, nil, 1, body)
-	if err != nil || len(last) != pageReferenceEntries {
-		t.Fatal("reference index exceeded its page budget", len(last), err)
-	}
-	last, err = indexPayloadRefs(last, nil, 2, []byte(`{"[\"output\"]":"kept"}`))
-	if err != nil || last[payloadKey{"", "kept"}] != 2 || len(last) != pageReferenceEntries {
-		t.Fatal("full index stopped updating a cached payload's last reference", err)
-	}
-	last, err = indexPayloadRefs(last, nil, 0, []byte(`{"[\"output\"]":"kept"}`))
-	if err != nil || last[payloadKey{"", "kept"}] != 2 {
-		t.Fatal("out-of-order source rows moved the last reference backwards", err)
 	}
 }

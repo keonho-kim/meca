@@ -5,10 +5,8 @@
 package run
 
 import (
-	"crypto/rand"
 	"encoding/json"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -18,12 +16,18 @@ import (
 )
 
 func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, cause error, ref *record.EventReference) error {
+	name := v.call.Name
+	if v.definition.Native {
+		name = codemode.PublicName(name)
+	}
 	content := outcome.Content
 	if len(content) == 0 {
 		content = json.RawMessage(`null`)
 	}
 	var err error
-	if v.definition.Native && s.code != nil {
+	if !v.definition.Native && s.code != nil && cause == nil && !outcome.Failed {
+		content = codemode.ExternalOutput(content)
+	} else if v.definition.Native && s.code != nil && cause == nil && !outcome.Failed {
 		content, err = codemode.ModelOutput(v.call.Name, content)
 		if err != nil {
 			return err
@@ -33,11 +37,19 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 	if err != nil {
 		return err
 	}
-	s.observeRepetition(v, content, outcome.Failure)
+	// A stable receipt can represent a new revision.
+	if outcome.Skill != nil && outcome.Failure == nil {
+		s.observeRepetition(v, []byte(outcome.Skill.Revision), nil)
+	} else {
+		s.observeRepetition(v, content, outcome.Failure)
+	}
 	state := s.code
 	if state != nil {
 		if !outcome.Failed && cause == nil {
 			state.completed++
+			if v.call.Name == "delegate" && s.runner.Delegation != nil {
+				state.delegated = true
+			}
 			if len(state.call.Arguments) > toolapi.LargeScriptBytes {
 				for _, change := range outcome.Changes {
 					if change.Action == "write_file" || change.Action == "edit_file" {
@@ -75,7 +87,8 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			if err != nil {
 				return err
 			}
-			state.lastFailure = &codeObservation{Tool: v.call.Name, Value: body, Source: outcome.Source}
+			state.coordination = failure != nil && diag.IsCoordination(failure.Code)
+			state.lastFailure = &codeObservation{Tool: name, Value: body, Source: outcome.Source}
 		}
 		code := faults.Code(cause)
 		if outcome.Failure != nil && diag.Priority(outcome.Failure.Code) >= diag.Priority(code) {
@@ -94,24 +107,10 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 	if cause != nil || outcome.Failed {
 		return nil
 	}
-	if outcome.Skill != nil || outcome.SkillFile != nil {
-		messageID := ""
-		if state != nil {
-			messageID = state.messageID
-		} else {
-			messageID = "skill_" + rand.Text()
-		}
-		message := modelapi.Message{ID: messageID, Role: "tool", Content: string(content), ToolCallID: v.call.ID, ToolName: v.call.Name, Source: outcome.Source}
-		if outcome.Skill != nil {
-			if err := s.retainSkillRead(*outcome.Skill, message); err != nil {
-				return err
-			}
-		}
-		if outcome.SkillFile != nil {
-			if err := s.retainSkillReference(*outcome.SkillFile, message); err != nil {
-				return err
-			}
-		}
+	// The dispatcher has the reply and the journal owns the original. Internal
+	// pages need no per-page fallback preview or extra recovery expression.
+	if v.continuation && len(outcome.Images) == 0 {
+		return nil
 	}
 	var source string
 	if state != nil && ref != nil && ref.Sequence > 0 {
@@ -119,29 +118,34 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		state.sources = append(state.sources, source)
 		state.bulk = state.bulk || state.fallback.held+cap(content) > inlineOutputBytes
 	}
-	if state != nil && (outcome.Await != nil || outcome.Skill != nil || outcome.SkillFile != nil || len(outcome.Images) != 0 || outcome.Depart) {
+	if state != nil && (outcome.Await != nil || len(outcome.Images) != 0 || outcome.Depart) {
 		if outcome.Await != nil {
+			state.awaitName = v.call.Name
 			state.await = outcome.Await
 			state.awaitIndex = len(state.observations)
 		}
-		if outcome.Skill != nil || outcome.SkillFile != nil {
-			state.skillBytes += len(content)
-		}
-		state.observations = append(state.observations, codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source})
+		state.observations = append(state.observations, codeObservation{Tool: name, Value: content, Source: outcome.Source})
 		state.images = append(state.images, outcome.Images...)
 	} else if state != nil {
 		if p := outcome.Process; p != nil && (p.Status != "exited" || p.ExitCode != 0) {
-			receipt, err := json.Marshal(struct {
-				ID     string `json:"id"`
-				Status string `json:"status"`
-				Exit   int    `json:"exit_code,omitempty"`
-			}{p.CommandID, p.Status, p.ExitCode})
+			var exit *int
+			if !toolapi.CommandActive(p.Status) {
+				exit = &p.ExitCode
+			}
+			receipt, err := json.Marshal(codemode.OK(struct {
+				ID    string `json:"id"`
+				State string `json:"state"`
+				Exit  *int   `json:"exitCode,omitempty"`
+			}{p.CommandID, p.Status, exit}))
 			if err != nil {
 				return err
 			}
-			state.commandAlerts = append(state.commandAlerts, codeObservation{Tool: v.call.Name, Value: receipt})
+			state.commandAlerts = append(state.commandAlerts, codeObservation{Tool: name, Value: receipt})
 		}
-		o := codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source, Saved: source}
+		o := codeObservation{Tool: name, Value: content, Source: outcome.Source, Saved: source}
+		if p := outcome.Process; p != nil && v.definition.Native && v.call.Name == "execute_command" && source != "" {
+			o.shellPreview = p.Status == "exited" && p.ExitCode == 0 && !p.Truncated
+		}
 		return state.fallback.collect(o)
 	}
 	return nil

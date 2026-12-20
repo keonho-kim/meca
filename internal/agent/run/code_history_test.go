@@ -6,6 +6,7 @@ package run
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,8 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
-func TestResultHistory(t *testing.T) {
+func historyRunner(t *testing.T) (Runner, string, *sqlite.Store, *redaction.Registry) {
+	t.Helper()
 	ctx := t.Context()
 	registry := new(redaction.Registry)
 	runner, _, root, _, _ := realBatchRunner(t, nil)
@@ -30,10 +32,60 @@ func TestResultHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	runner.Journal, runner.Session, runner.ProjectRoot = db, db.Session().ID, root
 	runner.Redact, runner.NewChunkMask, runner.RedactionVersion = registry.Redact, registry.NewChunkMask, registry.RedactionVersion
+
+	return runner, root, db, registry
+}
+
+func TestShellPreviewKeepsOriginal(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	runner, root, _, registry := historyRunner(t)
+	var files strings.Builder
+	for i := range 250 {
+		fmt.Fprintf(&files, "src/working-directory/files/sample-%03d.go\n", i)
+	}
+	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(files.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := &generator{replies: []string{codeCall(`await tools.shell("cat paths; echo once >> runs");`), "done"}}
+	runner.Generator = g
+	if _, err := runner.Run(t.Context(), "inspect", emit); err != nil {
+		t.Fatal(err)
+	}
+	preview := latestCodeOutput(g.requests[1])
+	var out struct {
+		Fallback struct{ Outputs []codeObservation }
+	}
+	if json.Unmarshal([]byte(preview), &out) != nil || len(out.Fallback.Outputs) != 1 {
+		t.Fatalf("missing preview: %.200s", preview)
+	}
+	result := out.Fallback.Outputs[0]
+	if result.Saved == "" || !strings.Contains(string(result.Value), `"truncated":true`) || len(preview) >= files.Len() {
+		t.Fatalf("expected a shorter recoverable preview: %.200s", preview)
+	}
+	if err := registry.Remember("sample-122"); err != nil {
+		t.Fatal(err)
+	}
+	g.replies = append(g.replies, codeCall(`const {value}=`+result.Saved+`; return value.stdout;`), "done")
+	if _, err := runner.Run(t.Context(), "recover", emit); err != nil {
+		t.Fatal(err)
+	}
+	var restored struct{ Result string }
+	if json.Unmarshal([]byte(latestCodeOutput(g.requests[3])), &restored) != nil || restored.Result != strings.ReplaceAll(files.String(), "sample-122", "[redacted]") {
+		t.Fatal("saved stdout changed or lost its current mask")
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "runs")); err != nil || string(data) != "once\n" {
+		t.Fatal("unexpected repeat", err)
+	}
+}
+
+func TestResultHistory(t *testing.T) {
+	ctx := t.Context()
+	runner, root, db, registry := historyRunner(t)
 	path := filepath.Join(root, "data.txt")
+	var err error
 	if err = os.WriteFile(path, []byte(strings.Repeat("a", 8190)+"late-key-12345"+strings.Repeat("가", 24000)+"late-key-12345 MARK"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -56,12 +108,12 @@ func TestResultHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.replies = append(g.replies, codeCall(`
- const [item]=history.list().items;
+ const [item]=(await tools.history({action:"list"})).value.entries;
  if(item.tool!=="read" || item.target!=="data.txt" || item.status) throw Error("Unexpected entry");
- if("ref" in item || JSON.stringify(item).includes('"ref"')) throw Error("internal reference exposed");
- const old=item.read();
- if(old.next_cursor)throw Error("Unexpected continuation");
- return [old.content.slice(8190,8200),old.content.slice(-20)];
+
+ const old=await tools.history({action:"read",ref:item.ref});
+ if(old.value.truncated)throw Error("Unexpected continuation");
+ return [old.value.text!.slice(8190,8200),old.value.text!.slice(-20)];
  `), "done")
 	if _, err = runner.Run(ctx, "recover", emit); err != nil {
 		t.Fatal(err)
@@ -76,11 +128,11 @@ func TestResultHistory(t *testing.T) {
 	if err = os.WriteFile(path, []byte("kept in journal"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`return (await tools.read("data.txt")).content.length`), "done")
+	g.replies = append(g.replies, codeCall(`return (await tools.read("data.txt")).value.text.length`), "done")
 	if _, err = runner.Run(ctx, "measure", emit); err != nil {
 		t.Fatal(err)
 	}
-	if got := latestCodeOutput(g.requests[5]); !strings.Contains(got, "history.read(") || !strings.Contains(got, `"result":15`) {
+	if got := latestCodeOutput(g.requests[5]); !strings.Contains(got, "tools.history(") || !strings.Contains(got, `"result":15`) {
 		t.Fatal("expected a measurement and its direct recovery expression", got)
 	}
 	head, err := db.TimelineHead(ctx, runner.Session)
@@ -94,7 +146,7 @@ func TestResultHistory(t *testing.T) {
 	linked := false
 	var lookups int
 	for _, r := range records {
-		if strings.Contains(r.Text, "history.read(") && strings.Contains(r.Text, "data.txt") {
+		if strings.Contains(r.Text, "tools.history(") && strings.Contains(r.Text, "data.txt") {
 			lookups++
 		}
 		if strings.Contains(r.Text, receipt.Refs[1]) && strings.Contains(r.Text, "data.txt") {
@@ -108,10 +160,10 @@ func TestResultHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.replies = append(g.replies, codeCall(`
- const {read}=history;
- try {read("0")} catch {}
- const files=history.list().items.filter(entry=>entry.target==="data.txt");
- return [files[0].read().content, files[files.length-1].read().content.slice(-4), (`+receipt.Refs[1]+`).slice(-4)];
+ const read=(ref:string)=>tools.history({action:"read",ref});
+ try {await read("0")} catch {}
+ const files=(await tools.history({action:"list"})).value.entries.filter(entry=>entry.target==="data.txt");
+ return [(await read(files[0].ref)).value.text, (await read(files[files.length-1].ref)).value.text!.slice(-4), (`+receipt.Refs[1]+`).value.text!.slice(-4)];
  `), "done")
 	var usage tool.HistoryUsage
 	if _, err = runner.Run(ctx, "retrieve", func(e record.Event) error {
@@ -134,14 +186,14 @@ func TestResultHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.replies = append(g.replies, codeCall(`
- const page=history.list().items[0].read();
- const more=page.next();
- return [page.content.slice(8190,8200),page.content.slice(-1),more.content.slice(0,1)];
+ const page=await tools.history({action:"read",ref:(await tools.history({action:"list"})).value.entries[0].ref});
+ for await(const line of page) if(typeof line==="string")return [line.slice(8190,8200),line.slice(-1),line.length];
+ throw Error("missing original");
  `), "done")
 	if _, err = runner.Run(ctx, "read saved document", emit); err != nil {
 		t.Fatal(err)
 	}
-	if got := latestCodeOutput(g.requests[len(g.requests)-1]); !strings.Contains(got, `["[redacted]","한","한"]`) {
+	if got := latestCodeOutput(g.requests[len(g.requests)-1]); !strings.Contains(got, `["[redacted]","한",408200]`) {
 		t.Fatal(got)
 	}
 	// Reassemble the complete document across separate budgets. A fresh
@@ -161,11 +213,11 @@ func TestResultHistory(t *testing.T) {
 		}
 		var reply struct {
 			Page struct {
-				Content string
-				Next    string `json:"next_cursor"`
-			} `json:"page"`
+				Content string `json:"text"`
+				Next    string `json:"nextCursor"`
+			} `json:"value"`
 		}
-		if e = json.Unmarshal([]byte(body), &reply); e != nil {
+		if e = json.Unmarshal(body, &reply); e != nil {
 			t.Fatal(e)
 		}
 		page := reply.Page
@@ -196,36 +248,26 @@ func TestResultHistory(t *testing.T) {
 
 func TestHistoryDiagnostics(t *testing.T) {
 	ctx := t.Context()
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
+	runner, _, db, registry := historyRunner(t)
+	if err := registry.Remember("sensitive-key"); err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
-	db, err := sessions.Create(ctx, root, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	registry := new(redaction.Registry)
-	if err = registry.Remember("sensitive-key"); err != nil {
-		t.Fatal(err)
-	}
-	runner, _, _, _, _ := realBatchRunner(t, nil)
-	runner.Journal, runner.Session, runner.ProjectRoot = db, db.Session().ID, root
-	runner.Redact, runner.NewChunkMask = registry.Redact, registry.NewChunkMask
 	for _, kind := range []string{"tool_failed", "tool_interrupted"} {
 		call := tool.Call{ID: kind, ParentExecutionID: "code", Name: "execute_command", Arguments: json.RawMessage(`{"command":"private command"}`)}
 		e := record.Event{Kind: kind, Call: &call, CallID: kind, Text: "Diagnostic sensitive-key", Output: json.RawMessage(`{"executed":false,"input":"private input"}`)}
-		if err = db.RecordEvent(ctx, runner.Session, e); err != nil {
+		if err := db.RecordEvent(ctx, runner.Session, e); err != nil {
 			t.Fatal(err)
 		}
 	}
 	g := &generator{replies: []string{codeCall(`
- const items=history.list().items;
- return items.map(i=>[i.tool,i.status,i.target,i.read().content]);
+ const {value: page} = await tools.history({action:"list"});
+ return Promise.all(page.entries.map(async i=>{
+    const {value}=await tools.history({action:"read",ref:i.ref});
+    return [i.tool,i.status,i.target,value.text];
+ }));
  `), "done"}}
 	runner.Generator = g
-	if _, err = runner.Run(ctx, "diagnose", emit); err != nil {
+	if _, err := runner.Run(ctx, "diagnose", emit); err != nil {
 		t.Fatal(err)
 	}
 	out := latestCodeOutput(g.requests[1])

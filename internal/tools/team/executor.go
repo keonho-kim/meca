@@ -14,6 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/tools/team/catalog"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
+	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
 type Local interface {
@@ -54,7 +55,7 @@ func (e *Executor) Definitions() []toolapi.Definition {
 	// Only Team can convert a missing file into a pending peer handoff.
 	for i := range defs {
 		if defs[i].Native && defs[i].Name == "read_file" {
-			defs[i].ResultType += ` & {owner?:never;work_ref?:never} | {path:string;status:"pending";content:string;owner:string;work_ref:number}`
+			defs[i].ResultType += ` | Page<TextValue & {path:string;owner:string;workRef:number},string,"pending">`
 			break
 		}
 	}
@@ -93,6 +94,18 @@ func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call toolapi
 		}
 		return &localOperation{executor: e, call: call, operation: read}, nil
 	}
+	// Match the command lock order. Scoped Team writers must not hold the
+	// inner file reservation while waiting behind a broad shell lease.
+	if autoFile(call.Name) || call.Name == "create_directory" {
+		if err := e.checkFileCommand(); err != nil {
+			return nil, err
+		}
+		release, err := workspacegate.AcquireFile(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	held, paths, err := e.reserve(ctx, call)
 	if err != nil {
 		return nil, err
@@ -105,21 +118,29 @@ func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call toolapi
 		op, err = e.Local.Prepare(ctx, scope, call)
 	}
 	if err != nil {
-		held.Release()
+		prepared.Release()
 		return nil, err
 	}
-	targets := op.Preparation().Paths
+	metadata := op.Preparation()
+	targets := metadata.Paths
 	if call.Name == "execute_command" {
 		err = e.checkCommandOutputs(targets)
 		paths = e.Peer.WorkPaths()
 	} else {
 		err = held.Check(targets, call.Name == "create_directory")
 	}
-	if err == nil {
+	if err == nil && autoFile(call.Name) {
+		// The physical lease covers comparison through commit. An identical
+		// write rechecks the file but cannot change it or claim peer work.
+		if !metadata.Unchanged {
+			err = e.Peer.BeginWrite(paths[0])
+			prepared.writing = err == nil
+		}
+	} else if err == nil {
 		err = e.Peer.CheckWork(paths)
 	}
 	if err != nil {
-		held.Release()
+		prepared.Release()
 		toolapi.Release(op)
 		return nil, err
 	}

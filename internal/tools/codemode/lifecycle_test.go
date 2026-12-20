@@ -1,4 +1,4 @@
-// Purpose: Verify cancellation during initialization and byte-bounded JSON returns.
+// Purpose: Verify cancellation during tool execution and byte-bounded JSON returns.
 // Pattern: Controlled cancellation and boundary-value behavior tests.
 // Usage: go test ./internal/tools/codemode.
 // Related: internal/tools/codemode/runtime.go, internal/tools/codemode/engine.go.
@@ -11,21 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	"modernc.org/quickjs"
+	"github.com/keonho-kim/meca/internal/agent/board"
 )
 
-func TestCancellationDuringRuntimeInstallation(t *testing.T) {
+func TestCancellationWhileWorkerAwaitsHistory(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	vm, err := quickjs.NewVM()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer vm.Close()
-	r := &runtime{ctx: ctx, vm: vm, remaining: MaxEvaluationTime}
-	defer r.close()
-	cancel()
-	err = r.install(nil)
+	program := Program{Code: `await tools.history({action:"list"});return 1`, History: func(context.Context, string, string, int, board.Query) ([]byte, error) {
+		cancel()
+		return []byte(`{"items":[]}`), nil
+	}}
+	_, err := program.Run(ctx, nil, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected cancellation, got %v", err)
 	}
@@ -77,8 +73,8 @@ func TestScriptHostOutputAndTimerDelivery(t *testing.T) {
 }
 
 func TestPropertyDiagnosticUsesInferredFields(t *testing.T) {
-	_, err := (Program{Code: `type Page={items:string[];revision:number};const page:Page={items:["a"],revision:2};return page.entries`}).Run(t.Context(), nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "items") || !strings.Contains(err.Error(), "revision") {
+	_, err := (Program{Code: `const page={details:{rows:["a"]},revision:2};return page.rows`}).Run(t.Context(), nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "details.rows") {
 		t.Fatal(err)
 	}
 }

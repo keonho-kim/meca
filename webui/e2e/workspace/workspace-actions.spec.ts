@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, rpc, send, skillTest, test } from '#e2e/fixture';
+import { connectBrowser, create, input, readReply, rpc, send, skillTest, test } from '#e2e/fixture';
 
 test.beforeEach(async ({ page, server: fixture }) => {
   await connectBrowser(page, fixture);
@@ -116,7 +116,7 @@ test('mobile settings discover, diagnose and save the global model before openin
       response.url().endsWith('/v1/command') && !!response.request().postDataJSON()?.discoverModels
   );
   await dialog.getByRole('combobox', { name: /^모델 ID/ }).click();
-  expect((await (await catalog).json()).error).toBeUndefined();
+  expect((await readReply(await catalog)).error).toBeUndefined();
   await page.getByRole('option', { name: 'fixture-model', exact: true }).click();
   for (const [label, key] of [
     ['연결 진단', 'diagnoseModel'],
@@ -132,7 +132,7 @@ test('mobile settings discover, diagnose and save the global model before openin
       await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
     const response = await reply;
     expect(response.request().postDataJSON()[key].sessionId).toBeUndefined();
-    expect((await response.json()).error).toBeUndefined();
+    expect((await readReply(response)).error).toBeUndefined();
   }
   expect((await rpc(page, { state: { defaultModel: true } })).state?.model?.model).toBe(
     'fixture-model'

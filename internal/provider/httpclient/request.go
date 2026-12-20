@@ -73,13 +73,22 @@ func (client *Client) prepare(ctx context.Context, request modelapi.Request, pro
 	if model := client.summaryUnsupportedModel.Load(); model != nil && *model == request.ModelID {
 		controls.OmitThinkingSummary = true
 	}
-	request.Messages = slices.Clone(request.Messages)
-	for i := range request.Messages {
-		if request.Messages[i].ProviderID != client.connection.ID || request.Messages[i].ModelID != request.ModelID {
-			request.Messages[i].ReasoningState = nil
-		}
+	if id := client.functionToolsModel.Load(); id != nil && *id == request.ModelID {
+		controls.FunctionTools = true
 	}
-	messages, err := encoder.Messages(client.connection.Kind, request.ModelID, request.Messages)
+	copied := false
+	for i := range request.Messages {
+		m := &request.Messages[i]
+		if len(m.ReasoningState) == 0 || m.ProviderID == client.connection.ID && m.ModelID == request.ModelID {
+			continue
+		}
+		if !copied {
+			request.Messages = slices.Clone(request.Messages)
+			copied = true
+		}
+		request.Messages[i].ReasoningState = nil
+	}
+	messages, err := encoder.RequestMessages(client.connection.Kind, request, controls)
 	if err != nil {
 		return modelapi.PreparedGeneration{}, err
 	}

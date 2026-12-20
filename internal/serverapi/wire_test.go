@@ -21,6 +21,7 @@ import (
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 type observer struct {
@@ -36,7 +37,7 @@ type wireClient struct {
 
 func tlsWire(t *testing.T, kind string, api *API) wireClient {
 	t.Helper()
-	protocol := kind
+	protocol := strings.TrimSuffix(kind, "-binary")
 	if strings.HasPrefix(kind, "grpc") || kind == "connect" {
 		protocol = "grpc"
 	}
@@ -53,9 +54,13 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 	t.Cleanup(transport.Close)
 	w := wireClient{url: srv.URL, http: srv.Client()}
 	switch kind {
-	case "sse":
+	case "sse", "sse-binary":
+		media, marshal, unmarshal := "application/json", protojson.Marshal, protojson.Unmarshal
+		if kind == "sse-binary" {
+			media, marshal, unmarshal = binaryMedia, proto.Marshal, proto.Unmarshal
+		}
 		w.call = func(ctx context.Context, cmd *v1.Command) (*v1.Reply, error) {
-			body, err := protojson.Marshal(cmd)
+			body, err := marshal(cmd)
 			if err != nil {
 				return nil, err
 			}
@@ -64,7 +69,8 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 				return nil, err
 			}
 			req.Header.Set("Authorization", "Bearer "+testToken)
-			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Content-Type", media)
+			req.Header.Set("Accept", media)
 			res, err := w.http.Do(req)
 			if err != nil {
 				return nil, err
@@ -75,7 +81,7 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 				return nil, err
 			}
 			var reply v1.Reply
-			err = protojson.Unmarshal(data, &reply)
+			err = unmarshal(data, &reply)
 			return &reply, err
 		}
 		w.watch = func(ctx context.Context, cursor string) (observer, error) {
@@ -110,21 +116,26 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 				return nil, io.EOF
 			}}, nil
 		}
-	case "socket":
+	case "socket", "socket-binary":
+		encoding, marshal, unmarshal := websocket.MessageText, protojson.Marshal, protojson.Unmarshal
+		if kind == "socket-binary" {
+			encoding, marshal, unmarshal = websocket.MessageBinary, proto.Marshal, proto.Unmarshal
+		}
+
 		dial := func(ctx context.Context) (*websocket.Conn, error) {
 			conn, _, err := websocket.Dial(ctx, strings.Replace(srv.URL, "https:", "wss:", 1)+"/v1/socket", &websocket.DialOptions{HTTPClient: w.http})
 			if err != nil {
 				return nil, err
 			}
 			conn.SetReadLimit(8 << 20)
-			body, _ := protojson.Marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Authenticate{Authenticate: testToken}})
-			if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
+			body, _ := marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Authenticate{Authenticate: testToken}})
+			if err := conn.Write(ctx, encoding, body); err != nil {
 				_ = conn.CloseNow()
 				return nil, err
 			}
-			if _, _, err := conn.Read(ctx); err != nil {
+			if format, _, err := conn.Read(ctx); err != nil || format != encoding {
 				_ = conn.CloseNow()
-				return nil, err
+				return nil, fmt.Errorf("socket authentication response %d: %v", format, err)
 			}
 			return conn, nil
 		}
@@ -135,8 +146,8 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 			}
 			defer conn.CloseNow()
 			cmd.Id = "control"
-			body, _ := protojson.Marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Command{Command: cmd}})
-			if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
+			body, _ := marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Command{Command: cmd}})
+			if err := conn.Write(ctx, encoding, body); err != nil {
 				return nil, err
 			}
 			_, body, err = conn.Read(ctx)
@@ -144,7 +155,7 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 				return nil, err
 			}
 			var n v1.Notification
-			err = protojson.Unmarshal(body, &n)
+			err = unmarshal(body, &n)
 			return n.GetReply(), err
 		}
 		w.watch = func(ctx context.Context, cursor string) (observer, error) {
@@ -152,8 +163,8 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 			if err != nil {
 				return observer{}, err
 			}
-			body, _ := protojson.Marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Watch{Watch: &v1.WatchRequest{Cursor: cursor}}})
-			if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
+			body, _ := marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Watch{Watch: &v1.WatchRequest{Cursor: cursor}}})
+			if err := conn.Write(ctx, encoding, body); err != nil {
 				_ = conn.CloseNow()
 				return observer{}, err
 			}
@@ -163,7 +174,7 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 					return nil, err
 				}
 				var n v1.Notification
-				err = protojson.Unmarshal(body, &n)
+				err = unmarshal(body, &n)
 				return &n, err
 			}}, nil
 		}

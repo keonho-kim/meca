@@ -73,9 +73,10 @@ type Generation struct {
 
 // Entry belongs to one durability boundary; exactly one payload must be set.
 type Entry struct {
-	Board   *board.Post
-	Message *modelapi.Message
-	Event   *Event
+	Board         *board.Post
+	ChannelCursor int64
+	Message       *modelapi.Message
+	Event         *Event
 	// Receipt, when provided for an event, receives its reference after commit.
 	Receipt        *EventReference
 	MessageReceipt *MessageReference
@@ -83,12 +84,14 @@ type Entry struct {
 
 // MessageReference identifies a committed text original by its immutable timeline position.
 type MessageReference struct {
-	Session  string
-	Sequence int64
+	BoardPost int64 `json:"-"`
+	Session   string
+	Sequence  int64
 }
 
 // EventReference points to one committed original in the current or a private team session.
 type EventReference struct {
+	Shared   string `json:"-"`
 	Session  string `json:"session"`
 	Sequence int64  `json:"sequence"`
 }

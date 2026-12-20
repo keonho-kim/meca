@@ -6,39 +6,52 @@ package catalog
 
 import toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 
-const commandDeclaration = `type CommandResult={id:string;started?:boolean;stdout:string;stderr:string;truncated?:boolean;output_unavailable?:boolean;stdout_path?:string;stderr_path?:string} & ({status:"running"|"waiting";exit_code?:never}|{status:"exited"|"interrupted"|"timeout"|"execution_failed";exit_code:number});
+const commandDeclaration = `type CommandResult=ToolResult<{id:string;stdout:string;stderr:string;started?:boolean;truncated?:boolean;outputUnavailable?:boolean;outputPending?:boolean;stdoutPath?:string;stderrPath?:string} & ({state:"running"|"waiting";exitCode?:never}|{state:"exited"|"interrupted"|"timeout"|"execution_failed";exitCode:number})>;
+`
+
+// MCP responses retain the SDK protocol fields. Server-specific content
+// remains unknown until the script has checked the server's schema.
+const mcpDeclaration = `type McpServer={id:string;name:string;scope:string};
+type McpTool={name:string;description?:string;inputSchema:unknown;outputSchema?:unknown};
+type McpResult<A>=A extends "list"?Entries<McpServer>:
+ A extends "tools/list"|"tools/search"?{tools:McpTool[];alternatives?:McpTool[];narrowQuery?:boolean;partialMatch?:boolean;nextCursor?:string}:
+ A extends "tools/call"?{content:unknown[];structuredContent?:unknown;isError?:boolean}:
+ A extends "resources/list"?{resources:unknown[];nextCursor?:string}:
+ A extends "prompts/list"?{prompts:unknown[];nextCursor?:string}:
+ A extends "resources/read"?{contents:unknown[]}:
+ A extends "prompts/get"?{messages:unknown[]}:Record<string,unknown>;
 `
 
 func resultType(name string) string {
-	const metadata = "{id:string; name:string; description:string; source:string; manual_only?:boolean; compatibility?:string; warnings?:string[]}"
 	switch name {
 	case "read_file":
-		return `{path:string;status:"ok"|"missing"|"binary"|"changed"|"not_file";content:string}`
+		return `Page<TextValue & {path:string},string,"ok"|"missing"|"binary"|"changed"|"not_file">`
 	case "list_directory":
-		return `{status:"ok"|"missing"|"changed";items:{name:string;directory:boolean}[]}`
+		return `Page<Entries<DirectoryEntry> & {path:string},DirectoryEntry,"ok"|"missing"|"changed">`
 	case "mcp":
-		return "{id:string;name:string;scope:string}[] | {tools?:unknown[];alternatives?:unknown[];partialMatch?:boolean;narrowQuery?:boolean;resources?:unknown[];prompts?:unknown[];nextCursor?:string;content?:unknown[];isError?:boolean;[key:string]:unknown}"
+		return `ToolResult<McpResult<A["action"]>>`
 	case "search_skills":
-		return "{items:{id:string;path:string;title:string;excerpt:string;manual_only?:boolean}[]}"
+		return "Page<Entries<SkillMatch>,SkillMatch>"
 	case "load_skill":
-		return metadata + " & {content:string}"
+		return `ToolResult<{id:string;name:string}>`
 	case "read_skill_file":
-		return "{media_type:string; content:string; binary?:boolean; width?:number; height?:number}"
+		return `Page<TextValue & {mediaType:string;binary?:boolean;width?:number;height?:number},string>`
 	case "execute_command", "wait_command", "cancel_command":
 		return "CommandResult"
 	case "keep_command":
-		return `{id:string;status:"running";kept:true}`
+		return `ToolResult<{id:string;state:"running";kept:true}>`
 	case "list_command_runs":
-		return "{items:{id:string; kept?:boolean; command:string; status:string; exit_code?:number}[]}"
+		return "ToolResult<Record<string,{command:string;state:string;kept?:boolean;exitCode?:number}>>"
 	case "view_image":
-		return "void"
+		return "never"
 	case "create_directory", "write_file", "edit_file":
-		return "{path:string;changed:boolean}"
-	case toolapi.BrowserAction, toolapi.BrowserInspect:
-		return "{url?:string; content?:string; untrusted?:boolean; unchanged?:boolean}"
+		return "ToolResult<{path:string;changed:boolean}>"
+	case toolapi.BrowserAction:
+		return "ToolResult<{url?:string;text?:string;reused?:boolean;untrusted?:boolean}>"
+	case toolapi.BrowserInspect:
+		return "Page<{url?:string;text?:string;untrusted?:boolean;unchanged?:boolean},string>"
 	case toolapi.WebFetch:
-		return "{content:string; untrusted:boolean; url?:string; title?:string}"
-
+		return "Page<TextValue & {untrusted:boolean;url?:string;title?:string},string>"
 	}
-	return "unknown"
+	return "ToolResult<Record<string,unknown>>"
 }

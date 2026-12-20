@@ -4,13 +4,17 @@
 // Related: internal/provider/protocol/input.go, internal/provider/protocol/responses/request.go.
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/keonho-kim/meca/internal/agent/tool"
+)
 
 func responseInput(messages []Message, custom bool) ([]map[string]any, error) {
 	var input []map[string]any
 	for _, message := range messages {
 		if len(message.continuation) > 0 {
-			items, err := openAIHistory(message)
+			items, err := openAIHistory(message, custom)
 			if err != nil {
 				return nil, err
 			}
@@ -33,18 +37,25 @@ func responseInput(messages []Message, custom bool) ([]map[string]any, error) {
 			input = append(input, map[string]any{"role": message.Role, "content": responseContent(message)})
 		}
 		for _, call := range calls {
-			if custom && call.Name == "codemode" {
-				var inputCode struct {
-					Code string `json:"code"`
-				}
-				if err := json.Unmarshal(call.Arguments, &inputCode); err != nil {
-					return nil, err
-				}
-				input = append(input, map[string]any{"type": "custom_tool_call", "name": call.Name, "call_id": call.ID, "input": inputCode.Code})
-				continue
+			item, err := responseCall(call, custom)
+			if err != nil {
+				return nil, err
 			}
-			input = append(input, map[string]any{"type": "function_call", "call_id": call.ID, "name": call.Name, "arguments": string(call.Arguments)})
+			input = append(input, item)
 		}
 	}
 	return input, nil
+}
+
+func responseCall(call tool.Call, custom bool) (map[string]any, error) {
+	if custom && call.Name == "codemode" {
+		var input struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(call.Arguments, &input); err != nil {
+			return nil, err
+		}
+		return map[string]any{"type": "custom_tool_call", "name": call.Name, "call_id": call.ID, "input": input.Code}, nil
+	}
+	return map[string]any{"type": "function_call", "call_id": call.ID, "name": call.Name, "arguments": string(call.Arguments)}, nil
 }

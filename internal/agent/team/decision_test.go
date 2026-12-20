@@ -7,8 +7,8 @@ package team
 import (
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	record "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func TestReceivedInstructionStillNeedsANewModelDecision(t *testing.T) {

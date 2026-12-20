@@ -59,7 +59,7 @@ func TestNativeInspection(t *testing.T) {
 		t.Fatal(body)
 	}
 	for _, args := range []string{`{}`, `{"path":""}`} {
-		if !strings.Contains(call("list_directory", args), `"name":"file"`) {
+		if listing := call("list_directory", args); !strings.Contains(listing, `"name":"file"`) || !strings.Contains(listing, `"path":"."`) {
 			t.Fatalf("missing root file for %s", args)
 		}
 	}

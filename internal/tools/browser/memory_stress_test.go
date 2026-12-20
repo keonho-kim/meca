@@ -16,7 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/processmemory"
 )
 
-func TestBrowserUnchangedObservationRetainsIdentity(t *testing.T) {
+func TestBrowserOmitsRepeatedObservation(t *testing.T) {
 	s := New("", "", func(text string) string { return text }, nil, nil)
 	s.work = t.TempDir()
 	raw := json.RawMessage(`{"text":"` + strings.Repeat("x", 4096) + `"}`)
@@ -24,14 +24,9 @@ func TestBrowserUnchangedObservationRetainsIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range 3 {
-		page, err := s.store(raw, 0)
-		if err != nil || !page.Unchanged || page.id != first.id || page.Text != "" {
-			t.Fatal(page, err)
-		}
-	}
-	if len(s.results) != 1 {
-		t.Fatal("unchanged observations allocated new receipts")
+	page, err := s.store(raw, 0)
+	if err != nil || !page.Unchanged || page.Text != "" || first.Text == "" {
+		t.Fatal("unchanged page should omit repeated content", err)
 	}
 }
 

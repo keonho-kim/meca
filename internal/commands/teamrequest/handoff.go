@@ -41,7 +41,12 @@ func (s *Service) withReports(ctx context.Context, objective string, inputs []ha
 		}
 		if len(h.paths) > 0 {
 			message.WriteString("\nObserved file changes (partial): ")
-			message.WriteString(strings.Join(h.paths, ", "))
+			for i, path := range h.paths {
+				if i > 0 {
+					message.WriteString(", ")
+				}
+				message.WriteString(path)
+			}
 		}
 	}
 	return message.String(), nil

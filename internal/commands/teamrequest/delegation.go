@@ -16,27 +16,32 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
 
-func (c *coordinator) definition() tool.Definition {
+func (c *coordinator) definition(resume bool) tool.Definition {
 	free := c.free()
 	fields := []tool.Parameter{
 		{Name: "scope", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Exclusive relative working directory under root. Created automatically. Omit for shared work."},
 		{Name: "objective", Description: "Use the user's language. Include the deliverable, exact user-specified names and values, constraints and observable outcome. The child does not see the parent chat.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
-		{Name: "mode", Description: "Defaults to single for new work or the original mode on this board.", Kind: tool.Text, Values: []string{"single", "team"}, MaxBytes: 6},
-		{Name: "session", Description: "Resume only: copy a session ID and keep its mode. Omit from.", Kind: tool.SingleLineText, Max: 34},
+		{Name: "team", Description: "Use true for Team. Omit for Single or to preserve the current assignment on resume.", Kind: tool.Boolean},
 	}
-	if len(c.jobs) > 0 {
+	if resume {
+		fields = append(fields, tool.Parameter{Name: "session", Description: "Resume only: copy a session ID and keep its mode. Omit from.", Kind: tool.SingleLineText, Max: 34})
+	}
+	if len(c.jobs) > len(c.activeSlots) {
 		fields = append(fields, tool.Parameter{Name: "from", Kind: tool.Integer, Min: 1, Max: len(c.jobs), Description: "Finished board assignment number for a handoff. Omit session."})
 	}
 	if free > 1 {
+		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "Only for requested work requiring action or inspection. Start independent tasks together. Returns immediately with assignment numbers. Give each writer a separate scope. Use codemode for shared files and wait for results."
-	if c.Submitted() {
-		description = "For new work omit session and from. Resume with session OR hand off with from. Assign only missing deliverables or proven defects. Prefer the existing owner for fixes. Reuse checks. Integrate shared files yourself."
+	description := "root and scope are relative directories. Omit both for the current workspace. Use paths relative to the child scope in all messages."
+	if len(c.jobs) > len(c.activeSlots) {
+		description += " Resume with session or hand off a settled task with from. Reuse checks."
+	} else if resume {
+		description += " Set team:true when resuming an older Team session."
 	}
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,
-		ResultType:  "{task:number,session?:string, mode:string, status:string, report?:string, changed_files?:string[], failure?:object, issues?:object, warning?:string}[]",
+		ResultType:  `ToolResult<Record<number,{mode:"single"|"team";state:string}>>`,
 		Parameters:  []tool.Parameter{{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Only for a user-requested NEW project directory. Omit when assigning work in existing directories. Never repeat the workspace name."}, {Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
 }
 
@@ -44,8 +49,10 @@ type assignment struct {
 	shared                              bool
 	Mode, Objective, Session, Directory string
 	key                                 [32]byte
-	After, From                         int
+	After, AfterReport, From            int
 	slot                                int
+	input                               *handoff
+	recipients                          []int
 }
 
 type batch struct {
@@ -76,6 +83,11 @@ func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 		if scope, _ := task["scope"].(string); !relativeDirectory(scope) {
 			issues.Add(tool.ItemField("tasks", i)+".scope", "a directory relative to root, without .. or surrounding spaces", "invalid directory")
 		}
+		if input, ok := task["afterReport"].(int); ok {
+			if _, both := task["after"]; both || input > i {
+				issues.Add(tool.ItemField("tasks", i)+".afterReport", "one earlier position, without after", "invalid dependency")
+			}
+		}
 		if after, ok := task["after"].(int); ok && after > i {
 			issues.Add(tool.ItemField("tasks", i)+".after", "an earlier task in this call or omit", "self or later task")
 		}
@@ -103,7 +115,7 @@ func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Call) (tool.Execution, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if call.Name == "wait" || call.Name == "stop" {
+	if call.Name == "swarm_wait" || call.Name == "stop" {
 		return c.control(call)
 	}
 	if call.Name != "delegate" || c.service.Spawn == nil {
@@ -115,7 +127,7 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	if c.free() <= 0 {
 		return nil, fault.New(diag.FailedPrecondition, diag.SwarmBusy)
 	}
-	values, err := tool.ValidateRelated(c.definition(), call.Arguments, c.checkTasks)
+	values, err := tool.ValidateRelated(c.definition(true), call.Arguments, c.checkTasks)
 	if err != nil {
 		return nil, err
 	}
@@ -125,16 +137,19 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	for i, fields := range tasks {
 		t := &op.Tasks[i]
 		t.Objective = fields["objective"].(string)
-		t.Mode, _ = fields["mode"].(string)
 		t.Session, _ = fields["session"].(string)
 		t.From, _ = fields["from"].(int)
 		t.After, _ = fields["after"].(int)
+		t.AfterReport, _ = fields["afterReport"].(int)
 		t.key = objectiveKey(t.Objective)
 		t.slot = -1
-		if t.Mode == "" {
+		if team, specified := fields["team"].(bool); !specified {
 			t.Mode = c.defaultMode(t.Session)
+		} else if team {
+			t.Mode = "team"
+		} else {
+			t.Mode = "single"
 		}
-
 	}
 	if err := op.planDirectories(values, tasks); err != nil {
 		return nil, err
@@ -185,7 +200,7 @@ func (c *coordinator) resolveSlot(t *assignment, add func(string, string, string
 		if t.Session != "" && old.session == t.Session {
 			switch {
 			case old.mode != t.Mode:
-				add("mode", old.mode, "different mode on resume")
+				add("team", fmt.Sprintf("%t or omit", old.mode == "team"), "different mode on resume")
 			case old.active():
 				add("session", "a settled task", "active session")
 			case old.status == "completed" && same:

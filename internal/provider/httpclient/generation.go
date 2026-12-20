@@ -68,13 +68,18 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 						return capacity
 					}
 				}
-				if prepared.controls.OmitThinkingSummary || !transport.ThinkingSummaryUnsupported(sendErr, kind) {
+				switch {
+				case !prepared.controls.OmitThinkingSummary && transport.ThinkingSummaryUnsupported(sendErr, kind):
+					prepared.controls.OmitThinkingSummary = true
+					client.summaryUnsupportedModel.Store(new(prepared.request.ModelID))
+				case !prepared.controls.FunctionTools && kind == connection.OpenAI && len(prepared.request.Tools) == 1 && prepared.request.Tools[0].Name == "codemode" && transport.CustomToolUnsupported(sendErr):
+					prepared.controls.FunctionTools = true
+					client.functionToolsModel.Store(new(prepared.request.ModelID))
+				default:
 					return sendErr
 				}
-				prepared.controls.OmitThinkingSummary = true
-				client.summaryUnsupportedModel.Store(new(prepared.request.ModelID))
 				// Rebuild the same immutable history only after confirmed rejection.
-				prepared.messages, err = prepared.encoder.Messages(kind, prepared.request.ModelID, prepared.request.Messages)
+				prepared.messages, err = prepared.encoder.RequestMessages(kind, prepared.request, prepared.controls)
 				if err != nil {
 					return &transport.ConsumerError{Cause: err}
 				}

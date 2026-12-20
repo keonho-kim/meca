@@ -36,7 +36,7 @@ func TestUninstallAfterReinstallPreservesShellSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := Install(t.Context(), o)
-	if err != nil || !result.RestartShell || result.Binary != BinaryPath(o.Home) {
+	if err != nil || !result.PathMissing || result.Binary != BinaryPath(o.Home) {
 		t.Fatalf("reinstall: %+v %v", result, err)
 	}
 	command := exec.CommandContext(t.Context(), "/bin/sh", "-ec", `. "$HOME/.profile"; printf '%s\n' "$PATH"`)

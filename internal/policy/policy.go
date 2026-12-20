@@ -1,7 +1,7 @@
 // Purpose: Define per-request file Scope and tool effect classifications.
 // Pattern: Pure Function.
 // Usage: File adapters and agent execution use Scope and Effect contracts.
-// Related: internal/policy/path.go, internal/policy/policy_test.go, SYSTEM.md.
+// Related: internal/policy/path.go, internal/policy/policy_test.go, docs/development.md.
 
 package policy
 

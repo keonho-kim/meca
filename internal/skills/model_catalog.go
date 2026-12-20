@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -82,7 +83,7 @@ func (p *modelPreview) add(item instruction.Metadata) bool {
 	if err != nil {
 		return false
 	}
-	row := `await tools.skill({action:"load",id:` + string(id) + "})  // " + string(description) + "\n"
+	row := `const {value: skill` + strconv.Itoa(p.count+1) + `} = await tools.skill({action:"load",id:` + string(id) + "})  // " + string(description) + "\n"
 	if p.out.Len()+len(row) > modelCatalogBytes {
 		return false
 	}

@@ -9,8 +9,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -23,7 +23,10 @@ func (s *Store) Commit(ctx context.Context, session string, records []runrecord.
 	if len(records) == 0 {
 		return faults.Errorf(diagcatalog.SqliteJournalGroupMustNotBeEmpty)
 	}
-	return s.commit(ctx, session, records, 0, nil)
+	if err := s.commit(ctx, session, records, 0, nil); err != nil {
+		return err
+	}
+	return s.publishEvidence(ctx, records)
 }
 
 func (s *Store) CommitContext(ctx context.Context, session string, records []runrecord.Entry, cursor int64) error {
@@ -96,6 +99,11 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 				return errors.Join(err, tx.Rollback())
 			}
 		}
+		if record.ChannelCursor > 0 {
+			if _, err = tx.ExecContext(ctx, "INSERT INTO channel_cursor VALUES(1,?) ON CONFLICT(id) DO UPDATE SET position=excluded.position WHERE position<excluded.position", record.ChannelCursor); err != nil {
+				return errors.Join(err, tx.Rollback())
+			}
+		}
 		previousEvent := receipt.event
 		if err := value.write(ctx, s, tx, session, now, receipt); err != nil {
 			return errors.Join(err, tx.Rollback())
@@ -105,7 +113,9 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 			if record.Message != nil {
 				p.Source = receipt.timeline
 			}
-			if s.room == nil && s.boardRoot == nil {
+			// In a child the local index is the durable, reference-only
+			// delivery queue. The root owns the searchable index.
+			if p.Source > 0 {
 				if _, err := insertPost(ctx, tx, *p); err != nil {
 					return errors.Join(err, tx.Rollback())
 				}

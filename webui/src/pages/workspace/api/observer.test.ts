@@ -102,7 +102,9 @@ test('malformed frames reconnect and a closed source cannot deliver another even
   if (!old) throw new Error('stream socket did not open');
   old.onmessage?.(new MessageEvent('message', { data: '{' }));
   await clock.next();
-  old.dispatchEvent(new MessageEvent('event', { data: '{}' }));
-  TestSocket.all[1]?.dispatchEvent(new MessageEvent('event', { data: '{}' }));
+  old.dispatchEvent(new MessageEvent('event', { data: '{"event":{"kind":"assistant_delta"}}' }));
+  TestSocket.all[1]?.dispatchEvent(
+    new MessageEvent('event', { data: '{"event":{"kind":"assistant_delta"}}' })
+  );
   expect(delivered).toBe(1);
 });

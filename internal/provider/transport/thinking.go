@@ -1,6 +1,6 @@
-// Purpose: Recognize explicit provider rejection of an automatically requested thought summary.
+// Purpose: Recognize explicit provider rejection of automatically requested capabilities.
 // Pattern: Provider capability-error interpretation.
-// Usage: HTTP generation removes only its implicit summary option after a rejected request.
+// Usage: HTTP generation adjusts the rejected option after a rejected request.
 // Related: internal/provider/transport/errors.go, internal/provider/httpclient/request.go.
 package transport
 
@@ -22,6 +22,22 @@ func ThinkingSummaryUnsupported(err error, kind connection.ProviderKind) bool {
 	case connection.Gemini:
 		message := strings.ToLower(response.message)
 		return response.code == "INVALID_ARGUMENT" && strings.Contains(message, "thinking") && (strings.Contains(message, "not supported") || strings.Contains(message, "unsupported"))
+	}
+	return false
+}
+
+// CustomToolUnsupported requires rejection of the tool type before any stream.
+// Authentication errors, invalid inputs and transient failures cannot change the dialect.
+func CustomToolUnsupported(err error) bool {
+	var r *responseError
+	if !errors.As(err, &r) || r.status != 400 {
+		return false
+	}
+	switch r.param {
+	case "tools[0].type", "tools.0.type":
+		return r.code == "unsupported_value" || r.code == "unsupported_parameter" || r.code == "invalid_value" && strings.Contains(strings.ToLower(r.message), "custom")
+	case "tools":
+		return strings.Contains(strings.ToLower(r.message), "custom") && (r.code == "unsupported_value" || r.code == "unsupported_parameter")
 	}
 	return false
 }

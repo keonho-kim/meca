@@ -1,7 +1,7 @@
 // Purpose: Include upstream browser runtime license texts in the distributed embedded application.
 // Pattern: Vite build-output adapter.
 // Usage: vite.config registers runtimeNotices; package.ts embeds its emitted text asset.
-// Related: THIRD_PARTY_NOTICES.md, webui/package.json.
+// Related: docs/THIRD_PARTY_NOTICES.md, webui/package.json.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +37,7 @@ export function runtimeNotices(): Plugin {
         }
       }
       const fallback: Record<string, string> = {
+        '@bufbuild/protobuf@2.17.0': 'protobuf-2.17.0.LICENSE',
         '@astryxdesign/core@0.7.26': 'astryx-0.7.26.LICENSE',
         '@astryxdesign/theme-neutral@0.7.26': 'astryx-0.7.26.LICENSE',
         '@stylexjs/stylex@0.19.2': 'stylex-0.19.2.LICENSE',

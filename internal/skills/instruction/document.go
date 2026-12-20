@@ -22,7 +22,7 @@ type Document struct {
 	Body     string `json:"body"`
 }
 
-// ModelContent keeps internal version metadata out of model instructions and tool replies.
+// ModelContent encodes the original guide for the journal and request context.
 func (d Document) ModelContent() ([]byte, error) {
 	return json.Marshal(struct {
 		Metadata
@@ -40,10 +40,4 @@ type ReferencePage struct {
 	NextCursor string `json:"next_cursor"`
 	Width      int    `json:"width,omitempty"`
 	Height     int    `json:"height,omitempty"`
-}
-
-// ReferenceRead identifies text already returned by one native read result.
-type ReferenceRead struct {
-	ID, Path, Revision string
-	Offset             int64
 }

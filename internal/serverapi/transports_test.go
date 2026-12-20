@@ -24,7 +24,7 @@ import (
 
 func TestTransportStreamingEffectsAndReconnect(t *testing.T) {
 	var baseline []string
-	for _, kind := range []string{"sse", "socket", "grpc", "grpc-web", "connect"} {
+	for _, kind := range []string{"sse", "sse-binary", "socket", "socket-binary", "grpc", "grpc-web", "connect"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx := deadline(t)
 			release := make(chan struct{})
@@ -144,7 +144,7 @@ func journalSignature(t *testing.T, ctx context.Context, f *fixture, session str
 }
 
 func TestTransportCancel(t *testing.T) {
-	for _, kind := range []string{"sse", "socket", "grpc"} {
+	for _, kind := range []string{"sse", "sse-binary", "socket", "socket-binary", "grpc"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx := deadline(t)
 			started := make(chan struct{})

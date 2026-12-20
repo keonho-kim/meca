@@ -14,6 +14,15 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
 
+func (e *Executor) checkFileCommand() error {
+	if id := e.Local.ActiveCommand(); id != "" {
+		return &faults.Failure{Code: diagcatalog.TeamCommandPending, Detail: diagcatalog.Text(diagcatalog.TeamYourCommandSIsStillRunning, id), Next: diagcatalog.Text(diagcatalog.TeamUseWaitCommandOrCancelCommandWith)}
+	}
+	return nil
+}
+
+func autoFile(name string) bool { return name == "write_file" || name == "edit_file" }
+
 func (e *Executor) reserve(ctx context.Context, call toolapi.Call) (*workspace.Lease, []string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
@@ -33,14 +42,8 @@ func (e *Executor) reserve(ctx context.Context, call toolapi.Call) (*workspace.L
 		// at execution, so freezing a batch cannot wait on its own pending calls.
 		return nil, nil, e.Peer.CheckUserDecision()
 	}
-	if id := e.Local.ActiveCommand(); id != "" {
-		return nil, nil, &faults.Failure{Code: diagcatalog.TeamCommandPending, Detail: diagcatalog.Text(diagcatalog.TeamYourCommandSIsStillRunning, id), Next: diagcatalog.Text(diagcatalog.TeamUseWaitCommandOrCancelCommandWith)}
-	}
 	paths, err := e.paths(call)
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := e.Peer.CheckWork(paths); err != nil {
 		return nil, nil, err
 	}
 	held, err := e.reservePaths(ctx, call, paths, false)

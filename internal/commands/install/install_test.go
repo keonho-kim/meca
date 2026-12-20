@@ -92,41 +92,16 @@ func TestReinstallRefreshesEditedPromptsAndPreservesConfig(t *testing.T) {
 	if err := os.WriteFile(session, []byte("retained session"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"same executable", "replacement executable"} {
-		t.Run(name, func(t *testing.T) {
-			if name == "replacement executable" {
-				if err := os.WriteFile(o.Executable, []byte(name), 0755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			for _, profile := range prompt.Profiles() {
-				defaults := prompt.DefaultsFor(profile)
-				for filename := range defaults.Files() {
-					if err := os.WriteFile(filepath.Join(o.Home, ".meca/prompts", string(profile), filename), []byte("Custom prompt"), 0600); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			if _, err := Install(t.Context(), o); err != nil {
-				t.Fatal(err)
-			}
-			for _, profile := range prompt.Profiles() {
-				defaults := prompt.DefaultsFor(profile)
-				for filename, expected := range defaults.Files() {
-					body, err := os.ReadFile(filepath.Join(o.Home, ".meca/prompts", string(profile), filename))
-					if err != nil || string(body) != *expected {
-						t.Fatalf("reinstall did not refresh %s/%s: %v", profile, filename, err)
-					}
-				}
-			}
-			after, err := os.ReadFile(configuration)
-			if err != nil || string(before) != string(after) {
-				t.Fatalf("reinstall changed configuration: %v", err)
-			}
-			body, err := os.ReadFile(session)
-			if err != nil || string(body) != "retained session" {
-				t.Fatalf("reinstall changed sessions: %v", err)
-			}
-		})
+	path := filepath.Join(o.Home, ".meca/prompts", string(prompt.Single), "system.md")
+	if err := os.WriteFile(path, []byte("custom prompt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(t.Context(), o); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{path: prompt.DefaultsFor(prompt.Single).System, configuration: string(before), session: "retained session"} {
+		if body, err := os.ReadFile(file); err != nil || string(body) != want {
+			t.Fatalf("unexpected contents after reinstall: %s: %v", file, err)
+		}
 	}
 }

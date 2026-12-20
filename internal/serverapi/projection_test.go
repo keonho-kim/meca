@@ -12,12 +12,27 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
+
+func TestProjectionSwarmReplay(t *testing.T) {
+	rows := []work.Assignment{
+		{ID: "first", Status: "completed", LaunchedMillis: new(int64(0)), FinishedMillis: new(int64(45)), Recipients: 1, ChangedFiles: 2},
+		{ID: "second", Status: "blocked", FinishedMillis: new(int64(45))},
+	}
+	live := event(server.Event{Assignments: &work.AssignmentUpdate{Rows: rows}})
+	reconnect := snapshot(server.Snapshot{Assignments: rows})
+	for _, view := range [][]*v1.SwarmAssignment{live.AssignmentUpdate.Rows, reconnect.Assignments} {
+		if len(view) != 2 || view[0].LaunchedMs == nil || view[0].GetFinishedMs() != 45 || view[0].Recipients != 1 || view[0].ChangedFiles != 2 || view[1].LaunchedMs != nil {
+			t.Fatal("lost assignment outcome or confused blocked and launched tasks", view)
+		}
+	}
+}
 
 func TestProjectionMasksCredentialAtTruncatedBoundary(t *testing.T) {
 	vault := &credentials.Vault{}

@@ -179,7 +179,7 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 			omit("end_line", "omit when continuing a page")
 		}
 		if end > 0 && end < start {
-			issues.Add("end_line", "at or after start_line", "before start_line")
+			issues.Add("end_line", "at or after startLine", "before startLine")
 		}
 	case "mcp":
 		if v["action"] == "list" {

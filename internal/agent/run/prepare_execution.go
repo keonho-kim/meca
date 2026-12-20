@@ -10,6 +10,7 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 type readyExecution struct {
@@ -29,7 +30,7 @@ func (s *execution) freezeExecution(ctx context.Context, call toolapi.Call) (*re
 	var op toolapi.Execution
 	err := faults.Guard(func() error {
 		var err error
-		if d := s.runner.Delegation; d != nil && (call.Name == "delegate" || call.Name == "wait" || call.Name == "stop") {
+		if d := s.runner.Delegation; d != nil && codemode.IsSwarmControl(call.Name) {
 			op, err = d.Prepare(ctx, s.runner.Scope, call)
 		} else {
 			op, err = s.runner.Tools.Prepare(ctx, s.runner.Scope, call)

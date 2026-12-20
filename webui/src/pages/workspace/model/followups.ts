@@ -12,13 +12,11 @@ import {
   startRequest,
 } from '@/pages/workspace/model/submission';
 
-type Completion = { target: Target; id: string; success: boolean };
+type Completion = { id: string; success: boolean };
 const handled = new Set<string>(),
   queued = new Set<string>(),
-  workers = new Map<string, number>(),
   editing = new Set<string>();
-let epoch = 0;
-const completions = new Map<string, Completion[]>();
+const completions = new Map<string, { events: Completion[]; running: boolean }>();
 
 export function completed(target: Target, id: string, outcome: string, errorCode: string) {
   const state = useWorkspaceStore.getState(),
@@ -26,30 +24,30 @@ export function completed(target: Target, id: string, outcome: string, errorCode
   if (state.pausedQueues[key] || (!state.queues[key]?.length && !pendingSubmission(target))) return;
   if (handled.has(id) || queued.has(id)) return;
   queued.add(id);
-  const list = completions.get(key) ?? [];
-  list.push({ target, id, success: outcome === 'completed' && !errorCode });
-  completions.set(key, list);
+  let queue = completions.get(key);
+  if (!queue) {
+    queue = { events: [], running: false };
+    completions.set(key, queue);
+  }
+  queue.events.push({ id, success: outcome === 'completed' && !errorCode });
   void drain(target);
 }
 async function drain(target: Target) {
   const key = targetKey(target);
-  if (
-    workers.get(key) === epoch ||
-    editing.has(key) ||
-    useWorkspaceStore.getState().pausedQueues[key]
-  )
+  const queue = completions.get(key);
+  if (!queue || queue.running || editing.has(key) || useWorkspaceStore.getState().pausedQueues[key])
     return;
-  workers.set(key, epoch);
-  const startedEpoch = epoch;
+  queue.running = true;
   try {
-    const list = completions.get(key) ?? [];
+    const list = queue.events;
     while (list.length) {
       const event = list[0];
       if (!event) break;
       await awaitSubmission(target);
-      if (startedEpoch !== epoch) return;
+      if (completions.get(key) !== queue) return;
       await reconcile(target, event.id);
       if (
+        completions.get(key) !== queue ||
         editing.has(key) ||
         pendingSubmission(target) ||
         useWorkspaceStore.getState().pausedQueues[key]
@@ -70,14 +68,14 @@ async function drain(target: Target) {
       const next = state.queues[key]?.[0];
       if (next) await startRequest(target, next);
     }
-    completions.delete(key);
+    if (completions.get(key) === queue) completions.delete(key);
   } catch (error) {
-    if (startedEpoch !== epoch) return;
+    if (completions.get(key) !== queue) return;
     const state = useWorkspaceStore.getState();
     state.set({ pausedQueues: { ...state.pausedQueues, [key]: true } });
     reportError(error);
   } finally {
-    if (workers.get(key) === startedEpoch) workers.delete(key);
+    queue.running = false;
   }
 }
 export function queueEditing(target: Target, value: boolean) {
@@ -103,7 +101,7 @@ export async function resumeQueue(target: Target) {
   const pausedQueues = { ...state.pausedQueues };
   delete pausedQueues[key];
   state.set({ pausedQueues });
-  if (completions.get(key)?.length) {
+  if (completions.get(key)?.events.length) {
     await drain(target);
     return;
   }
@@ -122,17 +120,9 @@ export async function resumeQueue(target: Target) {
     }
   }
 }
-export function clearFollowups() {
-  epoch++;
-  handled.clear();
-  queued.clear();
-  completions.clear();
-  editing.clear();
-  workers.clear();
-}
 export function clearFollowupsTarget(target: Target) {
   const key = targetKey(target);
-  for (const event of completions.get(key) ?? []) queued.delete(event.id);
+  for (const event of completions.get(key)?.events ?? []) queued.delete(event.id);
   completions.delete(key);
   editing.delete(key);
 }

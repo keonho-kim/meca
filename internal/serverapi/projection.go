@@ -28,7 +28,10 @@ func wireAssignments(rows []work.Assignment) []*v1.SwarmAssignment {
 	}
 	out := make([]*v1.SwarmAssignment, len(rows))
 	for i, a := range rows {
-		out[i] = &v1.SwarmAssignment{Id: a.ID, Revision: a.Revision, Mode: a.Mode, Status: a.Status, Time: a.Time, Title: a.Title, Phase: a.Phase, Tool: a.Tool, Progress: a.Progress, Updated: a.Updated, Attempt: a.Attempt, SourceTask: a.SourceTask, Author: a.Author, Notify: a.Notify}
+		out[i] = &v1.SwarmAssignment{Id: a.ID, Slot: a.Slot, Revision: a.Revision, Mode: a.Mode, Status: a.Status, Time: a.Time, Title: a.Title, Phase: a.Phase, Tool: a.Tool, Progress: a.Progress, Updated: a.Updated, Attempt: a.Attempt, SourceTask: a.SourceTask, Author: a.Author, Notify: a.Notify,
+			QueuedMs: a.QueuedMillis, LaunchedMs: a.LaunchedMillis, FinishedMs: a.FinishedMillis,
+			Recipients: a.Recipients, ChangedFiles: a.ChangedFiles,
+		}
 	}
 	return out
 }

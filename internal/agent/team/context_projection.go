@@ -7,8 +7,8 @@ package team
 import (
 	"slices"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	model "github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
 )
 

@@ -6,7 +6,6 @@ package serverapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -32,8 +31,7 @@ func TestHostRPC(t *testing.T) {
 				options = append(options, connecthttp.WithGRPCWeb())
 			}
 			client := mecav1connect.NewHostServiceClient(connect.NewClient(connecthttp.NewTransport(&http.Client{Transport: bearerTransport{base: wire.http.Transport}}, wire.url, options...)))
-			body, _ := json.Marshal(host.Registration{Protocol: host.Protocol, App: "rpc", Version: "v1"})
-			registered, err := client.RegisterHost(t.Context(), &v1.HostRegistration{RegistrationJson: body})
+			registered, err := client.RegisterHost(t.Context(), &v1.HostRegistration{Manifest: &v1.HostManifest{Protocol: host.Protocol, App: "rpc", Version: "v1", Models: []*v1.HostModel{{Ref: "chat", Source: "synthetic", Streaming: true, Info: &v1.HostModelInfo{Id: "example-model", ContextWindow: 32768}}}}})
 			if err != nil {
 				t.Fatal(err)
 			}

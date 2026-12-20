@@ -1,13 +1,13 @@
 // Purpose: Resolve public record identity and size without loading referenced bodies.
 // Pattern: Narrow SQLite projection.
 // Usage: Reply validation and compaction references query the owning public session.
-// Related: internal/agent/team/channel/message.go, internal/storage/sqlite/team_messages.go.
+// Related: internal/agent/channel/message.go, internal/storage/sqlite/team_messages.go.
 package sqlite
 
 import (
 	"context"
 
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 )
 
 func (s *Store) TeamMessageMetadata(ctx context.Context, sequence int64) (channel.Metadata, error) {

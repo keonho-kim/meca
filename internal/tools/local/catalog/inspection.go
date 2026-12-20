@@ -17,7 +17,7 @@ func ParallelRead(name string) bool {
 }
 
 func pageCursor() tool.Parameter {
-	return tool.Parameter{Name: "cursor", Kind: tool.Text, MaxBytes: 64, Description: "Pass the latest next_cursor to continue. Omit for the first page."}
+	return tool.Parameter{Name: "cursor", Kind: tool.Text, MaxBytes: 64, Description: "For a new script only, resume with the last value.nextCursor."}
 }
 
 func inspectionSpecifications() []Specification {
@@ -28,9 +28,9 @@ func inspectionSpecifications() []Specification {
 		return tool.Parameter{Name: name, Kind: tool.Integer, Min: min, Max: max}
 	}
 	return []Specification{
-		{"read_file", "Reading", "Read one UTF-8 file. A missing path returns status=missing without throwing. Lines are one-based and inclusive. To continue, pass the same path and cursor without line numbers.", []tool.Parameter{
+		{"read_file", "Reading", "Read one UTF-8 file. A missing path returns status=missing without throwing. Lines are one-based and inclusive. Iterate the result for lines within the range.", []tool.Parameter{
 			filePath(), number("start_line", 1, 1<<31-1), number("end_line", 1, 1<<31-1), cursor,
 		}, policy.Read},
-		{"list_directory", "Listing", "List one directory (default project root, 100 entries). A missing directory returns status=missing. Continue with the same path and cursor.", []tool.Parameter{path, cursor, number("limit", 1, 1000)}, policy.Read},
+		{"list_directory", "Listing", "List one directory (default project root, 100 entries). A missing directory returns status=missing. Iterate the result for all entries.", []tool.Parameter{path, cursor, number("limit", 1, 1000)}, policy.Read},
 	}
 }

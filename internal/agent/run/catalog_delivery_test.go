@@ -112,8 +112,15 @@ func TestCatalogDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			def := wireDeclaration(wire["tools"], code.Name)
-			if !strings.Contains(code.Description, "sample-server") || def["description"] != code.Description || !strings.Contains(wireInstructions(wire), "fixture policy") {
+			description, _ := def["description"].(string)
+			if !strings.Contains(code.Description, "sample-server") || !strings.HasSuffix(description, code.Description) || !strings.Contains(wireInstructions(wire), "fixture policy") {
 				t.Fatal("provider lost the policy or changed the executable catalog")
+			}
+			if provider.Kind == connection.OpenAI {
+				if def["type"] != "custom" || def["parameters"] != nil {
+					t.Fatal("expected raw code input")
+				}
+				return
 			}
 			props, _ := wireSchema(def)["properties"].(map[string]any)
 			input, _ := props["code"].(map[string]any)

@@ -5,6 +5,7 @@
 
 import type { CommandJson } from '@/shared/api';
 import { nativeJSON, nativeRequest, readNativeJSON } from '@/shared/api/http';
+import { binaryMedia } from '@/shared/api/protobuf';
 import {
   type CommandResult,
   commandResult,
@@ -21,6 +22,7 @@ export async function call<C extends CommandJson>(
   const expected = commandResult(operation),
     id = crypto.randomUUID();
   const { response, body } = await nativeJSON('/v1/command', {
+    headers: { Accept: binaryMedia },
     method: 'POST',
     json: {
       ...operation,

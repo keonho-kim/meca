@@ -1,7 +1,7 @@
 // Purpose: Preserve horizontal public feedback while routing attention independently of ownership and visibility.
 // Pattern: Deterministic room contract tests.
 // Usage: go test -race ./internal/agent/team -run TestDiscussion.
-// Related: internal/agent/team/discussion.go, internal/agent/team/channel/attention.go.
+// Related: internal/agent/team/discussion.go, internal/agent/channel/attention.go.
 package team
 
 import (
@@ -35,8 +35,12 @@ func TestDiscussionIsPublicAndDoesNotAssignWork(t *testing.T) {
 		t.Fatal("feedback assigned work, changed a proposal or started a session")
 	}
 	public, err := arjun.Inbox(r.ctx)
-	if err != nil || len(public.Messages) != 1 || public.Reconsider || !strings.Contains(public.Messages[0].Content, "423") {
-		t.Fatal("unmentioned peer lost visibility or was forced to reason", public, err)
+	if err != nil || len(public.Messages) != 0 || public.Reconsider || public.Cursor != sequence {
+		t.Fatal("directed feedback interrupted another peer", public, err)
+	}
+	notes, _, err := arjun.ReadMessages(r.ctx, work.Sequence)
+	if err != nil || len(notes) != 1 || !strings.Contains(notes[0].Text, "423") {
+		t.Fatal("feedback missing from public history", notes, err)
 	}
 	addressed, err := hana.Inbox(r.ctx)
 	if err != nil || !addressed.Reconsider || len(addressed.Messages) != 1 {

@@ -7,8 +7,8 @@ package team
 import (
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func (p *Peer) Emit(event runrecord.Event) error {

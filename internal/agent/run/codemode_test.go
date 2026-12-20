@@ -18,7 +18,6 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
 func codeCall(code string) string {
@@ -28,7 +27,7 @@ func codeCall(code string) string {
 }
 
 func TestCodeComposesToolsAndRetainsOriginalsOutsideModelContext(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`const r = await tools.inspect_fixture({path:"a"}); await tools.write("b",(r as {selected:string}).selected); return {written:"b"};`), "Done"}}
+	g := &generator{replies: []string{codeCall(`const r = await tools.inspect_fixture({path:"a"}); await tools.write("b",(r.value as {selected:string}).selected); return {written:"b"};`), "Done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"selected":"chosen","unneeded":"private-large-intermediate"}`)}}}
 	j := &journal{}
 	r := fixture(g, e, j)
@@ -172,29 +171,6 @@ func TestCodeCannotPersistOrExecuteSynthesizedCredential(t *testing.T) {
 	}{j.messages, j.events})
 	if strings.Contains(string(body), "provider-secret") {
 		t.Fatal("code return leaked a protected credential")
-	}
-}
-
-func TestCodeCanUseSkillResultsWhilePreservingModelGuidance(t *testing.T) {
-	doc := instruction.Document{Metadata: instruction.Metadata{ID: "project:guide", Name: "guide", Source: "project", Description: "Instructions"}, Revision: strings.Repeat("a", 64), Body: "Review the new guidance."}
-	body, _ := json.Marshal(doc)
-	ref := &instruction.ReferenceRead{ID: doc.ID, Path: "rules.md", Revision: "revision"}
-	g := &generator{replies: []string{codeCall(`
-		const [doc, , ref] = await Promise.all([tools.inspect_fixture({path:"guide"}), tools.write("a","submitted"), tools.inspect_fixture({path:"rules.md"})]);
-		return [(doc as {name:string}).name, ref];
-	`), "Read the new guidance"}}
-	e, j := &executor{outcomes: []toolapi.Result{
-		{Content: body, Skill: &doc},
-		{Content: json.RawMessage(`{"ok":true}`)},
-		{Content: json.RawMessage(`{"text":"Review the reference.\u003c"}`), SkillFile: ref},
-	}}, &journal{}
-	result, err := fixture(g, e, j).Run(t.Context(), "read instructions", emit)
-	if err != nil || result.HadToolFailure || e.executed != 3 || callText(e.calls[1], "path") != "a" {
-		t.Fatalf("effects=%d result=%+v err=%v", e.executed, result, err)
-	}
-	report := latestCodeOutput(g.requests[1])
-	if !strings.Contains(report, `"result":["guide",`) || strings.Count(report, doc.Body) != 1 || strings.Count(report, "Review the reference.") != 1 {
-		t.Fatal("the return value and skill instructions should reach the next decision once", report)
 	}
 }
 

@@ -75,7 +75,18 @@ func (s *execution) modelIdleTimeout() time.Duration {
 	return time.Duration(s.limits.MaxModelSeconds) * time.Second
 }
 
+func (s *execution) decisionUpdate() bool {
+	b := s.runner.Board
+	// A sibling report is evidence, not a replacement for a prepared instruction.
+	return b.Urgent() || b.Shared() && b.Task == 0 && b.Unread() || s.runner.Delegation != nil && s.runner.Delegation.Ready()
+}
+
 func (s *execution) preparedCurrent(ctx context.Context, decision decisionRequest) (bool, error) {
+	// Fold reports that arrived while waiting for a slot into this decision.
+	// Once generation begins, only a child instruction supersedes effects.
+	if s.decisionUpdate() {
+		return false, nil
+	}
 	if decision.prepared.Send == nil && s.runner.AcquireModel == nil {
 		return true, nil
 	}
@@ -107,11 +118,18 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 	if err = s.acquireModel(ctx); err != nil {
 		return
 	}
+	// A queued generation may have missed new instructions or the last
+	// settlement. Avoid building a request that cannot be sent.
+	if s.decisionUpdate() {
+		s.releaseModel()
+		return reply, true, nil
+	}
 	release := func() { d.close(); s.releaseModel() }
 	defer release()
 	started := time.Now()
 	err = s.prepareAgentRequest(ctx, draft.continuation, d)
 	s.statistics.AddTiming(0, time.Since(started))
+	s.traceSwarm(ctx, "request_prepared", "duration_ms", time.Since(started).Milliseconds())
 	if err == nil {
 		current, cause := s.preparedCurrent(ctx, *d)
 		if cause != nil || !current || s.dropOptionalCatalog(d.prepared.Budget) {

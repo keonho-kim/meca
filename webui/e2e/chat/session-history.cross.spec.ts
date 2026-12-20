@@ -4,7 +4,15 @@
 // Related: cmd/meca/ui_browser_test.go, webui/src/pages/workspace/ui/navigation/session-list.tsx.
 
 import { expect, type Response } from '@playwright/test';
-import { connectBrowser, create, required, rpc, test, workspaceButton } from '#e2e/fixture';
+import {
+  connectBrowser,
+  create,
+  readReply,
+  required,
+  rpc,
+  test,
+  workspaceButton,
+} from '#e2e/fixture';
 
 const archiveTest = test.extend({ archive: true });
 
@@ -47,7 +55,7 @@ test('conversation paging keeps focus and reopened conversations retain their de
       !!response.request().postDataJSON()?.listSessions.cursor
   );
   await group.getByRole('button', { name: '이전 이력 더 보기', exact: true }).click();
-  expect((await (await next).json()).error).toBeUndefined();
+  expect((await readReply(await next)).error).toBeUndefined();
   const list = group.getByRole('group', { name: '대화 목록', exact: true });
   const first = list.getByRole('link').first();
   const href = await first.evaluate((node) => {

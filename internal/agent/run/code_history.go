@@ -20,22 +20,22 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-func (s *execution) history(ctx context.Context, ref, cursor string, budget int, q board.Query) (string, error) {
+func (s *execution) history(ctx context.Context, ref, cursor string, budget int, q board.Query) ([]byte, error) {
 	reader, ok := s.runner.Journal.(tool.HistoryReader)
 	if !ok || s.runner.NewChunkMask == nil || s.runner.Redact == nil {
-		return "", fault.Errorf(diag.HistoryUnavailable)
+		return nil, fault.Errorf(diag.HistoryUnavailable)
 	}
 	version := 0
 	if s.runner.RedactionVersion != nil {
 		version = s.runner.RedactionVersion()
 	}
-	var body string
+	var body []byte
 	if ref == "" {
 		var before int64
 		if cursor != "" {
 			n, err := strconv.ParseInt(cursor, 10, 64)
 			if err != nil || n <= 0 {
-				return "", fault.Errorf(diag.HistoryCursor)
+				return nil, fault.Errorf(diag.HistoryCursor)
 			}
 			before = n
 		}
@@ -47,7 +47,10 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			page, err = reader.ListToolOutputs(ctx, s.runner.Session, before)
 		}
 		if err != nil {
-			return "", fault.Errorf(diag.HistoryUnavailable)
+			return nil, fault.Errorf(diag.HistoryUnavailable)
+		}
+		if page.Items == nil {
+			page.Items = []tool.HistoryItem{}
 		}
 		for i := range page.Items {
 			item := &page.Items[i]
@@ -56,37 +59,43 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			item.Tool = s.runner.Redact(codemode.PublicName(item.Tool))
 		}
 		for {
-			data, err := json.Marshal(page)
+			data, err := json.Marshal(codemode.OK(struct {
+				Entries []tool.HistoryItem `json:"entries"`
+				Next    string             `json:"nextCursor,omitempty"`
+			}{page.Items, page.Next}))
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if len(data) <= budget {
-				body = string(data)
+				body = data
 				break
 			}
 			n := len(page.Items) / 2
 			if n == 0 {
-				return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+				return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 			}
 			page.Items, page.Next = page.Items[:n], strings.TrimPrefix(page.Items[n-1].Ref, board.RefPrefix)
 		}
 	} else {
 		key, shared := strings.CutPrefix(ref, board.RefPrefix)
+		if !shared {
+			key = strings.TrimPrefix(key, "r")
+		}
 		seq, err := strconv.ParseInt(key, 10, 64)
 		if err != nil || seq <= 0 {
-			return "", fault.Errorf(diag.HistoryCursor)
+			return nil, fault.Errorf(diag.HistoryCursor)
 		}
 		prefix := ref + ":" + strconv.Itoa(version) + ":"
 		space := min(budget, maxTextPage) - len(pagePrefix) - len(pageCursor) - len(pageEnd) - len(prefix) - len(strconv.Itoa(math.MaxInt))
 		if space < 6 {
-			return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 		}
 		page := historyWindow{budget: budget, capacity: space, redact: s.runner.Redact}
 		if cursor != "" {
 			raw, ok := strings.CutPrefix(cursor, prefix)
 			offset, err := strconv.Atoi(raw)
 			if !ok || err != nil || offset <= 0 {
-				return "", fault.Errorf(diag.HistoryCursor)
+				return nil, fault.Errorf(diag.HistoryCursor)
 			}
 			page.start = offset
 			if s.historyCursor == cursor && s.runner.RedactionVersion != nil {
@@ -97,26 +106,26 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 		if c := s.runner.Board; shared && c != nil {
 			err = c.Store.ReadPost(ctx, c.Actor, seq, &page, s.runner.NewChunkMask)
 		} else if shared {
-			return "", fault.Errorf(diag.HistoryUnavailable)
+			return nil, fault.Errorf(diag.HistoryUnavailable)
 		} else {
 			err = reader.StreamToolOutput(ctx, s.runner.Session, seq, &page, s.runner.NewChunkMask)
 		}
 		if err != nil {
 			if errors.Is(err, io.ErrShortBuffer) {
-				return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+				return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 			}
-			return "", fault.Errorf(diag.HistoryUnavailable)
+			return nil, fault.Errorf(diag.HistoryUnavailable)
 		}
 		body, err = page.finish(prefix)
 		if err == nil && page.position.Offset > 0 && s.runner.RedactionVersion != nil && s.runner.RedactionVersion() == version {
 			s.historyCursor, s.historyPosition = page.next, page.position
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	if s.runner.RedactionVersion != nil && version != s.runner.RedactionVersion() {
-		return "", fault.Errorf(diag.HistoryCursor)
+		return nil, fault.Errorf(diag.HistoryCursor)
 	}
 	return body, nil
 }

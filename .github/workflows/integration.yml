@@ -28,8 +28,11 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Bundle TypeScript and native search executables
+      - name: Bundle TypeScript, workerd and native search executables
         run: go -C devtools run ./cmd/tsbundle
+
+      - name: Check Go reachability for the native release target
+        run: sh scripts/test/check.sh deadcode
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -81,9 +84,8 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Bundle TypeScript and native search executables
+      - name: Bundle TypeScript, workerd and native search executables
         run: go -C devtools run ./cmd/tsbundle
 
       - name: Verify isolated clipboard and installation recovery
         run: python3 scripts/test/integration.py linux
-

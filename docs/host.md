@@ -20,6 +20,8 @@ MECA_TOKEN="$(cat ~/.meca/server.token)" bun run --cwd examples/host mock
 
 The [mock](../examples/host/mock.ts) provides a fixed model response. Select app `example`, reference `chat`, version `v1` and model ID `example-model`. Use the [TypeScript client](../examples/host/client.ts) as a reference for registration and replies.
 
+After registration, [select the model](#model-selection-and-request-context), [create a conversation and start a task](server.md#common-commands). Watch public task events for progress. Keep the private host subscription open to answer calls.
+
 ## Ownership and authentication
 
 Start the [server](server.md#startup) with the host flag. Supply its current Bearer token to the trusted application. WebUI cookies cannot register a host. The app receives only calls routed to it. An unavailable external tool fails without falling back to a local command.
@@ -27,6 +29,8 @@ Start the [server](server.md#startup) with the host flag. Supply its current Bea
 ## Registration and protocol
 
 Register an immutable model or tool catalog, then subscribe to private events before submitting work. See the [wire contract](../api/meca/v1/host.proto) for the envelope fields. Use a new catalog version for changed definitions. Keep the returned connection ID for this connection only.
+
+Use `HostRegistration.manifest` for the protocol, app, version, key, optional replacement and model descriptors. Supply app-defined tools as a JSON array in `toolsJson` (Base64 in Protobuf JSON). A registration may instead supply `registrationJson` for the entire manifest. Combining the two forms is invalid. The private POST endpoints accept Protobuf binary and JSON. Request a binary success reply with `Accept: application/protobuf`. Host events on SSE use JSON.
 
 | Identifier | Meaning |
 | --- | --- |
@@ -83,11 +87,13 @@ Payloads are UTF-8 JSON. The [registry](../internal/host/contracts.go), [model a
 | --- | --- | --- |
 | `model.prepare` | `ModelRef`, lossless `Request` | `Ref`, `Budget` (`Window`, `InputTokens`, `OutputTokens`), `InputSource` |
 | `model.generate` | `Ref` | Serial model events ending with `Done=true` |
-| `model.tokens` | `ModelRef`, `Model`, `Before`, `After` | `Before`, `After` token counts, without generation |
+| `model.tokens` | `ModelRef`, `Model`, `Before`, `After` | `Before`, `After` token counts without generation, only when the host advertises `tokenComparison` |
 | `tool.prepare` | Frozen `Call`, `Scope`, request `Context`, `Binding` | `Ref`, echoed `Binding`, `Revision`, `Preparation` |
 | `tool.execute` | Frozen `Prepared`, same `Call` | Echoed `Ref`, `Binding`, normalized `Result` |
 | `cancel` | Call ID in the envelope | Cancel owned work and collect actual partial effects |
 | `release` | Preparation reference in the envelope's call-ID field | Release unused preparation resources |
+
+A host can advertise `tokenComparison` when it can count both representations for the selected model. MECA can then compare [lossless JSON representations](codemode.md#automatic-previews) without generating a response. Leave the capability unset if the host cannot count tokens.
 
 ## Effects and cleanup
 

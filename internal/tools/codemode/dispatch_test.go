@@ -13,7 +13,28 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
 
-func replyScript(reply func(context.Context, []Call) ([]Reply, error)) Dispatch {
+type scriptedReplies func(context.Context, []Call) ([]Reply, error)
+
+func nativeScript(reply scriptedReplies) Dispatch {
+	return replyScript(func(ctx context.Context, calls []Call) ([]Reply, error) {
+		replies, err := reply(ctx, calls)
+		if err != nil {
+			return nil, err
+		}
+		for i, c := range calls {
+			if len(replies[i].Value) == 0 {
+				continue
+			}
+			replies[i].Value, err = ModelOutput(c.Name, replies[i].Value)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return replies, nil
+	})
+}
+
+func replyScript(reply scriptedReplies) Dispatch {
 	return func(ctx context.Context, calls []Call, deliver Deliver) error {
 		for len(calls) != 0 {
 			replies, err := reply(ctx, calls)
@@ -80,14 +101,14 @@ func TestMixedParallelResults(t *testing.T) {
 	const program = `const rows = await Promise.all([tools.read("a"), tools.read("b"), tools.shell("pwd")]);`
 	code := program + `
         const [a, b] = rows;
-        const files = [a,b].map(({path, content}) => path + content);
+        const files = [a,b].map(({value:{path, text}}) => path + text);
         const outputs = [];
-        for (const row of rows) {
-            if ("stdout" in row) outputs.push(row.stdout.trim());
+        for (const {value} of rows) {
+            if ("stdout" in value) outputs.push(value.stdout.trim());
         }
-        return {files, outputs, statuses: rows.map(row => row.status)};`
+        return {files, outputs, statuses: rows.map(({status}) => status)};`
 	runs := 0
-	result, err := (Program{Code: code}).Run(t.Context(), defs, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+	result, err := (Program{Code: code}).Run(t.Context(), defs, nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
 		runs++
 		if len(calls) != 3 {
 			t.Fatal("expected one parallel batch", calls)
@@ -98,7 +119,7 @@ func TestMixedParallelResults(t *testing.T) {
 			{Value: json.RawMessage(`{"status":"exited","exit_code":0,"stdout":"/dir\n"}`)},
 		}, nil
 	}))
-	if err != nil || runs != 1 || string(result.Value) != `{"files":["a1","b2"],"outputs":["/dir"],"statuses":["ok","ok","exited"]}` {
+	if err != nil || runs != 1 || string(result.Value) != `{"files":["a1","b2"],"outputs":["/dir"],"statuses":["ok","ok","ok"]}` {
 		t.Fatal(runs, string(result.Value), err)
 	}
 	for _, unsafe := range []string{
@@ -125,16 +146,17 @@ func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
 		}
 	}
 	result, err := (Program{Code: `
- const [first,second]=await Promise.all([tools.read("a"),tools.read("b")]);
- const job=await tools.shell("run",{background:true});
- const kept=await tools.command({action:"keep",id:job.id});
- const [row]=(await tools.command({action:"list"})).items;
- if (row.id!==kept.id) throw Error("inconsistent process ID");
- await tools.command({action:"status",id:row.id});
- await tools.command({action:"stop",id:row.id});
+ const [{value:first},{value:second}]=await Promise.all([tools.read("a"),tools.read("b")]);
+ const {value:job}=await tools.shell("run",{background:true});
+ const {value:kept}=await tools.command({action:"keep",id:job.id});
+ const {value:commands}=await tools.command({action:"list"});
+ const [id]=Object.keys(commands);
+ if (id!==kept.id) throw Error("inconsistent process ID");
+ await tools.command({action:"status",id});
+ await tools.command({action:"stop",id});
  await tools.browser({action:"open",path:"a.html"});
- const page=await tools.browser({action:"snapshot"});
- return [first.content,second.content,page.content];`}).Run(t.Context(), defs, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+ const {value:page}=await tools.browser({action:"snapshot"});
+ return [first.text,second.text,page.text];`}).Run(t.Context(), defs, nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
 		replies := make([]Reply, len(calls))
 		for i, c := range calls {
 			var args map[string]any
@@ -148,9 +170,9 @@ func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
 				if args["wait_seconds"] != float64(0) {
 					t.Fatal("service did not return immediately")
 				}
-				replies[i].Value = json.RawMessage(`{"id":"job","status":"running"}`)
+				replies[i].Value = json.RawMessage(`{"command_id":"job","status":"running"}`)
 			case "list_command_runs":
-				replies[i].Value = json.RawMessage(`{"items":[{"id":"job"}]}`)
+				replies[i].Value = json.RawMessage(`{"runs":[{"command_id":"job","command":"run","status":"running"}]}`)
 			case "keep_command", "wait_command", "cancel_command":
 				if c.Name == "wait_command" && args["wait_seconds"] != float64(0) {
 					t.Fatal("status must poll")
@@ -158,7 +180,7 @@ func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
 				if args["command_id"] != "job" || args["action"] != nil {
 					t.Fatal("bad process arguments", c.Name, args)
 				}
-				replies[i].Value = json.RawMessage(`{"id":"job","status":"running","kept":true}`)
+				replies[i].Value = json.RawMessage(`{"command_id":"job","status":"running","kept":true}`)
 			case "browser_action":
 				if args["action"] != "open" || args["path"] != "a.html" {
 					t.Fatal(args)

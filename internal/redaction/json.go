@@ -6,7 +6,7 @@ package redaction
 
 import (
 	"encoding/json"
-
+	"encoding/json/jsontext"
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -48,6 +48,8 @@ func RedactJSON(body []byte, redact func(string) string) ([]byte, error) {
 // Callers validate the complete JSON first. Unescaped strings need no second
 // JSON parser; escaped strings retain encoding/json's Unicode semantics.
 func walkJSONStrings(body []byte, visit func(start, end int, value string) error) error {
+	// Keep encoding/json semantics for unpaired surrogates. Reuse the decoder buffer for normal escaped text.
+	var scratch []byte
 	for i := 0; i < len(body); i++ {
 		if body[i] != '"' {
 			continue
@@ -64,7 +66,11 @@ func walkJSONStrings(body []byte, visit func(start, end int, value string) error
 		}
 		var value string
 		if escaped {
-			if err := json.Unmarshal(body[start:i+1], &value); err != nil {
+			var err error
+			scratch, err = jsontext.AppendUnquote(scratch[:0], body[start:i+1])
+			if err == nil {
+				value = string(scratch)
+			} else if err = json.Unmarshal(body[start:i+1], &value); err != nil {
 				return err
 			}
 		} else {

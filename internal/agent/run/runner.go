@@ -7,7 +7,7 @@ package run
 import (
 	"context"
 
-	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -24,13 +24,11 @@ import (
 // Delegation owns the Swarm parent's bounded delegation and child guidance.
 type Delegation interface {
 	toolapi.CallArgumentValidator
-	Submitted() bool
 	Pending() bool
 	Ready() bool
 	BindParent(context.Context) (context.Context, func())
 	CheckParent(toolapi.Call, toolapi.Preparation) error
-	CanInvestigate() bool
-	Definitions() []toolapi.Definition
+	ParentTools(available []toolapi.Definition, previous bool) (tools []toolapi.Definition, initial bool)
 	Await(context.Context) (string, error)
 	Close()
 	Prepare(context.Context, policy.Scope, toolapi.Call) (toolapi.Execution, error)
@@ -38,7 +36,7 @@ type Delegation interface {
 }
 
 type Runner struct {
-	Board                    *board.Client
+	Board                    *channel.Client
 	Meter                    *usage.Request
 	EncodingBudget           EncodingBudget
 	Images                   []media.Image

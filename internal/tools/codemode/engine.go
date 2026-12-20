@@ -1,212 +1,248 @@
-// Purpose: Execute compiled TypeScript in an isolated QuickJS VM and resume it after each committed host result.
-// Pattern: Serial interpreter driver with an explicit host I/O boundary.
-// Usage: Agent execution calls Run and owns every effect through Dispatch.
-// Related: internal/tools/codemode/runtime.go, internal/tools/codemode/compile.go.
+// Purpose: Run TS7 output in a request-owned workerd process with a checked effect boundary.
+// Pattern: Serialized turn exchange with concurrent Go operations.
+// Usage: Dispatch settles each committed call and receives newly ready work.
+// Related: internal/tools/codemode/runtime.go, internal/tools/codemode/worker.js.
 package codemode
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 	"unicode/utf8"
 
-	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/coder/websocket"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
-	"modernc.org/quickjs"
+	"github.com/keonho-kim/meca/internal/tools/codemode/workerd"
 )
 
-// Run executes an async function body. Only Dispatch can perform host effects.
-func (p Program) Run(ctx context.Context, definitions []toolapi.Definition, dispatch Dispatch) (result Result, err error) {
+type operation struct {
+	ID, Index    int
+	Kind, Body   string
+	Args         []any
+	Continuation bool
+}
+type turn struct {
+	Calls                                         []operation
+	Output                                        [][]any
+	Done, Failed, Rejected, Unresolved, Unawaited bool
+	Kind, Error, Stack                            string
+	Value                                         *string
+}
+type response struct {
+	ID    int    `json:"id"`
+	Value any    `json:"value"`
+	Error string `json:"error,omitempty"`
+	Tool  bool   `json:"tool,omitempty"`
+}
+
+type session struct {
+	observe   func(string, json.RawMessage) error
+	worker    *workerd.Process
+	defs      []tool.Definition
+	active    map[int]bool
+	handlers  map[string]func([]any) (any, error)
+	result    *Result
+	output    output
+	remaining time.Duration
+	done      bool
+	last      int
+}
+
+func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispatch) (result Result, err error) {
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	compiled, problem, err := compile(ctx, p.Code, definitions, p.Publish != nil)
+	compiled, problem, err := compile(ctx, p.Code, defs, p.Role)
 	if err != nil {
 		return Result{Problem: problem}, err
 	}
-	release, err := processmemory.AcquireCode(ctx, HeapBytes)
+	release, err := processmemory.AcquireCode(ctx, processmemory.IsolateBytes)
 	if err != nil {
 		return result, err
 	}
 	defer release()
-	vm, err := quickjs.NewVM()
+	w, err := workerd.Start(ctx, workerModule, compiled.Js, processmemory.IsolateBytes)
 	if err != nil {
-		return result, runtimeError(err)
-	}
-	defer func() {
-		if closeErr := vm.Close(); closeErr != nil {
-			err = errors.Join(err, closeErr)
+		if ctx.Err() != nil {
+			return result, ctx.Err()
 		}
-	}()
-	vm.SetMemoryLimit(HeapBytes)
-	vm.SetMaxStackSize(256)
-	vm.SetCanBlock(false)
-	stopped := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() { vm.Interrupt(); close(stopped) })
-	defer func() {
-		if !stop() {
-			<-stopped
-		}
-	}()
-	r := &runtime{ctx: ctx, vm: vm, remaining: MaxEvaluationTime, directory: p.Directory, agentName: p.AgentName, shared: p.Publish != nil}
-	r.output.redact = p.Redact
-	defer func() { result.Console = r.output.encode(MaxResultBytes - len(result.Value)) }()
-	defer r.close()
-	if err := vm.RegisterHostFunc("__mecaHistory", p.History.binding(ctx, &result.History)); err != nil {
-		return result, runtimeError(err)
+		return result, fault.New(diag.ExecutionFailed, diag.CodeWorkerStart, err)
 	}
-	if p.Publish != nil {
-		if err := vm.RegisterHostFunc("__mecaPost", p.Publish.binding(ctx)); err != nil {
-			return result, runtimeError(err)
-		}
+	defer w.Close()
+	w.SetReadLimit(4 * MaxArgumentBytes)
+	s := session{worker: w, observe: p.Observe, defs: defs, result: &result, remaining: MaxEvaluationTime, active: make(map[int]bool),
+		handlers: map[string]func([]any) (any, error){"catalog": lookup(defs, p.Role), "history": p.History.binding(ctx, &result.History)}}
+	if p.Channel != nil {
+		s.handlers["swarm"] = p.Channel.binding(ctx, p.Role)
 	}
-	if err := r.install(definitions); err != nil {
+	s.output.redact = p.Redact
+	defer func() { result.Console = s.output.encode(MaxResultBytes - len(result.Value)) }()
+	calls, err := s.advance(ctx, p.options(defs))
+	if err != nil || s.done {
 		return result, err
 	}
-	var promise quickjs.Value
-	err = r.step(func() error {
-		fn, err := vm.EvalValue(compiled, quickjs.EvalGlobal)
-		if err != nil {
-			return err
-		}
-		defer fn.Free()
-		promise, err = fn.CallValue(quickjs.UndefinedValue, *r.tools)
-		return err
-	})
-	if err != nil {
-		return result, err
-	}
-	defer promise.Free()
-	var settled bool
-	var rejected error
-	observer, err := promise.Then(func(value quickjs.Value) {
-		settled = true
-		result.Defined = !value.IsUndefined()
-		if !result.Defined {
-			result.Value = json.RawMessage(`null`)
-			return
-		}
-		encoded, err := r.serialize.Call(quickjs.UndefinedValue, value)
-		if err != nil {
-			rejected = err
-			return
-		}
-		text, ok := encoded.(string)
-		if !ok {
-			rejected = faults.New(diag.InvalidArgument, diag.CodeInvalidResult, "unsupported value")
-			return
-		}
-		result.Value = json.RawMessage(text)
-		if rejected == nil && !json.Valid(result.Value) {
-			rejected = faults.New(diag.InvalidArgument, diag.CodeInvalidResult, "unsupported value")
-		}
-		if len(result.Value) > MaxResultBytes {
-			result.Value = nil
-			rejected = faults.New(diag.ResourceExhausted, diag.CodeResourceLimit, "returned JSON size")
-		}
-	}, func(value quickjs.Value) {
-		settled = true
-		if result.Calls > 0 {
-			propagated, err := r.isToolError.Call(quickjs.UndefinedValue, value)
-			if err != nil {
-				rejected = err
-				return
-			}
-			result.ToolRejected = propagated == true
-		}
-		ex := quickjs.ErrorFromValue(value)
-		if !result.ToolRejected {
-			kind := "Error"
-			switch ex.Name {
-			case "TypeError", "ReferenceError", "RangeError", "SyntaxError":
-				kind = ex.Name
-			}
-			result.Problem = &Problem{Phase: "javascript", Kind: kind}
-			result.Problem.frame(ex.Stack)
-		}
-		rejected = ex
-	})
-	if err != nil {
-		return result, runtimeError(err)
-	}
-	defer observer.Free()
-	advance := func() ([]Call, error) {
-		if err := r.drain(&rejected); err != nil {
-			return nil, err
-		}
-		if settled {
-			if len(r.active) != 0 && rejected == nil {
-				return nil, faults.New(diag.FailedPrecondition, diag.CodeUnawaited)
-			}
-			return nil, runtimeError(rejected)
-		}
-		if len(r.active) == 0 {
-			return nil, faults.New(diag.FailedPrecondition, diag.CodeUnresolved)
-		}
-		pending := r.pending
-		r.pending = nil
-		result.Calls += len(pending)
-		return pending, nil
-	}
-	calls, err := advance()
-	if err != nil || settled {
-		return result, err
-	}
-	if dispatch == nil {
-		return result, faults.New(diag.FailedPrecondition, diag.CodeInvalidBridge)
+	if dispatch == nil || len(calls) == 0 {
+		return result, fault.New(diag.FailedPrecondition, diag.CodeInvalidBridge)
 	}
 	err = dispatch(ctx, calls, func(id int, reply Reply) ([]Call, error) {
-		if !r.active[id] {
-			return nil, faults.New(diag.Internal, diag.CodeDispatchMismatch)
+		if !s.active[id] || s.done {
+			return nil, fault.New(diag.Internal, diag.CodeDispatchMismatch)
 		}
-		delete(r.active, id)
-		if len(reply.Value) == 0 {
-			reply.Value = json.RawMessage(`null`)
-		}
+		delete(s.active, id)
 		if len(reply.Value) > MaxToolResultBytes {
-			return nil, faults.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool result size")
+			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool result size")
 		}
-		if err := r.step(func() error {
-			_, err := r.deliver.Call(quickjs.UndefinedValue, id, string(reply.Value), reply.Error)
-			return err
-		}); err != nil {
-			return nil, err
+		// The journal and bounded observation already own a discarded result.
+		if compiled.ObserveOnly && reply.Error == "" {
+			reply.Value = nil
 		}
-		return advance()
+		return s.advance(ctx, []response{{ID: id, Value: reply.Value, Error: reply.Error, Tool: true}})
 	})
-	if err == nil && (!settled || len(r.active) != 0) {
-		err = faults.New(diag.Internal, diag.CodeDispatchMismatch)
+	if err == nil && (!s.done || len(s.active) > 0) {
+		err = fault.New(diag.Internal, diag.CodeDispatchMismatch)
 	}
 	return result, err
 }
 
-func (r *runtime) step(fn func() error) error {
-	if err := r.ctx.Err(); err != nil {
-		return err
+func (s *session) exchange(ctx context.Context, input any) (turn, error) {
+	var t turn
+	// Charge only execution and transport. Host operations may run indefinitely.
+	deadline, cancel := context.WithTimeout(ctx, s.remaining)
+	defer cancel()
+	start := time.Now()
+	var b []byte
+	writer, err := s.worker.Writer(deadline, websocket.MessageText)
+	if err == nil {
+		encoder := json.NewEncoder(writer)
+		encoder.SetEscapeHTML(false)
+		err = encoder.Encode(input)
+		if closeErr := writer.Close(); err == nil {
+			err = closeErr
+		}
 	}
-	if r.remaining <= 0 {
-		return faults.New(diag.ResourceExhausted, diag.CodeResourceLimit, "JavaScript execution time")
+	if err == nil {
+		_, b, err = s.worker.Read(deadline)
 	}
-	if err := r.vm.SetEvalTimeout(r.remaining); err != nil {
-		return runtimeError(err)
+	s.remaining -= time.Since(start)
+	if ctx.Err() != nil {
+		return t, ctx.Err()
 	}
-	started := time.Now()
-	err := fn()
-	r.remaining -= time.Since(started)
-	if r.ctx.Err() != nil {
-		return r.ctx.Err()
+	if deadline.Err() != nil {
+		return t, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "JavaScript execution time")
 	}
-	return runtimeError(err)
+	if err != nil {
+		return t, runtimeError(err.Error())
+	}
+	if err = json.Unmarshal(b, &t); err != nil {
+		return t, fault.Errorf(diag.CodeInvalidBridge)
+	}
+	return t, nil
 }
 
-func runtimeError(err error) error {
-	if err == nil {
-		return nil
+func (s *session) advance(ctx context.Context, input any) ([]Call, error) {
+	var calls []Call
+	for {
+		frame, err := s.exchange(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		for _, args := range frame.Output {
+			if _, err = s.output.write(args); err != nil {
+				return nil, err
+			}
+		}
+		if frame.Done {
+			return nil, s.finish(frame)
+		}
+		if len(frame.Calls)+len(s.active) > MaxPending {
+			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "pending calls")
+		}
+		var answers []response
+		for _, op := range frame.Calls {
+			if op.ID != s.last+1 {
+				return nil, fault.Errorf(diag.CodeInvalidBridge)
+			}
+			s.last = op.ID
+			if op.Kind == "call" {
+				if op.Index < 0 || op.Index >= len(s.defs) || len(op.Body) == 0 || op.Body[0] != '{' || len(op.Body) > MaxArgumentBytes || !json.Valid([]byte(op.Body)) {
+					return nil, fault.Errorf(diag.CodeInvalidBridge)
+				}
+				if s.result.Calls >= MaxCalls {
+					return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool calls")
+				}
+				s.active[op.ID] = true
+				s.result.Calls++
+				calls = append(calls, Call{ID: op.ID, Name: s.defs[op.Index].Name, Arguments: json.RawMessage(op.Body), Continuation: op.Continuation})
+				continue
+			}
+			handle := s.handlers[op.Kind]
+			if handle == nil {
+				return nil, fault.Errorf(diag.CodeInvalidBridge)
+			}
+			value, err := handle(op.Args)
+			answer := response{ID: op.ID, Value: value}
+			if err != nil {
+				answer.Error = err.Error()
+			} else if s.observe != nil && !op.Continuation {
+				raw, ok := value.(json.RawMessage)
+				if !ok {
+					raw, err = json.Marshal(value)
+					if err != nil {
+						return nil, err
+					}
+					answer.Value = raw
+				}
+				if err = s.observe(op.Kind, raw); err != nil {
+					return nil, err
+				}
+			}
+			answers = append(answers, answer)
+		}
+		if len(answers) == 0 {
+			return calls, nil
+		}
+		input = answers
 	}
-	detail := err.Error()
+}
+
+func (s *session) finish(t turn) error {
+	s.done = true
+	switch {
+	case t.Failed:
+		s.result.ToolRejected = t.Rejected
+		if !t.Rejected {
+			p := &Problem{Phase: "javascript", Kind: "Error"}
+			switch t.Kind {
+			case "TypeError", "ReferenceError", "RangeError", "SyntaxError":
+				p.Kind = t.Kind
+			}
+			p.frame(t.Stack)
+			s.result.Problem = p
+		}
+		return runtimeError(t.Error)
+	case t.Unawaited || len(s.active) > 0:
+		return fault.New(diag.FailedPrecondition, diag.CodeUnawaited)
+	case t.Unresolved:
+		return fault.New(diag.FailedPrecondition, diag.CodeUnresolved)
+	case t.Value == nil:
+		s.result.Value = json.RawMessage("null")
+	case len(*t.Value) > MaxResultBytes:
+		return fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "returned JSON size")
+	default:
+		value := json.RawMessage(*t.Value)
+		if !json.Valid(value) {
+			return fault.New(diag.InvalidArgument, diag.CodeInvalidResult, "unsupported value")
+		}
+		s.result.Defined = true
+		s.result.Value = value
+	}
+	return nil
+}
+
+func runtimeError(detail string) error {
 	if len(detail) > MaxErrorBytes {
 		end := MaxErrorBytes
 		for end > 0 && !utf8.RuneStart(detail[end]) {
@@ -214,5 +250,5 @@ func runtimeError(err error) error {
 		}
 		detail = detail[:end] + " [message shortened]"
 	}
-	return faults.New(diag.ExecutionFailed, diag.CodeRuntime, detail)
+	return fault.New(diag.ExecutionFailed, diag.CodeRuntime, detail)
 }

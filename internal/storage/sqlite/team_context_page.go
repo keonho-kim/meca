@@ -11,8 +11,8 @@ import (
 	"errors"
 	"strings"
 
+	teamchannel "github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	recordcontent "github.com/keonho-kim/meca/internal/storage/content"

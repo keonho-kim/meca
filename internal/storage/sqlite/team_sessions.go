@@ -20,6 +20,10 @@ func (s *Store) OpenTeamAgent(ctx context.Context, id string) (*Store, error) {
 	child, err := sessions.Open(ctx, s.session.ProjectRoot, id)
 	if err == nil {
 		child.room = s
+		if err = child.resumeEvidence(ctx); err != nil {
+			child.Close()
+			return nil, err
+		}
 		s.teamContent.acquire()
 		child.teamLease = &s.teamContent
 	}

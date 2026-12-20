@@ -1,4 +1,4 @@
-// Purpose: Serve Protobuf JSON control requests and independently resumable SSE notifications.
+// Purpose: Serve Protobuf control requests and independently resumable SSE notifications.
 // Pattern: HTTP and SSE transport adapters.
 // Usage: Every server protocol exposes POST /v1/command and GET /v1/events.
 // Related: internal/serverapi/commands.go, internal/serverapi/watch.go.
@@ -8,7 +8,7 @@ import (
 	"context"
 
 	"io"
-	"mime"
+
 	"net/http"
 	"net/url"
 
@@ -16,15 +16,14 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/serverapi/eventstream"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const maxRequestBytes = 17 << 20
 
 func (t *Transport) command(w http.ResponseWriter, r *http.Request) {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		http.Error(w, diagcatalog.Text(diagcatalog.ServerapiContentTypeMustBeApplicationJSON), http.StatusUnsupportedMediaType)
+	decode := requestDecoder(r)
+	if decode == nil {
+		http.Error(w, diagcatalog.Text(diagcatalog.ServerapiCommandContentType), http.StatusUnsupportedMediaType)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
@@ -32,14 +31,14 @@ func (t *Transport) command(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	var cmd v1.Command
 	if err == nil {
-		err = protojson.Unmarshal(body, &cmd)
+		err = decode(body, &cmd)
 	}
 	var reply *v1.Reply
 	if err != nil {
 		if faults.Code(err) == diagcatalog.ResourceExhausted || r.Context().Err() != nil {
 			reply = t.api.errorReply("", err)
 		} else {
-			reply = t.api.errorReply("", faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerapiInvalidOrOversizedProtobufJSONCommand))
+			reply = t.api.errorReply("", faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerapiInvalidOrOversizedProtobufCommand))
 		}
 	} else {
 		body = nil

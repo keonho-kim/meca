@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/identity"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 type memoryRoom struct {
@@ -246,7 +246,7 @@ func TestConcurrentGoodbyesLeaveExactlyOneReporter(t *testing.T) {
 		t.Fatalf("departures=%d", departures)
 	}
 }
-func TestPublicProgressReachesEveryPeer(t *testing.T) {
+func TestPublicProgressReachesPeersWithUnknownScope(t *testing.T) {
 	r := testRoom(t)
 	a := &Peer{ID: "Hana", room: r}
 	if err := a.Emit(runrecord.Event{Kind: "progress", Text: "I will update api/handler.go using the existing interface."}); err != nil {
@@ -259,5 +259,31 @@ func TestPublicProgressReachesEveryPeer(t *testing.T) {
 	}
 	if next, err := c.Inbox(r.ctx); err != nil || len(next.Messages) != 0 {
 		t.Fatal(fmt.Sprint(next, err))
+	}
+}
+
+func TestIndependentProgressStaysAvailableWithoutInterruptingPeers(t *testing.T) {
+	r := testRoom(t)
+	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	if _, err := a.SetWork("API", []string{"/p/api"}, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SetWork("Docs", []string{"/p/docs"}, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Inbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b.BeginDecision()
+	if err := a.Emit(runrecord.Event{Kind: "progress", Text: "Inspecting middleware"}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := b.Inbox(t.Context())
+	if err != nil || len(batch.Messages) > 0 || batch.Reconsider {
+		t.Fatal(batch, err)
+	}
+	notes, _, err := b.ReadMessages(t.Context(), b.DecisionCursor)
+	if err != nil || len(notes) != 1 || notes[0].Text != "Inspecting middleware" {
+		t.Fatal(notes, err)
 	}
 }

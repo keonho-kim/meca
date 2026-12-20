@@ -8,7 +8,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sync"
 	"testing"
 
@@ -16,8 +15,6 @@ import (
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
-
-var externalSkillLink = regexp.MustCompile(`(?i)\b(?:https?://|ftp://|mailto:|tel:|www\.)|\]\(\s*<?//|(?:href|src|srcset)\s*=\s*["']//|url\(\s*["']?//`)
 
 type skillLeaseWait struct {
 	context.Context
@@ -100,11 +97,8 @@ func readDefaultSkill(t *testing.T, home string) instruction.Document {
 	return document
 }
 
-func TestBootstrapCreatesPrivateDefaultSkill(t *testing.T) {
-	home := t.TempDir()
-	if _, err := Initialize(t.Context(), home); err != nil {
-		t.Fatal(err)
-	}
+func checkPrivateDefaultSkill(t *testing.T, home string) {
+	t.Helper()
 	for name, mode := range map[string]os.FileMode{
 		"skills": 0700, "skills/create-skill": 0700, "skills/create-skill/SKILL.md": 0600,
 	} {

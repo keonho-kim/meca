@@ -1,7 +1,7 @@
 // Purpose: Identify immutable public conversation origins independently of tool JSON or display IDs.
 // Pattern: Domain value with explicit relative-room references.
 // Usage: Model messages, tool outcomes and journal events carry the same provenance.
-// Related: internal/agent/team/channel/context.go, internal/storage/sqlite/team_memory.go.
+// Related: internal/agent/channel/context.go, internal/storage/sqlite/team_memory.go.
 package source
 
 import (

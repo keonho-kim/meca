@@ -50,11 +50,8 @@ func (e *Encoder) EncodedTools(kind connection.ProviderKind, definitions []toola
 	case kind == connection.Gemini:
 		value = gemini.Tools(definitions)
 	case connection.UsesResponses(kind):
-		var model string
-		if e != nil {
-			model = e.model
-		}
-		value = responseHeader(kind, modelapi.Request{ModelID: model, Tools: definitions}, Controls{OmitThinkingSummary: true}).Tools
+		controls := Controls{OmitThinkingSummary: true, FunctionTools: e != nil && e.functionTools}
+		value = responseHeader(kind, modelapi.Request{Tools: definitions}, controls).Tools
 	case kind == connection.OpenRouter:
 		value = native.RouterTools(definitions)
 	default:

@@ -29,27 +29,38 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 	catalog := codemode.Catalog{Tools: definitions}
 	description := catalog.SizedDefinition(catalog.DefinitionBytes()).Description
 	result, err := (codemode.Program{Code: `
- const [past] = catalog.search("history");
- if (past !== "history" || !(await catalog.browse()).includes(past) ||
-     catalog.describe(past) !== await catalog.browse(past) || typeof history.read !== "function") {
+ const first = async (query:string) => {
+   const {value} = await catalog.search(query);
+   return value.entries[0];
+ };
+ const help = async (path:string) => {
+   const {value} = await catalog.describe(path);
+   return value.text;
+ };
+ const past = await first("history");
+ const {value: toolsPage} = await catalog.browse("tools");
+ const paths = toolsPage.entries;
+ const {value: historyHelp} = await catalog.browse(past);
+ if (past !== "tools.history" || !paths.includes(past) ||
+     await help(past) !== historyHelp.text || typeof tools.history !== "function") {
    throw Error("Cannot discover previous outputs");
  }
- const paths = await catalog.browse("tools");
+ const {value: empty}=await catalog.search("noMatchedToolForThisTask");
+ if (empty.entries.length) throw Error("expected empty search");
  if (new Set(paths).size!==paths.length) throw Error("repeated function");
  for (const path of paths) {
-   if (typeof tools[path] !== "function" || !catalog.describe(path).includes(path + "(")) {
+   if (typeof tools[path] !== "function" || !(await help(path)).includes(path + "(")) {
      throw new Error("Unusable catalog path: " + path);
    }
  }
- const [path] = catalog.search("list");
+ const path = await first("list");
  if (path !== "tools.list" || typeof tools.list !== "function" || typeof Reflect.get(globalThis,"list") !== "undefined") {
    throw new Error("Directory lookup and execution disagree");
  }
- const [work] = catalog.search("work");
- if (catalog.describe(work) !== await catalog.browse("tools/work")) {
-   throw new Error("Tool help disagrees with search");
- }
- const [app] = catalog.search("9lookup");
+ const work = await first("work");
+ const {value: workHelp} = await catalog.browse("tools/work");
+ if (await help(work) !== workHelp.text) throw Error("Tool help disagrees with search");
+ const app = await first("9lookup");
  return [work, app];
  `}).Run(t.Context(), definitions, nil)
 	var paths []string
@@ -71,5 +82,33 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 
 	if !strings.Contains(description, "items[].value") || !strings.Contains(description, `"a*/b"`) {
 		t.Fatal("nested input or literal alternatives lost")
+	}
+}
+
+func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
+	defs := local.AvailableDefinitions(false, false, "sample")
+	program := codemode.Program{Code: `
+ const {value: servers}=await catalog.browse("mcp");
+ const [server]=servers.entries;
+ const {value: result}=await tools.mcp({action:"tools/search",server:server.name,params:{query:"read"}});
+ const first=result.tools[0];
+ const {value: answer}=await tools.mcp({action:"tools/call",server:server.name,params:{name:first.name}});
+ return answer.structuredContent;`}
+	replies := []string{`[{"name":"sample"}]`, `{"tools":[{"name":"read"}]}`, `{"structuredContent":{"value":7}}`}
+	got, err := program.Run(t.Context(), defs, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
+		for _, raw := range replies {
+			if len(calls) != 1 || calls[0].Name != "mcp" {
+				t.Fatal(calls)
+			}
+			var err error
+			calls, err = deliver(calls[0].ID, codemode.Reply{Value: codemode.ExternalOutput(json.RawMessage(raw))})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil || string(got.Value) != `{"value":7}` {
+		t.Fatal(string(got.Value), err)
 	}
 }

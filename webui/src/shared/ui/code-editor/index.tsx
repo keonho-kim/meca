@@ -2,6 +2,7 @@
 // Pattern: Controlled editor adapter with explicit captured-save acknowledgement.
 // Usage: FileDocument owns persistence and keeps this editor mounted across Preview/Raw changes.
 // Related: webui/src/shared/ui/code-editor/history.ts, webui/src/shared/ui/code-editor/syntax.ts, webui/src/shared/ui/code-editor/input.ts.
+import { applyHighlightRangesFlat } from '@astryxdesign/core/CodeBlock';
 import { VStack } from '@astryxdesign/core/Layout';
 import {
   memo,
@@ -19,7 +20,7 @@ import { codeLanguage } from '@/shared/lib/code-language';
 import { failure } from '@/shared/lib/errors';
 import { type SimpleEditorHandle, trimEditorHistory } from '@/shared/ui/code-editor/history';
 import { editorTextAdmission } from '@/shared/ui/code-editor/input';
-import { canHighlight, paintSyntax } from '@/shared/ui/code-editor/syntax';
+import { canHighlight, syntaxTokens } from '@/shared/ui/code-editor/syntax';
 
 export type EditorHandle = {
   text: () => string;
@@ -213,3 +214,15 @@ const Editor = memo(function Editor({
   );
 });
 export default Editor;
+
+async function paintSyntax(
+  element: HTMLElement,
+  text: string,
+  language: string,
+  signal: AbortSignal
+) {
+  if (typeof CSS === 'undefined' || !('highlights' in CSS) || typeof Highlight === 'undefined')
+    return;
+  const lines = await syntaxTokens(text, language, signal);
+  if (lines?.length) return applyHighlightRangesFlat(element, lines);
+}

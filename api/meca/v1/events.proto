@@ -119,6 +119,13 @@ message SwarmAssignment {
   uint32 source_task = 12;
   string author = 13;
   string notify = 14;
+  // Offsets from request start for this attempt. A blocked task may never launch.
+  int64 queued_ms = 15;
+  optional int64 launched_ms = 16;
+  optional int64 finished_ms = 17;
+  uint32 recipients = 18; // Participants that received at least one instruction.
+  uint32 slot = 20; // Stable one-based position within this request.
+  uint32 changed_files = 19; // Distinct paths observed through file tools.
 }
 message AssignmentUpdate {
   bool replace = 1;

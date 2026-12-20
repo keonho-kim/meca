@@ -38,53 +38,44 @@ func TestParallelNativeRequests(t *testing.T) {
 }
 
 func TestParallelWorkUsesOneOptionalOuterCall(t *testing.T) {
-	for _, def := range []toolapi.Definition{
-		{Name: "delegate", Description: "Assign work", Parameters: []toolapi.Parameter{{
-			Name: "tasks", Kind: toolapi.ObjectList, Required: true, Max: 4,
-			Fields: []toolapi.Parameter{{Name: "objective", Kind: toolapi.Text, Required: true}},
-		}}},
-		{Name: "codemode", Description: "Run", Parameters: []toolapi.Parameter{
-			{Name: "code", Kind: toolapi.Text, Required: true, MaxBytes: 4096},
-		}},
-	} {
-		request := modelapi.Request{ModelID: "gpt-6-luna", MaxOutput: 100, Tools: []toolapi.Definition{def}}
-		messages := []Message{{Role: "user", Content: "inspect"}}
-		for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.UnslothStudio, connection.LMStudio, connection.OpenRouter, connection.Claude} {
-			t.Run(def.Name+"/"+string(kind), func(t *testing.T) {
-				var encoder Encoder
-				defer encoder.Clear()
-				assertEncodedRequest(t, &encoder, kind, request, messages, Controls{})
-				_, body, err := Encode(kind, "https://model.test", nil, request, messages, Controls{})
-				if err != nil {
-					t.Fatal(err)
+	def := toolapi.Definition{Name: "codemode", Description: "Run", Parameters: []toolapi.Parameter{{Name: "code", Kind: toolapi.Text, Required: true, MaxBytes: 4096}}}
+	request := modelapi.Request{ModelID: "gpt-6-luna", MaxOutput: 100, Tools: []toolapi.Definition{def}}
+	messages := []Message{{Role: "user", Content: "inspect"}}
+	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.UnslothStudio, connection.LMStudio, connection.OpenRouter, connection.Claude} {
+		t.Run(def.Name+"/"+string(kind), func(t *testing.T) {
+			var encoder Encoder
+			defer encoder.Clear()
+			assertEncodedRequest(t, &encoder, kind, request, messages, Controls{})
+			_, body, err := Encode(kind, "https://model.test", nil, request, messages, Controls{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire struct {
+				Choice   json.RawMessage `json:"tool_choice"`
+				Parallel *bool           `json:"parallel_tool_calls"`
+			}
+			if err := json.Unmarshal(body, &wire); err != nil {
+				t.Fatal(err)
+			}
+			if kind == connection.Claude {
+				var choice struct {
+					Type    string
+					Disable bool `json:"disable_parallel_tool_use"`
 				}
-				var wire struct {
-					Choice   json.RawMessage `json:"tool_choice"`
-					Parallel *bool           `json:"parallel_tool_calls"`
-				}
-				if err := json.Unmarshal(body, &wire); err != nil {
-					t.Fatal(err)
-				}
-				if kind == connection.Claude {
-					var choice struct {
-						Type    string
-						Disable bool `json:"disable_parallel_tool_use"`
-					}
-					if json.Unmarshal(wire.Choice, &choice) != nil || choice.Type != "auto" || !choice.Disable {
-						t.Fatal(string(body))
-					}
-				} else if string(wire.Choice) != `"auto"` || wire.Parallel == nil || *wire.Parallel {
+				if json.Unmarshal(wire.Choice, &choice) != nil || choice.Type != "auto" || !choice.Disable {
 					t.Fatal(string(body))
 				}
-			})
-		}
+			} else if string(wire.Choice) != `"auto"` || wire.Parallel == nil || *wire.Parallel {
+				t.Fatal(string(body))
+			}
+		})
 	}
 }
 
 func TestStrictToolInputs(t *testing.T) {
 	request := modelapi.Request{ModelID: "m", MaxOutput: 100, Tools: []toolapi.Definition{
 		{Name: "codemode", Description: "Run", Parameters: []toolapi.Parameter{{Name: "code", Kind: toolapi.Text, Required: true, MaxBytes: 4096}}},
-		{Name: "delegate", Description: "Assign", Parameters: []toolapi.Parameter{{Name: "tasks", Kind: toolapi.ObjectList, Required: true, Max: 4, Fields: []toolapi.Parameter{{Name: "mode", Kind: toolapi.Text, MaxBytes: 10}}}}},
+		{Name: "optional", Description: "Optional fields", Parameters: []toolapi.Parameter{{Name: "tasks", Kind: toolapi.ObjectList, Required: true, Max: 4, Fields: []toolapi.Parameter{{Name: "mode", Kind: toolapi.Text, MaxBytes: 10}}}}},
 	}}
 	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.OpenRouter, connection.Claude, connection.VLLM} {
 		_, body, err := Encode(kind, "http://localhost", nil, request, []Message{{Role: "user", Content: "inspect"}}, Controls{})
@@ -109,11 +100,18 @@ func TestStrictToolInputs(t *testing.T) {
 			}
 			for i, raw := range set {
 				var entry struct {
+					Type     string
 					Strict   bool
 					Function struct{ Strict bool }
 				}
 				if err := json.Unmarshal(raw, &entry); err != nil {
 					t.Fatal(err)
+				}
+				if i == 0 && kind == connection.OpenAI {
+					if entry.Type != "custom" || entry.Strict {
+						t.Errorf("expected custom input: %s", raw)
+					}
+					continue
 				}
 				if (entry.Strict || entry.Function.Strict) != (i == 0 && kind != connection.VLLM) {
 					t.Fatalf("unexpected strict input contract for %s: %s", kind, raw)

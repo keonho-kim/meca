@@ -30,13 +30,14 @@ type coordinator struct {
 	completed    []report
 	changed      chan struct{}
 	admitted     chan struct{}
+	requestCtx   context.Context
 	shutdown     context.CancelFunc
 	stopped      chan struct{}
 	pressureWait bool
 	publishing   sync.Mutex
 	receiving    map[int]time.Time
 	submitted    int
-	pending      int
+	activeSlots  []int
 	done         chan completion
 	children     sync.WaitGroup
 	pressure     func() (bool, error)
@@ -59,6 +60,11 @@ func (s *Service) Swarm(o agentrequest.Options) session.Request {
 	o.EncodingBudget = run.NewEncodingBudget()
 	req := agentrequest.New(o)
 	parent.base = o
+	if o.Board.Shared() {
+		o.Board.Status = parent.channelStatus
+		o.Board.Sent = parent.sent
+		req.Runner.ContextObservations = parent.observations
+	}
 	s.ClearAssignments()
 
 	req.Runner.Delegation = parent
@@ -86,54 +92,63 @@ type job struct {
 	report                           handoff
 }
 
-func (c *coordinator) Submitted() bool { return c.submitted > 0 }
 func (c *coordinator) Ready() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.completed) > 0
+	return len(c.activeSlots) == 0 && len(c.completed) > 0
 }
 
 func (c *coordinator) BindParent(ctx context.Context) (context.Context, func()) {
+	c.requestCtx = ctx
 	return workspacegate.Fork(ctx, &c.gate)
 }
 
 func (c *coordinator) Pending() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.pending > 0 || len(c.completed) > 0
+	return len(c.activeSlots) > 0 || len(c.completed) > 0
 }
 func (c *coordinator) free() int {
-	return c.base.Config.SwarmConcurrency - c.pending
+	return c.base.Config.SwarmConcurrency - len(c.activeSlots)
 }
 
-func (c *coordinator) CanInvestigate() bool {
+// ParentTools takes one snapshot for the model, compiler and dispatcher.
+// CheckParent still enforces ownership at the point of execution.
+func (c *coordinator) ParentTools(available []tool.Definition, previous bool) ([]tool.Definition, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.Submitted() {
-		return false
+	initial := c.submitted == 0
+	capacity := 3
+	if !initial {
+		capacity += len(available)
 	}
-	// A shared assignment can touch the common files. Wait until its report
-	// before offering Code Mode, even when other, scoped children continue.
-	for i := range c.jobs {
-		if c.jobs[i].active() && c.jobs[i].task.shared {
-			return false
+	tools := make([]tool.Definition, 0, capacity)
+	if c.free() > 0 {
+		tools = append(tools, c.definition(previous || len(c.jobs) > len(c.activeSlots)))
+	}
+	// A script can create work before its final wait. Check the live state
+	// when executing the wait, not when describing the initial script.
+	tools = append(tools, tool.Definition{Name: "swarm_wait", Native: true, ResultType: "never", Effect: policy.Command, Description: "End the script and request the next completion before the whole batch settles."})
+	if len(c.activeSlots) > 0 || len(c.completed) > 0 {
+		tools = append(tools, tool.Definition{Name: "stop", Native: true, ResultType: "never", Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: len(c.jobs), Description: "One-based assignment number."}}})
+	}
+	if initial {
+		return tools, true
+	}
+	if len(c.activeSlots) == 0 {
+		return append(tools, available...), false
+	}
+	for _, i := range c.activeSlots {
+		if j := &c.jobs[i]; j.active() && j.task.shared {
+			return tools, false
 		}
 	}
-	return true
-}
-
-func (c *coordinator) Definitions() []tool.Definition {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var tools []tool.Definition
-	if c.free() > 0 {
-		tools = append(tools, c.definition())
+	for _, def := range available {
+		if scopedTool(def.Name) {
+			tools = append(tools, def)
+		}
 	}
-	if c.pending > 0 || len(c.completed) > 0 {
-		tools = append(tools, tool.Definition{Name: "wait", Native: true, Effect: policy.Command, Description: "Wait for the next completed reports without polling. Include a brief progress update in the assistant text when useful."},
-			tool.Definition{Name: "stop", Native: true, Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: len(c.jobs), Description: "One-based assignment number."}}})
-	}
-	return tools
+	return tools, false
 }
 
 func (c *coordinator) ForwardSkill(doc instruction.Document) {

@@ -21,7 +21,7 @@ type Input struct {
 	ObservationContinuations  string
 	Messages                  []modelapi.Message
 	SkillCatalog              string
-	SkillReads                []modelapi.Message
+	SkillReads                []string
 	Redact                    func(string) string
 	MaxBytes                  int
 	Projection                *Projection
@@ -60,21 +60,11 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		p.memory = summarySnapshot{}
 	}
 	present := input.Objective == ""
-	presentReads := make(map[string]bool, len(input.SkillReads))
-	for _, read := range input.SkillReads {
-		presentReads[read.ID] = false
+	for i := len(input.Messages) - 1; i >= 0 && !present; i-- {
+		m := &input.Messages[i]
+		present = m.Role == "user" && m.Content == input.Objective
 	}
-	for i := len(input.Messages) - 1; i >= 0 && (!present || len(presentReads) > 0); i-- {
-		m := input.Messages[i]
-		if _, ok := presentReads[m.ID]; ok && m.ID != "" {
-			presentReads[m.ID] = true
-		}
-		if !present && m.Role == "user" && m.Content == input.Objective {
-			present = true
-		}
-	}
-	// Restored guidance is background context. Keep the latest tool result last.
-	messages = p.appendSkillReads(input, messages, presentReads)
+	messages = p.appendSkillReads(input, messages)
 	if !present && input.Memory != "" {
 		messages = append(messages, modelapi.Message{Role: "user", Content: input.Redact(input.Objective)})
 		present = true

@@ -6,6 +6,8 @@ package teamrequest
 
 import (
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/board"
+	"strings"
 	"sync"
 	"time"
 
@@ -81,9 +83,22 @@ func (a *childActivity) observe(e record.Event) {
 		}
 	case "tool_started":
 		if e.Call != nil {
-			a.update(e.Agent, "tool", c.base.Vault.Redact(e.Call.Name))
+			name := c.base.Vault.Redact(e.Call.Name)
+			agent := e.Agent
+			if agent == "" {
+				agent = a.author
+			}
+			// Only project the prepared workspace target; never the command body.
+			switch name {
+			case "read_file", "write_file", "edit_file", "create_directory", "list_directory":
+				_, target, _ := strings.Cut(e.Text, " ")
+				if target != "" {
+					c.progress(a.slot, agent, board.Title(c.base.Vault.Redact(target)), "")
+				}
+			}
+			a.update(e.Agent, "tool", name)
 		}
-	case "progress", "team_progress", "team_discussion", "team_message":
+	case "progress", "team_progress", "team_message":
 		if e.Kind == "team_message" {
 			a.update(e.Agent, "", "")
 		}
@@ -103,7 +118,7 @@ func (c *coordinator) checkSilence(now time.Time) {
 	defer c.publishing.Unlock()
 	for i, last := range c.receiving {
 		if !last.IsZero() && now.Sub(last) >= 30*time.Second {
-			c.publishPhase(i, "quiet", "", "", "", "")
+			c.publishPhase(i, "quiet", "", "", "", "", nil)
 		}
 	}
 }

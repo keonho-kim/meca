@@ -11,10 +11,10 @@ const (
 	ServerapiCommandIDIsRequired               Message = "command ID is required"
 	ServerapiCouldNotEncodeReply               Message = "could not encode reply"
 
-	ServerapiExpectedProtobufJSONFrame Message = "expected Protobuf JSON frame"
-	ServerapiHeaderIsNotAllowed        Message = "header is not allowed"
-	ServerapiHostIsNotAllowed          Message = "Host is not allowed"
-	ServerapiMethodIsNotAllowed        Message = "method is not allowed"
+	ServerapiExpectedProtobufFrame Message = "expected a Protobuf frame in the authenticated encoding"
+	ServerapiHeaderIsNotAllowed    Message = "header is not allowed"
+	ServerapiHostIsNotAllowed      Message = "Host is not allowed"
+	ServerapiMethodIsNotAllowed    Message = "method is not allowed"
 
 	ServerapiOriginIsNotAllowed                Message = "Origin is not allowed"
 	ServerapiOriginIsRequired                  Message = "Origin is required"

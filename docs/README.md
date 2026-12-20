@@ -1,27 +1,136 @@
-# MECA guides
+<div align="center">
 
-Start with [installation and your first request](../README.md#quick-start). Run `meca --help` to see the available commands.
+<img src="../webui/public/favicon.svg" alt="MECA logo" width="96" height="96">
 
-## Use MECA
+# MECA
 
-| Task | Guide |
+**The Coding Agent**
+
+![Release](https://img.shields.io/github/v/release/keonho-kim/meca)
+![Go version](https://img.shields.io/github/go-mod/go-version/keonho-kim/meca)
+![Apache 2.0 license](https://img.shields.io/badge/license-Apache%202.0-4f6478)
+![macOS ARM64, Linux and WSL ARM64 or AMD64](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20WSL-4f6478)
+
+MECA works in your project from the terminal, a browser or a script. Connect a local or hosted model to explore code, make changes and run checks.
+
+</div>
+
+## Key features
+
+- **Choose how to collaborate.** Work with one agent, pair equal peers on one problem or let a Swarm coordinate separate assignments and bring the results back to one conversation.
+- **Catch tool mistakes before execution.** [Code Mode](codemode.md) checks a TypeScript script against the available tools before running it locally. Independent operations can run in parallel.
+- **Reuse evidence.** Agents can retrieve an earlier file read or command result from [History](codemode.md#reusing-tool-results). Large outputs stay on disk until needed.
+- **Stay in control.** Steer the current task, queue the next request or [resume and branch](usage.md#find-and-manage-saved-conversations) a saved conversation.
+
+## Preview
+
+<table>
+  <tr>
+    <td width="33%"><a href="images/tui-single.png"><img src="images/tui-single.png" alt="MECA Single in the terminal" width="100%"></a></td>
+    <td width="33%"><a href="images/tui-team.png"><img src="images/tui-team.png" alt="MECA Team in the terminal" width="100%"></a></td>
+    <td width="33%"><a href="images/tui-swarm.png"><img src="images/tui-swarm.png" alt="MECA Swarm in the terminal" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td width="33%"><a href="images/webui-single.png"><img src="images/webui-single.png" alt="MECA Single in the WebUI" width="100%"></a></td>
+    <td width="33%"><a href="images/webui-team.png"><img src="images/webui-team.png" alt="MECA Team in the WebUI" width="100%"></a></td>
+    <td width="33%"><a href="images/webui-swarm.png"><img src="images/webui-swarm.png" alt="MECA Swarm in the WebUI" width="100%"></a></td>
+  </tr>
+</table>
+
+## Installation
+
+[Download the latest release](https://github.com/keonho-kim/meca/releases/latest) for your platform. Every archive includes the terminal, CLI, API and WebUI. No separate Go, Bun or Node.js installation is required.
+
+| Platform | Archive |
 | --- | --- |
-| Send, steer or queue a request | [Terminal controls](usage.md#during-a-task) · [WebUI](usage.md#web-interface) |
-| Delegate work or check usage | [Execution modes](usage.md#execution-modes) · [Session information](usage.md#session-information) |
-| Find prior work | [Resume and branch](usage.md#find-and-manage-saved-conversations) · [Export](cli.md#conversation-export) |
-| Connect a provider or service | [Models](configuration.md#model-connections) · [MCP](configuration.md#mcp-servers) |
-| Supply project instructions | [Skills](skills.md) · [Local reference search](cli.md#development-reference-search) |
-| Automate a request | [CLI and JSON Lines](cli.md#non-interactive-execution) |
-| Manage local state | [Resource limits](configuration.md#resource-limits) · [Backup](configuration.md#api-key-encryption-and-recovery) · [Upgrade and removal](cli.md#installation-upgrade-and-removal) |
+| macOS on Apple Silicon | `meca_<version>_macos_arm64.tar.gz` |
+| Linux or WSL on ARM64 | `meca_<version>_linux_arm64.tar.gz` |
+| Linux or WSL on AMD64 | `meca_<version>_linux_amd64.tar.gz` |
 
-## Integrate
+[Check the requirements and verify the archive](releases.md#release-archives), then extract it. Run the installer from the extracted directory as your usual user.
 
-- [Code Mode](codemode.md) covers tool discovery, file and command execution, browser automation and data sharing.
-- [Server API](server.md) covers authenticated commands, task status, streaming and reconnect.
-- [External hosts](host.md) explains how an application provides models and tools.
+```sh
+./meca install
+```
 
-## Develop and distribute
+MECA installs to `~/.local/bin` and keeps local state under `~/.meca`. If the installer registered PATH, open a new terminal and run `meca --help`. You can also run `~/.local/bin/meca --help` immediately. [Installation options](cli.md#installation)
 
-[Architecture](../SYSTEM.md) · [Development](development.md) · [WebUI design](../webui/DESIGN.md) · [Runtime patches](../webui/patches/README.md) · [Releases](releases.md) · [Release notes](release-notes.md)
+## Quick start
 
-[Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md) · [License](../LICENSE) · [Notices](../THIRD_PARTY_NOTICES.md)
+**MECA can edit files and run commands without asking for approval.** Start in a trusted project. The selected model and connected services can receive project data. [Execution boundaries](codemode.md#execution-boundaries)
+
+1. Run `meca .` from your project directory or [open the WebUI](#webui).
+2. Use `!model` or **Settings → Model** to choose a provider and a model with native tool calling.
+3. Describe the outcome and how to check it. For a first request, try the following.
+
+> Trace how this project handles a request. Identify the entry point, cite the relevant files and suggest one test. Leave the files unchanged.
+
+Use `!dir` to include a path, `!config` to [inspect usage](usage.md#session-information) in the terminal and `meca resume` to reopen a conversation.
+
+## Execution modes
+
+Choose a mode with `!mode` in the terminal or **Settings → Execution** in the WebUI.
+
+| Mode | How it works | Example |
+| --- | --- | --- |
+| **Single** | One agent works in the current conversation. | Fix a handler and run its tests. |
+| **Team** | Equal peers investigate one problem from different angles, share evidence and coordinate changes. | Coordinate an API change with its integration tests. |
+| **Swarm** | A parent assigns connected goals to Single or Team sessions. Children can exchange findings while work continues. | Ship a feature across the API, storefront and documentation. |
+
+Swarm can pass findings between assignments before either finishes. Press **F2** in the terminal to inspect the [live board](usage.md#swarm-board). [Mode controls and examples](usage.md#execution-modes)
+
+## WebUI
+
+Start the server in your project directory.
+
+```sh
+meca . --server --ui
+```
+
+Open the printed URL and sign in with the server token. Choose **Settings → Model** to connect a provider. You can edit files, inspect tool output and follow Swarm assignments. Closing the browser leaves accepted tasks running on the server. [WebUI guide](usage.md#web-interface)
+
+## Providers
+
+| Connection | Providers |
+| --- | --- |
+| Local or self-hosted | Ollama, LM Studio, Unsloth Studio, vLLM, SGLang, LiteLLM |
+| Hosted | OpenRouter, OpenAI, Claude, Gemini |
+
+Start self-hosted endpoints before connecting. Image input, reasoning controls and usage or cost reporting depend on the provider and model. [Connection settings and diagnostics](configuration.md#model-connections)
+
+## Built-in tools and extensions
+
+MECA bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RTK OSS. Search runs locally. RTK can shorten [automatic command previews](codemode.md#automatic-previews) while preserving the recorded output.
+
+- **[Skills](skills.md)** — Browse with `!skills` or type `#` to select a skill. Put project-wide instructions in `AGENTS.md`.
+- **[MCP](configuration.md#mcp-servers)** — Use `!mcp` to add and manage servers that expose tools and resources.
+- **[Browser](codemode.md#browser-tools)** — Stop MECA and run `meca install --ext browser` to prepare Chrome or Chromium for page inspection and interaction.
+
+## Automation and API
+
+Use the saved model from a script. The [CLI](cli.md) supports a final answer with `--print` or ordered JSON Lines events with `--mode json`.
+
+```sh
+git diff | meca --print "Review this diff for regressions"
+meca --mode json "Run the tests and explain any failures"
+```
+
+Run `meca . --server` for the [API](server.md). Use [`--external-host`](host.md) when a trusted application supplies its own models or tools. MECA manages scheduling, context and conversation history.
+
+## Upgrade
+
+Check the [release notes](release-notes.md#installation-and-upgrade) for any required manual step. For routine updates, stop MECA, [back up your state](configuration.md#api-key-encryption-and-recovery) and run `meca upgrade`. The installer migrates supported sessions and refreshes bundled prompts and skills. Keep personal instructions in project `AGENTS.md` files or separate skills.
+
+[Installation, upgrade and removal](cli.md#installation-upgrade-and-removal)
+
+## Documentation and contributing
+
+[All guides](guides.md) · [Build and verify](development.md) · [Releases](releases.md)
+
+Source builds require Go 1.27.5 or later and the [runtime generation step](development.md#source-builds). Building the embedded WebUI also requires Bun 1.4.4 or later.
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+## License
+
+[Apache License 2.0](../LICENSE) · [Copyright notice](../NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

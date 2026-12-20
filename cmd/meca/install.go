@@ -1,4 +1,4 @@
-// Purpose: Dispatch installation, upgrade and removal before build-selected completion presentation.
+// Purpose: Dispatch installation, upgrade and removal and report completion.
 // Pattern: Composition Root.
 // Usage: start dispatches maintenance before conversation bootstrap or terminal setup.
 // Related: cmd/meca/main.go, cmd/meca/upgrade.go, internal/commands/install/install.go.
@@ -14,6 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/distribution"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
@@ -77,5 +78,13 @@ func maintenance(ctx context.Context, mode startup.Mode, home string) error {
 			return err
 		}
 	}
-	return announceInstallation(ctx, mode, result)
+	switch {
+	case distribution.Name == distribution.Server:
+		_, err = fmt.Fprintf(os.Stdout, "API 서버 시작: %s [path] --server\n", result.Binary)
+	case result.PathMissing:
+		_, err = fmt.Fprintln(os.Stdout, "새 터미널에서 meca를 실행하세요.")
+	default:
+		_, err = fmt.Fprintln(os.Stdout, "meca 명령으로 시작하세요.")
+	}
+	return err
 }

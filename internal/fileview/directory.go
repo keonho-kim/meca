@@ -7,11 +7,11 @@ package fileview
 import (
 	"context"
 	"errors"
-
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
+	"strings"
 	"syscall"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -45,13 +45,18 @@ func (executor *Reader) Directory(ctx context.Context, scope policy.Scope, path 
 	entries := all[offset:min(len(all), offset+limit)]
 	visible := make([]Entry, 0, len(entries))
 	for _, entry := range entries {
-		target, resolveErr := executor.resolve(scope, filepath.Join(resolved.Absolute, entry.Name))
+		target, resolveErr := executor.target(scope, filepath.Join(resolved.Absolute, entry.Name))
 		if resolveErr == nil {
 			info, statErr := target.Root.Stat(target.Relative)
 			if statErr == nil {
 				entry.Directory = info.IsDir()
 				visible = append(visible, entry)
 			}
+		}
+	}
+	if executor.check != nil {
+		if err := executor.check(); err != nil {
+			return DirectoryPage{}, err
 		}
 	}
 	return DirectoryPage{Entries: visible, More: len(all) > offset+limit, Revision: version}, nil
@@ -72,6 +77,7 @@ func readDirectoryEntries(ctx context.Context, path Target) (entries []Entry, er
 			return nil, err
 		}
 		batch, readErr := file.ReadDir(1000)
+		entries = slices.Grow(entries, len(batch))
 		for _, entry := range batch {
 			entries = append(entries, Entry{Name: entry.Name(), Directory: entry.IsDir()})
 		}
@@ -85,11 +91,14 @@ func readDirectoryEntries(ctx context.Context, path Target) (entries []Entry, er
 			return nil, readErr
 		}
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		if entries[i].Directory != entries[j].Directory {
-			return entries[i].Directory
+	slices.SortFunc(entries, func(a, b Entry) int {
+		if a.Directory != b.Directory {
+			if a.Directory {
+				return -1
+			}
+			return 1
 		}
-		return entries[i].Name < entries[j].Name
+		return strings.Compare(a.Name, b.Name)
 	})
 	return entries, nil
 }

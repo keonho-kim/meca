@@ -15,8 +15,12 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
+const fixtureRead = `const {result} = JSON.parse(await tools.read_fixture({path:'fixture'})); return result;`
+
 func fixtureTool() toolapi.Definition {
-	return toolapi.Definition{Name: "read_fixture", Native: true, ResultType: "string", Description: "Returns a string containing the complete original JSON envelope {status,result,tool_calls}. Parse the string with JSON.parse, then use .result. Example: const value = JSON.parse(await tools.read_fixture({path:'fixture'})).result; The read is deterministic, in memory, with no external effects.", Parameters: []toolapi.Parameter{{Name: "path", Kind: toolapi.Text, Required: true, MaxBytes: 64}}}
+	return toolapi.Definition{Name: "read_fixture", Native: true, ResultType: "string",
+		Description: "Read the original JSON string from memory. " + fixtureRead,
+		Parameters:  []toolapi.Parameter{{Name: "path", Kind: toolapi.Text, Required: true, MaxBytes: 64}}}
 }
 
 func executeFixture(ctx context.Context, c evalCase, call toolapi.Call, s *sample) (string, error) {
@@ -55,11 +59,12 @@ func executeFixture(ctx context.Context, c evalCase, call toolapi.Call, s *sampl
 }
 
 func evaluationRequest(model string, c evalCase, body, prefix string) modelapi.Request {
+	args, _ := json.Marshal(map[string]string{"code": fixtureRead})
 	catalog := codemode.Catalog{Tools: []toolapi.Definition{fixtureTool()}}
 	return modelapi.Request{ModelID: model, MaxOutput: 16384, Temperature: new(0.0), Thinking: new(false), Tools: []toolapi.Definition{catalog.SizedDefinition(catalog.DefinitionBytes())}, Messages: []modelapi.Message{
-		{Role: "system", Content: "Read the observed tool result carefully. Answer the question using all records. Output only the requested final JSON, without explanation or code fences. Every codemode call has fresh variables; if computation needs the original value, read JSON.parse(await tools.read_fixture({path:'fixture'})).result."},
+		{Role: "system", Content: "Read the observed tool result carefully. Answer the question using all records. Output only the requested final JSON, without explanation or code fences. Each call has fresh variables. To read the original envelope use " + fixtureRead},
 		{Role: "user", Content: prefix + "Inspect the following recorded tool result."},
-		{Role: "assistant", Calls: []toolapi.Call{{ID: "observed", Name: "codemode", Arguments: []byte("{\"code\":\"return JSON.parse(await tools.read_fixture({path:\\\"fixture\\\"})).result;\"}")}}},
+		{Role: "assistant", Calls: []toolapi.Call{{ID: "observed", Name: "codemode", Arguments: args}}},
 		{Role: "tool", ToolCallID: "observed", ToolName: "codemode", Content: body},
 		{Role: "user", Content: c.question},
 	}}

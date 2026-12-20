@@ -36,10 +36,20 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 		if _, err = s.collectCommands(ctx); err != nil {
 			return err
 		}
-		if _, err = s.admitInstructions(ctx); err != nil {
+		changed, err := s.admitInstructions(ctx)
+		if err != nil {
 			return err
 		}
-		if _, err = s.admitBoard(ctx); err != nil {
+		if s.joinBatch {
+			s.joinBatch = false
+			if !changed {
+				if err := s.awaitChildren(ctx); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		if err = s.admitChannel(ctx); err != nil {
 			return err
 		}
 		if d := s.runner.Delegation; d != nil && d.Ready() {
@@ -79,7 +89,8 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			if err = s.checkInstructions(ctx, decision.instructionRevision); err != nil {
 				var failure *faults.Failure
 				if errors.As(err, &failure) && failure.Code == diagcatalog.InstructionChanged {
-					if err = s.returnToolFeedback(ctx, reply, "A new user instruction arrived before execution. Nothing in this response executed. Reconsider the candidates using the latest user request.", nil); err != nil {
+					s.traceSwarm(ctx, "superseded")
+					if err = s.returnToolFeedback(ctx, reply, "An instruction changed before execution. Nothing in this response executed. Reconsider the candidates using the latest instructions.", nil); err != nil {
 						return err
 					}
 					continue
@@ -135,6 +146,12 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 					return err
 				}
 				if err := s.awaitChildren(ctx); err != nil {
+					return err
+				}
+				continue
+			}
+			if s.runner.Delegated && s.runner.OnAnswer == nil && !s.runner.Board.Seal() {
+				if err = s.saveDecision(ctx, reply, decision.supplied); err != nil {
 					return err
 				}
 				continue

@@ -19,7 +19,6 @@ type Mode struct {
 	Print, Export, Diagnose bool
 	Server                  bool
 	ServerOptions           ServerOptions
-	NoShell                 bool
 	MigrateSessions         bool
 	BrowserExtension        bool
 	Output, Prompt, Session string
@@ -54,7 +53,6 @@ func Parse(args []string, cwd string) (Mode, error) {
 		mode := Mode{Action: Install}
 		flags := flag.NewFlagSet("meca install", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
-		flags.BoolVar(&mode.NoShell, "no-shell", false, "install without activating a login shell")
 		flags.BoolVar(&mode.MigrateSessions, "migrate-sessions", false, "upgrade saved session schemas after installation")
 		flags.Func("ext", "prepare a browser extension as part of installation", func(name string) error {
 			if name != "browser" || mode.BrowserExtension {

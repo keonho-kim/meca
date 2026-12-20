@@ -39,23 +39,28 @@ func (t *Transport) socket(w http.ResponseWriter, r *http.Request) {
 	defer stop()
 	conn.SetReadLimit(4096)
 	auth, authCancel := context.WithTimeout(ctx, 5*time.Second)
-	kind, body, err := conn.Read(auth)
+	encoding, body, err := conn.Read(auth)
 	authCancel()
+	// Authentication fixes the encoding for both directions, including replay.
+	marshal, unmarshal := protojson.Marshal, protojson.Unmarshal
+	if encoding == websocket.MessageBinary {
+		marshal, unmarshal = proto.Marshal, proto.UnmarshalOptions{DiscardUnknown: true}.Unmarshal
+	}
 	var frame v1.SocketFrame
-	if err != nil || kind != websocket.MessageText || protojson.Unmarshal(body, &frame) != nil || !t.authenticates(frame.GetAuthenticate()) {
+	if err != nil || unmarshal(body, &frame) != nil || !t.authenticates(frame.GetAuthenticate()) {
 		_ = conn.Close(websocket.StatusPolicyViolation, diagcatalog.Text(diagcatalog.ServerapiAuthenticationRequired))
 		return
 	}
 	frame.Reset()
 	conn.SetReadLimit(maxRequestBytes)
 	send := func(n *v1.Notification) error {
-		body, err := protojson.Marshal(n)
+		body, err := marshal(n)
 		if err != nil {
 			return err
 		}
 		write, done := context.WithTimeout(ctx, 15*time.Second)
 		defer done()
-		if err := conn.Write(write, websocket.MessageText, body); err != nil {
+		if err := conn.Write(write, encoding, body); err != nil {
 			return faults.New(diagcatalog.DeliveryFailed, diagcatalog.WrappedCause, err)
 		}
 		return nil
@@ -102,8 +107,8 @@ func (t *Transport) socket(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return false
 			}
-			if kind != websocket.MessageText || protojson.Unmarshal(body, &frame) != nil {
-				_ = conn.Close(websocket.StatusInvalidFramePayloadData, diagcatalog.Text(diagcatalog.ServerapiExpectedProtobufJSONFrame))
+			if kind != encoding || unmarshal(body, &frame) != nil {
+				_ = conn.Close(websocket.StatusInvalidFramePayloadData, diagcatalog.Text(diagcatalog.ServerapiExpectedProtobufFrame))
 				return false
 			}
 			body = nil

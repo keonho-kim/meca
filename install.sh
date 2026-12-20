@@ -2,7 +2,7 @@
 # Purpose: Build MECA with the embedded WebUI with an existing or verified temporary Go toolchain.
 # Pattern: Thin command entry point.
 # Usage: ./install.sh
-# Related: scripts/install/go.sh, cmd/meca/install.go, internal/commands/install/install.go, README.md.
+# Related: scripts/install/go.sh, cmd/meca/install.go, internal/commands/install/install.go, docs/README.md.
 
 set -eu
 

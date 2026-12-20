@@ -1,18 +1,12 @@
 // Purpose: Provide script-local output, process information and cancellable timers.
-// Pattern: QuickJS host bindings owned by one program's event loop.
-// Usage: runtime.install installs these capabilities alongside the tool bridge.
+// Pattern: workerd host bindings owned by one program's event loop.
+// Usage: The worker installs these capabilities alongside the tool bridge.
 // Related: internal/tools/codemode/engine.go, internal/tools/codemode/compile.go.
 package codemode
 
-import (
-	"time"
-
-	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"modernc.org/quickjs"
-)
-
-const hostTypes = `declare const console: Readonly<Record<"log"|"info"|"warn"|"error", (...values: unknown[]) => void>>;
+const hostTypes = `declare class TextEncoder { encode(text?:string):Uint8Array }
+declare class TextDecoder { constructor(label?:string, options?:{fatal?:boolean;ignoreBOM?:boolean}); decode(data?:ArrayBuffer|ArrayBufferView,options?:{stream?:boolean}):string }
+declare const console: Readonly<Record<"log"|"info"|"warn"|"error", (...values: unknown[]) => void>>;
 declare function setTimeout(callback: (...args: any[]) => void, ms?: number, ...args: any[]): number;
 declare function clearTimeout(id?: number): void;
 declare const process: {
@@ -27,8 +21,7 @@ declare const process: {
 `
 
 const hostSource = `
- const write = globalThis.__mecaOutput;
- delete globalThis.__mecaOutput;
+
  const format = value => {
   if (typeof value === "string") return value;
   try { return stringify(value) ?? String(value); } catch { return String(value); }
@@ -67,6 +60,7 @@ const hostSource = `
   return 0;
  }
  Object.defineProperties(globalThis, {
+  fetch:{value:undefined}, WebSocket:{value:undefined}, WebSocketPair:{value:undefined},
   console: {value: Object.freeze({log: log(false), info: log(false), warn: log(true), error: log(true)})},
   setTimeout: {value: schedule},
   clearTimeout: {value: id => { timers.delete(id); }},
@@ -77,46 +71,3 @@ const hostSource = `
   })}
  });
 `
-
-// Never run callbacks from another goroutine or while a tool owns delivery.
-func (r *runtime) drain(rejected *error) error {
-	for {
-		wait := -1
-		err := r.step(func() error {
-			if _, err := r.vm.ExecutePendingJobs(); err != nil {
-				return err
-			}
-			if len(r.active) > 0 || *rejected != nil {
-				return nil
-			}
-			v, err := r.tick.Call(quickjs.UndefinedValue)
-			if err != nil {
-				return err
-			}
-			var ok bool
-			wait, ok = v.(int)
-			if !ok {
-				return fault.New(diag.InvalidArgument, diag.CodeInvalidBridge)
-			}
-			return nil
-		})
-		if err != nil || wait < 0 {
-			return err
-		}
-		if wait == 0 {
-			continue
-		}
-		delay := time.Duration(wait) * time.Millisecond
-		if delay >= r.remaining {
-			return fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "timer delay")
-		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-r.ctx.Done():
-			timer.Stop()
-			return r.ctx.Err()
-		case <-timer.C:
-			r.remaining -= delay
-		}
-	}
-}

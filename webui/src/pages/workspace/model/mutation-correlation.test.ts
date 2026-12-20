@@ -10,7 +10,7 @@ import {
 } from '@/pages/workspace/model/mutation-correlation';
 
 const target = { workspace: 'w', session: 'one' };
-afterEach(() => clearMutationCorrelations());
+afterEach(() => clearMutationCorrelations(target));
 test('a mutation key only acknowledges its own conversation once', () => {
   rememberMutation(target, 'key');
   expect(consumeMutation({ ...target, session: 'other' }, 'key')).toBe(false);
@@ -24,6 +24,6 @@ test('missed stream notices retain at most 128 correlation identities', () => {
   for (let i = 0; i < 129; i++) rememberMutation(target, String(i));
   expect(consumeMutation(target, '0')).toBe(false);
   expect(consumeMutation(target, '1')).toBe(true);
-  clearMutationCorrelations();
+  clearMutationCorrelations(target);
   expect(consumeMutation(target, '128')).toBe(false);
 });

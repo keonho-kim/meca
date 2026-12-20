@@ -44,23 +44,26 @@ func TestSkillDiscoveryAndReferencePaging(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &generator{replies: []string{codeCall(`
-		const page = await tools.skill({action:"search"});
-		const [hit] = (await tools.skill({action:"search",query:"INSPECT"})).items;
+		const {value: page} = await tools.skill({action:"search"});
+		const {value: matches} = await tools.skill({action:"search",query:"INSPECT"});
+        const [hit] = matches.entries;
 		if (hit.id !== "project:guide" || hit.path !== "SKILL.md") throw Error("missing search result");
-		if (page.items[0].title !== "guide") throw Error("missing skill");
-		const [doc, files] = await Promise.all([
+		if (page.entries[0].title !== "guide") throw Error("missing skill");
+		const [{value: doc}, {status, value: files}] = await Promise.all([
 			tools.skill({action:"load",id:` + strconv.Quote(dir) + `}), tools.list(),
 			tools.write("note","saved"), tools.shell("printf checked")
 		]);
-		if (!doc.content.includes("before work") || !Array.isArray(files.items)) throw Error("invalid read contract");
+		if ("text" in doc || !doc.id || doc.name!=="guide" || !Array.isArray(files.entries)) throw Error("invalid read contract");
 		console.log(doc.name);
 		const path = "references/guide.txt";
-  let part=await tools.skill({action:"read",id:doc.id,path});
-  if(!part.next_cursor)throw Error("reference should span pages");
-  let text=part.content;
-  while(part.next_cursor){part=await part.next();text+=part.content}
- return {doc, text, status:files.status};
-	`), "done"}}
+        const reference = await tools.skill({action:"read", id:doc.id, path});
+        let complete = false;
+        for await (const line of reference) complete = line.endsWith("Remaining guidance.");
+        return {doc, complete, status};
+	`), codeCall(`
+        const {value}=await tools.skill({action:"load",id:` + strconv.Quote(dir) + `});
+        return value;
+    `), "done"}}
 	r := fixture(g, &executor{}, &journal{})
 	r.Tools, r.ProjectRoot = tools, project
 	var reported bool
@@ -76,12 +79,24 @@ func TestSkillDiscoveryAndReferencePaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reported || result.Status != runrecord.Answered || result.HadToolFailure || len(g.requests) != 2 {
+	if !reported || result.Status != runrecord.Answered || result.HadToolFailure || len(g.requests) != 3 {
 		t.Fatal("incomplete skill workflow", result.Status, latestCodeOutput(g.requests[len(g.requests)-1]))
 	}
+	for _, request := range g.requests[1:] {
+		var count int
+		for _, m := range request.Messages {
+			count += strings.Count(m.Content, "Read references/guide.txt before work.")
+			if strings.Contains(m.Content, "First reference.") || strings.Contains(m.Content, "Remaining guidance.") {
+				t.Fatal("unselected reference leaked into context")
+			}
+		}
+		if count != 1 || strings.Contains(latestCodeOutput(request), "Read references/guide.txt before work.") {
+			t.Fatalf("expected one active guide outside the script result, got %d", count)
+		}
+	}
 	report := latestCodeOutput(g.requests[1])
-	if strings.Count(report, "Read references/guide.txt before work.") != 1 || !strings.Contains(report, "Remaining guidance.") || !strings.Contains(report, `"stdout":"guide\n"`) {
-		t.Fatal("skill or reference omitted or duplicated", report)
+	if !strings.Contains(report, `"complete":true`) || !strings.Contains(report, `"stdout":"guide\n"`) {
+		t.Fatal("missing reference result", report)
 	}
 	if data, err := os.ReadFile(filepath.Join(project, "note")); err != nil || string(data) != "saved" {
 		t.Fatal("submitted write did not finish", err)

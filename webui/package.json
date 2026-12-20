@@ -22,7 +22,7 @@
     "architecture": "bun --bun node_modules/steiger/dist/cli.mjs ./src",
     "lint:types": "bun --bun node_modules/oxlint/bin/oxlint --type-aware src scripts e2e tests *.ts",
     "deadcode": "bun --bun node_modules/knip/bin/knip.js --no-progress",
-    "quality": "bun run lint && bun run lint:types && bun run deadcode && bun run architecture",
+    "quality": "bun run lint && bun run lint:types && bun run deadcode && bun run deadcode --production && bun run architecture",
     "verify": "bun run check && bun run quality && bun run test && bun run test:host",
     "generate:api": "protoc -I ../api --plugin=protoc-gen-es=node_modules/.bin/protoc-gen-es --es_out=src/shared/api/gen --es_opt=target=ts,json_types=true ../api/meca/v1/*.proto",
     "icons": "bun scripts/file-icons.ts"

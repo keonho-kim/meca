@@ -8,7 +8,6 @@ package serverapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/url"
 
@@ -18,15 +17,10 @@ import (
 	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/serverapi/eventstream"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
-type uiMessage struct {
-	Event   string          `json:"event"`
-	Payload json.RawMessage `json:"payload"`
-}
-
-func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func([]uiMessage) error) error {
+func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func(*v1.ObserverBatch) error) error {
 	query, err := url.ParseQuery(target.RawQuery)
 	for key, values := range query {
 		allowed := key == "workspace_id" || target.Path == "/v1/events" && (key == "cursor" || key == "session_id") || target.Path == "/v1/files/events" && key == "path"
@@ -44,11 +38,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func([]
 	defer release()
 	if target.Path == "/v1/files/events" {
 		return service.WatchFiles(ctx, query.Get("path"), func(change fileview.FileChange) error {
-			body, err := protojson.Marshal(&v1.FileChange{Path: query.Get("path"), Refresh: change.Refresh, ChangedNames: change.Names, Rescan: change.Rescan})
-			if err != nil {
-				return err
-			}
-			return send([]uiMessage{{"change", body}})
+			return send(&v1.ObserverBatch{Change: &v1.FileChange{Path: query.Get("path"), Refresh: change.Refresh, ChangedNames: change.Names, Rescan: change.Rescan}})
 		})
 	}
 	stopCache := t.api.events.observe()
@@ -68,7 +58,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func([]
 			return err
 		}
 		delivered := false
-		if err := t.sendUIBatch(ctx, scope.filter(batch), func(messages []uiMessage) error { delivered = true; return send(messages) }); err != nil {
+		if err := t.sendUIBatch(ctx, scope.filter(batch), func(messages *v1.ObserverBatch) error { delivered = true; return send(messages) }); err != nil {
 			return err
 		}
 		if batch.Snapshot != nil {
@@ -81,7 +71,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func([]
 		}
 		for {
 			if idle.Due() {
-				if err := send([]uiMessage{{"heartbeat", json.RawMessage(`{}`)}}); err != nil {
+				if err := send(&v1.ObserverBatch{}); err != nil {
 					return err
 				}
 				idle.Heartbeat()
@@ -92,7 +82,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func([]
 			if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 				break
 			}
-			if err := send([]uiMessage{{"heartbeat", json.RawMessage(`{}`)}}); err != nil {
+			if err := send(&v1.ObserverBatch{}); err != nil {
 				return err
 			}
 			idle.Heartbeat()
@@ -100,29 +90,22 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func([]
 	}
 }
 
-func (t *Transport) sendUIBatch(ctx context.Context, batch server.Batch, send func([]uiMessage) error) error {
-	messages := make([]uiMessage, 0, min(128, len(batch.Events)+1))
+func (t *Transport) sendUIBatch(ctx context.Context, batch server.Batch, send func(*v1.ObserverBatch) error) error {
+	messages := make([]*v1.Notification, 0, min(128, len(batch.Events)+1))
 	bytes := 0
 	flush := func() error {
 		if len(messages) == 0 {
 			return nil
 		}
-		err := send(messages)
+		err := send(&v1.ObserverBatch{Messages: messages})
+		clear(messages)
 		messages = messages[:0]
 		bytes = 0
 		return err
 	}
 	err := t.api.sendBatch(ctx, batch, "", func(n *v1.Notification) error {
-		body, err := t.api.notificationJSON(n)
-		if err != nil {
-			return err
-		}
-		kind := "event"
-		if n.GetSnapshot() != nil {
-			kind = "snapshot"
-		}
-		messages = append(messages, uiMessage{kind, body})
-		bytes += len(body)
+		messages = append(messages, n)
+		bytes += proto.Size(n)
 		if len(messages) >= 128 || bytes >= 256<<10 || n.GetEvent().GetKind() != "assistant_delta" {
 			return flush()
 		}

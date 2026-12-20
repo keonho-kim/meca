@@ -5,8 +5,6 @@
 package protocol
 
 import (
-	"strings"
-
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/protocol/chat"
@@ -25,7 +23,7 @@ func Encode(kind modelconn.ProviderKind, baseURL string, info *modelconn.ModelIn
 		return uncached.geminiRequest(baseURL, request, messages, controls)
 	}
 	if modelconn.UsesResponses(kind) {
-		input, err := responseInput(messages, freeform(kind, request.ModelID))
+		input, err := responseInput(messages, controls.customTools(kind))
 		if err != nil {
 			return "", nil, err
 		}
@@ -75,16 +73,6 @@ func ollamaPayload(info *modelconn.ModelInfo, request modelapi.Request, controls
 	return body
 }
 
-// Only OpenAI models that accept custom Responses tools get raw code.
-// Keep other model families and compatible servers on JSON functions.
-func freeform(kind modelconn.ProviderKind, model string) bool {
-	if kind != modelconn.OpenAI {
-		return false
-	}
-	family, _, _ := strings.Cut(model, ".")
-	return family == "gpt-5" || family == "gpt-6" || strings.HasPrefix(family, "gpt-5-") || strings.HasPrefix(family, "gpt-6-")
-}
-
 func responseHeader(kind modelconn.ProviderKind, request modelapi.Request, controls Controls) responses.Request {
 	temperature := request.Temperature
 	if kind == modelconn.OpenAI {
@@ -100,7 +88,7 @@ func responseHeader(kind modelconn.ProviderKind, request modelapi.Request, contr
 			body.Reasoning["summary"] = "auto"
 		}
 		for i, tool := range body.Tools {
-			if request.Tools[i].Name == "codemode" && freeform(kind, request.ModelID) {
+			if request.Tools[i].Name == "codemode" && controls.customTools(kind) {
 				tool["type"] = "custom"
 				tool["description"] = "Send raw TypeScript as input. No JSON wrapper or code fence.\n" + request.Tools[i].Description
 				delete(tool, "parameters")

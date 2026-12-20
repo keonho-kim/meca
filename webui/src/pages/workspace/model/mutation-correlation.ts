@@ -1,6 +1,6 @@
 // Purpose: Correlate file-change notifications with replies whose reference snapshot is already authoritative.
 // Pattern: Bounded reference-only acknowledgement set.
-// Usage: File mutations remember keys; event projection consumes them; target deletion and logout clear them.
+// Usage: File mutations remember keys; event projection consumes them; target deletion clears them.
 // Related: webui/src/pages/workspace/model/file-mutations.ts, webui/src/pages/workspace/api/event-cache.ts.
 import { type Target, targetKey } from '@/pages/workspace/model/types';
 
@@ -20,11 +20,7 @@ export function consumeMutation(target: Target, key?: string) {
   replies.delete(key);
   return true;
 }
-export function clearMutationCorrelations(target?: Target) {
-  if (!target) {
-    replies.clear();
-    return;
-  }
+export function clearMutationCorrelations(target: Target) {
   const owner = targetKey(target);
   for (const [key, value] of replies) if (value === owner) replies.delete(key);
 }

@@ -91,7 +91,7 @@ func archive(url, digest string) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("%s: %s", url, resp.Status)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
 		return nil, err
 	}
@@ -126,9 +126,9 @@ func executable(raw []byte, name string) (io.ReadCloser, error) {
 		h, err := tr.Next()
 		if err != nil {
 			gz.Close()
-			return nil, fmt.Errorf("missing rg: %w", err)
+			return nil, fmt.Errorf("missing %s: %w", name, err)
 		}
-		if h.Typeflag == tar.TypeReg && filepath.Base(h.Name) == "rg" {
+		if h.Typeflag == tar.TypeReg && filepath.Base(h.Name) == name {
 			return struct {
 				io.Reader
 				io.Closer

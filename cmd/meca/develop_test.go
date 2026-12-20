@@ -33,7 +33,7 @@ func TestDevelopExecutable(t *testing.T) {
 	if output, err := run(binary, "develop", "queue"); err == nil || !strings.Contains(output, "meca install") {
 		t.Fatalf("missing installation: %v\n%s", err, output)
 	}
-	if output, err := run(binary, "install", "--no-shell"); err != nil {
+	if output, err := run(binary, "install"); err != nil {
 		t.Fatalf("install: %v\n%s", err, output)
 	}
 	installed := filepath.Join(home, ".local/bin/meca")

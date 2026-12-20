@@ -7,6 +7,7 @@ package process
 import (
 	"context"
 	"errors"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"os/exec"
 	"sync"
 	"time"
@@ -207,11 +208,13 @@ func (s *Services) Control(ctx context.Context, id string, stop bool, duration t
 	if j == nil {
 		return State{}, false, nil
 	}
+	wake := tool.ObservationWake(ctx)
 	if stop {
+		wake = nil
 		j.cancel(nil)
 		duration = DefaultWait
 	}
-	if err := waitDone(ctx, j.done, duration); err != nil {
+	if err := waitDone(ctx, j.done, duration, wake); err != nil {
 		return State{}, true, err
 	}
 	return j.snapshot(id), true, nil

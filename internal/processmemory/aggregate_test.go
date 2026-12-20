@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 )
 
 func TestAggregateKeepsPayloadHeadroomAndNeverWaitsForGrowth(t *testing.T) {
@@ -81,4 +82,36 @@ func Reserved() Reservation {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return Reservation{Used: b.used, Limit: b.limit, Working: b.working, CompletionHeadroom: b.limit / 8}
+}
+
+func TestCodeWaitsForReleasableMemoryOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := aggregateBudget{limit: 128 << 20}
+		release, err := b.acquireCode(t.Context(), IsolateBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			closeWorker, err := b.acquireCode(t.Context(), IsolateBytes)
+			if err == nil {
+				closeWorker()
+			}
+			done <- err
+		}()
+		synctest.Wait()
+		if len(done) != 0 {
+			t.Fatal("second worker bypassed available memory")
+		}
+		release()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if err := b.resize(IsolateBytes, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.acquireCode(t.Context(), IsolateBytes); err == nil {
+			t.Fatal("retained context would block forever")
+		}
+	})
 }

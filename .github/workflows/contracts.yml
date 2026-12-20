@@ -39,7 +39,7 @@ jobs:
             go.sum
             devtools/go.sum
 
-      - name: Bundle TypeScript and native search executables
+      - name: Bundle TypeScript, workerd and native search executables
         run: go -C devtools run ./cmd/tsbundle
 
       - name: Check shared documentation and verification scripts

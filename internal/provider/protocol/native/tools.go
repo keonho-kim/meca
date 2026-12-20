@@ -25,11 +25,11 @@ func Tools(definitions []toolapi.Definition) []Tool {
 	return tools
 }
 
-// Code Mode batches operations in a script. Swarm batches assignments in delegate.
+// Code Mode owns parallel operations and Swarm assignments within one script.
 func SingleDecision(definitions []toolapi.Definition) bool {
 	for i := range definitions {
 		switch definitions[i].Name {
-		case "codemode", "delegate", "wait", "stop":
+		case "codemode":
 			return true
 		}
 	}
@@ -37,9 +37,8 @@ func SingleDecision(definitions []toolapi.Definition) bool {
 }
 
 // Strict tools need a closed object with every property required.
-// Leave mixed optional inputs (notably delegate tasks) unchanged.
 func Strict(d toolapi.Definition) bool {
-	if d.Name != "codemode" && d.Name != "wait" && d.Name != "stop" {
+	if d.Name != "codemode" {
 		return false
 	}
 	for _, p := range d.Parameters {

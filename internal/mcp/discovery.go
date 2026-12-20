@@ -75,6 +75,9 @@ func searchTools(ctx context.Context, c *connection, data json.RawMessage) (any,
 		}
 		rank.Consider(t, t.Name, strings.ToLower(t.Description), parameterHints(t.InputSchema))
 	}
+	if rank.Matches == nil {
+		rank.Matches = []*sdk.Tool{}
+	}
 	result := map[string]any{"tools": rank.Matches, "nextCursor": page.NextCursor, "narrowQuery": rank.More}
 	if rank.Partial() {
 		result["partialMatch"] = true

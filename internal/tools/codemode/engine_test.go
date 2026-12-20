@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -141,7 +140,6 @@ func TestShellReceivesStandardInput(t *testing.T) {
 
 func TestInvalidOrUnawaitedProgramsDoNotExecuteTools(t *testing.T) {
 	for _, code := range []string{
-		`const = ; await tools.read({});`,
 		`await tools.read({}); const = ;`,
 		`tools.read({}); return 1;`,
 		`await new Promise(() => {});`,
@@ -179,6 +177,15 @@ func TestUnboundToolFeedbackRespectsAvailableCapabilities(t *testing.T) {
 			!strings.Contains(err.Error(), tc.hint) || strings.Contains(err.Error(), "tools.write_file") {
 			t.Fatalf("%s: calls=%d error=%v", tc.code, result.Calls, err)
 		}
+	}
+}
+
+func TestUnicodeInIsolatedWorker(t *testing.T) {
+	result, err := (Program{Code: `const s="한👩‍💻é";
+ const text=new TextDecoder().decode(new TextEncoder().encode(s));
+ return [...new Intl.Segmenter("ko",{granularity:"grapheme"}).segment(text)].length;`}).Run(t.Context(), nil, nil)
+	if err != nil || string(result.Value) != "3" {
+		t.Fatal(string(result.Value), err)
 	}
 }
 
@@ -225,49 +232,5 @@ func TestThrownMessagesAreBounded(t *testing.T) {
 	}
 	if len(err.Error()) > 20<<10 {
 		t.Fatalf("unbounded thrown message: %d bytes", len(err.Error()))
-	}
-}
-
-func TestPageNextResumesTheSameOperation(t *testing.T) {
-	defs := catalogtest.Only("read_file", "list_directory", "web_fetch", "browser_inspect", "read_skill_file", "search_skills")
-	out, err := (Program{Code: `
- const first=await Promise.all([
-  tools.read("file",{start_line:2}),
-  tools.list("src"),
-  tools.web_fetch("https://example.org"),
-  tools.browser({action:"text",selector:"main"}),
-  tools.skill({action:"read",id:"guide",path:"guide.md"}),
-  tools.skill({action:"search",query:"word"})
- ]);
- return Promise.all(first.map(page=>page.next()));
- `}).Run(t.Context(), defs, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
-		replies := make([]Reply, len(calls))
-		for i, c := range calls {
-			args := map[string]any{}
-			if err := json.Unmarshal(c.Arguments, &args); err != nil {
-				t.Fatal(err)
-			}
-			if args["cursor"] == nil {
-				replies[i].Value = json.RawMessage(`{"next_cursor":"resume"}`)
-				continue
-			}
-			want := map[string]any{"cursor": "resume"}
-			switch c.Name {
-			case "read_file":
-				want["path"] = "file"
-			case "list_directory":
-				want["path"] = "src"
-			case "read_skill_file":
-				want["id"], want["path"] = "guide", "guide.md"
-			}
-			if !maps.Equal(args, want) {
-				t.Fatalf("invalid continuation %s %v", c.Name, args)
-			}
-			replies[i].Value = json.RawMessage(`{"next_cursor":""}`)
-		}
-		return replies, nil
-	}))
-	if err != nil || out.Calls != 12 {
-		t.Fatal(out.Calls, err)
 	}
 }

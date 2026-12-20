@@ -1,10 +1,11 @@
-// Purpose: Own same-origin fetch, safe transport failures and cancellable JSON decoding.
+// Purpose: Own same-origin fetch, safe transport failures and cancellable response decoding.
 // Pattern: Native browser HTTP adapter with no automatic replay.
 // Usage: Command, attachment and authentication adapters share these transport rules.
 // Related: webui/src/shared/api/client.ts, webui/src/features/server-access/api/access.ts.
 
 import { requestAccessAllowed, requestAccessSignal } from '@/shared/api/access-lifetime';
 import { jsonBody } from '@/shared/api/json-body';
+import { binaryMedia, decodeReply } from '@/shared/api/protobuf';
 import { failure } from '@/shared/lib/errors';
 
 type NativeOptions = RequestInit & { json?: unknown; readOnly?: boolean };
@@ -44,7 +45,10 @@ export async function readNativeJSON(
   signal?: AbortSignal | null
 ): Promise<unknown> {
   try {
-    const body: unknown = await response.json();
+    const body: unknown =
+      response.headers.get('Content-Type')?.split(';')[0] === binaryMedia
+        ? decodeReply(await response.arrayBuffer())
+        : await response.json();
     signal?.throwIfAborted();
     return body;
   } catch (error) {

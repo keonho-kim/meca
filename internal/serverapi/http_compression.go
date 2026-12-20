@@ -1,4 +1,4 @@
-// Purpose: Compress substantial JSON replies with reusable buffers while preserving negotiation.
+// Purpose: Compress substantial HTTP replies with reusable buffers while preserving negotiation.
 // Pattern: HTTP encoding adapter.
 // Usage: writeControlReply retains output admission until this writer finishes.
 // Related: internal/serverapi/http_reply.go, internal/httpencoding/accept.go.
@@ -13,9 +13,9 @@ import (
 	"sync"
 )
 
-var jsonCompressors sync.Pool
+var replyCompressors sync.Pool
 
-func writeJSONBody(w http.ResponseWriter, r *http.Request, body []byte, status int) {
+func writeReplyBody(w http.ResponseWriter, r *http.Request, body []byte, status int) {
 	accepted, identity := httpencoding.Accept(r.Header.Get("Accept-Encoding"))
 	if !accepted && !identity {
 		w.WriteHeader(http.StatusNotAcceptable)
@@ -23,7 +23,7 @@ func writeJSONBody(w http.ResponseWriter, r *http.Request, body []byte, status i
 	}
 	var compressor *gzip.Writer
 	if accepted && (len(body) >= 4096 || !identity) {
-		if cached := jsonCompressors.Get(); cached != nil {
+		if cached := replyCompressors.Get(); cached != nil {
 			compressor = cached.(*gzip.Writer)
 		} else {
 			compressor, _ = gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
@@ -47,5 +47,5 @@ func writeJSONBody(w http.ResponseWriter, r *http.Request, body []byte, status i
 	_ = compressor.Close()
 	// A pooled writer must not retain the response or its request context.
 	compressor.Reset(io.Discard)
-	jsonCompressors.Put(compressor)
+	replyCompressors.Put(compressor)
 }

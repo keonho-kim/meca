@@ -6,6 +6,7 @@ package process
 
 import (
 	"context"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"os"
 	"path/filepath"
 	"sync"
@@ -72,6 +73,12 @@ func TestRegistryWaitDoesNotCancel(t *testing.T) {
 	state, err := registry.Wait(context.Background(), id, 0)
 	if err != nil || state.Status != "running" {
 		t.Fatalf("initial state %+v: %v", state, err)
+	}
+	ready := make(chan struct{})
+	close(ready)
+	state, err = registry.Wait(tool.WithObservationWake(t.Context(), ready), id, DefaultWait)
+	if err != nil || state.Status != "running" {
+		t.Fatalf("instruction stopped the command: %+v %v", state, err)
 	}
 	if err := os.WriteFile(release, nil, 0600); err != nil {
 		t.Fatal(err)

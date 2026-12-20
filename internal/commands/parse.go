@@ -1,7 +1,7 @@
 // Purpose: Parse local commands without involving a model or shell.
 // Pattern: Pure Function.
 // Usage: Imported by terminal input handling; tested with go test ./internal/commands.
-// Related: internal/commands/parse_test.go, internal/commands/catalog.go, internal/tui, SYSTEM.md.
+// Related: internal/commands/parse_test.go, internal/commands/catalog.go, internal/tui, docs/development.md.
 
 package commands
 

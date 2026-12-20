@@ -27,7 +27,7 @@ verify_release_artifacts() {
         release_system=${release_platform%_*}
         release_architecture=${release_platform##*_}
         if [[ "$release_system" == macos ]]; then release_system=darwin; fi
-        release_members=$(printf '%s\n' LICENSE NOTICE THIRD_PARTY_NOTICES.md TYPESCRIPT_LICENSE TYPESCRIPT_NOTICE.txt WEBUI_THIRD_PARTY_NOTICES.txt meca | LC_ALL=C sort)
+        release_members=$(printf '%s\n' LICENSE NOTICE THIRD_PARTY_NOTICES.md WORKERD_LICENSE TYPESCRIPT_LICENSE TYPESCRIPT_NOTICE.txt WEBUI_THIRD_PARTY_NOTICES.txt meca | LC_ALL=C sort)
         if [[ $(tar -tzf "dist/$release_archive" | LC_ALL=C sort) != "$release_members" ]]; then
             printf 'Release archive is missing its binary or license notices: %s\n' "$release_archive" >&2
             return 1

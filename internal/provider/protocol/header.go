@@ -55,7 +55,7 @@ func (e *Encoder) encodeWhole(kind connection.ProviderKind, baseURL string, info
 	field := `,"messages":`
 	if connection.UsesResponses(kind) {
 		field = `,"input":`
-		values, convertErr := responseInput(messages, freeform(kind, request.ModelID))
+		values, convertErr := responseInput(messages, controls.customTools(kind))
 		if convertErr != nil {
 			e.Clear()
 			return "", Body{}, convertErr

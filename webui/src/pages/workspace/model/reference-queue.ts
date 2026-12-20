@@ -9,7 +9,6 @@ const pending = new Map<string, Promise<void>>();
 const latest = new Map<string, Promise<void>>();
 const blocked = new Map<string, unknown>();
 const controllers = new Map<AbortController, string>();
-let epoch = 0;
 
 export function enqueueReference<T>(
   target: Target,
@@ -47,7 +46,6 @@ export function enqueueReference<T>(
   return result;
 }
 
-export const referenceEpoch = () => epoch;
 export const referenceActive = (target: Target) => latest.has(targetKey(target));
 export function blockReferences(target: Target, error?: unknown) {
   if (error) blocked.set(targetKey(target), error);
@@ -68,14 +66,4 @@ export function cancelReferenceTarget(target: Target) {
   for (const [controller, owner] of controllers) if (owner === key) controller.abort();
   latest.delete(key);
   blocked.delete(key);
-}
-
-export function cancelSelections() {
-  clearMutationCorrelations();
-  epoch++;
-  for (const controller of controllers.keys()) controller.abort();
-  controllers.clear();
-  pending.clear();
-  latest.clear();
-  blocked.clear();
 }

@@ -14,7 +14,7 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome toolapi.Result, toolErr error, events ...runrecord.Event) error {
+func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome toolapi.Result, toolErr error, operation *runrecord.Event) error {
 	failed := outcome.Failed
 	if errors.Is(toolErr, errRuntimeRecord) {
 		if outcome.Started {
@@ -60,12 +60,12 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 	if err != nil {
 		return err
 	}
-	events = append(events, event)
-	if s.code == nil && s.runner.Delegation != nil {
-		return s.saveReport(ctx, v.call, outcome, events)
+	events := []runrecord.Event{event}
+	if operation != nil {
+		events = []runrecord.Event{*operation, event}
 	}
 	var receipt *runrecord.EventReference
-	if s.code != nil && len(events) > 1 && events[0].Kind == "tool_succeeded" && len(events[0].Output) > 0 {
+	if s.code != nil && outcome.Skill == nil && len(events) > 1 && events[0].Kind == "tool_succeeded" && len(events[0].Output) > 0 {
 		if _, ok := s.runner.Journal.(toolapi.HistoryReader); ok && s.runner.NewChunkMask != nil {
 			receipt = new(runrecord.EventReference)
 		}
@@ -73,9 +73,12 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 	if err := s.commitEvents(ctx, events, receipt); err != nil {
 		return err
 	}
+	if receipt != nil && receipt.Sequence > 0 {
+		operation.Reference = receipt
+	}
 	return s.acceptCodeResult(v, outcome, toolErr, receipt)
 }
 
 func interrupted(err error, outcome toolapi.Result) bool {
-	return errors.Is(err, context.Canceled) || outcome.Process != nil && outcome.Process.Status == "interrupted"
+	return outcome.Failure != nil && diagcatalog.IsCoordination(outcome.Failure.Code) || errors.Is(err, context.Canceled) || outcome.Process != nil && outcome.Process.Status == "interrupted"
 }

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 )
 
 type snapshotRoom struct {

@@ -63,6 +63,8 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 		}
 		d := toolapi.Definition{Native: true, Name: spec.Name, Description: spec.description, Parameters: spec.fields, Effect: spec.Effect, ResultType: resultType(spec.Name)}
 		switch spec.Name {
+		case "search_skills":
+			d.ResultDeclaration = "type SkillMatch={id:string;path:string;title:string;excerpt:string;manualOnly?:boolean};\n"
 		case toolapi.BrowserAction:
 			d.ArgumentType = browserActions
 		case toolapi.BrowserInspect:
@@ -71,6 +73,7 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 			d.ArgumentType = "string | {cursor:string}"
 		case "mcp":
 			d.ArgumentType = modelArguments
+			d.ResultDeclaration = mcpDeclaration
 
 			d.Description = "Enabled MCP servers: " + servers + ". Use supplied names. Search only for missing details.\n" + d.Description
 		}

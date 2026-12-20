@@ -6,6 +6,7 @@ package view
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
@@ -68,42 +69,50 @@ func NewSwarmHUD(rows []work.Assignment) SwarmHUD {
 }
 
 func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
-	if update.Replace {
-		// Follow-up batches append new identities and keep existing positions.
-		if len(h.rows) == 0 || len(update.Rows) < len(h.rows) || update.Rows[0].ID != h.rows[0].ID {
-			focused := h.board.focused
-			*h = NewSwarmHUD(update.Rows)
-			h.board.focused = focused
-			return
+	if update.Replace && (len(h.rows) == 0 || len(update.Rows) < len(h.rows) || update.Rows[0].ID != h.rows[0].ID) {
+		focused := h.board.focused
+		*h = NewSwarmHUD(update.Rows)
+		h.board.focused = focused
+		return
+	}
+	for pos, row := range update.Rows {
+		i := int(row.Slot) - 1
+		if update.Replace {
+			i = pos
+		} else if i < 0 {
+			i = slices.IndexFunc(h.rows, func(item work.Assignment) bool { return item.ID == row.ID })
 		}
-		for _, row := range update.Rows[len(h.rows):] {
+		if i == len(h.rows) && row.Title != "" {
 			h.rows = append(h.rows, row)
 			h.previews = append(h.previews, previewMarkdown(row.Title))
 			h.board.progress = append(h.board.progress, previewMarkdown(row.ActivityText()))
-			h.board.latest = len(h.rows) - 1
-			h.count(row, 1)
-		}
-	}
-
-	for _, row := range update.Rows {
-		for i, old := range h.rows {
-			if old.ID != row.ID || old.Revision >= row.Revision {
-				continue
-			}
-			// Status revisions reuse the original objective, even if a user is reading it.
-			row.Title = old.Title
-			h.count(old, -1)
-			h.rows[i] = row
-			if old.Progress != row.Progress || old.Author != row.Author || old.Notify != row.Notify {
-				h.board.progress[i] = previewMarkdown(row.ActivityText())
-				if d := h.board.detail; d != nil && d.slot == i {
-					d.width = 0
-				}
-			}
 			h.board.latest = i
 			h.count(row, 1)
-			break
+			continue
 		}
+		if i < 0 || i >= len(h.rows) {
+			continue
+		}
+		old := h.rows[i]
+		if old.ID != row.ID || old.Revision >= row.Revision {
+			continue
+		}
+		if row.Title == "" {
+			row.Title = old.Title
+		}
+		if row.Title != old.Title {
+			h.previews[i] = previewMarkdown(row.Title)
+		}
+		if old.Progress != row.Progress || old.Author != row.Author || old.Notify != row.Notify {
+			h.board.progress[i] = previewMarkdown(row.ActivityText())
+		}
+		if d := h.board.detail; d != nil && d.slot == i && (row.Title != old.Title || old.ActivityText() != row.ActivityText()) {
+			d.width = 0
+		}
+		h.count(old, -1)
+		h.rows[i] = row
+		h.board.latest = i
+		h.count(row, 1)
 	}
 }
 

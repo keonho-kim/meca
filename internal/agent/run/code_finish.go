@@ -5,11 +5,9 @@
 package run
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -27,19 +25,6 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	if err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
-	// A returned skill document already reaches the model, including inside Promise.all.
-	if state.skillBytes > 0 && state.returnStatus == "value" {
-		// Compare objects using the same escaping as the JSON tool envelopes.
-		encoded := value
-		if bytes.ContainsAny(value, "<>&\u2028\u2029") {
-			var escaped bytes.Buffer
-			json.HTMLEscape(&escaped, value)
-			encoded = escaped.Bytes()
-		}
-		state.observations = slices.DeleteFunc(state.observations, func(o codeObservation) bool {
-			return len(o.Value) <= len(encoded) && bytes.Contains(encoded, o.Value)
-		})
-	}
 	if len(state.console) > 0 {
 		state.console, err = redaction.RedactJSON(state.console, s.runner.Redact)
 		if err != nil {
@@ -49,7 +34,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	var failure string
 	if cause != nil {
 		failure = excerpt(s.runner.Redact(cause.Error()), codemode.MaxErrorBytes)
-		s.result.HadToolFailure = s.result.HadToolFailure || !errors.Is(cause, context.Canceled)
+		s.result.HadToolFailure = s.result.HadToolFailure || !state.coordination && !errors.Is(cause, context.Canceled)
 	}
 	var fallback *codeFallback
 	if state.returnStatus == "undefined" && status == "completed" && len(state.console) > 0 {
@@ -57,6 +42,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		state.observations = append(state.observations, state.commandAlerts...)
 		state.fallback = codeFallback{}
 	} else if state.returnStatus == "undefined" || status == "needs_model" {
+		if cause == nil && status == "completed" {
+			state.fallback.previewCommands(ctx, s.runner.Redact)
+		}
 		if err := state.fallback.flush(); err != nil {
 			return errors.Join(errRuntimeRecord, err)
 		}
@@ -109,8 +97,11 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	}
 	event := runrecord.Event{Kind: "tool_succeeded", Call: &state.call, CallID: state.call.ID, Output: body, CodeStats: stats, History: state.history, Text: "Code " + status}
 	if state.toolRejected {
-		// The inner call owns the failure. Its rejection stopped this script.
+		// Preserve the inner reason and never count the enclosing script a second time.
 		event.Kind, event.Text = "tool_interrupted", "Code stopped by a failed tool call"
+		if state.coordination {
+			event.Text = "Code paused for updated work or instructions"
+		}
 	} else if cause != nil {
 		event.Kind, event.Text = "tool_failed", failure
 		event.ErrorCode = faults.Code(cause)

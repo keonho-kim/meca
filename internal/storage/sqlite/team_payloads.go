@@ -1,7 +1,7 @@
 // Purpose: Encode messages with shared Code Mode results and authenticated room references.
 // Pattern: Cross-session immutable payload reference.
 // Usage: Private context commits create codec-3 references; normal hydration verifies the original body hash.
-// Related: internal/storage/sqlite/messages.go, internal/storage/sqlite/payload.go, internal/agent/team/channel/context.go.
+// Related: internal/storage/sqlite/messages.go, internal/storage/sqlite/payload.go, internal/agent/channel/context.go.
 package sqlite
 
 import (
@@ -10,8 +10,8 @@ import (
 
 	json "github.com/goccy/go-json"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	recordcontent "github.com/keonho-kim/meca/internal/storage/content"

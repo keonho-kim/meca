@@ -28,7 +28,7 @@ type projectedMessage struct {
 // history. This cache retains references, not another copy of large bodies.
 type Projection struct {
 	entries []projectedMessage
-	skills  []projectedSkill
+	skills  []summarySnapshot
 	version int
 	model   string
 	system  instructionSnapshot

@@ -56,6 +56,41 @@ func TestWorkRequiresCoordinationAndReviewOfRelatedActualChanges(t *testing.T) {
 	}
 }
 
+func TestFileLeasePreservesPromisesAndFencesUnseenWrites(t *testing.T) {
+	r := testRoom(t)
+	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	work, err := a.SetWork("deliver api", []string{"/p/api"}, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const file = "/p/spec"
+	if err := a.BeginWrite(file); err != nil {
+		t.Fatal(err)
+	}
+	if b.BeginWrite(file) == nil {
+		t.Fatal("two writers")
+	}
+	if _, err := b.SetWork("replace spec", []string{file}, "", 0); err == nil {
+		t.Fatal("promise overtook write")
+	}
+	err = a.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: &toolapi.Operation{Name: "write_file", Status: "tool_succeeded", Started: true, Changes: []toolapi.FileChange{{Path: file, Action: "created"}}}})
+	a.EndWrite(file)
+	if err != nil || a.WorkSequence() != work.Sequence || a.CheckWork([]string{file}) == nil {
+		t.Fatal("write changed declared work", err)
+	}
+	if b.BeginWrite(file) == nil {
+		t.Fatal("stale decision overwrote file")
+	}
+	if _, err := b.Inbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b.BeginDecision()
+	if err := b.BeginWrite(file); err != nil {
+		t.Fatal(err)
+	}
+	b.EndWrite(file)
+}
+
 func TestCommandFactsCoalesceStatesAndNeverCopyPrivateOutput(t *testing.T) {
 	r := testRoom(t)
 	p := &Peer{ID: "Hana", room: r}

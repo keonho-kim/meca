@@ -90,8 +90,8 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 	if executor.skills == nil {
 		executor.skills = skills.New(project, home, skills.Options{Redact: redact, Check: boundary.SkillTarget, RedactRange: options.RedactRange, Version: options.RedactionVersion})
 	}
-	executor.Files = fileview.New(project, func(scope policy.Scope, path string) (fileview.Target, error) {
-		target, err := executor.resolve(scope, path)
+	executor.Files = fileview.NewGuarded(project, boundary.Check, func(scope policy.Scope, path string) (fileview.Target, error) {
+		target, err := executor.resolveTarget(scope, path)
 		return fileview.Target{Absolute: target.absolute, Relative: target.relative, Root: target.root}, err
 	}, func(text string) string { return executor.redact(text) })
 	executor.commands.Save = executor.archiveCommand

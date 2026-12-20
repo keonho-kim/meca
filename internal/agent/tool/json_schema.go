@@ -46,6 +46,8 @@ func (properties schemaProperties) MarshalJSON() ([]byte, error) {
 func (p Parameter) jsonSchema() map[string]any {
 	value := map[string]any{"type": "string", "description": p.Description}
 	switch p.Kind {
+	case Boolean:
+		value["type"] = "boolean"
 	case JSONObject:
 		value["type"] = "object"
 	case Integer:

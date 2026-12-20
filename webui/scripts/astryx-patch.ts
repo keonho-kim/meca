@@ -1,7 +1,7 @@
 // Purpose: Assemble the versioned Astryx diffs into Bun's single package patch.
 // Pattern: Build input generation.
 // Usage: bun run deps prepares the patch before the frozen install.
-// Related: webui/package.json, webui/patches/README.md.
+// Related: webui/package.json, docs/webui-patches.md.
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 

@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"sync/atomic"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	agentteam "github.com/keonho-kim/meca/internal/agent/team"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/tools/team/catalog"
 
@@ -123,7 +123,7 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		work, err := e.Peer.SetWork(op.input.Summary, paths, op.input.Contract, op.input.ReplyTo, plan)
 		if err != nil {
 			if work.Member != "" {
-				return resultfmt.Encode(map[string]any{"status": "conflict", "next": "Do not write or retry these paths. Work on independent files or wait for the owner.", "owner": work.Member, "paths": work.Paths, "sequence": work.Sequence}, diagcatalog.Text(diagcatalog.TeamClaimHeld, work.Member, work.Sequence))
+				return resultfmt.Encode(map[string]any{"status": "conflict", "next": "Keep your current work. Choose free paths or wait for the owner.", "owned": e.Peer.WorkPaths(), "owner": work.Member, "paths": work.Paths, "sequence": work.Sequence}, diagcatalog.Text(diagcatalog.TeamClaimHeld, work.Member, work.Sequence))
 			}
 			return toolapi.Result{}, err
 		}

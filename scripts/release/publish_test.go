@@ -132,7 +132,7 @@ func releaseArchive(t *testing.T, notice, uiNotice bool, metadata string) []byte
 	var buffer bytes.Buffer
 	gz := gzip.NewWriter(&buffer)
 	writer := tar.NewWriter(gz)
-	for _, name := range []string{"meca", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "TYPESCRIPT_LICENSE", "TYPESCRIPT_NOTICE.txt", "WEBUI_THIRD_PARTY_NOTICES.txt"} {
+	for _, name := range []string{"meca", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "WORKERD_LICENSE", "TYPESCRIPT_LICENSE", "TYPESCRIPT_NOTICE.txt", "WEBUI_THIRD_PARTY_NOTICES.txt"} {
 		if name == "NOTICE" && !notice || name == "WEBUI_THIRD_PARTY_NOTICES.txt" && !uiNotice {
 			continue
 		}

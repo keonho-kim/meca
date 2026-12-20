@@ -1,0 +1,17 @@
+# Clipboard dependency
+
+MECA vendors [golang.design/x/clipboard](../third_party/clipboard/) v0.11.0 at `d95c7941706e35d9bf1d7a7560b0d8976c034712` under the [MIT license](../third_party/clipboard/LICENSE). The vendored code is a separate dependency module.
+
+## Image paste
+
+The terminal uses the read-only `ReadImage` extension for [image input](usage.md#files-and-images). Each request owns its connection, cancellation and byte budget. The adapter returns original raster bytes or one local file URL. MECA validates pixels and normalizes the image. Keep the upstream API for provenance and use only the bounded adapter in MECA.
+
+| Platform | Behavior to preserve |
+| --- | --- |
+| macOS | Lazy framework initialization, typed NSString conversion through purego and private pasteboard access |
+| Linux | X11 INCR support, bounded authority and metadata reads, rejection of nonregular authority files and release of Wayland descriptors |
+| WSL | MECA’s Windows host bridge |
+
+## Updating the dependency
+
+Review the upstream diff and license. Preserve the platform source split and copyright headers. Test both modules. Check private pasteboard access on macOS, Wayland descriptor transfers and large X11 transfers on Linux, and the host bridge under WSL on Windows.

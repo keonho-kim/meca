@@ -9,8 +9,8 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -60,6 +60,12 @@ func (p *Peer) complete(ctx context.Context, text string, answer bool) (again bo
 	}
 	if pending {
 		return false, &fault.Failure{Code: diag.TeamFeedbackPending, Detail: diag.Text(diag.TeamPublicFeedbackRequiringYourAttentionArrivedAfter), Next: diag.Text(diag.TeamReviewTheNewlyReceivedPublicConversationIn)}
+	}
+	if !p.Swarm.Seal() {
+		if answer {
+			return true, nil
+		}
+		return false, fault.NewInstructionChanged()
 	}
 	message := channel.Message{From: p.ID, Text: text}
 	if answer {

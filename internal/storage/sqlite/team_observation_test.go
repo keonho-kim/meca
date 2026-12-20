@@ -10,8 +10,8 @@ import (
 
 	"github.com/keonho-kim/meca/internal/storage/history"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func TestTeamObservationRestoresWithoutVisibleDuplicateOrOwnWakeup(t *testing.T) {

@@ -1,7 +1,7 @@
 // Purpose: Build the selected CLI distribution once and remove it after executable tests finish.
 // Pattern: Package-owned test resource.
 // Usage: CLI integration tests call testExecutable before starting isolated subprocesses.
-// Related: cmd/meca/headless_test.go, cmd/meca/terminal_test.go, cmd/meca/install_shell_test.go.
+// Related: cmd/meca/headless_test.go, cmd/meca/terminal_test.go, cmd/meca/install_test.go.
 package main
 
 import (

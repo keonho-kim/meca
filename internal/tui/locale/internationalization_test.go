@@ -14,14 +14,14 @@ import (
 
 func TestInterfaceLanguages(t *testing.T) {
 	t.Setenv("LC_ALL", "C")
-	for _, tc := range []struct{ preference, label string }{
-		{"en", "Interface language"}, {"ko", "언어 설정"}, {"zh-CN", "界面语言"},
-		{"ja", "表示言語"}, {"fr", "Langue de l’interface"}, {"de", "Sprache der Oberfläche"},
-		{"es", "Idioma de la interfaz"}, {"pt-BR", "Idioma da interface"},
-	} {
-		lang := Resolve(t.Context(), config.Language(tc.preference))
-		if got := lang.Text("Interface language"); got != tc.label {
-			t.Errorf("%s: got %q want %q", tc.preference, got, tc.label)
+	for _, choice := range Choices() {
+		if choice.Value == config.LanguageAuto {
+			continue
+		}
+		lang := Resolve(t.Context(), choice.Value)
+		label := lang.Text("Interface language")
+		if label == "" || (lang != English && label == English.Text("Interface language")) {
+			t.Errorf("missing language label for %s", choice.Value)
 		}
 	}
 	if got := English.Text("추론"); got != "추론" {
@@ -44,12 +44,6 @@ func TestCommandNamesAreLanguageIndependent(t *testing.T) {
 			if entry.Name != canonical[index].Name {
 				t.Fatalf("%s renamed %s to %s", choice.Value, canonical[index].Name, entry.Name)
 			}
-		}
-	}
-	for _, input := range []string{"!언어", "!语言", "!言語", "!langue", "!sprache", "!idioma"} {
-		command, _ := commands.Parse(input)
-		if command.Kind == commands.Language {
-			t.Fatalf("localized command alias was accepted: %s", input)
 		}
 	}
 }

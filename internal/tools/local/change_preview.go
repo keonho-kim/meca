@@ -19,6 +19,10 @@ func (op *fileOperation) preparePreview(before, after []byte) error {
 	if !utf8.Valid(before) || !utf8.Valid(after) || bytes.IndexByte(before, 0) >= 0 || bytes.IndexByte(after, 0) >= 0 {
 		return fault.Errorf(diag.LocalFileToolsRequireInspectableUTFTextBinary)
 	}
+	if op.original.exists && bytes.Equal(before, after) {
+		op.preparation.Unchanged = true
+		return nil
+	}
 	preview := diff.Preview(op.source.absolute, before, after, op.original.exists, true)
 	op.preparation.Preview = op.executor.redact(preview)
 	op.preparation.Diff = true

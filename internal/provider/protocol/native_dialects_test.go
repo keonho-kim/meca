@@ -224,6 +224,21 @@ func TestNativeFreeformStreamsOnceAndReplaysAsCode(t *testing.T) {
 			t.Fatalf("replay: %s %v", wire, err)
 		}
 	}
+	req := request
+	req.Messages = []modelapi.Message{{Role: "assistant", Calls: done.Calls, ReasoningState: done.ReasoningState}, {Role: "tool", ToolCallID: "call_1", ToolName: "codemode", Content: "ok"}}
+	controls := Controls{FunctionTools: true}
+	messages, err := enc.RequestMessages(connection.OpenAI, req, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, err := enc.Encode(connection.OpenAI, "https://example.invalid", nil, req, messages, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct{ Tools, Input []map[string]any }
+	if err := json.NewDecoder(body.Reader()).Decode(&out); err != nil || len(out.Tools) != 1 || len(out.Input) != 2 || out.Tools[0]["type"] != "function" || out.Input[0]["type"] != "function_call" || out.Input[1]["type"] != "function_call_output" || out.Input[0]["arguments"] != string(done.Calls[0].Arguments) {
+		t.Fatal("inconsistent JSON fallback", out, err)
+	}
 	frames[1] = strings.Replace(frames[1], "printf", "echo", 1)
 	if e, err := feed(t); err == nil || len(e.Calls) > 0 {
 		t.Fatal("accepted a different program at completion")

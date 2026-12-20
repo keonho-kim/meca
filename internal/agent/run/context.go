@@ -39,13 +39,15 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	request := parameters.Apply(modelapi.Request{ModelID: s.runner.Model, Thinking: s.runner.Thinking, ReasoningEffort: s.runner.ReasoningEffort, Tools: []toolapi.Definition{s.context.codeDefinition}})
 	request = parameters.ApplyThinking(request, s.runner.ThinkingSupported)
 	if d := s.runner.Delegation; d != nil {
-		request.Tools = d.Definitions()
-		if d.CanInvestigate() {
-			request.Tools = append(request.Tools, s.context.codeDefinition)
-		} else if d.Submitted() && s.runner.Board.Shared() {
-			catalog := codemode.Catalog{Shared: true}
-			request.Tools = append(request.Tools, catalog.SizedDefinition(catalog.DefinitionBytes()))
+		// Use the same capability snapshot for the model, TS7 and dispatch.
+		var initial bool
+		s.parentTools, initial = d.ParentTools(s.context.definitions, s.runner.PreviousRun != nil)
+		catalog := codemode.Catalog{Shared: s.channelRole(), Tools: s.parentTools, Assigning: initial}
+		size := catalog.DefinitionBytes()
+		if err := s.reserveCatalog(size); err != nil {
+			return modelapi.Request{}, err
 		}
+		request.Tools[0] = catalog.SizedDefinition(size)
 	}
 	observations := ""
 	if s.runner.ContextObservations != nil {
@@ -78,7 +80,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: s.runner.ProjectRoot,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,
-		Messages: s.context.messages, SkillReads: s.context.guidance.messages,
+		Messages: s.context.messages, SkillReads: s.context.guidance.texts,
 		SkillCatalog: s.context.skillCatalog,
 		Observations: observations, ObservationContinuations: continuations,
 		Redact: s.runner.Redact, RedactionVersion: s.runner.RedactionVersion,

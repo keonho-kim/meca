@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -115,5 +116,42 @@ func TestCloudPermanentTerminalsDoNotRetry(t *testing.T) {
 		if count.Load() != 1 {
 			t.Errorf("permanent terminal was submitted %d times", count.Load())
 		}
+	}
+}
+
+func TestOpenAICodeModeNegotiatesOnce(t *testing.T) {
+	var count atomic.Int32
+	client := mockClient(t, connection.OpenAI, func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Tools []struct{ Type string } }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Tools) != 1 {
+			t.Error("missing code tool")
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if count.Add(1) == 1 {
+			if body.Tools[0].Type != "custom" {
+				t.Error("custom tool not offered to alias")
+			}
+			w.WriteHeader(400)
+			fmt.Fprint(w, `{"error":{"code":"unsupported_value","param":"tools[0].type","message":"custom is unsupported"}}`)
+			return
+		}
+		if body.Tools[0].Type != "function" {
+			t.Error("rejected tool format reused")
+		}
+		writeProviderSuccess(w, connection.OpenAI, "answer")
+	})
+	req := recoveryRequest()
+	req.Tools = []tool.Definition{{Name: "codemode", Parameters: []tool.Parameter{{Name: "code", Kind: tool.Text, Required: true}}}}
+	gen, release := client.NewRunGenerator()
+	defer release()
+	for range 2 {
+		if err := gen.Generate(t.Context(), req, func(modelapi.Event) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count.Load() != 3 {
+		t.Fatalf("requests %d", count.Load())
 	}
 }

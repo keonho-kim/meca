@@ -1,7 +1,7 @@
 // Purpose: Verify attributed teammate statements remain readable observations without becoming instructions or native calls.
 // Pattern: Pure conversation projection regression tests.
 // Usage: go test ./internal/agent/context -run TestPeer.
-// Related: internal/agent/context/conversation.go, internal/agent/team/channel/context.go.
+// Related: internal/agent/context/conversation.go, internal/agent/channel/context.go.
 package context
 
 import (
@@ -9,8 +9,8 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func TestPeerConversationRetainsPlainAttribution(t *testing.T) {

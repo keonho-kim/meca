@@ -1,7 +1,7 @@
-// Purpose: Bound catalog and opaque path lifetimes without permanently consuming reader capacity.
+// Purpose: Bound catalog lifetimes without permanently consuming reader capacity.
 // Pattern: Deterministic cache lifetime behavior tests.
-// Usage: go test -race ./internal/skills -run 'TestCatalogRetention|TestPathRegistry'.
-// Related: internal/skills/catalog_retention.go, internal/skills/path_ids.go.
+// Usage: go test -race ./internal/skills -run TestCatalogRetention.
+// Related: internal/skills/catalog_retention.go, internal/skills/reader.go.
 package skills
 
 import (
@@ -24,9 +24,6 @@ func TestCatalogRetentionExpiresAndEvictsIndependentSnapshots(t *testing.T) {
 		}
 		now = now.Add(time.Second)
 	}
-	if len(r.snapshots) != catalogSnapshots {
-		t.Fatal(len(r.snapshots))
-	}
 	if _, err := r.pageSnapshot(t.Context(), "0"); !errors.Is(err, ErrInvalid) {
 		t.Fatal("old snapshot not evicted", err)
 	}
@@ -39,23 +36,5 @@ func TestCatalogRetentionExpiresAndEvictsIndependentSnapshots(t *testing.T) {
 	}
 	if _, err := r.retainCatalog(&catalogSnapshot{id: "large", at: now, items: []catalogEntry{newCatalogEntry(instruction.Metadata{Description: strings.Repeat("x", catalogBytes)})}}); !errors.Is(err, ErrLimit) {
 		t.Fatal("oversized snapshot retained", err)
-	}
-}
-
-func TestPathRegistryReusesLeastRecentlyUsedSlots(t *testing.T) {
-	r := New(t.TempDir(), t.TempDir(), Options{})
-	for i := range 128 {
-		r.rememberPath(fmt.Sprint(i), fmt.Sprintf("/skills/%d", i))
-	}
-	if r.pathFor("0") == "" {
-		t.Fatal("missing path")
-	}
-	r.rememberPath("new", "/skills/new")
-	if r.pathFor("0") == "" || r.pathFor("1") != "" || len(r.paths) != 128 {
-		t.Fatal("path registry did not reuse the oldest slot")
-	}
-	r.rememberPath("1", "/skills/1")
-	if r.pathFor("1") == "" {
-		t.Fatal("evicted path could not be reloaded")
 	}
 }

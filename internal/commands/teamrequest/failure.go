@@ -12,10 +12,11 @@ import (
 )
 
 type issues struct {
+	Contention   int `json:"conflicts,omitempty"`
 	ToolFailures int `json:"tool_failures,omitempty"`
 	CommandExits int `json:"nonzero_exits,omitempty"`
 
-	Last string `json:"last_issue"`
+	Last string `json:"last_issue,omitempty"`
 }
 
 type failure struct {
@@ -54,6 +55,13 @@ func (r *report) observe(e record.Event, c *coordinator) {
 		if op.Started || len(op.Changes) > 0 {
 			f.EffectsPossible = true
 		}
+	}
+	if diag.IsCoordination(e.ErrorCode) {
+		if r.Issues == nil {
+			r.Issues = &issues{}
+		}
+		r.Issues.Contention++
+		return
 	}
 	if e.ErrorCode == diag.BatchNotExecuted {
 		return

@@ -4,8 +4,10 @@
 // Related: internal/agent/team/inbox.go, internal/agent/team/membership.go.
 package team
 
+import "github.com/keonho-kim/meca/internal/agent/channel"
+
 type Peer struct {
-	BoardReady           <-chan struct{}
+	Swarm                *channel.Client
 	presentation         string
 	ID                   string
 	Cursor               int64

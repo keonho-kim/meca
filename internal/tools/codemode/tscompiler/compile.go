@@ -9,7 +9,7 @@ package tscompiler
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -17,33 +17,49 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/tools/codemode/tscompiler/wire"
+	"google.golang.org/protobuf/proto"
 )
 
-type Result struct {
-	JS, Message, Tool, Missing string
-	Syntax                     bool
-	Line, Column               int
+// Prepare checks the actual bundled compiler before installation commits.
+func Prepare(ctx context.Context, home string) error {
+	path, err := compiler.Resolve(ctx, home)
+	if err != nil {
+		return err
+	}
+	result, err := run(ctx, path, "return 1", "type MecaTools={};type ToolPaths={};")
+	if err != nil {
+		return err
+	}
+	if result.Js == "" {
+		return fault.Errorf(diag.CompilerExecution, result.Message)
+	}
+	return nil
 }
 
 var slot = make(chan struct{}, 1)
 
-func Compile(ctx context.Context, code, types string) (Result, error) {
+func Compile(ctx context.Context, code, types string) (*wire.Result, error) {
 	select {
 	case slot <- struct{}{}:
 		defer func() { <-slot }()
 	case <-ctx.Done():
-		return Result{}, ctx.Err()
+		return nil, ctx.Err()
 	}
 	path, err := resolve(ctx)
 	if ctx.Err() != nil {
-		return Result{}, ctx.Err()
+		return nil, ctx.Err()
 	}
 	if err != nil {
-		return Result{}, fault.Errorf(diag.CompilerInstall, err)
+		return nil, fault.Errorf(diag.CompilerInstall, err)
 	}
-	input, err := json.Marshal(struct{ Code, Types string }{code, types})
+	return run(ctx, path, code, types)
+}
+
+func run(ctx context.Context, path, code, types string) (*wire.Result, error) {
+	input, err := proto.Marshal(&wire.Request{Code: code, Types: types})
 	if err != nil {
-		return Result{}, err
+		return nil, err
 	}
 	child, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -60,13 +76,16 @@ func Compile(ctx context.Context, code, types string) (Result, error) {
 	}
 	if err != nil {
 		if child.Err() != nil {
-			return Result{}, child.Err()
+			return nil, child.Err()
 		}
-		return Result{}, fault.Errorf(diag.CompilerExecution, err)
+		return nil, fault.Errorf(diag.CompilerExecution, err)
 	}
-	var result Result
-	if err = json.Unmarshal(output.Bytes(), &result); err != nil {
-		return Result{}, fault.Errorf(diag.CompilerExecution, err)
+	if output.Len() == 0 {
+		return nil, fault.Errorf(diag.CompilerExecution, io.ErrUnexpectedEOF)
+	}
+	result := new(wire.Result)
+	if err = proto.Unmarshal(output.Bytes(), result); err != nil {
+		return nil, fault.Errorf(diag.CompilerExecution, err)
 	}
 	return result, nil
 }

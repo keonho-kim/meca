@@ -1,61 +1,54 @@
-// Purpose: Compile only the fixed host bridge once for this process and QuickJS version.
-// Pattern: Immutable bytecode shared by isolated VM instances.
-// Usage: runtime.install passes capability data after evaluating the trusted factory.
-// Related: internal/tools/codemode/runtime.go, internal/tools/codemode/engine.go.
+// Purpose: Connect per-script JavaScript bindings to the private IPC protocol.
+// Pattern: Immutable module with closures over the current request.
+// Usage: The worker bootstrap binds globals before calling the TS7 output.
+// Related: internal/tools/codemode/worker.js, internal/tools/codemode/host.go.
 package codemode
 
-import (
-	"sync/atomic"
+import _ "embed"
 
-	"modernc.org/quickjs"
-)
+//go:embed worker.js
+var bootstrap string
 
-// The single entry never contains model code, tool schemas, VM values or credentials.
-// A cancelled or failed compile cannot poison later executions.
-var bridgeCode atomic.Pointer[[]byte]
+var workerModule = bridgeSource + bootstrap
 
-func bridgeFactory(vm *quickjs.VM) (quickjs.Value, error) {
-	code := bridgeCode.Load()
-	if code == nil {
-		compiled, err := vm.Compile(bridgeSource, quickjs.EvalGlobal)
-		if err != nil {
-			return quickjs.Value{}, err
-		}
-		bridgeCode.CompareAndSwap(nil, &compiled)
-		code = bridgeCode.Load()
-	}
-	return vm.EvalBytecodeValue(*code)
-}
-
-const bridgeSource = `((encodedBindings, skills, mcp, limit, pendingLimit, consoleLimit, platform, arch, cwd, agentName) => {
-	const call = globalThis.__mecaCall;
-	delete globalThis.__mecaCall;
-	const lookup = globalThis.__mecaLookup;
-	delete globalThis.__mecaLookup;
-	const stringify = JSON.stringify, parse = JSON.parse;
-	const encodeUTF8 = encodeURIComponent, decodeBytes = unescape;
-	const ascii = Function.prototype.call.bind(RegExp.prototype.exec, /^[\x00-\x7f]*$/);
+const bridgeSource = `
+function install(o, invoke, write) {
+	const {Bindings: bindings, Skills: skills, MCP: mcp, Limit: limit, Pending: pendingLimit,
+		Console: consoleLimit, Platform: platform, Arch: arch, Directory: cwd, Agent: agentName} = o;
+	const lookup = (...args) => invoke("catalog", args);
+	const past = (continuation, ...args) => invoke("history", args, undefined, undefined, continuation);
+	const transmit = o.Shared ? (...args) => invoke("swarm", args) : null;
+	const stringify = JSON.stringify;
 	const ToolError = Error;
 	const ToolPromise = Promise;
 ` + hostSource + pageSource + historySource + `
-	const pending = new Map();
-	// Only an uncaught rejection of this exact error propagates an existing failure.
-	const failures = new WeakSet();
-	const rememberFailure = failures.add.bind(failures);
 	const tools = Object.create(null);
 	const groups = Object.create(null);
-	const bindings = parse(encodedBindings);
+
 	for (let i = 0; i < bindings.length; i++) {
 		// Each callable must keep its own native index, including grouped overloads.
 		const index = i;
-		const {Name: name, Path: path, Native: native, Keys: keys, Options: optionsAllowed, Actions: actions, IDField: field, Operation: op, Continue: carry} = bindings[i];
-		const send = (args = {}) => {
-			const id = call(index, stringify(args));
-			const promise = new ToolPromise((resolve, reject) => pending.set(id, {resolve, reject}));
-			if (carry) {
+		const {Name: name, Path: path, Native: native, Keys: keys, Options: optionsAllowed, Actions: actions, IDField: field, Operation: op, Continue: carry, Fields: fields} = bindings[i];
+		const send = (args = {}, continuation = false) => {
+			if (fields) {
+				args = {...args};
+				for (const [key, field] of Object.entries(fields)) {
+					if (Object.hasOwn(args,field)) throw new ToolError("Use "+key);
+					if (Object.hasOwn(args,key)) { args[field]=args[key]; delete args[key]; }
+				}
+			}
+			if (op === "set_work" && Array.isArray(args.domains)) {
+				args.domains = args.domains.map(domain => {
+					if (Object.hasOwn(domain,"work_ref")) throw new ToolError("Use workRef");
+					const {workRef,...rest}=domain;
+					return {...rest,work_ref:workRef};
+				});
+			}
+			const promise = invoke("call", null, index, stringify(args), !!carry && continuation);
+			if (carry && !continuation) {
 				const nextArgs = Object.create(null);
 				for (const key of carry) if (args[key] !== undefined) nextArgs[key] = args[key];
-				return promise.then(page => withNext(page, cursor => send({...nextArgs,cursor})));
+				return promise.then(page => iterable(page, cursor => send({...nextArgs,cursor}, true)));
 			}
 			return promise;
 		};
@@ -64,6 +57,14 @@ const bridgeSource = `((encodedBindings, skills, mcp, limit, pendingLimit, conso
 			const invoke = input => {
 				if (op === "browser_action") return send(input);
 				const {action, ...args} = input;
+				if (op === "read_team_messages") delete args.source;
+				if (op === "discuss") {
+					if ("mentions" in args || "reply_to" in args) throw new ToolError("Use to and replyTo");
+					if (args.to !== undefined) args.mentions = Array.isArray(args.to) ? args.to : [args.to];
+					if (args.replyTo !== undefined) args.reply_to = args.replyTo;
+					delete args.to;
+					delete args.replyTo;
+				}
 				if (op === "wait_command") {
 					if (Object.hasOwn(args, "wait_seconds")) throw new ToolError("Use action status to inspect or wait for completion.");
 					if (action === "status") args.wait_seconds = 0;
@@ -83,7 +84,7 @@ const bridgeSource = `((encodedBindings, skills, mcp, limit, pendingLimit, conso
 			if (tools[name]) continue;
 			tools[name] = input => {
 				if (!input || typeof input.action !== "string" || !Object.hasOwn(routes, input.action))
-					throw new ToolError("Invalid action for tools."+name+". Use catalog.describe('tools."+name+"').");
+					throw new ToolError("Invalid action for tools."+name+". Use const {status, value} = await catalog.describe('tools."+name+"').");
 				return routes[input.action](input);
 			};
 		} else if (native && name === "web_fetch") {
@@ -117,28 +118,24 @@ const bridgeSource = `((encodedBindings, skills, mcp, limit, pendingLimit, conso
 				return send(args);
 			};
 		} else tools[name] = send;
-		Object.defineProperty(tools, path, {value: tools[name]});
+		if (name !== "history" && name !== "swarm") Object.defineProperty(tools, path, {value: tools[name]});
 	}
+	tools.history = tools["tools.history"] = input => historyCall(input);
+	if (transmit) {
+		const control = tools.swarm;
+		tools.swarm = input => {
+			if (control && Object.hasOwn(groups.swarm, input?.action)) return control(input);
+			return transmit(stringify(input));
+		};
+	}
+	if (tools.swarm) tools["tools.swarm"] = tools.swarm;
 ` + catalogSource + `
-	return { tick, tools: Object.freeze(tools), isToolError: failures.has.bind(failures), serialize(value) {
+	return { tick, tools: Object.freeze(tools), serialize(value) {
 		const text = stringify(value);
 		if (typeof text !== "string") throw new ToolError("unsupported returned JSON value");
-		if (text.length > limit) throw new ToolError("return a smaller JSON result");
-		if (text.length > limit / 3 && !ascii(text)) {
-			// Native codecs count UTF-8 bytes inside the bounded JS heap.
-			// JSON.stringify escapes lone surrogates before this conversion.
-			if (decodeBytes(encodeUTF8(text)).length > limit) throw new ToolError("return a smaller JSON result");
-		}
-		return text;
-	}, deliver(id, encoded, error) {
-		const entry = pending.get(id);
-		pending.delete(id);
-		const result = parse(encoded);
-		if (error) {
-			const failure = new ToolError(error);
-			failure.output = result;
-			rememberFailure(failure);
-			entry.reject(failure);
-		} else entry.resolve(result);
-	}};
-})`
+		if (text.length > limit || (text.length > limit / 3 && bytes(text).length > limit))
+            throw new ToolError("return a smaller JSON result");
+        return text;
+    }};
+}
+`

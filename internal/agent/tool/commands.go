@@ -9,6 +9,18 @@ import (
 	"io"
 )
 
+type observationKey struct{}
+
+// WithObservationWake lets an instruction release command observers without cancelling jobs.
+func WithObservationWake(ctx context.Context, ready <-chan struct{}) context.Context {
+	return context.WithValue(ctx, observationKey{}, ready)
+}
+
+func ObservationWake(ctx context.Context) <-chan struct{} {
+	ready, _ := ctx.Value(observationKey{}).(<-chan struct{})
+	return ready
+}
+
 // CommandManagementHint guides subsequent native calls for an existing running command.
 const CommandManagementHint = `Use tools.command({action:"stop", id}) for temporary work, "wait" for finite work, "status" to inspect, "keep" only on user request, or tools.command({action:"list"}) to recover IDs. Do not restart.`
 

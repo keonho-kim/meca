@@ -14,8 +14,9 @@ import (
 )
 
 type validatedCall struct {
-	call       toolapi.Call
-	definition toolapi.Definition
+	continuation bool
+	call         toolapi.Call
+	definition   toolapi.Definition
 }
 
 func toolDefinition(tools []toolapi.Definition, name string) *toolapi.Definition {
@@ -27,12 +28,19 @@ func toolDefinition(tools []toolapi.Definition, name string) *toolapi.Definition
 	return nil
 }
 
+func (s *execution) codeTools() []toolapi.Definition {
+	if s.runner.Delegation != nil {
+		return s.parentTools
+	}
+	return s.context.definitions
+}
+
 func (s *execution) validateCall(original toolapi.Call) (validatedCall, error) {
 	call := original
 	if err := call.CheckIdentity(); err != nil {
 		return validatedCall{}, err
 	}
-	definition := toolDefinition(s.context.definitions, call.Name)
+	definition := toolDefinition(s.codeTools(), call.Name)
 	if definition == nil {
 		return validatedCall{}, faults.Errorf(diagcatalog.RunUnknownToolSelectADeclaredNativeFunction)
 	}
@@ -40,7 +48,9 @@ func (s *execution) validateCall(original toolapi.Call) (validatedCall, error) {
 		return validatedCall{}, faults.Errorf(diagcatalog.RunArgumentsExceedTheConfiguredByteLimitNarrow, s.limits.MaxArgumentBytes)
 	}
 	var err error
-	if validator, ok := s.runner.Tools.(toolapi.CallArgumentValidator); ok {
+	if s.runner.Delegation != nil && codemode.IsSwarmControl(call.Name) {
+		err = s.runner.Delegation.ValidateCallArguments(call, *definition)
+	} else if validator, ok := s.runner.Tools.(toolapi.CallArgumentValidator); ok {
 		err = validator.ValidateCallArguments(call, *definition)
 	} else {
 		_, err = toolapi.ValidateArguments(*definition, call.Arguments)
@@ -53,7 +63,7 @@ func (s *execution) validateCall(original toolapi.Call) (validatedCall, error) {
 		return validatedCall{}, faults.Errorf(diagcatalog.RunArgumentValidationFailed, err)
 	}
 
-	return validatedCall{call, *definition}, nil
+	return validatedCall{call: call, definition: *definition}, nil
 }
 
 func invalidArguments(cause error) *faults.Failure {

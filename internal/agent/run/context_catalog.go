@@ -21,7 +21,11 @@ type SharedCatalog struct {
 }
 
 func (s *execution) refreshCodeDefinition() error {
-	catalog := codemode.Catalog{Shared: s.runner.Board.Shared(), Tools: s.context.definitions}
+	if s.runner.Delegation != nil {
+		// Parent capabilities are built from a live snapshot at decision time.
+		return nil
+	}
+	catalog := codemode.Catalog{Shared: s.channelRole(), Tools: s.context.definitions}
 	shared := s.runner.SharedCatalog
 	if shared != nil {
 		shared.mu.Lock()

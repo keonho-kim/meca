@@ -19,6 +19,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func recoveryRunner(t *testing.T) (Runner, string) {
@@ -63,7 +64,7 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 		switch step {
 		case 1:
 			code = `await tools.write("prelude.txt","done");
-				const result = await tools.shell("printf 'once\\n' >> counter.txt; cat source.txt");`
+				await tools.shell("printf 'once\\n' >> counter.txt; cat source.txt");`
 		case 2:
 			body := latestCodeOutput(request)
 			var response struct {
@@ -78,15 +79,15 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 			if len(response.Fallback.Outputs) != 2 || response.Fallback.Truncated {
 				return fmt.Errorf("missing completed outputs: %s", body)
 			}
-			if response.Fallback.Outputs[0].Tool != "write_file" || response.Fallback.Outputs[1].Tool != "execute_command" {
+			if response.Fallback.Outputs[0].Tool != "write" || response.Fallback.Outputs[1].Tool != "shell" {
 				return fmt.Errorf("wrong completed operations: %+v", response.Fallback.Outputs)
 			}
-			var output struct{ Stdout string }
+			var output struct{ Value struct{ Stdout string } }
 			if err := json.Unmarshal(response.Fallback.Outputs[1].Value, &output); err != nil {
 				return err
 			}
-			if output.Stdout != observed+"\n" {
-				return fmt.Errorf("wrong recovered output: %q", output.Stdout)
+			if output.Value.Stdout != observed+"\n" {
+				return fmt.Errorf("wrong recovered output: %q", output.Value.Stdout)
 			}
 			return emit(modelapi.Event{Delta: "Observed " + observed, Done: true})
 		default:
@@ -192,7 +193,7 @@ func TestCodeFallbackBoundsAndRedactsLargeOutputs(t *testing.T) {
 		await tools.inspect_fixture({path:"a"});
 		await tools.inspect_fixture({path:"b"});
 	`), "Done"}}
-	e := &executor{outcomes: []toolapi.Result{{Content: original}, {Content: original}}}
+	e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"text":"first"}`)}, {Content: original}}}
 	r := fixture(g, e, &journal{})
 	r.Redact = func(text string) string { return strings.ReplaceAll(text, secret, "[redacted]") }
 	if _, err := r.Run(t.Context(), "Read both requested sources.", emit); err != nil {
@@ -208,19 +209,20 @@ func TestCodeFallbackBoundsAndRedactsLargeOutputs(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &result); err != nil {
 		t.Fatal(err)
 	}
-	if !result.Fallback.Truncated || len(result.Fallback.Outputs) > 512<<10 || !utf8.ValidString(body) {
+	if !result.Fallback.Truncated || len(result.Fallback.Outputs) > codemode.MaxFallbackBytes || !utf8.ValidString(body) {
 		t.Fatalf("large results were not bounded: truncated=%t bytes=%d", result.Fallback.Truncated, len(result.Fallback.Outputs))
 	}
 	if strings.Contains(body, secret) || !strings.Contains(body, "[redacted]") || !strings.Contains(body, "한글") {
 		t.Fatal("bounded output lost readable text or exposed a secret")
 	}
 	var outputs []struct {
-		Value struct {
+		Response struct {
+			Value     struct{ Text string }
 			Excerpt   string
 			Truncated bool
 		}
 	}
-	if err := json.Unmarshal(result.Fallback.Outputs, &outputs); err != nil || len(outputs) == 0 || !outputs[0].Value.Truncated || !utf8.ValidString(outputs[0].Value.Excerpt) {
+	if err := json.Unmarshal(result.Fallback.Outputs, &outputs); err != nil || len(outputs) != 2 || outputs[0].Response.Value.Text != "first" || !outputs[1].Response.Truncated || !strings.Contains(outputs[1].Response.Excerpt, "한글") || strings.ContainsRune(outputs[1].Response.Excerpt, utf8.RuneError) {
 		t.Fatalf("truncated output was not identified as a UTF-8 excerpt: %v", err)
 	}
 	if !strings.Contains(string(original), secret) || e.executed != 2 {
@@ -242,14 +244,16 @@ func TestCodeFallbackDeliversALargeCompleteResultToTheModel(t *testing.T) {
 	}
 	var response struct {
 		Fallback struct {
-			Outputs   []struct{ Value struct{ Text string } }
+			Outputs []struct {
+				Response struct{ Value struct{ Text string } }
+			}
 			Truncated bool
 		}
 	}
 	if err := json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Fallback.Truncated || len(response.Fallback.Outputs) != 1 || response.Fallback.Outputs[0].Value.Text != text || e.executed != 1 {
+	if response.Fallback.Truncated || len(response.Fallback.Outputs) != 1 || response.Fallback.Outputs[0].Response.Value.Text != text || e.executed != 1 {
 		t.Fatal("model did not receive the complete output from one execution")
 	}
 }

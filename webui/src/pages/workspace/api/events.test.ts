@@ -10,10 +10,10 @@ import {
   streamFetch,
 } from '#test/event-stream';
 import { observe } from '@/pages/workspace/api/events';
-import { clearFollowups } from '@/pages/workspace/model/followups';
+import { forgetConversation } from '@/pages/workspace/model/deletion';
 import { waitSelections } from '@/pages/workspace/model/reference-queue';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
-import { awaitSubmission, clearPending } from '@/pages/workspace/model/submission';
+import { awaitSubmission } from '@/pages/workspace/model/submission';
 import { queries } from '@/shared/api';
 
 test('an idle observer remains open without application updates', async () => {
@@ -72,8 +72,6 @@ test('reconnecting reconciles a queued predecessor already made terminal by an i
   let cleanup: (() => void) | undefined;
   try {
     queries.clear();
-    clearFollowups();
-    clearPending();
     const historyKey = ['history', target.workspace, target.session, '0'];
     queries.setQueryData(historyKey, { items: [] });
     const usageKey = ['session-usage', target.workspace, target.session];
@@ -121,8 +119,7 @@ test('reconnecting reconciles a queued predecessor already made terminal by an i
     expect(queries.getQueryState(usageKey)?.isInvalidated).toBe(true);
   } finally {
     cleanup?.();
-    clearFollowups();
-    clearPending();
+    forgetConversation(target);
     queries.clear();
     globalThis.fetch = original.fetch;
     globalThis.WebSocket = original.WebSocket;
@@ -175,7 +172,14 @@ test('an authoritative snapshot replaces pending deltas and releases its cached 
       snapshot: {
         cursor: 'epoch:2',
         workspaceId: 'w',
-        drafts: [{ ...identity, text: 'first' }],
+        drafts: [
+          {
+            taskId: identity.taskId,
+            agent: identity.agent,
+            generation: identity.generation,
+            text: 'first',
+          },
+        ],
         activity: [],
       },
     });

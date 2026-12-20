@@ -33,25 +33,60 @@ func continuationFields(d *tool.Definition, f binding) []string {
 }
 
 func writeReturnType(out catalogWriter, d *tool.Definition) {
-	if paged(d) {
-		out.WriteString("Page<" + d.ResultType + ">")
+	if d.ResultType == "" {
+		out.WriteString("ToolResult<Record<string,unknown>>")
 		return
 	}
 	out.WriteString(d.ResultType)
 }
 
-const pageTypes = `type Page<T> = T & {next_cursor:string; next():Promise<Page<T>>};
-type SavedPage<T> = T & {next_cursor:string; next():SavedPage<T>};
+const pageTypes = `type ToolResult<V extends object,S extends string="ok">={status:S;value:V};
+type Page<V extends object,I,S extends string="ok">=ToolResult<V & {truncated:boolean;nextCursor:string},S> & AsyncIterable<I>;
+type Entries<T>={entries:T[]};
+type TextValue={text:string};
+type DirectoryEntry={name:string;directory:boolean};
+type HistoryEntry={ref:string;tool:string;title?:string;target?:string;author?:string;task?:number;status?:string;isReply?:boolean};
+type SavedValue={text?:string;entries?:unknown[];stdout?:string;stderr?:string;state?:string;exitCode?:number;[key:string]:unknown};
 `
 
+// Native and saved pages use the same lazy iterator. A resumed page is raw
+// data, so it need not retain another iterator or chain of previous replies.
 const pageSource = `
- const attach=Object.defineProperty;
- const withNext=(page,resume)=>{
-  if(!page || typeof page!=="object") return page;
-  const cursor=page.next_cursor;
-  return attach(page,"next",{value:()=>{
-   if(!cursor) throw new ToolError("No more pages");
-   return resume(cursor);
+ const attach = Object.defineProperty;
+ const iterator = Symbol.asyncIterator;
+ const iterable = (first, resume) => {
+  if (!first || typeof first !== "object") return first;
+  const data = first.value;
+  const cursor = data.nextCursor || "";
+  attach(data, "truncated", {value:!!cursor || !!data.truncated, enumerable:!!cursor || !!data.truncated});
+  attach(data, "nextCursor", {value:cursor, enumerable:!!cursor});
+  return attach(first, iterator, {value:async function* () {
+   const list = Array.isArray(this.value.entries);
+   let page = this, next = cursor, parts = [];
+   for (;;) {
+    if (page.status === "changed") throw new ToolError("Source changed during iteration. Read it again.");
+    if (list) {
+     for (const item of page.value.entries) yield item;
+    } else {
+     const text = page.value.text ?? "";
+     let start = 0, end;
+     while ((end = text.indexOf("\n",start)) >= 0) {
+      let line = text.slice(start,end);
+      if (parts.length) {
+       parts.push(line);
+       line = parts.join("");
+       parts = [];
+      }
+      yield line.endsWith("\r") ? line.slice(0,-1) : line;
+      start = end+1;
+     }
+     if (start < text.length) parts.push(text.slice(start));
+    }
+    if (!next) break;
+    page = await resume(next);
+    next = page.value.nextCursor;
+   }
+   if (parts.length) yield parts.join("");
   }});
  };
 `

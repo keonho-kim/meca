@@ -127,7 +127,8 @@ func eventBytes(value Event) int {
 	n += len(value.Workspace) + len(value.MutationKey)
 	if value.Assignments != nil {
 		for _, a := range value.Assignments.Rows {
-			n += 144 + len(a.ID) + len(a.Time) + len(a.Title) + len(a.Status) + len(a.Mode) + len(a.Phase) + len(a.Tool) + len(a.Progress)
+			n += 256 + len(a.ID) + len(a.Time) + len(a.Updated) + len(a.Title) + len(a.Status) + len(a.Mode)
+			n += len(a.Phase) + len(a.Tool) + len(a.Progress) + len(a.Author) + len(a.Notify)
 		}
 	}
 	if value.Outcome != nil {

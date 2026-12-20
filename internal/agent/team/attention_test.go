@@ -7,7 +7,7 @@ package team
 import (
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 )
 
 func TestUnrelatedChangesRemainVisibleWithoutRestartingInference(t *testing.T) {

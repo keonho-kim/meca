@@ -9,14 +9,14 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-const commandResultDescription = "A nonzero exit resolves normally. Inspect exit_code, stdout and stderr. Large output includes excerpts and session log paths. "
+const commandResultDescription = "A nonzero exit resolves normally. Inspect value.exitCode, value.stdout and value.stderr. Large output includes excerpts and session log paths. "
 
 func commandWait(description string) toolapi.Parameter {
 	return toolapi.Parameter{Name: "wait_seconds", Description: description, Kind: toolapi.Integer, Max: 86400}
 }
 
 func commandSpecifications() []Specification {
-	id := toolapi.Parameter{Name: "command_id", Description: "Opaque id returned by tools.shell or tools.command({action:\"list\"}) in this session. Never an OS PID.", Kind: toolapi.Text, Required: true, MaxBytes: 128}
+	id := toolapi.Parameter{Name: "command_id", Description: "Use value.id from shell or a key of value from the command list. Never an OS PID.", Kind: toolapi.Text, Required: true, MaxBytes: 128}
 	wait := commandWait("Omit to wait for exit. Zero inspects immediately. Expiration returns the pending state without stopping the command.")
 	return []Specification{
 		{"list_command_runs", "Listing commands", "List active and kept commands in this session: including completed results awaiting collection. Does not inspect system processes or consume results.", nil, policy.ProcessControl},

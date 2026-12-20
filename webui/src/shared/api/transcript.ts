@@ -2,7 +2,7 @@
 // Pattern: Validated in-place projection over generated JSON contracts.
 // Usage: Reply parsing and the event observer share these runtime checks.
 // Related: webui/src/shared/api/transcript-values.ts, webui/src/shared/api/reply.ts.
-import type { EventJson, NotificationJson } from '@/shared/api/transcript-contract';
+import type { NotificationJson } from '@/shared/api/transcript-contract';
 import {
   boolean,
   completion,
@@ -67,6 +67,7 @@ function assignments(rows: unknown, replace = true) {
     object(row);
     if (
       !row.id ||
+      (row.slot !== undefined && (!Number.isSafeInteger(row.slot) || Number(row.slot) < 1)) ||
       (replace && !row.title) ||
       !row.time ||
       !Number.isSafeInteger(row.revision) ||
@@ -100,7 +101,7 @@ function assignments(rows: unknown, replace = true) {
   }
 }
 
-export function parseEvent(value: unknown): EventJson {
+function parseEvent(value: unknown) {
   object(value);
   cursor(value.cursor);
   presentation(value.presentation);
@@ -202,7 +203,6 @@ export function parseEvent(value: unknown): EventJson {
     ['team_work', 'retry', 'compaction_started', 'compaction_finished'].includes(kind)
   )
     throw failure('invalid_response');
-  return value;
 }
 export function parseHistory(value: unknown) {
   object(value);

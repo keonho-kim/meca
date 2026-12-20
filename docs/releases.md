@@ -4,7 +4,7 @@ Download a [release](https://github.com/keonho-kim/meca/releases/latest) for you
 
 ## Release archives
 
-Every archive contains TypeScript, ripgrep and ast-grep inside `meca` and includes `TYPESCRIPT_LICENSE` and `TYPESCRIPT_NOTICE.txt` alongside MECA’s notices.
+Every archive bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RTK OSS in `meca` and includes `TYPESCRIPT_LICENSE`, `TYPESCRIPT_NOTICE.txt` and `WORKERD_LICENSE` alongside MECA’s notices.
 
 [GoReleaser](../.goreleaser.yaml) produces three archives named `meca_<version>_<platform>.tar.gz`. Each includes the CLI, terminal, API, embedded WebUI and license notices.
 
@@ -14,9 +14,11 @@ Every archive contains TypeScript, ripgrep and ast-grep inside `meca` and includ
 | `linux_arm64` | Linux or WSL on ARM64 |
 | `linux_amd64` | Linux or WSL on AMD64 |
 
-Linux builds bundle the GNU version of ast-grep, which requires glibc. The bundled ripgrep executable is static.
+The [upstream workerd build](https://github.com/cloudflare/workerd#readme) targets macOS 13.5+ and Linux with glibc 2.35+. AMD64 requires SSE4.2 and CLMUL. ARM64 requires CRC instructions (ARMv8.1-A). Allow about 150 MiB of free space for the extracted workerd executable in addition to the application and other tools.
 
-macOS binaries are unsigned by Apple Developer ID and are not notarized.
+Use `shasum -a 256 <archive>` on macOS or `sha256sum <archive>` on Linux and compare the digest with the matching filename in `checksums.txt`. Extract only a matching archive. macOS binaries are unsigned by Apple Developer ID and are not notarized.
+
+Run `./meca install` from the extracted directory. Code Mode needs write and execute access under `~/.meca/runtime/`. Browser automation has a [separate installation step](codemode.md#browser-tools).
 
 ## Signed checksums
 

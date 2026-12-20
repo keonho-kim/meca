@@ -5,15 +5,13 @@
 package catalog
 
 const (
-	TextTokensUnavailable       Message = "model text tokenization is unavailable"
-	TextTokensInvalidReply      Message = "model text tokenizer returned an invalid response"
-	ContextEvalRepetitions      Message = "repeats must be between 1 and 10"
-	ContextEvalRoundTrip        Message = "%s: round-trip mismatch"
-	ContextEvalTokenizer        Message = "tokenizer %s: %w"
-	ContextEvalFailed           Message = "evaluation contains failures; inspect %s"
-	ContextEvalCall             Message = "unsupported evaluation call %s"
-	ContextEvalMissingUsage     Message = "missing provider usage for model call %d"
-	ContextEvalUnqualifiedModel Message = "model %s is outside the representation qualification"
-	ContextEvalUnknownCase      Message = "unknown evaluation case %q"
-	ContextEvalLoadedWindow     Message = "loaded context length is %d; expected 262144"
+	TextTokensUnavailable   Message = "model text tokenization is unavailable"
+	TextTokensInvalidReply  Message = "model text tokenizer returned an invalid response"
+	ContextEvalRepetitions  Message = "repeats must be between 1 and 10"
+	ContextEvalRoundTrip    Message = "%s: round-trip mismatch"
+	ContextEvalTokenizer    Message = "tokenizer %s: %w"
+	ContextEvalFailed       Message = "evaluation contains failures; inspect %s"
+	ContextEvalCall         Message = "unsupported evaluation call %s"
+	ContextEvalMissingUsage Message = "missing provider usage for model call %d"
+	ContextEvalUnknownCase  Message = "unknown evaluation case %q"
 )

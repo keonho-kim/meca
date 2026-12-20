@@ -33,14 +33,14 @@ func TestSummaryProjectionTracksUpdatesAndCredentials(t *testing.T) {
 	if err != nil || !strings.HasSuffix(request.Messages[1].Content, in.Memory) {
 		t.Fatal("summary replacement lost", err)
 	}
-	in.Memory = strings.Repeat("large summary", 25000)
-	if _, err := Build(in); err != nil || projection.memory.text != "" {
-		t.Fatal("large accepted summary created a retained copy", err)
-	}
-	in.Memory = "small summary"
-	Build(in)
 	in.Memory = ""
-	if _, err := Build(in); err != nil || projection.memory != (summarySnapshot{}) {
-		t.Fatal("removed summary retained its source", err)
+	request, err = Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range request.Messages {
+		if strings.Contains(message.Content, "new summary") {
+			t.Fatal("removed summary reached the model")
+		}
 	}
 }

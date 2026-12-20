@@ -5,7 +5,7 @@
 package team
 
 import (
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 )
 
 func (r *Room) needsAttentionLocked(value channel.Message, member string, effect publicEffect) bool {

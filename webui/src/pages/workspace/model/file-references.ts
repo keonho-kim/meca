@@ -3,11 +3,7 @@
 // Usage: Composer and file menus select references; file effects and events refresh them.
 // Related: webui/src/pages/workspace/model/reference-queue.ts, webui/src/pages/workspace/model/file-mutations.ts.
 
-import {
-  blockReferences,
-  enqueueReference,
-  referenceEpoch,
-} from '@/pages/workspace/model/reference-queue';
+import { blockReferences, enqueueReference } from '@/pages/workspace/model/reference-queue';
 import {
   emptyInput,
   type Target,
@@ -16,19 +12,17 @@ import {
 } from '@/pages/workspace/model/store';
 import { call } from '@/shared/api';
 import { failure } from '@/shared/lib/errors';
-export async function restoreReferences(target: Target, signal: AbortSignal, version: number) {
+export async function restoreReferences(target: Target, signal: AbortSignal) {
   const reply = await call(
     target.workspace,
     { fileSelections: { sessionId: target.session } },
     signal
   );
   signal.throwIfAborted();
-  if (version === referenceEpoch())
-    useWorkspaceStore.getState().patchInput(target, { paths: reply.fileSelections.paths ?? [] });
+  useWorkspaceStore.getState().patchInput(target, { paths: reply.fileSelections.paths ?? [] });
 }
 
 export function selectReference(target: Target, path: string, selected: boolean) {
-  const version = referenceEpoch();
   const state = useWorkspaceStore.getState();
   const old = state.inputs[targetKey(target)] ?? emptyInput();
   state.patchInput(target, {
@@ -47,10 +41,10 @@ export function selectReference(target: Target, path: string, selected: boolean)
     }
     if (isLast()) {
       try {
-        await restoreReferences(target, signal, version);
-        if (!failed && version === referenceEpoch()) blockReferences(target);
+        await restoreReferences(target, signal);
+        if (!failed && isLast()) blockReferences(target);
       } catch (error) {
-        if (version === referenceEpoch()) blockReferences(target, failure('references_pending'));
+        if (isLast()) blockReferences(target, failure('references_pending'));
         failed ??= { error };
       }
     }
@@ -59,15 +53,14 @@ export function selectReference(target: Target, path: string, selected: boolean)
 }
 
 export function refreshReferences(target: Target, external?: AbortSignal) {
-  const version = referenceEpoch();
   return enqueueReference(
     target,
     async (signal, isLast) => {
       if (!isLast()) return;
       try {
-        await restoreReferences(target, signal, version);
+        await restoreReferences(target, signal);
       } catch (error) {
-        if (signal.aborted || version !== referenceEpoch()) return;
+        if (signal.aborted || !isLast()) return;
         blockReferences(target, failure('references_pending'));
         throw error;
       }

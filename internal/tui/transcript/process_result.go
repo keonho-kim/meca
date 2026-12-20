@@ -55,6 +55,16 @@ func processStatus(kind string, fields map[string]json.RawMessage) string {
 	if raw, ok := fields["Status"]; ok && json.Unmarshal(raw, &status) != nil {
 		return ""
 	}
+	var code *int
+	if status == "" || status == "exited" {
+		if json.Unmarshal(fields["ExitCode"], &code) != nil {
+			return ""
+		}
+	}
+	return processLabel(kind, status, code)
+}
+
+func processLabel(kind, status string, code *int) string {
 	switch status {
 	case "finalizing":
 		return "Finalizing command output"
@@ -69,8 +79,7 @@ func processStatus(kind string, fields map[string]json.RawMessage) string {
 	case diagcatalog.ExecutionFailed:
 		return "Command failed"
 	case "", "exited":
-		var code *int
-		if json.Unmarshal(fields["ExitCode"], &code) != nil || code == nil {
+		if code == nil {
 			return ""
 		}
 		if *code == 0 && (kind == "tool_succeeded" || kind == "command_finished") {
@@ -111,7 +120,7 @@ func (f Formatter) processSummary(event runrecord.Event, fields map[string]json.
 		return f.Redact(strings.TrimSpace(event.Operation.Process.Diagnostic))
 	}
 	var stderr string
-	if json.Unmarshal(fields["Stderr"], &stderr) == nil {
+	if raw := fields["Stderr"]; len(raw) > 0 && json.Unmarshal(raw, &stderr) == nil {
 		return f.Redact(strings.TrimSpace(stderr))
 	}
 	var output struct{ Stderr string }

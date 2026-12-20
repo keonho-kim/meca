@@ -21,7 +21,10 @@ Type `!` for commands or `#` for [skills](skills.md). In the terminal, move thro
 
 ## Execution modes
 
-Each conversation has one mode. In the terminal, open `!mode` and select with Up or Down. On Swarm, press Tab or Right to focus the session limit. Up increases it and Down decreases it. Tab or Left returns to the mode list. Press Enter to save or Esc to cancel. In the WebUI, the status line below the composer shows the mode beside memory usage. Open **Settings → Execution**, `!mode` or `!config`, select a mode and choose **Save**. Before your first message, saving a mode change from the sidebar settings creates a conversation and keeps your draft.
+Each conversation has one mode. Changing between Single and Team during a task affects the next request. Enter or leave Swarm while idle.
+
+- **Terminal** — Open `!mode`. Use Up or Down to choose a mode. On Swarm, press Tab or Right to focus the session limit. Up increases it and Down decreases it. Tab or Left returns to the list. Press Enter to save or Esc to cancel.
+- **WebUI** — Check the mode below the composer. Open **Settings → Execution** with `!mode` or `!config`. Select a mode and choose **Save**. Saving a mode before the first message creates a conversation and keeps the draft.
 
 | Mode | Who handles the request | When to use it |
 | --- | --- | --- |
@@ -31,25 +34,38 @@ Each conversation has one mode. In the terminal, open `!mode` and select with Up
 
 ### Team mode
 
-Switching between Single and Team during a task affects the next request. Both peers have equal authority. Describe any desired split in your request. Peers coordinate around independent outcomes and share evidence. For one change, they agree on ownership and inspect related callers or risks. The last active peer reports the combined result.
+Two equal peers start with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last active peer reports the combined result.
 
-Each peer gets a unique name in the conversation. The [shared board](codemode.md#sharing-a-result) lets collaborators reuse completed command results and reply to findings. A peer can continue independent work or wait for another contribution. If both claim the same path, the current owner keeps it. Peers coordinate tests using shared command outcomes. The last peer reports the combined result and takes over unfinished checks. See [Team coordination](codemode.md#team-coordination).
+Each peer has a name. Use the [public discussion](codemode.md#sharing-a-result) for decisions and evidence. A targeted message stays in the public history. Unrelated routine activity can stay out of the next model request. Private file reads stay with their reader.
+
+MECA reserves individual file changes automatically. Use an explicit [claim](codemode.md#team-coordination) to coordinate a longer contribution, handoff or shell output. Competing changes stop before publication. Check the latest state before continuing and reuse any completed checks.
 
 ### Swarm mode
 
-Choose Swarm while the conversation is idle. The parent leaves Team mode. Each child independently runs in Single or Team mode.
+The parent can answer from context. For fresh inspection or implementation it delegates one or more assignments and combines the results. A child works alone or with equal Team peers. Each child can use skills you selected with `#`.
 
-- The parent can answer questions and report known status directly. It delegates work that needs fresh inspection or action. Entering the mode and running local commands do not start children.
-- The parent chooses Single or Team for each task. A child can use skills named with `#` in your request. A failed prerequisite blocks its dependents.
-- Running and queued assignments each occupy one slot. The [global limit](configuration.md#resource-limits) is 1–16, with a default of four. The parent can reuse slots as often as needed while other children continue. The limit applies to new requests.
-- When every active task has its own scope, the parent can work on common files outside those directories. It can share intermediate findings, stop a child or assign a follow-up. The scheduler releases completed assignments and starts ready work even while the parent is generating a response. Nearby completions can share an update. The parent waits for a model slot when all are busy. If every assignment fails, the parent can still explain the outcome.
-- A handoff starts a new session and shows the previous assignment number, such as `← #2`. Switching a task between Single and Team uses a handoff. A stopped child's changes remain in the workspace. If a child finishes before the stop arrives, the parent receives its pending result unchanged.
-- The board shows up to five assignments and five activity entries at a time. Scroll each list independently. The remaining space below the board shows the parent conversation. Completed assignments fold into a count. Select the count to show them. Select a row to read the parent's original assignment in Markdown. **Collapse** returns to the list.
-- The Assignments list shows the original time, number, mode and objective. Activity shows the update time, current state or tool and latest progress. Each assignment updates in place under its original number. Activity shows the author and, for directed notes, the recipient. A child can notify the parent before finishing. A retry keeps the original number and shows the attempt count (for example, `↻2`). A new assignment gets a new number. Select a row for its original instructions and current progress or failure.
-- During generation, the parent status (↓) and each Activity row show their own streamed text and tool input sizes when available. This is per model response. Token totals update when the provider reports usage. A quiet stream for 30 seconds is a status indication. It does not cancel the task. Active work takes priority over a waiting teammate.
-- Activity follows changes within its own viewport. Manual scrolling or inspection pauses following. Select **Follow latest** to resume. Reconnecting restores the current rows.
-- In the terminal, use F2 to focus activity and Tab to switch between activity and all assignments. Use Up and Down to select, Enter to expand and Esc to collapse. End resumes following in the activity list. Esc or F2 returns focus from the list to the draft.
-- To leave during a task, stop the request with Esc in the terminal or Stop in the WebUI. Wait for the parent and children to finish stopping, then use `!mode` to choose Single or Team. Files already changed remain changed.
+For example, one child can define an API and share the contract with another building the client. The client can start as soon as it receives the contract. Work that needs a completed prerequisite waits for success.
+
+- **Capacity** — Each queued or running assignment uses one slot, including a Team. The [global limit](configuration.md#resource-limits) is 1–16, initially four. Slots become available as work settles.
+- **Coordination** — Routine progress updates the board. A child can ask for a decision or send findings directly to another assignment. The parent normally waits for the batch. Send a message to request a status update or redirect work.
+- **Workspace** — When all active children have separate directories, the parent can edit shared files outside those scopes. Shell commands and browser actions become available to the parent after the children finish.
+- **Stopping** — Press Esc from the terminal input or **Stop** in the WebUI. Wait for cancellation to finish before changing modes. Review any changes already made.
+
+### Swarm board
+
+The board sits above the parent conversation. Each list shows up to five rows at a time and scrolls independently.
+
+| View | What to look for |
+| --- | --- |
+| Assignments | Start time, number, mode and objective. Open the completed count to inspect finished work. |
+| Activity | One live row per assignment with the most recent state, tool or message. Directed notes show the sender and recipient. |
+| Details | Select a row to expand the full instructions, progress or failure. Use **Collapse** to return. |
+
+A retry keeps its number and shows the attempt count (`↻2`). A handoff starts a new session and identifies the original assignment (`← #2`). Changing a child between Single and Team requires a handoff.
+
+Press **F2** to focus Activity and Tab to switch lists. Up and Down select a row, Enter expands it and Esc collapses it. Esc from a list or F2 returns to the draft. Scrolling pauses automatic following. Press End in Activity or choose **Follow latest** to resume.
+
+Streamed text and tool input sizes describe the current model response. A quiet stream indicator after 30 seconds is informational. Token totals update when the provider sends usage.
 
 ## Session information
 
@@ -62,7 +78,7 @@ In the WebUI, `!config` opens execution settings. Select Swarm to enable the min
 The terminal header and the WebUI composer show conversation totals. The completion line covers one request, including Team peers, Swarm children, retries and context compaction. Resuming a child counts only its new calls toward the current request.
 
 - **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal configuration and WebUI execution details sum these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time.
-- **Memory** shows the current RSS of MECA plus active TypeScript and detected native search workers. Short tasks can finish between samples. Model servers, browsers and unrelated shell processes are excluded. Shared pages may count toward more than one process.
+- **Memory** shows the current RSS of MECA plus tracked workers for TypeScript, workerd, native search and RTK previews. Short tasks can finish between samples. Model servers, browsers and unrelated shell processes are excluded. Shared pages may count toward more than one process.
 - Live **TPS** is the arithmetic mean of fresh per-call rates. **Throughput** sums those rates. A call with no recent reading is excluded from both.
 - Final TPS divides the request’s reported output tokens by the sum of the individual measured generation intervals. Final throughput divides them by the time at least one model call was active. Overlapping calls count once for throughput. Tool-only work, waiting for slots and retry backoff are excluded.
 - **Average** during an active request shows the measured rate of finished calls when there is no fresh sample. **Pending usage** means a provider has not yet sent complete counters. Some providers report token usage only at the end of a response. MECA does not substitute estimates or count tool results as generated tokens.
@@ -72,7 +88,7 @@ The terminal header and the WebUI composer show conversation totals. The complet
 
 ## During a task
 
-The bottom shortcut bar follows keyboard focus. With the Swarm board focused, Tab switches lists and Enter opens a detail. Esc closes the detail or returns from the list. F2 returns to the input from either view.
+The bottom shortcut bar follows keyboard focus. Press F2 to return from the [Swarm board](#swarm-board) to the input.
 
 In the terminal, press Enter to send or Shift+Enter for a new line. During execution, Enter steers the current request at the next safe point. Tab queues a follow-up. Messages with images join the queue.
 

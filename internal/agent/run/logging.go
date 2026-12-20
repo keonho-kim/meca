@@ -20,6 +20,9 @@ func logEvent(ctx context.Context, e runrecord.Event, session string) {
 		return
 	}
 	fields := []any{"component", "agent", "session_id", session, "run_id", e.RunID, "call_id", e.CallID, "error_code", e.ErrorCode}
+	if e.Usage != nil {
+		fields = append(fields, "output_tokens", e.Usage.Output)
+	}
 	if g := e.Generation; g != nil {
 		fields = append(fields, "generation", g.ID, "attempt", g.Attempt, "duration_ms", g.ElapsedMillis, "role", string(g.Role))
 		if g.Context != nil {
@@ -54,6 +57,9 @@ func appendOutcome(fields []any, e runrecord.Event) []any {
 	case "tool_skipped":
 		return append(fields, "outcome", "skipped")
 	case "tool_interrupted":
+		if diagcatalog.IsCoordination(e.ErrorCode) {
+			return append(fields, "outcome", e.ErrorCode)
+		}
 		return append(fields, "outcome", "interrupted")
 	case "command_finished", "tool_succeeded":
 		if op := e.Operation; op != nil && op.Process != nil && op.Process.Status == "exited" && op.Process.ExitCode != 0 {
@@ -96,4 +102,12 @@ func appendOutcome(fields []any, e runrecord.Event) []any {
 		}
 	}
 	return fields
+}
+
+// traceSwarm joins coordination boundaries to the existing model and tool log.
+// Only control metadata is permitted, never prompts, instructions or results.
+func (s *execution) traceSwarm(ctx context.Context, phase string, fields ...any) {
+	if s.runner.Board.Shared() && diagnostics.Enabled(ctx, diagcatalog.SwarmPhase) {
+		diagnostics.Log(ctx, diagcatalog.SwarmPhase, append(fields, "phase", phase)...)
+	}
 }

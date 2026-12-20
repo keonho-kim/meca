@@ -6,6 +6,8 @@ package teamrequest
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
@@ -28,14 +30,15 @@ type Worker struct {
 }
 
 type report struct {
-	Task    int      `json:"task"`
-	Session string   `json:"session,omitempty"`
-	Mode    string   `json:"mode"`
-	Status  string   `json:"status"`
-	Report  string   `json:"report,omitempty"`
-	Failure *failure `json:"failure,omitempty"`
-	Warning string   `json:"warning,omitempty"`
-	Issues  *issues  `json:"issues,omitempty"`
+	Received map[string]string `json:"received_through,omitempty"`
+	Task     int               `json:"task"`
+	Session  string            `json:"session,omitempty"`
+	Mode     string            `json:"mode"`
+	Status   string            `json:"status"`
+	Report   string            `json:"report,omitempty"`
+	Failure  *failure          `json:"failure,omitempty"`
+	Warning  string            `json:"warning,omitempty"`
+	Issues   *issues           `json:"issues,omitempty"`
 
 	ref       record.MessageReference
 	evidence  failure
@@ -47,7 +50,7 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return tool.Result{}, err
 	}
-	// Native calls run serially. Reject a stale operation even if it was prepared twice.
+	// Swarm controls run serially. Reject a stale operation even if it was prepared twice.
 	c := b.owner
 	c.mu.Lock()
 	stale := b.round != c.submitted || len(b.Tasks) > c.free()
@@ -63,13 +66,22 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	c.mu.Lock()
 	if c.done == nil {
 		shareSkillPreview(ctx, &c.base)
-		c.start(ctx)
+		if c.requestCtx == nil {
+			c.requestCtx = ctx
+		}
+		c.start(c.requestCtx)
 	}
 	c.submitted += len(b.Tasks)
 	b.publishBatch()
-	c.schedule(ctx)
+	c.schedule(c.requestCtx)
 	signal(c.admitted)
-	reports := c.takeReports()
+	// Return identifiers in submission order. A script may discard this
+	// value. Completions belong to the next wait or parent decision.
+	reports := make([]report, len(b.Tasks))
+	for i, t := range b.Tasks {
+		j := &c.jobs[t.slot]
+		reports[i] = report{Task: t.slot + 1, Mode: j.mode, Status: j.status}
+	}
 	c.mu.Unlock()
 	return encodeReports(reports)
 }
@@ -80,7 +92,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	}
 	ctx, release := workspacegate.Fork(ctx, &c.gate)
 	defer release()
-	if t.Mode == "single" && t.Directory != "" {
+	if t.Directory != "" {
 		var closeFiles func()
 		ctx, closeFiles = workspacegate.BindDirectory(ctx, t.Directory)
 		defer closeFiles()
@@ -104,10 +116,20 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	out.Session = w.Session.ID
 	ctx = host.PeerScope(ctx, w.Session.ID, w.Session.ID)
 	o.Session, o.Store, o.Text = w.Session, w.Store, t.Objective
+	var scope string
 	if t.Directory != "" {
+		rel, cause := filepath.Rel(c.base.Session.ProjectRoot, t.Directory)
+		if cause != nil {
+			return cause
+		}
+		scope = filepath.ToSlash(rel)
 		o.Session.ProjectRoot = t.Directory
 		o.WorkDirectory = t.Directory
-		o.Text = "Your working directory is already the assigned scope. Use paths relative to it (e.g. file.txt, not scope/file.txt). Leave outside changes to the parent.\n" + o.Text
+		o.Text = "Your working directory is the assigned scope " + scope + "/. Resolve input and output paths from here, including follow-up changes. Do not repeat the scope prefix.\n" + o.Text
+	}
+	o.Text = fmt.Sprintf("Assignment %d. %s", i+1, o.Text)
+	if len(t.recipients) > 0 {
+		o.Text += fmt.Sprintf("\nSend the requested input as soon as ready with tools.swarm({action:\"report\",task,message}). Recipient task numbers: %v. Continue your own work.", t.recipients)
 	}
 	o.Images, o.PollSteering, o.SteeringReady = nil, nil, nil
 	live := childActivity{owner: c, slot: i}
@@ -115,6 +137,8 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		client := *o.Board
 		client.Branch = w.Session.ID
 		client.Task = i + 1
+		client.Delivered = c.delivered
+		client.Scope = scope
 		client.Inbox = nil
 		client.Progress = func(author, title, notify string) { c.progress(i, author, title, notify) }
 		o.Board = &client

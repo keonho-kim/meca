@@ -65,6 +65,40 @@ func TestExternalWriteExecutesDirectlyAndCannotReplay(t *testing.T) {
 		t.Fatal("prepared effect replayed")
 	}
 }
+func TestIdenticalWritePreservesFileAndRechecksIt(t *testing.T) {
+	e, root := testExecutor(t)
+	path := filepath.Join(root, "file")
+	if err := os.WriteFile(path, []byte("same"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := func() toolapi.Execution {
+		op, err := e.Prepare(t.Context(), policy.System, call("write_file", `{"path":"file","content":"same"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return op
+	}
+	op := prepare()
+	result, err := op.Execute(t.Context())
+	toolapi.Release(op)
+	current, statErr := os.Stat(path)
+	if err != nil || statErr != nil || !os.SameFile(original, current) || len(result.Changes) > 0 || !strings.Contains(string(result.Content), `"changed":false`) {
+		t.Fatal(result, err, statErr)
+	}
+	op = prepare()
+	defer toolapi.Release(op)
+	if err := os.WriteFile(path, []byte("latest"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := op.Execute(t.Context()); err == nil {
+		t.Fatal("acknowledged stale content")
+	}
+}
+
 func TestAssignedDirectoryLimitsWritesButAllowsReadingSharedFiles(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.scoped = true

@@ -1,0 +1,22 @@
+// Purpose: Exchange a single TypeScript program and its checked result.
+// Pattern: Private process protocol.
+// Usage: MECA and its bundled TS7 worker.
+// Related: devtools/cmd/tsbundle/worker.go, internal/tools/codemode/tscompiler/compile.go.
+syntax = "proto3";
+package meca.compiler;
+option go_package = "github.com/keonho-kim/meca/internal/tools/codemode/tscompiler/wire";
+
+message Request {
+  string code = 1;
+  string types = 2;
+}
+message Result {
+  string js = 1;
+  bool observe_only = 2;
+  string message = 3;
+  string tool = 4;
+  string missing = 5;
+  bool syntax = 6;
+  int32 line = 7;
+  int32 column = 8;
+}

@@ -7,8 +7,8 @@ package team
 import (
 	"errors"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/identity"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )

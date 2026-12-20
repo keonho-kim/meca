@@ -26,11 +26,22 @@ type Reader struct {
 	watches     directoryWatches
 	directories directorySnapshots
 	project     string
-	resolve     func(policy.Scope, string) (Target, error)
+	check       func() error
+	target      func(policy.Scope, string) (Target, error)
 	redact      func(string) string
 }
 
-// New borrows guarded roots through resolve; their owner closes them after readers stop.
-func New(project string, resolve func(policy.Scope, string) (Target, error), redact func(string) string) *Reader {
-	return &Reader{project: project, resolve: resolve, redact: redact}
+// NewGuarded checks the pinned root once per operation. A directory page
+// checks it again before publishing any individually resolved entries.
+func NewGuarded(project string, check func() error, target func(policy.Scope, string) (Target, error), redact func(string) string) *Reader {
+	return &Reader{project: project, check: check, target: target, redact: redact}
+}
+
+func (r *Reader) resolve(scope policy.Scope, path string) (Target, error) {
+	if r.check != nil {
+		if err := r.check(); err != nil {
+			return Target{}, err
+		}
+	}
+	return r.target(scope, path)
 }

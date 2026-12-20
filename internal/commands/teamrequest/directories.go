@@ -27,7 +27,7 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 			for j := range b.owner.jobs {
 				old := &b.owner.jobs[j]
 				if t.Session != "" && old.session == t.Session || t.Session == "" && old.session == "" && old.key == t.key {
-					t.Directory = old.directory
+					t.Directory, t.shared = old.directory, old.task.shared
 					break
 				}
 			}
@@ -66,7 +66,7 @@ func (c *coordinator) directoryBusy(path string) bool {
 	if path == "" {
 		return false
 	}
-	for i := range c.jobs {
+	for _, i := range c.activeSlots {
 		j := &c.jobs[i]
 		if j.status == "running" && j.directory != "" && contribution.Overlaps(j.directory, path) {
 			return true
@@ -75,21 +75,34 @@ func (c *coordinator) directoryBusy(path string) bool {
 	return false
 }
 
+func scopedTool(name string) bool {
+	switch name {
+	case "read_file", "list_directory", "view_image", "web_fetch", "write_file", "edit_file", "create_directory":
+		return true
+	}
+	return false
+}
+
 // The parent owns common files. Never infer a command's write set from shell text.
 func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.pending == 0 {
+	if len(c.activeSlots) == 0 {
 		return nil
 	}
+	if !scopedTool(call.Name) {
+		switch call.Name {
+		case "delegate", "swarm_wait", "stop":
+			return nil
+		}
+		return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
+	}
 	switch call.Name {
-	case "delegate", "wait", "stop", "read_file", "list_directory", "view_image", "web_fetch":
-		return nil
 	case "write_file", "edit_file", "create_directory":
 		if len(prepared.Paths) == 0 {
-			break
+			return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
 		}
-		for i := range c.jobs {
+		for _, i := range c.activeSlots {
 			child := &c.jobs[i]
 			if !child.active() {
 				continue
@@ -100,9 +113,8 @@ func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) err
 				}
 			}
 		}
-		return nil
 	}
-	return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
+	return nil
 }
 
 func relativeDirectory(path string) bool {

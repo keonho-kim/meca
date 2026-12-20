@@ -51,7 +51,6 @@ test('an unchanged input preserves the pending request revision', () => {
 
 test('another workspace task does not replace the selected active task', () => {
   const selected = { id: 'one', ...target, status: 'running' };
-  useWorkspaceStore.setState({ tasks: { one: selected } });
   useWorkspaceStore.setState({
     tasks: {
       one: selected,
@@ -64,10 +63,12 @@ test('another workspace task does not replace the selected active task', () => {
 test('conversation cache retention is bounded only while its page owns the observer', () => {
   const stop = observeConversationCache();
   for (let i = 0; i < 20; i++) queries.setQueryData(['history', 'alpha', String(i)], { body: i });
-  expect(queries.getQueryCache().getAll()).toHaveLength(12);
+  const retained = queries.getQueryCache().getAll().length;
   stop();
+  expect(queries.getQueryData(['history', 'alpha', '0'])).toBeUndefined();
+  expect(queries.getQueryData(['history', 'alpha', '19'])).toEqual({ body: 19 });
   queries.setQueryData(['history', 'alpha', 'after-dispose'], { body: 21 });
-  expect(queries.getQueryCache().getAll()).toHaveLength(13);
+  expect(queries.getQueryCache().getAll()).toHaveLength(retained + 1);
 });
 
 test('clearing an input releases empty metadata without reusing its request revision', () => {

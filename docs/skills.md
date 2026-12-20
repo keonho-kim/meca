@@ -13,11 +13,38 @@ Put shared project rules in `AGENTS.md`. Use a skill for instructions that apply
 | `#meca:design` | Layout, typography, color and motion |
 | `#meca:create-skill` | Writing skills and organizing references |
 
-MECA presents a bounded list of callable skill IDs with short descriptions. Choose a skill when it can inform the next decision. Reuse loaded instructions and revisit the available guides when evidence, scope or responsibilities change. After compaction, MECA keeps loaded guidance and can restore a discarded preview when space allows. Each Team peer and Swarm child has its own context.
+## Using a skill
 
-Calling `tools.skill({action:"load", id})` reads the selected guide only. Follow relative links as needed with `tools.skill({action:"read", id, path})`, or find additional guides with `tools.skill({action:"search", query})`. Standard metadata does not trigger automatic loads.
+The agent sees a short list of skill IDs and descriptions. It can search again when a task changes direction or a check reveals a gap. A search finds candidates without loading their instructions. Team peers and Swarm children maintain separate contexts.
 
-Use [local reference search](cli.md#development-reference-search) for a technique such as a circuit breaker or infinite scrolling. In the WebUI, [open the command palette](usage.md#webui-commands-and-settings) to preview linked references and insert the selected path into a draft.
+```typescript
+const { status, value } = await tools.skill({action: "search", query: "circuit breaker"});
+return { status, matches: value.entries };
+```
+
+| Action | Script result | Effect on context |
+| --- | --- | --- |
+| `search` | `value.entries` | Finds guides and reference files. |
+| `load` | `value.id` and `value.name` | Activates the guide for the current request. Its instructions reach the next model decision. |
+| `read` | `value.text` for a text reference | Reads a file on demand. Keep the relevant facts in your answer or read it again later. |
+
+Loading the same revision again keeps a single active copy. Loading an updated guide replaces the previous revision. Compaction preserves active guides. Reference pages follow ordinary tool history and can leave the context.
+
+```typescript
+const { status, value } = await tools.skill({action: "load", id: "project:review"});
+return { status, id: value.id, name: value.name };
+```
+
+Resolve links relative to the guide with `action:"read"`. For the review skill below, follow the link when you need its checklist.
+
+```typescript
+const { value } = await tools.skill({
+  action: "read", id: "project:review", path: "references/checklist.md"
+});
+return value.text;
+```
+
+Outside a conversation, try `meca develop --skill frontend "infinite scroll"` for [local reference search](cli.md#development-reference-search). In the WebUI, [open the command palette](usage.md#webui-commands-and-settings) to preview linked references and insert the selected path into a draft.
 
 ## Keyword search
 
@@ -27,11 +54,11 @@ Use short keywords in the document language. Matching ignores case and recognize
 
 ## Discovery locations
 
-| Priority | Path |
-| --- | --- |
-| 1 | `<project_root>/.agents/skills/<name>/SKILL.md` |
-| 2 | `~/.meca/skills/<name>/SKILL.md` |
-| 3 | `~/.agents/skills/<name>/SKILL.md` |
+| Priority | Skill ID | Path |
+| --- | --- | --- |
+| 1 | `project:review` | `<project_root>/.agents/skills/<name>/SKILL.md` |
+| 2 | `meca:review` | `~/.meca/skills/<name>/SKILL.md` |
+| 3 | `shared:review` | `~/.agents/skills/<name>/SKILL.md` |
 
 For a shared project convention, add a project skill. Keep personal skills separate from the bundled directories that installation and upgrade refresh.
 

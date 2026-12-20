@@ -7,18 +7,19 @@ package team
 import (
 	"context"
 	"errors"
-	"github.com/keonho-kim/meca/internal/agent/presentation"
-
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/presentation"
+
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 // publicEffect carries transient state transitions, never additional persisted metadata.
 type publicEffect struct {
+	progress bool
 	command  *toolapi.ProcessOutcome
 	work     *contribution.Scope
 	plan     *WorkPlan
@@ -28,17 +29,20 @@ type publicEffect struct {
 func (r *Room) publish(message channel.Message) (result channel.Message, resultErr error) {
 	r.logMu.Lock()
 	defer func() { resultErr = errors.Join(resultErr, r.endPublication()) }()
-	return r.appendPublic(message)
+	return r.publishMessage(message, message.FromStream)
 }
 
 // appendPublic requires logMu, never mu. Presentation is drained after this
 // ordered durable boundary has been released.
 func (r *Room) appendPublic(message channel.Message) (channel.Message, error) {
+	return r.publishMessage(message, false)
+}
+func (r *Room) publishMessage(message channel.Message, progress bool) (channel.Message, error) {
 	value, err := r.storePublic(message)
 	if err != nil {
 		return value, err
 	}
-	return r.acceptPublic(value, publicEffect{})
+	return r.acceptPublic(value, publicEffect{progress: progress})
 }
 
 // storePublic requires logMu and freezes caller-owned metadata before durable publication.
@@ -74,7 +78,7 @@ func (r *Room) storePublic(message channel.Message) (channel.Message, error) {
 func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel.Message, error) {
 	work := effect.work
 	var discussion discussionPreview
-	if value.Discussion && value.Note != nil {
+	if value.Discussion && value.Note != nil && len(value.Note.Mentions) == 0 {
 		discussion = previewDiscussion(value)
 	}
 	r.mu.Lock()
@@ -82,6 +86,23 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 	r.mu.Unlock()
 	fact := value
 	fact.ChangedPaths, fact.Reference = nil, nil
+	// A transient audience hint may be evicted. History still exposes all
+	// public notes and falls back to full delivery when relevance is unknown.
+	if value.Observation && len(value.ChangedPaths) > 0 && value.Reference != nil && effect.command == nil || effect.progress {
+		r.mu.Lock()
+		for id, live := range r.active {
+			if id == value.From || live.closed || live.leaving || len(live.waiting) != 0 {
+				continue
+			}
+			if task := r.tasks[live.workID]; task != nil && len(task.depends) != 0 {
+				continue
+			}
+			if !r.work.Related(id, value.From, value.ChangedPaths) {
+				fact.Omit = append(fact.Omit, id)
+			}
+		}
+		r.mu.Unlock()
+	}
 	r.public.Append(fact, previous)
 	r.mu.Lock()
 	notifyEvidence := true

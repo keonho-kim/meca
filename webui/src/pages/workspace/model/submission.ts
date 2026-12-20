@@ -20,12 +20,9 @@ import { type CapabilitiesJson, call, queries, releaseUpload, upload } from '@/s
 import { ApiError, failure } from '@/shared/lib/errors';
 
 type Submission = { key: string; input: Input; target: Target; attachmentIds: string[] };
-const pending = new Map<string, Submission>(),
-  sending = new Set<string>();
-const controllers = new Map<string, AbortController>();
+const pending = new Map<string, Submission>();
 const reading = new Map<string, Set<AbortController>>();
-const inflight = new Map<string, Promise<void>>();
-let epoch = 0;
+const inflight = new Map<string, { controller: AbortController; completion: Promise<void> }>();
 async function releaseAttachments(workspace: string, ids: string[]) {
   // Transfer known IDs once; a cancelled upload may still append a late receipt.
   const staged = ids.splice(0);
@@ -64,8 +61,7 @@ export function recordTask(target: Target, task: TaskJson) {
   trimTasks(tasks);
   state.set({ tasks });
 }
-async function forget(value: Submission, task: TaskJson, startedEpoch: number) {
-  if (startedEpoch !== epoch) return;
+async function forget(value: Submission, task: TaskJson) {
   const key = targetKey(value.target);
   if (pending.get(key) !== value) return;
   recordTask(value.target, task);
@@ -110,23 +106,20 @@ export async function reconcile(target: Target, taskID?: string) {
   const value = pending.get(targetKey(target));
   if (!value) return;
   const receipt = await lookup(value);
-  if (receipt?.id && (!taskID || receipt.id === taskID)) await forget(value, receipt, epoch);
+  if (receipt?.id && (!taskID || receipt.id === taskID)) await forget(value, receipt);
 }
 
 export async function startRequest(target: Target, input: Input): Promise<boolean> {
   if (!target.session) throw failure('no_session');
   const capabilities = queries.getQueryData<CapabilitiesJson>(['capabilities']);
   const key = targetKey(target);
-  if (sending.has(key)) return false;
-  sending.add(key);
+  if (inflight.has(key)) return false;
   let done = () => {};
   const completion = new Promise<void>((resolve) => {
     done = resolve;
   });
-  inflight.set(key, completion);
-  const startedEpoch = epoch;
   const controller = new AbortController();
-  controllers.set(key, controller);
+  inflight.set(key, { controller, completion });
   let value = pending.get(key);
   try {
     if (capabilities) await admitSubmission(input, capabilities, controller.signal);
@@ -135,7 +128,7 @@ export async function startRequest(target: Target, input: Input): Promise<boolea
       if (controller.signal.aborted) return false;
       if (receipt?.id) {
         const same = sameInput(value.input, input);
-        await forget(value, receipt, startedEpoch);
+        await forget(value, receipt);
         if (same) return true;
         if (!terminal(receipt.status ?? '')) return false;
         value = undefined;
@@ -143,7 +136,6 @@ export async function startRequest(target: Target, input: Input): Promise<boolea
     }
     await waitSelections(target);
     controller.signal.throwIfAborted();
-    if (startedEpoch !== epoch) return false;
     if (!value) {
       const values = [...pending.values()];
       const bytes = values.reduce((n, v) => n + inputBytes(v.input), 0) + inputBytes(input);
@@ -171,7 +163,7 @@ export async function startRequest(target: Target, input: Input): Promise<boolea
         throw error;
       }
     }
-    if (startedEpoch !== epoch || controller.signal.aborted) {
+    if (controller.signal.aborted) {
       if (pending.get(key) === value) pending.delete(key);
       await releaseAttachments(value.target.workspace, value.attachmentIds);
       return false;
@@ -197,7 +189,7 @@ export async function startRequest(target: Target, input: Input): Promise<boolea
       if (error instanceof ApiError && error.rejected) {
         const receipt = await lookup(value);
         if (receipt?.id) {
-          await forget(value, receipt, startedEpoch);
+          await forget(value, receipt);
           return true;
         }
         if (pending.get(key) === value) pending.delete(key);
@@ -206,39 +198,25 @@ export async function startRequest(target: Target, input: Input): Promise<boolea
       throw error;
     }
     if (!task.id) throw failure('invalid_response');
-    await forget(value, task, startedEpoch);
-    return startedEpoch === epoch;
+    await forget(value, task);
+    return !controller.signal.aborted;
   } catch (error) {
-    if (startedEpoch === epoch && !controller.signal.aborted) throw error;
+    if (!controller.signal.aborted) throw error;
     return false;
   } finally {
-    if (controllers.get(key) === controller) controllers.delete(key);
-    if (inflight.get(key) === completion) {
-      sending.delete(key);
-      inflight.delete(key);
-    }
+    inflight.delete(key);
     done();
   }
 }
 export function pendingSubmission(target: Target) {
   return pending.has(targetKey(target));
 }
-export function clearPending() {
-  epoch++;
-  for (const c of controllers.values()) c.abort();
-  for (const readers of reading.values()) for (const controller of readers) controller.abort();
-  reading.clear();
-  controllers.clear();
-  pending.clear();
-  sending.clear();
-}
-
 export async function awaitSubmission(target: Target) {
-  await inflight.get(targetKey(target));
+  await inflight.get(targetKey(target))?.completion;
 }
 export function clearPendingTarget(target: Target) {
   const key = targetKey(target);
-  controllers.get(key)?.abort();
+  inflight.get(key)?.controller.abort();
   for (const controller of reading.get(key) ?? []) controller.abort();
   reading.delete(key);
   const value = pending.get(key);

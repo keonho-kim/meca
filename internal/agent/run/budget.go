@@ -18,6 +18,7 @@ func (s *execution) acquireModel(ctx context.Context) error {
 	start := time.Now()
 	release, err := s.runner.AcquireModel(ctx)
 	s.statistics.AddTiming(time.Since(start), 0)
+	s.traceSwarm(ctx, "model_slot", "duration_ms", time.Since(start).Milliseconds())
 	if err != nil {
 		return err
 	}

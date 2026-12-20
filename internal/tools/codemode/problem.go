@@ -1,4 +1,4 @@
-// Purpose: Report model-source coordinates separately from generated QuickJS frames.
+// Purpose: Report model-source coordinates separately from generated workerd frames.
 // Pattern: Runtime diagnostic value.
 // Usage: Compilation and execution return a Problem with actionable locations.
 // Related: internal/tools/codemode/compile.go, internal/tools/codemode/engine.go.

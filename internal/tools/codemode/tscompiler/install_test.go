@@ -14,7 +14,7 @@ func TestOfflineCompilerRejectsChangedExecutable(t *testing.T) {
 	t.Setenv("PATH", "")
 	const api = "type MecaTools = {}; type ToolPaths = {};"
 	result, err := Compile(t.Context(), "return 1", api)
-	if err != nil || result.JS == "" {
+	if err != nil || result.Js == "" {
 		t.Fatal(result, err)
 	}
 	path, err := resolve(t.Context())

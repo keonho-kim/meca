@@ -7,8 +7,8 @@ package context
 import (
 	"encoding/json"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -25,7 +25,7 @@ func conversationMessage(message modelapi.Message, paired bool) (modelapi.Messag
 		}
 		return modelapi.Message{Role: "user", Content: "Unfinished assistant draft (interrupted; not evidence of completed work):\n" + string(body)}, nil
 	}
-	if message.Role == "system" && channel.IsPeer(message) {
+	if message.Role == "system" && (channel.IsPeer(message) || message.ToolName == "channel") {
 		// Public speech already names its sender. Keep that observation readable
 		// without promoting it to instructions or replaying another peer's calls.
 		return modelapi.Message{Role: "user", Content: message.Content}, nil

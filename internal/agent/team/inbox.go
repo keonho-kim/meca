@@ -7,10 +7,11 @@ package team
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/run"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func (r *Room) admitUser() error {
@@ -59,7 +60,8 @@ receive:
 		}
 		for _, observation := range messages {
 			message := observation.Message
-			if !message.Passive && (message.From != p.ID || message.OwnContext()) {
+			directedElsewhere := message.Discussion && message.Note != nil && len(message.Note.Mentions) > 0 && !message.Attention(p.ID)
+			if !message.Passive && !directedElsewhere && !slices.Contains(message.Omit, p.ID) && (message.From != p.ID || message.OwnContext()) {
 				value := observation.Context
 				cost := message.ContextBytes()
 				if len(batch.Messages) > 0 && cost > channel.PageBytes-bytes {
@@ -84,7 +86,7 @@ receive:
 		p.receivedView = view
 	} else {
 		// A bounded receive page cannot use a newer snapshot as if its intervening notes were seen.
-		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.team({action:\"messages\"}); tools.team({action:\"members\"}) provides current contributions.", p.Cursor)}}
+		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.history({action:\"list\",source:\"messages\"}); tools.team({action:\"members\"}) provides current contributions.", p.Cursor)}}
 		batch.Reconsider = true
 	}
 	if live := r.active[p.ID]; live != nil {

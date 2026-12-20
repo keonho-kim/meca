@@ -2,6 +2,7 @@
 // Pattern: Isolated status subscriber with terminal-event refresh of durable totals.
 // Usage: The chat composer mounts this below the input.
 // Related: internal/commands/server/session_usage.go, webui/src/pages/workspace/ui/chat/format-statistics.ts.
+import { useLocale as useAstryxLocale } from '@astryxdesign/core/i18n';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
@@ -11,7 +12,7 @@ import { stateOptions } from '@/pages/workspace/api/queries';
 import { executionMode } from '@/pages/workspace/model/commands';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { activeTask } from '@/pages/workspace/model/task-state';
-import { duration, useMeasurements } from '@/pages/workspace/ui/chat/format-statistics';
+import { duration, measurementFormatters } from '@/pages/workspace/ui/chat/format-statistics';
 import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 
@@ -23,7 +24,7 @@ export function ExecutionStatus({
   details?: boolean;
 }) {
   const t = useLocale();
-  const { throughput, tokenSummary, memory } = useMeasurements();
+  const { throughput, tokenSummary, memory } = measurementFormatters(useAstryxLocale());
   const task = useWorkspaceStore((s) => activeTask(target, s.tasks));
   const latest = useWorkspaceStore((s) => s.statistics);
   const { data } = useQuery({

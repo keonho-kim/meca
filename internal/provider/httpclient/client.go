@@ -18,6 +18,7 @@ import (
 
 type Client struct {
 	summaryUnsupportedModel atomic.Pointer[string]
+	functionToolsModel      atomic.Pointer[string]
 	imageRejected           atomic.Bool
 	contextLength           int
 	modelInfo               *modelconn.ModelInfo

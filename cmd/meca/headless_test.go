@@ -72,12 +72,16 @@ func TestHeadlessExecutable(t *testing.T) {
 				if message.Role == "tool" && message.ToolCallID == "write" {
 					var receipt struct {
 						Result struct {
-							Path    string
-							Changed bool
+							Status string
+							Value  struct {
+								Path    string
+								Changed bool
+							}
 						}
 					}
 					completed = json.Unmarshal([]byte(message.Content), &receipt) == nil &&
-						receipt.Result.Changed && filepath.Base(receipt.Result.Path) == "README.md"
+						receipt.Result.Status == "ok" && receipt.Result.Value.Changed &&
+						filepath.Base(receipt.Result.Value.Path) == "README.md"
 				}
 			}
 			if !completed {

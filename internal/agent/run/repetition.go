@@ -44,8 +44,8 @@ func (s *execution) observeRepetition(v validatedCall, content []byte, failure *
 		if failure == nil {
 			return
 		}
-		// Each deferral means new public feedback arrived after this peer's decision.
-		if name == "leave_team" && failure.Code == diag.TeamFeedbackPending {
+		// Ownership and instruction changes are external to this decision.
+		if diag.IsCoordination(failure.Code) {
 			return
 		}
 	}

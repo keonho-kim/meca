@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"io"
 	"math/rand"
 	"strings"
@@ -244,5 +245,44 @@ func TestMixedHistoryRestoresLargeOriginals(t *testing.T) {
 	ms, err := s.ContextMessages(ctx, id, 0, 10<<20, true, nil)
 	if err != nil || len(ms) != 1 || ms[0].Content != m.Content || ms[0].Reasoning != m.Reasoning {
 		t.Fatal("mixed text changed after commit", err)
+	}
+}
+
+// Resume between the child commit and the parent acknowledgement.
+func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
+	root, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	ctx := t.Context()
+	child, lease, _, err := root.OpenSwarmChild(ctx, "", "single")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := child.Session().ID
+	p := board.Post{Actor: board.Actor{Session: id, Branch: id, Space: "Swarm", Name: "Ren"}, Key: "one", Tool: "report", Title: "result"}
+	entries := []runrecord.Entry{{Message: &modelapi.Message{Role: "assistant", Content: "result"}, Board: &p}}
+	if err = child.commit(ctx, id, entries, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = root.PublishPost(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	p.Key = "two"
+	if err = child.commit(ctx, id, entries, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	child.Close()
+	lease.Close()
+	resumed, l, _, err := root.OpenSwarmChild(ctx, id, "single")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	defer resumed.Close()
+	page, err := root.BoardPage(ctx, board.Actor{Space: "Swarm"}, board.Query{}, 0)
+	if err != nil || len(page.Items) != 2 {
+		t.Fatal(page, err)
 	}
 }

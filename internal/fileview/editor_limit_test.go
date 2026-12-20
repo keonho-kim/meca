@@ -24,7 +24,7 @@ func TestEditorTwoMiB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = root.Close() })
-	reader := New(base, func(policy.Scope, string) (Target, error) {
+	reader := NewGuarded(base, nil, func(policy.Scope, string) (Target, error) {
 		return Target{Absolute: path, Relative: "document.txt", Root: root}, nil
 	}, func(value string) string { return value })
 	settings := policy.System

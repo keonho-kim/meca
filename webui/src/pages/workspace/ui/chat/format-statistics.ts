@@ -2,7 +2,6 @@
 // Pattern: Bounded locale-keyed presentation resources with page-lifetime Intl reuse.
 // Usage: Completion rows and composer status share a page cache capped by the supported locale count.
 // Related: webui/src/pages/workspace/ui/chat/completion-row.tsx, webui/src/pages/workspace/ui/composer/execution-status.tsx.
-import { useLocale as useAstryxLocale } from '@astryxdesign/core/i18n';
 import type { StatisticsJson } from '@/shared/api';
 import { languages, type useLocale } from '@/shared/i18n';
 
@@ -78,10 +77,6 @@ function createMeasurementFormatters(locale: string) {
         throughput(stats),
       ].filter(Boolean),
   };
-}
-
-export function useMeasurements() {
-  return measurementFormatters(useAstryxLocale());
 }
 
 export function duration(millis: number) {

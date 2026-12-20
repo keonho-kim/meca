@@ -6,6 +6,7 @@ package teamrequest
 
 import (
 	"context"
+	"github.com/keonho-kim/meca/internal/processmemory"
 	"time"
 )
 
@@ -26,7 +27,7 @@ func (c *coordinator) start(ctx context.Context) {
 }
 
 // Only outstanding assignments consume concurrent slots. Only the
-// parent consumes reports, and only at a native call or decision boundary.
+// parent consumes reports, and only at an assignment or decision boundary.
 func (c *coordinator) schedule(ctx context.Context) {
 	c.completed, c.pressureWait = c.admit(ctx, c.completed)
 	if len(c.completed) > 0 {
@@ -37,6 +38,7 @@ func (c *coordinator) schedule(ctx context.Context) {
 func (c *coordinator) runScheduler(ctx context.Context) {
 	defer close(c.stopped)
 	var watch, retry <-chan time.Time
+	var capacity <-chan struct{}
 	for {
 		var item completion
 		var finished bool
@@ -49,6 +51,9 @@ func (c *coordinator) runScheduler(ctx context.Context) {
 		case now := <-watch:
 			watch = nil
 			c.checkSilence(now)
+		case <-capacity:
+			capacity = nil
+			retry = nil
 		case <-retry:
 			retry = nil
 		}
@@ -59,10 +64,13 @@ func (c *coordinator) runScheduler(ctx context.Context) {
 		if ctx.Err() == nil && (finished || c.pressureWait && retry == nil) {
 			c.schedule(ctx)
 		}
-		if c.pending > 0 && watch == nil {
+		if len(c.activeSlots) > 0 && watch == nil {
 			watch = time.After(5 * time.Second)
 		}
-		if c.pressureWait && retry == nil {
+		if !c.pressureWait {
+			capacity, retry = nil, nil
+		} else if retry == nil {
+			capacity = processmemory.CodeCapacityChange()
 			retry = time.After(time.Second)
 		}
 		c.mu.Unlock()

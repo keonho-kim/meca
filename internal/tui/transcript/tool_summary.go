@@ -50,25 +50,18 @@ func (f Formatter) toolSummaryWithArguments(event runrecord.Event, args tool.Dis
 	commandStatus, commandSummary := "", ""
 	if event.ToolPhase() != runrecord.ToolSkipped && (event.Call.Name == "execute_command" || event.Call.Name == "wait_command" || event.Call.Name == "cancel_command") {
 		var fields map[string]json.RawMessage
-		valid := false
 		if event.Operation != nil && event.Operation.Process != nil {
-			process := event.Operation.Process
-			status, _ := json.Marshal(process.Status)
-			code, _ := json.Marshal(process.ExitCode)
-			fields = map[string]json.RawMessage{"Status": status, "ExitCode": code}
-			valid = true
-		} else {
-			valid = json.Unmarshal(event.Output, &fields) == nil
-		}
-		if valid {
+			p := event.Operation.Process
+			commandStatus = processLabel(event.Kind, p.Status, &p.ExitCode)
+		} else if json.Unmarshal(event.Output, &fields) == nil {
 			commandStatus = processStatus(event.Kind, fields)
-			if commandOriginalUnavailable(event) {
-				commandStatus = "Command output unavailable"
-			}
-			if commandStatus != "" {
-				status = commandStatus
-				commandSummary = f.processSummary(event, fields)
-			}
+		}
+		if commandOriginalUnavailable(event) {
+			commandStatus = "Command output unavailable"
+		}
+		if commandStatus != "" {
+			status = commandStatus
+			commandSummary = f.processSummary(event, fields)
 		}
 	}
 	text := "\n  " + f.toolLabel(event) + " · " + f.Language.Text(status) + " · " + f.Language.Text("Collapsed") + "\n"

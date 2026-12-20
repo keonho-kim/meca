@@ -1,7 +1,7 @@
 // Purpose: Keep transcript focus paused across late scroll events without pausing composer focus.
 // Pattern: Browser regression over a gated reasoning stream.
 // Usage: Run with the portable chat browser tests.
-// Related: webui/src/pages/workspace/ui/chat/chat.tsx, webui/patches/README.md.
+// Related: webui/src/pages/workspace/ui/chat/chat.tsx, docs/webui-patches.md.
 import { expect } from '@playwright/test';
 import { connectBrowser, create, input, send, test } from '#e2e/fixture';
 

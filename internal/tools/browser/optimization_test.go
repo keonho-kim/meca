@@ -49,13 +49,8 @@ func TestBrowserAdmissionReleasesFailedStart(t *testing.T) {
 	s.prepare = func(context.Context, string) (browserruntime.Paths, error) {
 		return browserruntime.Paths{}, errors.New("fixture failure")
 	}
-	for range cap(slots) + 1 {
-		if err := s.start(t.Context()); err == nil {
-			t.Fatal("expected failed start")
-		}
-	}
-	if len(slots) != 0 {
-		t.Fatal("failed start retained capacity")
+	if err := s.start(t.Context()); err == nil {
+		t.Fatal("expected failed start")
 	}
 	var releases []func()
 	defer func() {

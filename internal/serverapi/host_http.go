@@ -7,7 +7,7 @@ package serverapi
 import (
 	"context"
 	"io"
-	"mime"
+
 	"net/http"
 	"net/url"
 	"strconv"
@@ -34,9 +34,9 @@ func (t *Transport) hostHTTP(w http.ResponseWriter, r *http.Request) {
 		t.hostSSE(w, r)
 		return
 	}
-	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || contentType != "application/json" {
-		http.Error(w, diag.Text(diag.ServerapiContentTypeMustBeApplicationJSON), http.StatusUnsupportedMediaType)
+	decode := requestDecoder(r)
+	if decode == nil {
+		http.Error(w, diag.Text(diag.ServerapiCommandContentType), http.StatusUnsupportedMediaType)
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
@@ -47,12 +47,12 @@ func (t *Transport) hostHTTP(w http.ResponseWriter, r *http.Request) {
 	var reply proto.Message
 	if r.URL.Path == "/v1/host" {
 		var v v1.HostRegistration
-		if err = protojson.Unmarshal(body, &v); err == nil {
+		if err = decode(body, &v); err == nil {
 			reply, err = t.api.RegisterHost(r.Context(), &v)
 		}
 	} else {
 		var v v1.HostResponse
-		if err = protojson.Unmarshal(body, &v); err == nil {
+		if err = decode(body, &v); err == nil {
 			if r.PathValue("call") != v.CallId {
 				http.Error(w, diag.Text(diag.HostInvalid, "call identity"), http.StatusBadRequest)
 				return
@@ -64,12 +64,12 @@ func (t *Transport) hostHTTP(w http.ResponseWriter, r *http.Request) {
 		t.writeHostError(w, err)
 		return
 	}
-	encoded, err := protojson.Marshal(reply)
+	encode, _ := replyEncoder(w, r)
+	encoded, err := encode(reply)
 	if err != nil {
 		http.Error(w, diag.Text(diag.HostInvalid, "response encoding"), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(encoded)
 }
 

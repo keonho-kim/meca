@@ -5,14 +5,11 @@
 import { expect, test } from 'bun:test';
 import { canHighlight, syntaxTokens } from '@/shared/ui/code-editor/syntax';
 
-test('ordinary source permits highlighting and pathological line counts or lengths do not', () => {
-  expect(canHighlight('const value = "한글 😀";\n')).toBe(true);
-  expect(canHighlight('// short\n'.repeat(2001))).toBe(false);
-  expect(canHighlight('x'.repeat(8193))).toBe(false);
+test('highlighting falls back to plain text for oversized or dense source', async () => {
+  expect(canHighlight('const value = 42;')).toBe(true);
+  expect(canHighlight('// short\n'.repeat(3000))).toBe(false);
+  expect(canHighlight('x'.repeat(10000))).toBe(false);
   expect(canHighlight('// code line\n'.repeat(7000))).toBe(false);
-});
-
-test('dense source stops in a streaming batch instead of allocating the whole token set', async () => {
   const signal = new AbortController().signal;
   expect(
     await syntaxTokens(`${'{}[]();'.repeat(10)}\n`.repeat(800), 'javascript', signal)

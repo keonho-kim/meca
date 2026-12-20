@@ -82,7 +82,9 @@ test('snapshot tool and skill entries stay between their neighboring generations
         },
       });
     if (!command.state?.sessionId) return route.continue();
-    const response = await route.fetch();
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), accept: 'application/json' },
+    });
     const reply = await response.json();
     const snapshot = reply.state;
     const taskId = snapshot.task.id;

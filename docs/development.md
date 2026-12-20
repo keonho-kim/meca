@@ -1,13 +1,13 @@
 # Development guide
 
-Run commands from the repository root. See [architecture](../SYSTEM.md) for package responsibilities and [contributing](../CONTRIBUTING.md) for the contribution policy.
+Run commands from the repository root. See [contributing](CONTRIBUTING.md) for the contribution policy.
 
 ## Source builds
 
 Use Go 1.27.5 or later. Building the embedded UI also requires Bun 1.4.4 or later.
 
 ```sh
-# Generate the embedded compiler and search executables before Go builds or tests.
+# Generate the embedded compiler, workerd, search executables and RTK OSS before Go builds or tests.
 go -C devtools run ./cmd/tsbundle
 mkdir -p bin
 
@@ -15,11 +15,22 @@ sh scripts/build-ui.sh
 go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 ```
 
-The [compiler builder](../devtools/cmd/tsbundle/main.go) verifies the pinned [Microsoft TypeScript compiler](https://github.com/microsoft/TypeScript/tree/release-7.0/tsc) module checksum and builds [MECA’s compiler entry point](../devtools/cmd/tsbundle/worker.go) in a disposable copy of the upstream Go module. The worker uses the product’s `golang.org/x/text` and `golang.org/x/sync` pins. Run the generator again after changing those pins, the worker, Go toolchain or TypeScript revision. Use `-all` for cross-platform builds. The generator writes ignored, target-specific assets into [tscompiler](../internal/tools/codemode/tscompiler/).
+### Bundled runtimes
 
-The same command runs the [search bundler](../devtools/cmd/tsbundle/search.go). It verifies the pinned ripgrep and ast-grep release archives against SHA-256 digests and embeds only the executable for the selected platform. When updating these pins, verify the release assets, target architectures and license notices. The build cache is under the OS user cache directory in `meca-build`.
+Run [tsbundle](../devtools/cmd/tsbundle/main.go) before the first Go build or test and after changes to the worker, toolchain or pins. It generates ignored assets for the current target. Pass `-all` for all release targets. Downloads use the OS user cache under `meca-build`.
 
-The worker uses the TS7 scanner, type checker and diagnostic writer. Keep strict inference for evolving arrays and limit annotation exceptions to script locals. Derive tool hints from the active declarations and resolved symbols. When updating the pin, verify the upstream license and notices, all target builds, diagnostic locations and tool signatures. The runtime uses a virtual filesystem and accepts no project configuration or plugins.
+- **TypeScript 7** — The builder verifies the pinned [Microsoft compiler](https://github.com/microsoft/TypeScript/tree/release-7.0/tsc) module checksum and builds [the worker](../devtools/cmd/tsbundle/worker.go) in a disposable copy. Keep the product and compiler pins aligned for `x/text`, `x/sync` and Protobuf.
+- **Native executables** — The [workerd](../devtools/cmd/tsbundle/workerd.go), [search](../devtools/cmd/tsbundle/search.go) and [RTK OSS](../devtools/cmd/tsbundle/rtk.go) builders verify release archives against pinned SHA-256 digests. Check targets, licenses and notices when updating a pin.
+
+The host exchanges a single [compiler request and result](../internal/tools/codemode/tscompiler/wire/compiler.proto) over stdin and stdout. After a schema change, regenerate the binding with the pinned `protoc-gen-go` and rebuild the bundles.
+
+```sh
+wire=internal/tools/codemode/tscompiler/wire
+protoc -I "$wire" --go_out="$wire" --go_opt=paths=source_relative compiler.proto
+go -C devtools run ./cmd/tsbundle
+```
+
+The compiler sees an in-memory program with the active declarations. Derive hints from resolved symbols. Preserve full responses for scripts with bindings, nested calls, control flow or computed results. Verify inference, diagnostic locations and tool signatures when changing the compiler.
 
 The `tui` and `server` build tags isolate adapters for development checks without frontend assets. Release builds use `godbus_no_tcp` and embed the WebUI.
 
@@ -39,6 +50,7 @@ Use the smallest feature check that covers the behavior, then run the shared che
 | `sh scripts/test/check.sh tui` | Terminal, commands and search |
 | `sh scripts/test/check.sh config` | Configuration, installation and upgrade |
 | `sh scripts/test/check.sh unit` | Default shared Go suite with the server build tag and short tests |
+| `sh scripts/test/check.sh deadcode` | Check the release executable, then all Go packages including tests |
 | `sh scripts/test/check.sh race` | Shared concurrent ownership checks |
 | `sh scripts/test/check.sh scripts` | Documentation links and runner cleanup |
 | `sh scripts/test/check.sh web` | Build and embed the UI, run units, host replay and Astryx Doctor |
@@ -53,13 +65,23 @@ GOFLAGS=-tags=godbus_no_tcp,server go tool -modfile=devtools/go.mod staticcheck 
 go -C devtools run ./cmd/diagnosticscheck -C=.. ./...
 ```
 
-Use [pinned development tools](../devtools/go.mod) for dependency and dead-code reviews. Check build tags, platform-specific paths and tests before removing a symbol.
+The [pinned Go analyzer](../devtools/go.mod) checks `./cmd/meca` without test entry points, then `-test ./...` in both the product and `devtools` modules for unused packages and test helpers. Findings and analysis errors fail the check. Keep test helpers in `_test.go` or shared test packages. Scope OS-specific code and tests with filename suffixes.
 
-Test a user action or public contract and its observable outcome. Include meaningful failure, security, cancellation and cleanup paths. Use local fixtures for providers and remote tools. Keep timings, allocation counts, internal object identity and visual snapshots out of functional checks.
+Integration checks run on Linux AMD64 and macOS ARM64. Release verification adds Linux ARM64. To check another target locally, generate the runtime assets with `go -C devtools run ./cmd/tsbundle -all` first, then run `GOOS=linux GOARCH=arm64 sh scripts/test/check.sh deadcode`.
+
+Use local fixtures for providers and remote tools. Keep timings and allocation counts in [performance checks](#performance-change-criteria). For documentation alone, run `python3 -B scripts/test/documentation.py` and inspect embedded HTML images and command examples separately.
+
+### Swarm timing
+
+Set `MECA_LOG_LEVEL=debug` and group JSON events by `swarm_id`. Sort by UTC `time`. Assignment 0 is the parent. Use `assignment` and `run_id` to distinguish children, peers and resumed attempts. Join `swarm_phase` send and receive events by `message_id`. The receive event follows the durable context write. `superseded` indicates that a pending decision was discarded before tool execution.
+
+Compare model slot waits, request preparation, generation, tool events, report waits and completion on the same timeline. A successful wait tool admission precedes the actual `wait_start` and `wait_end`. For automatic waits use `collect_start` and `collect_end`. To estimate wall time, reconstruct each generation interval from its end and duration, sort by start and merge overlaps. Separate queueing and first output from the rest of each call. Logging is bounded and can drop events under load. Check for gaps against session usage. Coordination diagnostics contain identifiers and counts only.
 
 ### Tool input acceptance
 
 The owning catalog defines arguments and execution limits. Code Mode exposes these contracts to the model. Use the same bounds for schemas and runtime checks. Report rejected fields together without quoting their values. Test invalid inputs before effects and preserve exact JSON values across display and transport.
+
+Keep the [Code Mode result contract](codemode.md#calling-tools) consistent in the catalog, TypeScript declarations and runtime. Project native results at the script boundary and reuse that projection for History. Keep provider payloads and stored originals intact. Commit skill loads before activating their instructions. Keep reference pages on the ordinary result path. Never inspect a returned JSON object to infer whether guidance was delivered. Use ordered entries when position or duplicates matter, and key a record by ID only when the ID uniquely identifies each entry.
 
 ### MCP discovery and inspection
 
@@ -72,7 +94,7 @@ go test -tags=godbus_no_tcp,tui ./internal/tui/session -run TestMCP
 
 ## Embedded WebUI
 
-Follow the [design contract](../webui/DESIGN.md). Edit theme and icon sources. The build prepares the [runtime patches](../webui/patches/README.md), installs dependencies and embeds the generated assets.
+Edit theme and icon sources. The build prepares the [runtime patches](webui-patches.md), installs dependencies and embeds the generated assets.
 
 For frontend work, initialize dependencies before running checks or starting Vite. Repeat `deps` after a dependency or patch change.
 
@@ -81,6 +103,8 @@ bun run --cwd webui deps
 bun run --cwd webui verify
 bun run --cwd webui dev
 ```
+
+The WebUI quality check runs Knip twice. `bun run --cwd webui deadcode` includes tests and tooling. Add `--production` to check the browser entry points without test imports.
 
 Build the embedded UI before running browser checks. The Chromium project uses a standard local Chrome Stable installation when available. CI and runs with `PLAYWRIGHT_BROWSERS_PATH` use Playwright-managed browsers. Missing managed browsers are downloaded on first use, so a cold cache requires network access.
 
@@ -97,6 +121,8 @@ Use the relevant browser feature checks for navigation, keyboard input, streamin
 
 Compare the same inputs, build settings and environment. Measure elapsed time, allocation volume, retained memory and process RSS separately. Include cold and repeated use, large inputs and cancellation. Confirm that workers, subscriptions and subprocesses stop when their owner closes.
 
+For preview changes, compare model-visible output with the recorded result. Measure filter startup separately from token savings and check exact retrieval after truncation. Include tracked subprocesses in RSS measurements.
+
 For storage changes, verify round trips and recovery with `go test ./internal/storage/...`. For UI changes, check interaction latency, scroll position and retained views during streaming. Distinguish local work from model and network latency.
 
 ### PGO build ownership
@@ -112,4 +138,4 @@ go test -race -tags=server,godbus_no_tcp ./internal/host ./internal/provider/ext
 go test -race -tags=server,godbus_no_tcp ./cmd/meca -run '^TestExternalHost' -count=1
 ```
 
-[Release procedure](releases.md) · [Distribution notices](../THIRD_PARTY_NOTICES.md)
+[Release procedure](releases.md) · [Distribution notices](THIRD_PARTY_NOTICES.md)

@@ -2,7 +2,7 @@
 // Pattern: Reference-counted connection with fenced reconnect and page lifecycle ownership.
 // Usage: Task and file observers prepare fresh subscriptions; commands remain ordinary HTTP.
 // Related: internal/serverapi/ui_observer.go, webui/src/pages/workspace/api/events.ts.
-import { nativeJSON } from '@/shared/api';
+import { decodeBatch, nativeJSON } from '@/shared/api';
 import { ApiError, failure } from '@/shared/lib/errors';
 
 type StreamConnection = {
@@ -110,6 +110,7 @@ async function open() {
     );
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const owner = new WebSocket(url);
+    owner.binaryType = 'arraybuffer';
     socket = owner;
     handshake = setTimeout(() => {
       if (socket === owner) reconnect(failure('read_timeout'));
@@ -123,46 +124,31 @@ async function open() {
     owner.onmessage = (event) => {
       if (socket !== owner) return;
       try {
-        const frame: unknown = JSON.parse(String(event.data));
-        if (
-          !frame ||
-          typeof frame !== 'object' ||
-          !('id' in frame) ||
-          typeof frame.id !== 'string' ||
-          !('messages' in frame) ||
-          !Array.isArray(frame.messages) ||
-          frame.messages.length > 128
-        )
-          throw failure('invalid_response');
+        if (!(event.data instanceof ArrayBuffer)) throw failure('invalid_response');
+        const frame = decodeBatch(event.data);
+        if (!frame.id || (frame.messages?.length ?? 0) > 128) throw failure('invalid_response');
         const value = subscribers.get(frame.id);
         if (!value?.connection) return;
-        for (const item of frame.messages) {
-          if (
-            !item ||
-            typeof item !== 'object' ||
-            typeof item.event !== 'string' ||
-            !('payload' in item)
-          )
-            throw failure('invalid_response');
-          if (item.event === 'error') {
-            const error = new ApiError(
-              item.payload.code ?? 'unavailable',
-              item.payload.message ?? ''
-            );
-            if (value.failed(error)) reconnect(error);
-            else {
-              subscribers.delete(value.id);
-              value.controller?.abort();
-              value.connection = undefined;
-              owner.send(JSON.stringify({ id: value.id }));
-              if (!subscribers.size) {
-                stopConnection();
-                listen(false);
-              }
+        if (frame.error) {
+          const error = new ApiError(frame.error.code ?? 'unavailable', frame.error.message ?? '');
+          if (value.failed(error)) reconnect(error);
+          else {
+            subscribers.delete(value.id);
+            value.controller?.abort();
+            value.connection = undefined;
+            owner.send(JSON.stringify({ id: value.id }));
+            if (!subscribers.size) {
+              stopConnection();
+              listen(false);
             }
-            return;
           }
-          value.connection.events[item.event]?.(item.payload);
+          return;
+        }
+        if (frame.change) value.connection.events.change?.(frame.change);
+        for (const item of frame.messages ?? []) {
+          if (item.event) value.connection.events.event?.(item);
+          else if (item.snapshot) value.connection.events.snapshot?.(item);
+          else throw failure('invalid_response');
         }
       } catch {
         reconnect(failure('invalid_response'));

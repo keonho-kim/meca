@@ -18,15 +18,18 @@ type binding struct {
 }
 
 var workspace = map[string]binding{
-	"read_file":        {"read", "Missing files return status=\"missing\". Read content when status=\"ok\". Lines start at 1.", 1},
-	"list_directory":   {"list", "List one directory (default root, 100 entries). Missing directories return status=\"missing\".", 1},
+	"read_file":        {"read", "Missing files return status=\"missing\". Read value.text when status=\"ok\". Lines start at 1.", 1},
+	"list_directory":   {"list", "List one directory (default root). Use value.entries or iterate the result.", 1},
 	"write_file":       {"write", "Write complete UTF-8 text as supplied, creating missing parents.", 2},
-	"edit_file":        {"edit", "Replace one exact match from (await tools.read(path)).content. Empty newText deletes it.", 3},
+	"edit_file":        {"edit", "Replace one exact match from the read value.text. Empty newText deletes it.", 3},
 	"create_directory": {"mkdir", "Create a directory and missing parents.", 1},
-	"execute_command":  {"shell", "POSIX shell. Use {background:true} for services. Check exit_code even on success.", 1},
+	"execute_command":  {"shell", "Check value.exitCode, value.stdout and value.stderr. Use {background:true} for services.", 1},
 }
 
 func publicKey(key string) string {
+	if key == "member_name" {
+		return "name"
+	}
 	if !strings.Contains(key, "_") {
 		return key
 	}
@@ -58,7 +61,7 @@ func (f binding) writeArgs(out catalogWriter, params []tool.Parameter) {
 	}
 	if n < len(params) {
 		out.WriteString(", options?:")
-		writeObjectType(out, params[n:])
+		writeFields(out, params[n:], true)
 	}
 }
 
@@ -80,20 +83,17 @@ func primary(d *tool.Definition) binding {
 }
 
 func writeFunctionHelp(out catalogWriter, f binding, params []tool.Parameter) {
-	out.WriteString("/** await ")
+	out.WriteString("/** " + resultBinding)
 	out.WriteString(Reference(f.name))
 	out.WriteString("(")
 	for i, p := range params[:min(len(params), f.positional)] {
+		if !p.Required {
+			break
+		}
 		if i != 0 {
 			out.WriteString(", ")
 		}
 		out.WriteString(publicKey(p.Name))
-		if !p.Required {
-			out.WriteString("?")
-		}
-	}
-	if len(params) > f.positional {
-		out.WriteString(", options?")
 	}
 	out.WriteString(") — ")
 	out.WriteString(f.help)
@@ -132,13 +132,10 @@ func DescribeArguments(d *tool.Definition, invalid *tool.ArgumentError) {
 	}
 	for i := range invalid.Issues {
 		issue := &invalid.Issues[i]
-		for _, p := range d.Parameters[:min(len(d.Parameters), f.positional)] {
-			if issue.Field == p.Name {
-				issue.Field = publicKey(p.Name)
-				break
-			}
+		if d.Native {
+			issue.Field = a.field(issue.Field)
 		}
-		issue.Field = prefix + a.field(issue.Field)
+		issue.Field = prefix + issue.Field
 	}
 }
 

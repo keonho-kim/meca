@@ -19,7 +19,7 @@ import (
 // Preparation describes the frozen target and presentation of one operation.
 type Preparation struct {
 	Name, Target, Preview string
-	Diff                  bool
+	Diff, Unchanged       bool
 	Paths                 []string
 }
 
@@ -37,9 +37,8 @@ type Result struct {
 	// Await resumes a pending observation after the script VM and leases close.
 	Await func(context.Context) (json.RawMessage, error) `json:"-"`
 	// Skill is the already-read instruction result, retained only for this request.
-	SkillFile *instruction.ReferenceRead `json:"-"`
-	Skill     *instruction.Document      `json:"-"`
-	Source    *source.Public             `json:"source,omitempty"`
+	Skill  *instruction.Document `json:"-"`
+	Source *source.Public        `json:"source,omitempty"`
 	// Depart closes a cooperative session after its native result is durable.
 	Depart bool `json:"-"`
 	Images []media.Image

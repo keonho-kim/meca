@@ -90,8 +90,8 @@ func generate(all bool) error {
 			return err
 		}
 	}
-	// Use the product's security-patched Unicode libraries and matching x/sync.
-	pins := exec.Command("go", "-C", "..", "list", "-mod=readonly", "-m", "-f", "-require={{.Path}}@{{.Version}}", "golang.org/x/text", "golang.org/x/sync")
+	// Keep the temporary compiler module on the same pins as the host.
+	pins := exec.Command("go", "-C", "..", "list", "-mod=readonly", "-m", "-f", "-require={{.Path}}@{{.Version}}", "golang.org/x/text", "golang.org/x/sync", "google.golang.org/protobuf")
 	pins.Stderr = os.Stderr
 	requirements, err := pins.Output()
 	if err != nil {
@@ -104,6 +104,9 @@ func generate(all bool) error {
 		return err
 	}
 	if err = os.CopyFS(filepath.Join(work, "internal"), os.DirFS(filepath.Join(src.Dir, "internal"))); err != nil {
+		return err
+	}
+	if err = os.CopyFS(filepath.Join(work, "internal", "wire"), os.DirFS(filepath.Join(output, "wire"))); err != nil {
 		return err
 	}
 	if err = os.CopyFS(work, worker); err != nil {
@@ -127,6 +130,12 @@ func generate(all bool) error {
 }
 
 func build(dir, platform, arch string) error {
+	if err := bundleWorkerd(platform + "_" + arch); err != nil {
+		return err
+	}
+	if err := bundleRTK(platform + "_" + arch); err != nil {
+		return err
+	}
 	if err := bundleSearch(platform + "_" + arch); err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 // Purpose: Measure paired local-model samples separately from deterministic verification.
 // Pattern: Opt-in evaluation command.
-// Usage: go run ./scripts/contexteval -model <qualified-id> -repeats 3 -output .local/context-eval.json.
+// Usage: go run ./scripts/contexteval -model <loaded-id> -repeats 3 -output .local/context-eval.json.
 // Related: scripts/contexteval/evaluate.go, scripts/contexteval/cases.go.
 package main
 
@@ -60,9 +60,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if info.ContextWindow != 262144 {
-		return faults.Errorf(diag.ContextEvalLoadedWindow, info.ContextWindow)
-	}
 	client, err := httpclient.NewClient(conn, "")
 	if err != nil {
 		return err
@@ -70,9 +67,6 @@ func run() error {
 	defer client.Close()
 	if err := client.BindModel(info); err != nil {
 		return err
-	}
-	if representation.NewSelector(*model, client) == nil {
-		return faults.Errorf(diag.ContextEvalUnqualifiedModel, *model)
 	}
 	var samples []sample
 	matched := false
@@ -116,7 +110,7 @@ func run() error {
 				s := evaluate(ctx, client, *model, c, represented, prefix)
 				s.Repeat = trial + 1
 				samples = append(samples, s)
-				report := map[string]any{"model": *model, "endpoint": *endpoint, "context_length": 262144, "temperature": 0, "thinking": false, "cold_prefix": *coldPrefix, "max_output_tokens": 16384, "samples": samples}
+				report := map[string]any{"model": *model, "endpoint": *endpoint, "context_length": info.ContextWindow, "temperature": 0, "thinking": false, "cold_prefix": *coldPrefix, "max_output_tokens": 16384, "samples": samples}
 				if err := save(*output, report); err != nil {
 					return err
 				}

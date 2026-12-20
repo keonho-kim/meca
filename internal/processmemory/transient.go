@@ -71,9 +71,16 @@ func acquireAggregate(ctx context.Context, category *transientBudget, bytes int6
 	if err != nil {
 		return nil, err
 	}
-	if err := processBudget().resize(charged, working); err != nil {
+	b := processBudget()
+	b.mu.Lock()
+	err = b.adjust(charged, working)
+	if err == nil {
+		b.inFlight += charged
+	}
+	b.mu.Unlock()
+	if err != nil {
 		release()
 		return nil, err
 	}
-	return sync.OnceFunc(func() { _ = processBudget().resize(-charged, working); release() }), nil
+	return sync.OnceFunc(func() { b.mu.Lock(); b.inFlight -= charged; _ = b.adjust(-charged, working); b.mu.Unlock(); release() }), nil
 }

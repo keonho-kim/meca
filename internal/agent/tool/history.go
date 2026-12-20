@@ -20,7 +20,7 @@ type HistoryUsage struct {
 
 // HistoryCall renders only a committed numeric identity, never tool-supplied text.
 func HistoryCall(sequence int64) string {
-	return "history.read('" + strconv.FormatInt(sequence, 10) + "').content"
+	return "await tools.history({action:'read',ref:'r" + strconv.FormatInt(sequence, 10) + "'})"
 }
 
 type HistoryItem struct {

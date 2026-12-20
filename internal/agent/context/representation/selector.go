@@ -32,11 +32,6 @@ type Selector struct {
 }
 
 func NewSelector(model string, counter TokenComparer) *Selector {
-	// Qualification describes the evaluated identifier, not every model alias
-	// or quantization. New model configurations need comprehension evaluation.
-	if model != "ternary-bonsai-2.5-27b" || counter == nil {
-		return nil
-	}
 	return &Selector{model: model, counter: counter}
 }
 
@@ -56,6 +51,13 @@ func (s *Selector) Select(ctx context.Context, source string) Selection {
 	}
 	candidate := Encode(source)
 	if candidate == source || ctx.Err() != nil {
+		return result
+	}
+	if s.counter == nil {
+		// Local byte savings are not a token count. Never probe a provider to estimate them.
+		if len(source)-len(candidate) >= 32 {
+			result.Content = candidate
+		}
 		return result
 	}
 	measured, cancel := context.WithTimeout(ctx, 2*time.Second)

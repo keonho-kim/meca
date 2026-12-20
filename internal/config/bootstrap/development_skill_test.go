@@ -1,18 +1,15 @@
-// Purpose: Verify the installed engineering skills, reference reads and customized resources.
+// Purpose: Verify the installed engineering skills and restoration of missing resources.
 // Pattern: Installed skill contract tests through the real reader.
-// Usage: The concurrent bootstrap test checks the published bundle once.
+// Usage: go test ./internal/config/bootstrap -run "Bootstrap|Builtin".
 // Related: internal/config/bootstrap/skills.go, internal/config/bootstrap/defaults, internal/skills/reader.go, internal/skills/resources.go.
 package bootstrap
 
 import (
-	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
@@ -40,106 +37,7 @@ func readDevelopmentSkills(t *testing.T, home string) {
 		if err != nil || doc.Name != name || doc.Revision == "" || doc.Body == "" {
 			t.Fatal(id, err)
 		}
-		checkResourceLinks(t, r, home, doc)
 	}
-}
-
-func checkResourceLinks(t *testing.T, r *skills.Reader, home string, doc instruction.Document) {
-	t.Helper()
-	links := regexp.MustCompile(`\]\(([^)\s]+)\)`)
-	seen := map[string]bool{"SKILL.md": true}
-	queue := []string{"SKILL.md"}
-	for len(queue) > 0 {
-		name := queue[0]
-		queue = queue[1:]
-		body := readDevelopmentResource(t, r, doc.ID, home, name)
-		if path.Ext(name) == ".md" && len(body) > 8<<10 {
-			t.Fatalf("development instruction %s exceeds its 8KiB context budget", name)
-		}
-		for _, link := range links.FindAllStringSubmatch(body, -1) {
-			target := strings.SplitN(link[1], "#", 2)[0]
-			if target == "" || strings.Contains(target, "://") {
-				continue
-			}
-			if path.IsAbs(target) {
-				t.Fatalf("absolute reference in %s: %s", name, target)
-			}
-			target = path.Clean(path.Join(path.Dir(name), target))
-			if target != "SKILL.md" && target != "NOTICE.md" && target != "LICENSE.txt" && !strings.HasPrefix(target, "references/") && !strings.HasPrefix(target, "assets/examples/") && !strings.HasPrefix(target, "scripts/") {
-				t.Fatalf("instruction link leaves the reference tree: %s -> %s", name, target)
-			}
-			if !seen[target] {
-				seen[target] = true
-				queue = append(queue, target)
-			}
-		}
-	}
-	for _, name := range []string{"LICENSE.txt", "NOTICE.md"} {
-		readDevelopmentResource(t, r, doc.ID, home, name)
-	}
-	base := "defaults/" + doc.Name
-	if err := fs.WalkDir(defaultSkillFiles, base, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() || path.Base(name) == "LICENSE.txt" || path.Base(name) == "NOTICE.md" {
-			return nil
-		}
-		relative := strings.TrimPrefix(name, base+"/")
-		if !seen[relative] {
-			t.Errorf("unreachable resource %s", name)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func readDevelopmentResource(t *testing.T, r *skills.Reader, id, home, name string) string {
-	t.Helper()
-	var body strings.Builder
-	var offset, total int64
-	var revision string
-	for {
-		page, err := r.ReadFile(t.Context(), id, name, offset, skills.MaxResourceBytes, revision)
-		if err != nil || page.TotalBytes < 1 || page.TotalBytes > 1<<20 || offset > 0 && page.TotalBytes != total {
-			t.Fatalf("bundled resource %s is unreadable or exceeds 1MiB: %+v %v", name, page, err)
-		}
-		total = page.TotalBytes
-		revision = page.Revision
-		if page.Binary {
-			media := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
-			if offset != 0 || page.NextOffset != 0 || media[path.Ext(name)] != page.MediaType {
-				t.Fatalf("unexpected binary resource %s: %+v", name, page)
-			}
-			break
-		}
-		if page.Text == "" {
-			t.Fatalf("empty text page in %s at %d", name, offset)
-		}
-		body.WriteString(page.Text)
-		if page.NextOffset == 0 {
-			break
-		}
-		if page.NextOffset <= offset || page.NextOffset >= total {
-			t.Fatalf("resource %s made no paging progress: %+v", name, page)
-		}
-		offset = page.NextOffset
-	}
-	info, err := os.Lstat(filepath.Join(home, ".meca/skills", strings.TrimPrefix(id, "meca:"), name))
-	if err != nil || info.Mode().Perm() != 0600 || !info.Mode().IsRegular() {
-		t.Fatal(name, info, err)
-	}
-	content := body.String()
-	linkText := content
-	if name == "assets/examples/shared/icons.svg" {
-		// The SVG namespace identifies the vocabulary used by the sprite.
-		linkText = strings.Replace(linkText, `xmlns="http://www.w3.org/2000/svg"`, "", 1)
-	}
-	if strings.HasPrefix(name, "assets/") && externalSkillLink.MatchString(linkText) {
-		t.Fatalf("development resource %s contains an external link", name)
-	}
-	return content
 }
 
 func TestBootstrapPreservesAndRestoresDevelopmentResources(t *testing.T) {
@@ -156,7 +54,7 @@ func TestBootstrapPreservesAndRestoresDevelopmentResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	directory := filepath.Join(home, ".meca/skills/design")
-	custom := []byte(strings.Repeat("User-owned motion guidance.\n", 3000))
+	custom := []byte("User-owned motion guidance.\n")
 	path := filepath.Join(directory, "references/ui/motion.md")
 	if err := os.WriteFile(path, custom, 0600); err != nil {
 		t.Fatal(err)
@@ -177,9 +75,8 @@ func TestBootstrapPreservesAndRestoresDevelopmentResources(t *testing.T) {
 	if _, err := Initialize(t.Context(), home); err != nil {
 		t.Fatal(err)
 	}
-	reader := skills.New(t.TempDir(), home, skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
-	if got := readDevelopmentResource(t, reader, "meca:design", home, "references/ui/motion.md"); got != string(custom) {
-		t.Fatal("edited resource changed during initialization or paging")
+	if body, err := os.ReadFile(path); err != nil || string(body) != string(custom) {
+		t.Fatal("edited reference changed during initialization", err)
 	}
 	if body, err := os.ReadFile(script); err != nil || string(body) != string(customScript) {
 		t.Fatal("development diagnostic edit was overwritten", err)
@@ -192,5 +89,85 @@ func TestBootstrapPreservesAndRestoresDevelopmentResources(t *testing.T) {
 	}
 	if body, err := os.ReadFile(previous); err != nil || string(body) != string(userSkill) {
 		t.Fatal("previous user-owned skill was changed", err)
+	}
+}
+
+func TestReinstallRefusesLinkedBuiltinSkill(t *testing.T) {
+	home := t.TempDir()
+	root, err := statefs.Open(filepath.Join(home, ".meca"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := Install(t.Context(), root); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "user-file")
+	if err := os.WriteFile(outside, []byte("keep this content"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".meca/skills/architecture/SKILL.md")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(t.Context(), root); err == nil {
+		t.Fatal("reinstall accepted a linked bundled skill")
+	}
+	body, err := os.ReadFile(outside)
+	if err != nil || string(body) != "keep this content" {
+		t.Fatalf("reinstall changed the linked target: %q %v", body, err)
+	}
+	target, err := os.Readlink(path)
+	if err != nil || target != outside {
+		t.Fatalf("reinstall replaced the linked skill: %q %v", target, err)
+	}
+}
+
+func TestNewBuiltinPreservesCollidingPersonalFiles(t *testing.T) {
+	home := t.TempDir()
+	root, err := statefs.Open(filepath.Join(home, ".meca"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	state := filepath.Join(home, ".meca")
+	path := filepath.Join(state, "skills", "backend", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const personal = "personal backend guidance"
+	if err := os.WriteFile(path, []byte(personal), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := Install(t.Context(), root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	matches, err := filepath.Glob(filepath.Join(state, "skill-backup-*", "backend", "SKILL.md"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("backups %v: %v", matches, err)
+	}
+	if data, err := os.ReadFile(matches[0]); err != nil || string(data) != personal {
+		t.Fatalf("lost original: %q %v", data, err)
+	}
+	reader := skills.New(t.TempDir(), home, skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
+	if _, err := reader.Load(t.Context(), instruction.Selector{ID: "meca:backend"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("local edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "skills-manifest.json"), []byte(`{"version":1,"bundle":"invalid","files":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(t.Context(), root); err == nil {
+		t.Fatal("accepted a damaged ownership manifest")
+	}
+	if body, err := os.ReadFile(path); err != nil || string(body) != "local edit" {
+		t.Fatalf("changed after rejected manifest: %q %v", body, err)
 	}
 }

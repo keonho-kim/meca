@@ -5,7 +5,7 @@
 package codemode
 
 import (
-	"encoding/json"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -40,15 +40,17 @@ func summary(d tool.Definition) string {
 	return strings.ReplaceAll(text, "*/", "* /")
 }
 
-func writeHelp(out catalogWriter, defs []tool.Definition, name string) {
+func writeHelp(out catalogWriter, defs []tool.Definition, name string, shared Role) {
 	out.WriteString(pageTypes)
-	for i := range defs {
-		if d := &defs[i]; d.Native && d.ResultDeclaration != "" && primary(d).name == name {
-			out.WriteString(d.ResultDeclaration)
-			break
-		}
-	}
+	// A grouped action may use types declared by another operation.
+	writeDeclarations(out, defs, name)
 	out.WriteString("declare const tools: {\n")
+	if name == "history" {
+		out.WriteString(historyAPI)
+	}
+	if name == "swarm" {
+		out.WriteString(shared.types())
+	}
 	for i := range defs {
 		d := &defs[i]
 		f := primary(d)
@@ -74,7 +76,7 @@ func lookupName(value string) string {
 	return value
 }
 
-func lookup(defs []tool.Definition, shared bool) func([]any) (any, error) {
+func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 	remaining := MaxCalls
 	var searchText, params []string
 	return func(args []any) (any, error) {
@@ -86,28 +88,36 @@ func lookup(defs []tool.Definition, shared bool) func([]any) (any, error) {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "catalog lookup")
 		}
 		remaining--
+		if args[0] == "roots" {
+			roots := []string{"tools", "runtime"}
+			for _, d := range defs {
+				if !d.Native {
+					continue
+				}
+				switch d.Name {
+				case "search_skills":
+					roots = append(roots, "skills")
+				case "mcp":
+					roots = append(roots, "mcp")
+				}
+			}
+			return catalogEntries(roots), nil
+		}
 		if args[0] == "describe" && q == "runtime" {
-			return hostTypes, nil
+			return catalogText(hostTypes), nil
 		}
-		if args[0] == "describe" && (q == "history" || q == "history.search" || q == "history.read" || q == "history.list") {
-			return historyHelp + "\n" + historyTypes(shared), nil
-		}
-		includeHistory := args[0] == "search" && strings.TrimSpace(q) != "" && !strings.HasPrefix(q, "tools.")
 		q = lookupName(q)
 		if args[0] == "describe" {
-			for i := range defs {
-				f := primary(&defs[i])
-				if f.name == q {
-					var count catalogCount
-					writeHelp(&count, defs, q)
-					if count > MaxResultBytes {
-						return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool description")
-					}
-					var b strings.Builder
-					b.Grow(int(count))
-					writeHelp(&b, defs, q)
-					return b.String(), nil
+			if q == "history" || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d).name == q }) {
+				var count catalogCount
+				writeHelp(&count, defs, q, shared)
+				if count > MaxResultBytes {
+					return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool description")
 				}
+				var b strings.Builder
+				b.Grow(int(count))
+				writeHelp(&b, defs, q, shared)
+				return catalogText(b.String()), nil
 			}
 			return nil, fault.New(diag.InvalidArgument, diag.CodeUnknownTool, q)
 		}
@@ -132,22 +142,33 @@ func lookup(defs []tool.Definition, shared bool) func([]any) (any, error) {
 			f := primary(&defs[i])
 			query.Consider(f.name, f.name, searchText[i], params[i])
 		}
-		if includeHistory {
-			query.Consider("", "history", strings.ToLower(historyHelp), "history.list history.search history.read saved_outputs")
+		query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
+		if shared != 0 {
+			query.Consider("swarm", "swarm", shared.types(), "")
 		}
 		unique := query.Matches[:0]
 		seen := map[string]bool{}
 		for _, name := range query.Matches {
-			if name == "" { // The history namespace is not a tools member.
-				unique = append(unique, "history")
-				continue
-			}
 			if !seen[name] {
 				unique = append(unique, Reference(name))
 				seen[name] = true
 			}
 		}
-		data, err := json.Marshal(unique)
-		return string(data), err
+		return catalogEntries(unique), nil
 	}
+}
+
+func catalogEntries(matches []string) any {
+	if matches == nil {
+		matches = []string{}
+	}
+	return OK(struct {
+		Entries []string `json:"entries"`
+	}{matches})
+}
+
+func catalogText(text string) any {
+	return OK(struct {
+		Text string `json:"text"`
+	}{text})
 }

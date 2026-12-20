@@ -98,7 +98,7 @@ func TestCloudGeminiThoughtOnlyUsage(t *testing.T) {
 
 func TestCloudOpenAIHistoryKeepsMessageOrder(t *testing.T) {
 	m := Message{Role: "assistant", Content: "beforeafter", continuation: json.RawMessage(`[{"type":"message","content":[{"type":"output_text","text":"before"}]},{"type":"reasoning","id":"rs","encrypted_content":"cipher","summary":[]},{"type":"message","content":[{"type":"output_text","text":"after"}]}]`)}
-	items, err := openAIHistory(m)
+	items, err := openAIHistory(m, false)
 	if err != nil || len(items) != 3 {
 		t.Fatalf("response boundaries changed: %+v %v", items, err)
 	}

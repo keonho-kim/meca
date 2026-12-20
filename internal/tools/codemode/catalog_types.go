@@ -15,6 +15,8 @@ func parameterType(kind toolapi.ParameterKind) string {
 	switch kind {
 	case toolapi.JSONObject:
 		return "Record<string, unknown>"
+	case toolapi.Boolean:
+		return "boolean"
 	case toolapi.Integer:
 		return "number"
 	case toolapi.IntegerList:
@@ -47,11 +49,14 @@ func Reference(name string) string {
 	return "tools[" + string(quoted) + "]"
 }
 
-func writeObjectType(out catalogWriter, parameters []toolapi.Parameter) {
+func writeFields(out catalogWriter, parameters []toolapi.Parameter, native bool) {
 	out.WriteString("{")
 	for i, p := range parameters {
 		if i > 0 {
 			out.WriteByte(';')
+		}
+		if native {
+			p.Name = publicKey(p.Name)
 		}
 		if isIdentifier(p.Name) {
 			out.WriteString(p.Name)
@@ -92,7 +97,8 @@ func writeParameterType(out catalogWriter, p toolapi.Parameter) {
 			writeLiteral(out, value)
 		}
 	case p.Kind == toolapi.ObjectList:
-		writeObjectType(out, p.Fields)
+		out.WriteString("readonly ")
+		writeFields(out, p.Fields, false)
 		out.WriteString("[]")
 	default:
 		out.WriteString(parameterType(p.Kind))

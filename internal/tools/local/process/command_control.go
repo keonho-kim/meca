@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -58,15 +59,15 @@ func (r *Registry) Wait(ctx context.Context, id string, duration time.Duration) 
 	if err != nil {
 		return State{}, err
 	}
-	return j.snapshotAfter(ctx, duration)
+	return j.snapshotAfter(ctx, duration, tool.ObservationWake(ctx))
 }
 
-func (j *job) snapshotAfter(ctx context.Context, duration time.Duration) (State, error) {
-	err := waitDone(ctx, j.done, duration)
+func (j *job) snapshotAfter(ctx context.Context, duration time.Duration, wake <-chan struct{}) (State, error) {
+	err := waitDone(ctx, j.done, duration, wake)
 	return j.snapshot(), err
 }
 
-func waitDone(ctx context.Context, done <-chan struct{}, duration time.Duration) error {
+func waitDone(ctx context.Context, done <-chan struct{}, duration time.Duration, wake <-chan struct{}) error {
 	if duration == 0 {
 		return ctx.Err()
 	}
@@ -84,6 +85,8 @@ func waitDone(ctx context.Context, done <-chan struct{}, duration time.Duration)
 	select {
 	case <-done:
 		return nil
+	case <-wake:
+		return ctx.Err()
 	case <-timeout:
 		return nil
 	case <-ctx.Done():
@@ -97,7 +100,7 @@ func (r *Registry) Cancel(ctx context.Context, id string) (State, error) {
 		return State{}, err
 	}
 	j.cancel()
-	return j.snapshotAfter(ctx, DefaultWait)
+	return j.snapshotAfter(ctx, DefaultWait, nil)
 }
 
 func (r *Registry) List() []State { return r.AppendStates(nil) }

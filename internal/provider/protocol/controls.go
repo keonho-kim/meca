@@ -14,6 +14,7 @@ import (
 
 type Controls struct {
 	OmitThinkingSummary bool
+	FunctionTools       bool
 	Reasoning           *chat.Reasoning
 	Think               any
 	Template            map[string]any
@@ -30,4 +31,10 @@ func ControlsFor(kind connection.ProviderKind, info *connection.ModelInfo, reque
 		controls.OmitThinkingSummary = true
 	}
 	return controls, err
+}
+
+// Only the OpenAI Responses adapter requests raw Code Mode input.
+// A confirmed provider rejection switches both definitions and replay to JSON.
+func (c Controls) customTools(kind connection.ProviderKind) bool {
+	return kind == connection.OpenAI && !c.FunctionTools
 }

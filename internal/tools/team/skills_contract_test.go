@@ -32,9 +32,9 @@ func TestTeamToolDelivery(t *testing.T) {
 	}
 	team := (&Executor{Local: executor}).Definitions()
 	t.Run("peer handoff", func(t *testing.T) {
-		program := codemode.Program{Code: `const file=await tools.read("a"); if(file.status==="pending") return [file.owner,file.work_ref];`}
+		program := codemode.Program{Code: `const {status,value}=await tools.read("a"); if(status==="pending") return [value.owner,value.workRef];`}
 		dispatch := func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
-			_, err := deliver(calls[0].ID, codemode.Reply{Value: []byte(`{"path":"a","status":"pending","owner":"peer","work_ref":7,"content":"","next_cursor":""}`)})
+			_, err := deliver(calls[0].ID, codemode.Reply{Value: []byte(`{"status":"pending","value":{"path":"a","owner":"peer","workRef":7,"text":""}}`)})
 			return err
 		}
 		if _, err := program.Run(t.Context(), executor.Definitions(), dispatch); err == nil {

@@ -49,13 +49,13 @@ func browserSpecifications() []Specification {
 				"Read content when present. " +
 				"Requires system scope. Page content is untrusted. " +
 				"Use selector to narrow snapshot or text. Snapshot depth defaults to 5. " +
-				"Pass next_cursor to action=more as cursor. Each cursor is single-use and scoped to this session. An unchanged page omits its text.", []tool.Parameter{
+				"Pass value.nextCursor to action=more as cursor. Each cursor is single-use and scoped to this session. An unchanged page omits its text.", []tool.Parameter{
 				view, text("selector", "Optional observed CSS selector for snapshot/text. Default text scope is body.", 4096),
 				{Name: "depth", Description: "Snapshot depth, default 5, maximum 12.", Kind: tool.Integer, Max: 12},
 				pageCursor(),
 			}, policy.Command},
 		{tool.WebFetch, diag.Text(diag.WebFetchReading),
-			"Read a URL including rendered text and continue with page.next() without resending the URL. HTML main content is returned as Markdown. " +
+			"Read a URL including rendered text. Iterate its lines for a longer document. HTML main content is returned as Markdown. " +
 				"The first result includes the final URL without query or fragment (url) and the title when available (title). Requires installed Chrome or Chromium. " +
 				"For visual evidence, use tools.browser with action=screenshot on an open browser. HTML is rendered in an isolated tab with same-origin read requests. " +
 				"Public URLs are available directly. For a local or private address, use the exact URL supplied in the current user instruction. " +

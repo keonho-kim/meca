@@ -36,6 +36,7 @@ const pathFactBytes = 1 << 20
 
 type State struct {
 	scopes           map[string]Scope
+	writers          map[string]string // active file effects, never public work promises
 	changes          map[string]Change
 	changeBytes      int
 	revision         uint64
@@ -62,6 +63,14 @@ func (s *State) Owner(path string) (string, int64) {
 
 // Prepare validates a described candidate before publication freezes its paths.
 func (s *State) Prepare(value Scope) (Scope, error) {
+	for path, owner := range s.writers {
+		for _, target := range value.Paths {
+			if owner != value.Member && Overlaps(path, target) {
+				// A transient writer has no public work number to wait on.
+				return Scope{}, faults.Errorf(diagcatalog.ContributionIsWorkingOnCoordinateAHandoffOr, owner, path)
+			}
+		}
+	}
 	for other, scope := range s.scopes {
 		if other == value.Member {
 			continue
@@ -104,7 +113,7 @@ func (s *State) Check(member string, paths []string, seen int64) error {
 				}
 			}
 		}
-		covered := false
+		covered := s.writers[path] == member
 		for _, held := range own.Paths {
 			if contains(held, path) {
 				covered = true
@@ -158,6 +167,9 @@ func (s *State) Scope(member string) Scope {
 	value.Domains = slices.Clone(value.Domains)
 	return value
 }
+
+// Paths snapshots only the files needed for shell reservations.
+func (s *State) Paths(member string) []string { return slices.Clone(s.scopes[member].Paths) }
 
 // HoldsDomain uses the invitation until the peer explicitly declares its ongoing domains.
 func (s *State) HoldsDomain(member string, invitation, work source.WorkDomain) bool {

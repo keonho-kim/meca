@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file meca/v1/host.proto.
  */
 export const file_meca_v1_host: GenFile = /*@__PURE__*/
-  fileDesc("ChJtZWNhL3YxL2hvc3QucHJvdG8SB21lY2EudjEiOgoNSG9zdFJlZmVyZW5jZRILCgNhcHAYASABKAkSCwoDcmVmGAIgASgJEg8KB3ZlcnNpb24YAyABKAkihwEKC0hvc3RDb250ZXh0EgsKA2FwcBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoCRIUCgxpbnN0cnVjdGlvbnMYAyABKAkSFgoOc2VsZWN0aW9uX2pzb24YBCABKAwSFAoMdG9vbF92ZXJzaW9uGAUgASgJEhUKDWV4dGVybmFsX29ubHkYBiABKAgiLQoQSG9zdFJlZ2lzdHJhdGlvbhIZChFyZWdpc3RyYXRpb25fanNvbhgBIAEoDCKTAQoOSG9zdENvbm5lY3Rpb24SCgoCaWQYASABKAkSEAoIcHJvdG9jb2wYAiABKAkSCwoDYXBwGAMgASgJEg8KB3ZlcnNpb24YBCABKAkSEQoJbWF4X2NhbGxzGAUgASgFEhkKEW1heF9wYXlsb2FkX2J5dGVzGAYgASgDEhcKD21heF9ldmVudF9ieXRlcxgHIAEoAyIxCglIb3N0V2F0Y2gSFQoNY29ubmVjdGlvbl9pZBgBIAEoCRINCgVhZnRlchgCIAEoBCLbAQoJSG9zdEV2ZW50Eg4KBmN1cnNvchgBIAEoBBIVCg1jb25uZWN0aW9uX2lkGAIgASgJEg8KB2NhbGxfaWQYAyABKAkSDAoEa2luZBgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSEgoKc2Vzc2lvbl9pZBgGIAEoCRIPCgd0YXNrX2lkGAcgASgJEg0KBWFnZW50GAggASgJEhAKCGRlYWRsaW5lGAkgASgJEg8KB3BheWxvYWQYCiABKAwSDAoEcGFydBgLIAEoDRINCgVwYXJ0cxgMIAEoDSJnCgxIb3N0UmVzcG9uc2USFQoNY29ubmVjdGlvbl9pZBgBIAEoCRIPCgdjYWxsX2lkGAIgASgJEhAKCHNlcXVlbmNlGAMgASgEEgwKBGtpbmQYBCABKAkSDwoHcGF5bG9hZBgFIAEoDCInChNIb3N0QWNrbm93bGVkZ2VtZW50EhAKCHNlcXVlbmNlGAEgASgEIqIBCgtIb3N0U3VwcG9ydBINCgVraW5kcxgGIAMoCRIaChJtYXhfcmV0YWluZWRfYnl0ZXMYByABKAMSDwoHZW5hYmxlZBgBIAEoCBIQCghwcm90b2NvbBgCIAEoCRIRCgltYXhfY2FsbHMYAyABKAUSGQoRbWF4X3BheWxvYWRfYnl0ZXMYBCABKAMSFwoPbWF4X2V2ZW50X2J5dGVzGAUgASgDMswBCgtIb3N0U2VydmljZRJCCgxSZWdpc3Rlckhvc3QSGS5tZWNhLnYxLkhvc3RSZWdpc3RyYXRpb24aFy5tZWNhLnYxLkhvc3RDb25uZWN0aW9uEjUKCVdhdGNoSG9zdBISLm1lY2EudjEuSG9zdFdhdGNoGhIubWVjYS52MS5Ib3N0RXZlbnQwARJCCgtSZXNwb25kSG9zdBIVLm1lY2EudjEuSG9zdFJlc3BvbnNlGhwubWVjYS52MS5Ib3N0QWNrbm93bGVkZ2VtZW50QkFaP2dpdGh1Yi5jb20va2VvbmhvLWtpbS9tZWNhL2ludGVybmFsL3NlcnZlcmFwaS9nZW4vbWVjYXYxO21lY2F2MWIGcHJvdG8z");
+  fileDesc("ChJtZWNhL3YxL2hvc3QucHJvdG8SB21lY2EudjEiOgoNSG9zdFJlZmVyZW5jZRILCgNhcHAYASABKAkSCwoDcmVmGAIgASgJEg8KB3ZlcnNpb24YAyABKAkihwEKC0hvc3RDb250ZXh0EgsKA2FwcBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoCRIUCgxpbnN0cnVjdGlvbnMYAyABKAkSFgoOc2VsZWN0aW9uX2pzb24YBCABKAwSFAoMdG9vbF92ZXJzaW9uGAUgASgJEhUKDWV4dGVybmFsX29ubHkYBiABKAgiVgoQSG9zdFJlZ2lzdHJhdGlvbhIZChFyZWdpc3RyYXRpb25fanNvbhgBIAEoDBInCghtYW5pZmVzdBgCIAEoCzIVLm1lY2EudjEuSG9zdE1hbmlmZXN0IpQBCgxIb3N0TWFuaWZlc3QSEAoIcHJvdG9jb2wYASABKAkSCwoDYXBwGAIgASgJEg8KB3ZlcnNpb24YAyABKAkSCwoDa2V5GAQgASgJEg8KB3JlcGxhY2UYBSABKAkSIgoGbW9kZWxzGAYgAygLMhIubWVjYS52MS5Ib3N0TW9kZWwSEgoKdG9vbHNfanNvbhgHIAEoDCKKAQoJSG9zdE1vZGVsEgsKA3JlZhgBIAEoCRIOCgZzb3VyY2UYAiABKAkSJAoEaW5mbxgDIAEoCzIWLm1lY2EudjEuSG9zdE1vZGVsSW5mbxIRCglzdHJlYW1pbmcYBCABKAgSDQoFdG9vbHMYBSABKAgSGAoQdG9rZW5fY29tcGFyaXNvbhgGIAEoCCL1AQoNSG9zdE1vZGVsSW5mbxIKCgJpZBgBIAEoCRIWCg5jb250ZXh0X3dpbmRvdxgCIAEoBRIRCgltYXhfaW5wdXQYAyABKAUSEgoKbWF4X291dHB1dBgEIAEoBRIcCg90aG91Z2h0X3N1bW1hcnkYBSABKAhIAIgBARIpCglyZWFzb25pbmcYBiABKAsyFi5tZWNhLnYxLkhvc3RSZWFzb25pbmcSLAoLaW1hZ2VfaW5wdXQYByABKAsyFy5tZWNhLnYxLkhvc3RJbWFnZUlucHV0Eg4KBm5vdGljZRgIIAEoCUISChBfdGhvdWdodF9zdW1tYXJ5InEKDUhvc3RSZWFzb25pbmcSFwoKZGVmYXVsdF9vbhgBIAEoCEgAiAEBEgoKAm9uGAIgASgIEgsKA29mZhgDIAEoCBIOCgZsZXZlbHMYBCADKAkSDwoHZGVmYXVsdBgFIAEoCUINCgtfZGVmYXVsdF9vbiI/Cg5Ib3N0SW1hZ2VJbnB1dBINCgVzdGF0ZRgBIAEoCRIOCgZzb3VyY2UYAiABKAkSDgoGZGV0YWlsGAMgASgJIpMBCg5Ib3N0Q29ubmVjdGlvbhIKCgJpZBgBIAEoCRIQCghwcm90b2NvbBgCIAEoCRILCgNhcHAYAyABKAkSDwoHdmVyc2lvbhgEIAEoCRIRCgltYXhfY2FsbHMYBSABKAUSGQoRbWF4X3BheWxvYWRfYnl0ZXMYBiABKAMSFwoPbWF4X2V2ZW50X2J5dGVzGAcgASgDIjEKCUhvc3RXYXRjaBIVCg1jb25uZWN0aW9uX2lkGAEgASgJEg0KBWFmdGVyGAIgASgEItsBCglIb3N0RXZlbnQSDgoGY3Vyc29yGAEgASgEEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDwoHY2FsbF9pZBgDIAEoCRIMCgRraW5kGAQgASgJEhQKDHdvcmtzcGFjZV9pZBgFIAEoCRISCgpzZXNzaW9uX2lkGAYgASgJEg8KB3Rhc2tfaWQYByABKAkSDQoFYWdlbnQYCCABKAkSEAoIZGVhZGxpbmUYCSABKAkSDwoHcGF5bG9hZBgKIAEoDBIMCgRwYXJ0GAsgASgNEg0KBXBhcnRzGAwgASgNImcKDEhvc3RSZXNwb25zZRIVCg1jb25uZWN0aW9uX2lkGAEgASgJEg8KB2NhbGxfaWQYAiABKAkSEAoIc2VxdWVuY2UYAyABKAQSDAoEa2luZBgEIAEoCRIPCgdwYXlsb2FkGAUgASgMIicKE0hvc3RBY2tub3dsZWRnZW1lbnQSEAoIc2VxdWVuY2UYASABKAQiogEKC0hvc3RTdXBwb3J0Eg0KBWtpbmRzGAYgAygJEhoKEm1heF9yZXRhaW5lZF9ieXRlcxgHIAEoAxIPCgdlbmFibGVkGAEgASgIEhAKCHByb3RvY29sGAIgASgJEhEKCW1heF9jYWxscxgDIAEoBRIZChFtYXhfcGF5bG9hZF9ieXRlcxgEIAEoAxIXCg9tYXhfZXZlbnRfYnl0ZXMYBSABKAMyzAEKC0hvc3RTZXJ2aWNlEkIKDFJlZ2lzdGVySG9zdBIZLm1lY2EudjEuSG9zdFJlZ2lzdHJhdGlvbhoXLm1lY2EudjEuSG9zdENvbm5lY3Rpb24SNQoJV2F0Y2hIb3N0EhIubWVjYS52MS5Ib3N0V2F0Y2gaEi5tZWNhLnYxLkhvc3RFdmVudDABEkIKC1Jlc3BvbmRIb3N0EhUubWVjYS52MS5Ib3N0UmVzcG9uc2UaHC5tZWNhLnYxLkhvc3RBY2tub3dsZWRnZW1lbnRCQVo/Z2l0aHViLmNvbS9rZW9uaG8ta2ltL21lY2EvaW50ZXJuYWwvc2VydmVyYXBpL2dlbi9tZWNhdjE7bWVjYXYxYgZwcm90bzM");
 
 /**
  * @generated from message meca.v1.HostReference
@@ -152,6 +152,11 @@ export type HostRegistration = Message<"meca.v1.HostRegistration"> & {
    * @generated from field: bytes registration_json = 1;
    */
   registrationJson: Uint8Array;
+
+  /**
+   * @generated from field: meca.v1.HostManifest manifest = 2;
+   */
+  manifest?: HostManifest | undefined;
 };
 
 /**
@@ -165,6 +170,11 @@ export type HostRegistrationJson = {
    * @generated from field: bytes registration_json = 1;
    */
   registrationJson?: string;
+
+  /**
+   * @generated from field: meca.v1.HostManifest manifest = 2;
+   */
+  manifest?: HostManifestJson;
 };
 
 /**
@@ -173,6 +183,385 @@ export type HostRegistrationJson = {
  */
 export const HostRegistrationSchema: GenMessage<HostRegistration, {jsonType: HostRegistrationJson}> = /*@__PURE__*/
   messageDesc(file_meca_v1_host, 2);
+
+/**
+ * @generated from message meca.v1.HostManifest
+ */
+export type HostManifest = Message<"meca.v1.HostManifest"> & {
+  /**
+   * @generated from field: string protocol = 1;
+   */
+  protocol: string;
+
+  /**
+   * @generated from field: string app = 2;
+   */
+  app: string;
+
+  /**
+   * @generated from field: string version = 3;
+   */
+  version: string;
+
+  /**
+   * @generated from field: string key = 4;
+   */
+  key: string;
+
+  /**
+   * @generated from field: string replace = 5;
+   */
+  replace: string;
+
+  /**
+   * @generated from field: repeated meca.v1.HostModel models = 6;
+   */
+  models: HostModel[];
+
+  /**
+   * Dynamic tool descriptions use the app's JSON schema.
+   *
+   * @generated from field: bytes tools_json = 7;
+   */
+  toolsJson: Uint8Array;
+};
+
+/**
+ * @generated from message meca.v1.HostManifest
+ */
+export type HostManifestJson = {
+  /**
+   * @generated from field: string protocol = 1;
+   */
+  protocol?: string;
+
+  /**
+   * @generated from field: string app = 2;
+   */
+  app?: string;
+
+  /**
+   * @generated from field: string version = 3;
+   */
+  version?: string;
+
+  /**
+   * @generated from field: string key = 4;
+   */
+  key?: string;
+
+  /**
+   * @generated from field: string replace = 5;
+   */
+  replace?: string;
+
+  /**
+   * @generated from field: repeated meca.v1.HostModel models = 6;
+   */
+  models?: HostModelJson[];
+
+  /**
+   * Dynamic tool descriptions use the app's JSON schema.
+   *
+   * @generated from field: bytes tools_json = 7;
+   */
+  toolsJson?: string;
+};
+
+/**
+ * Describes the message meca.v1.HostManifest.
+ * Use `create(HostManifestSchema)` to create a new message.
+ */
+export const HostManifestSchema: GenMessage<HostManifest, {jsonType: HostManifestJson}> = /*@__PURE__*/
+  messageDesc(file_meca_v1_host, 3);
+
+/**
+ * @generated from message meca.v1.HostModel
+ */
+export type HostModel = Message<"meca.v1.HostModel"> & {
+  /**
+   * @generated from field: string ref = 1;
+   */
+  ref: string;
+
+  /**
+   * @generated from field: string source = 2;
+   */
+  source: string;
+
+  /**
+   * @generated from field: meca.v1.HostModelInfo info = 3;
+   */
+  info?: HostModelInfo | undefined;
+
+  /**
+   * @generated from field: bool streaming = 4;
+   */
+  streaming: boolean;
+
+  /**
+   * @generated from field: bool tools = 5;
+   */
+  tools: boolean;
+
+  /**
+   * @generated from field: bool token_comparison = 6;
+   */
+  tokenComparison: boolean;
+};
+
+/**
+ * @generated from message meca.v1.HostModel
+ */
+export type HostModelJson = {
+  /**
+   * @generated from field: string ref = 1;
+   */
+  ref?: string;
+
+  /**
+   * @generated from field: string source = 2;
+   */
+  source?: string;
+
+  /**
+   * @generated from field: meca.v1.HostModelInfo info = 3;
+   */
+  info?: HostModelInfoJson;
+
+  /**
+   * @generated from field: bool streaming = 4;
+   */
+  streaming?: boolean;
+
+  /**
+   * @generated from field: bool tools = 5;
+   */
+  tools?: boolean;
+
+  /**
+   * @generated from field: bool token_comparison = 6;
+   */
+  tokenComparison?: boolean;
+};
+
+/**
+ * Describes the message meca.v1.HostModel.
+ * Use `create(HostModelSchema)` to create a new message.
+ */
+export const HostModelSchema: GenMessage<HostModel, {jsonType: HostModelJson}> = /*@__PURE__*/
+  messageDesc(file_meca_v1_host, 4);
+
+/**
+ * @generated from message meca.v1.HostModelInfo
+ */
+export type HostModelInfo = Message<"meca.v1.HostModelInfo"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: int32 context_window = 2;
+   */
+  contextWindow: number;
+
+  /**
+   * @generated from field: int32 max_input = 3;
+   */
+  maxInput: number;
+
+  /**
+   * @generated from field: int32 max_output = 4;
+   */
+  maxOutput: number;
+
+  /**
+   * @generated from field: optional bool thought_summary = 5;
+   */
+  thoughtSummary?: boolean | undefined;
+
+  /**
+   * @generated from field: meca.v1.HostReasoning reasoning = 6;
+   */
+  reasoning?: HostReasoning | undefined;
+
+  /**
+   * @generated from field: meca.v1.HostImageInput image_input = 7;
+   */
+  imageInput?: HostImageInput | undefined;
+
+  /**
+   * @generated from field: string notice = 8;
+   */
+  notice: string;
+};
+
+/**
+ * @generated from message meca.v1.HostModelInfo
+ */
+export type HostModelInfoJson = {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id?: string;
+
+  /**
+   * @generated from field: int32 context_window = 2;
+   */
+  contextWindow?: number;
+
+  /**
+   * @generated from field: int32 max_input = 3;
+   */
+  maxInput?: number;
+
+  /**
+   * @generated from field: int32 max_output = 4;
+   */
+  maxOutput?: number;
+
+  /**
+   * @generated from field: optional bool thought_summary = 5;
+   */
+  thoughtSummary?: boolean;
+
+  /**
+   * @generated from field: meca.v1.HostReasoning reasoning = 6;
+   */
+  reasoning?: HostReasoningJson;
+
+  /**
+   * @generated from field: meca.v1.HostImageInput image_input = 7;
+   */
+  imageInput?: HostImageInputJson;
+
+  /**
+   * @generated from field: string notice = 8;
+   */
+  notice?: string;
+};
+
+/**
+ * Describes the message meca.v1.HostModelInfo.
+ * Use `create(HostModelInfoSchema)` to create a new message.
+ */
+export const HostModelInfoSchema: GenMessage<HostModelInfo, {jsonType: HostModelInfoJson}> = /*@__PURE__*/
+  messageDesc(file_meca_v1_host, 5);
+
+/**
+ * @generated from message meca.v1.HostReasoning
+ */
+export type HostReasoning = Message<"meca.v1.HostReasoning"> & {
+  /**
+   * @generated from field: optional bool default_on = 1;
+   */
+  defaultOn?: boolean | undefined;
+
+  /**
+   * @generated from field: bool on = 2;
+   */
+  on: boolean;
+
+  /**
+   * @generated from field: bool off = 3;
+   */
+  off: boolean;
+
+  /**
+   * @generated from field: repeated string levels = 4;
+   */
+  levels: string[];
+
+  /**
+   * @generated from field: string default = 5;
+   */
+  default: string;
+};
+
+/**
+ * @generated from message meca.v1.HostReasoning
+ */
+export type HostReasoningJson = {
+  /**
+   * @generated from field: optional bool default_on = 1;
+   */
+  defaultOn?: boolean;
+
+  /**
+   * @generated from field: bool on = 2;
+   */
+  on?: boolean;
+
+  /**
+   * @generated from field: bool off = 3;
+   */
+  off?: boolean;
+
+  /**
+   * @generated from field: repeated string levels = 4;
+   */
+  levels?: string[];
+
+  /**
+   * @generated from field: string default = 5;
+   */
+  default?: string;
+};
+
+/**
+ * Describes the message meca.v1.HostReasoning.
+ * Use `create(HostReasoningSchema)` to create a new message.
+ */
+export const HostReasoningSchema: GenMessage<HostReasoning, {jsonType: HostReasoningJson}> = /*@__PURE__*/
+  messageDesc(file_meca_v1_host, 6);
+
+/**
+ * @generated from message meca.v1.HostImageInput
+ */
+export type HostImageInput = Message<"meca.v1.HostImageInput"> & {
+  /**
+   * @generated from field: string state = 1;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string source = 2;
+   */
+  source: string;
+
+  /**
+   * @generated from field: string detail = 3;
+   */
+  detail: string;
+};
+
+/**
+ * @generated from message meca.v1.HostImageInput
+ */
+export type HostImageInputJson = {
+  /**
+   * @generated from field: string state = 1;
+   */
+  state?: string;
+
+  /**
+   * @generated from field: string source = 2;
+   */
+  source?: string;
+
+  /**
+   * @generated from field: string detail = 3;
+   */
+  detail?: string;
+};
+
+/**
+ * Describes the message meca.v1.HostImageInput.
+ * Use `create(HostImageInputSchema)` to create a new message.
+ */
+export const HostImageInputSchema: GenMessage<HostImageInput, {jsonType: HostImageInputJson}> = /*@__PURE__*/
+  messageDesc(file_meca_v1_host, 7);
 
 /**
  * @generated from message meca.v1.HostConnection
@@ -259,7 +648,7 @@ export type HostConnectionJson = {
  * Use `create(HostConnectionSchema)` to create a new message.
  */
 export const HostConnectionSchema: GenMessage<HostConnection, {jsonType: HostConnectionJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_host, 3);
+  messageDesc(file_meca_v1_host, 8);
 
 /**
  * @generated from message meca.v1.HostWatch
@@ -296,7 +685,7 @@ export type HostWatchJson = {
  * Use `create(HostWatchSchema)` to create a new message.
  */
 export const HostWatchSchema: GenMessage<HostWatch, {jsonType: HostWatchJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_host, 4);
+  messageDesc(file_meca_v1_host, 9);
 
 /**
  * @generated from message meca.v1.HostEvent
@@ -433,7 +822,7 @@ export type HostEventJson = {
  * Use `create(HostEventSchema)` to create a new message.
  */
 export const HostEventSchema: GenMessage<HostEvent, {jsonType: HostEventJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_host, 5);
+  messageDesc(file_meca_v1_host, 10);
 
 /**
  * @generated from message meca.v1.HostResponse
@@ -500,7 +889,7 @@ export type HostResponseJson = {
  * Use `create(HostResponseSchema)` to create a new message.
  */
 export const HostResponseSchema: GenMessage<HostResponse, {jsonType: HostResponseJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_host, 6);
+  messageDesc(file_meca_v1_host, 11);
 
 /**
  * @generated from message meca.v1.HostAcknowledgement
@@ -527,7 +916,7 @@ export type HostAcknowledgementJson = {
  * Use `create(HostAcknowledgementSchema)` to create a new message.
  */
 export const HostAcknowledgementSchema: GenMessage<HostAcknowledgement, {jsonType: HostAcknowledgementJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_host, 7);
+  messageDesc(file_meca_v1_host, 12);
 
 /**
  * @generated from message meca.v1.HostSupport
@@ -614,7 +1003,7 @@ export type HostSupportJson = {
  * Use `create(HostSupportSchema)` to create a new message.
  */
 export const HostSupportSchema: GenMessage<HostSupport, {jsonType: HostSupportJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_host, 8);
+  messageDesc(file_meca_v1_host, 13);
 
 /**
  * @generated from service meca.v1.HostService

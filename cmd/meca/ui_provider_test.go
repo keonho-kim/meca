@@ -153,8 +153,8 @@ func uiProvider(t *testing.T, home string) *httptest.Server {
 			sequence.reply(w, r, tools)
 			return
 		}
-		if strings.HasPrefix(text, "Inspect the API. Verify routes HOLD_FIXTURE") && request.Messages[len(request.Messages)-1].Role == "user" {
-			uiBoardCall(w, "share", `await history.post("Routes ready", "contract-revision-42", "parent")`)
+		if strings.Contains(text, "Verify routes HOLD_FIXTURE") && request.Messages[len(request.Messages)-1].Role == "user" {
+			uiBoardCall(w, "share", `await tools.swarm({action:"report",message:"Routes ready — contract-revision-42",decision:true})`)
 			return
 		}
 		if delegate || strings.Contains(stringMustMessages(request.Messages), "SWARM_DASHBOARD_FIXTURE") {

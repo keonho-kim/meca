@@ -12,30 +12,20 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
-const boardAccess = `space=? AND (?='' OR (branch='' AND tool='post') OR branch=?)`
+const boardAccess = `space=? AND CASE tool
+ WHEN 'read' THEN origin=?
+ WHEN 'channel' THEN origin=? OR EXISTS(SELECT 1 FROM channel_delivery WHERE recipient=? AND post=sequence)
+ ELSE (?='' OR branch=?) END`
 
 func insertPost(ctx context.Context, tx *sql.Tx, p board.Post) (int64, error) {
-	if p.Parent > 0 {
-		var branch string
-		var task int
-		err := tx.QueryRowContext(ctx, "SELECT branch,task FROM board_posts WHERE sequence=? AND "+boardAccess, p.Parent, p.Space, p.Branch, p.Branch).Scan(&branch, &task)
-		if err != nil {
-			return 0, history.ErrNotFound
-		}
-		if branch != "" && p.Branch == "" {
-			p.Branch = branch
-			p.Task = task
-		}
-	}
 	var id int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO board_posts
- (space,branch,author,title,body,tool,status,parent,origin,source,event_key,task)
- VALUES(?,?,?,?,?,?,?,nullif(?,0),?,?,?,?)
+ (space,branch,author,title,body,tool,status,origin,source,event_key,task)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(event_key) DO UPDATE SET source=excluded.source,status=excluded.status
- RETURNING sequence`, p.Space, p.Branch, p.Name, p.Title, p.Body, p.Tool, p.Status, p.Parent, p.Session, p.Source, p.Key, p.Task).Scan(&id)
+ RETURNING sequence`, p.Space, p.Branch, p.Name, p.Title, p.Body, p.Tool, p.Status, p.Session, p.Source, p.Key, p.Task).Scan(&id)
 	return id, err
 }
 func (s *Store) PublishPost(ctx context.Context, p board.Post) (int64, error) {
@@ -55,14 +45,10 @@ func (s *Store) PublishPost(ctx context.Context, p board.Post) (int64, error) {
 func (s *Store) BoardPage(ctx context.Context, a board.Actor, q board.Query, before int64) (tool.HistoryPage, error) {
 	page := tool.HistoryPage{Items: []tool.HistoryItem{}}
 	query := `SELECT sequence,author,title,tool,status,coalesce(parent,0),task FROM board_posts WHERE ` + boardAccess
-	args := []any{a.Space, a.Branch, a.Branch}
+	args := []any{a.Space, a.Session, a.Session, a.Session, a.Branch, a.Branch}
 	if before > 0 {
 		query += " AND sequence<?"
 		args = append(args, before)
-	}
-	if q.Parent > 0 {
-		query += " AND parent=?"
-		args = append(args, q.Parent)
 	}
 	if q.Author != "" {
 		query += " AND author=?"

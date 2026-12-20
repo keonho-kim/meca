@@ -34,15 +34,14 @@ export type {
   TaskJson,
 } from '@/shared/api/gen/meca/v1/workspace_pb';
 export { nativeJSON, nativeRequest, readNativeJSON } from '@/shared/api/http';
+export { decodeBatch } from '@/shared/api/protobuf';
 export { queries } from '@/shared/api/query-client';
-export { commandResult, parseReply } from '@/shared/api/reply';
-export { parseEvent, parseNotification } from '@/shared/api/transcript';
+export { parseNotification } from '@/shared/api/transcript';
 
 export type {
   EventJson,
   HistoryItemJson,
   HistoryPageJson,
-  NotificationJson,
   ReplyJson,
   SnapshotJson,
 } from '@/shared/api/transcript-contract';

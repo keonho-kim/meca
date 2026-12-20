@@ -49,6 +49,7 @@ func (d *codeDispatcher) admit(inputs []codemode.Call) error {
 			v.call = call
 		}
 		v.call = s.identifyCall(v.call)
+		v.continuation = input.Continuation
 		tasks[i] = &codeTask{ctx: ctx, id: input.ID, call: v}
 	}
 	if !invalid {

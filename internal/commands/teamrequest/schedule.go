@@ -7,7 +7,11 @@ package teamrequest
 import (
 	"context"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/config"
+	"slices"
 
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
@@ -25,6 +29,9 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 	c.jobs[i].cancel = cancel
 	c.jobs[i].status = "running"
 	c.phase(i, "running", "", "")
+	if diagnostics.Enabled(ctx, diag.SwarmPhase) {
+		diagnostics.Log(ctx, diag.SwarmPhase, "assignment", i+1, "phase", "launched", "operation", t.Mode, "resumed", t.Session != "")
+	}
 	options := c.base
 	c.children.Go(func() {
 		result := report{Task: i + 1, Mode: t.Mode, Status: "failed", Session: t.Session}
@@ -72,9 +79,13 @@ func (c *coordinator) finish(i int, r report) report {
 		j.cancel()
 		j.cancel = nil
 	}
-	c.pending--
+	at := slices.Index(c.activeSlots, i)
+	c.activeSlots = slices.Delete(c.activeSlots, at, at+1)
+	if c.base.Board.Shared() {
+		r.Received = c.base.Board.Group.Finish(i + 1)
+	}
 	j.status = r.Status
-	j.task = assignment{}
+	j.task = assignment{shared: j.task.shared}
 	if r.Session != "" {
 		j.session = r.Session
 	}
@@ -87,7 +98,15 @@ func (c *coordinator) finish(i int, r report) report {
 	}
 	j.report.task, j.report.status, j.report.objective = i+1, j.status, j.objective
 
+	if diagnostics.Enabled(c.requestCtx, diag.SwarmPhase) {
+		diagnostics.Log(c.requestCtx, diag.SwarmPhase, "assignment", i+1, "phase", "finished", "session_id", r.Session, "status", r.Status, "count", len(r.Received))
+	}
 	c.publishResult(i, r)
+	// Keep full handoffs for dependants. The parent can stream a large
+	// published original instead of carrying every body in a single message.
+	if r.ref.BoardPost > 0 && len(r.Report) > 32<<10 {
+		r.Report = board.Title(r.Report) + fmt.Sprintf("\nFull report: const {status, value} = await tools.history({action:'read',ref:'%s%d'})", board.RefPrefix, r.ref.BoardPost)
+	}
 	return r
 }
 
@@ -102,21 +121,43 @@ func (c *coordinator) publishResult(i int, r report) {
 	if r.Status == "blocked" {
 		detail = r.Report
 	}
-	c.phase(i, r.Status, "", detail)
+	c.publishing.Lock()
+	defer c.publishing.Unlock()
+	c.publishPhase(i, r.Status, "", detail, "", "", &r)
+}
+
+// A committed report can satisfy only its declared recipient dependency.
+// Normal directory and memory admission still apply. If the sender never
+// reports, the dependency behaves like after.
+func (c *coordinator) delivered(source, target int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if target < 1 || target > len(c.jobs) {
+		return
+	}
+	j := &c.jobs[target-1]
+	if j.status == "queued" && j.task.AfterReport > 0 && j.predecessor == source-1 {
+		j.predecessor = -1
+		c.schedule(c.requestCtx)
+		signal(c.admitted)
+	}
 }
 
 // Queued assignments already own a slot. A blocked prerequisite resolves
 // before its dependents, even when a retry reuses an earlier position.
 func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bool) {
-	before := c.pending
+	before := len(c.activeSlots)
 	running := 0
-	for _, j := range c.jobs {
-		if j.status == "running" {
+	// Finishing a blocked task removes its slot while we iterate.
+	var current [config.MaxSwarmConcurrency]int
+	active := append(current[:0], c.activeSlots...)
+	for _, i := range active {
+		if c.jobs[i].status == "running" {
 			running++
 		}
 	}
 	checked, high := false, false
-	for i := range c.jobs {
+	for _, i := range active {
 		j := &c.jobs[i]
 		if j.status != "queued" {
 			continue
@@ -142,23 +183,24 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 				pressure = processmemory.Pressure
 			}
 			value, err := pressure()
-			checked, high = true, err == nil && value
+			checked, high = true, (err == nil && value) || processmemory.CodePressure()
 		}
 		if high {
 			c.phase(i, "memory", "", "")
 			continue
 		}
 		var inputs []handoff
-		for _, source := range []int{j.predecessor, t.From - 1} {
-			if source >= 0 {
-				inputs = append(inputs, c.jobs[source].report)
-			}
+		if j.predecessor >= 0 {
+			inputs = append(inputs, c.jobs[j.predecessor].report)
+		}
+		if t.input != nil && t.input.task != j.predecessor+1 {
+			inputs = append(inputs, *t.input)
 		}
 		c.launch(ctx, i, t, inputs)
 		running++
 	}
 	// Reused slots can precede their prerequisite on the board.
-	if running == 0 && c.pending > 0 && c.pending < before {
+	if running == 0 && len(c.activeSlots) > 0 && len(c.activeSlots) < before {
 		return c.admit(ctx, reports)
 	}
 	return reports, high
@@ -170,7 +212,8 @@ func (c *coordinator) Close() {
 		<-c.stopped
 	}
 
-	for i, j := range c.jobs {
+	for _, i := range slices.Clone(c.activeSlots) {
+		j := &c.jobs[i]
 		if j.cancel != nil {
 			j.cancel()
 		} else if j.status == "queued" {
@@ -179,7 +222,7 @@ func (c *coordinator) Close() {
 	}
 	// Each outstanding child owns a unique channel slot even on early return.
 	c.children.Wait()
-	for c.pending > 0 {
+	for len(c.activeSlots) > 0 {
 		done := <-c.done
 		c.finish(done.index, done.result)
 	}

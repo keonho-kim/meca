@@ -110,7 +110,7 @@ func TestRejectedCallsKeepObservationAndCommitIndividualReceipts(t *testing.T) {
 	edit := toolapi.Call{ID: "edit", Name: "edit_file", Arguments: json.RawMessage(`{"path":"note.txt"}`)}
 	write := toolapi.Call{ID: "write", Name: "write_file", Arguments: json.RawMessage(`{"path":"other.txt","reason":"Save the result","content":"text"}`)}
 	const evidence = "Exact content needed for the corrected edit"
-	const receipt = `{"read":true,"saved_outputs":["history.read('7').content"]}`
+	const receipt = `{"read":true,"saved_outputs":["(await tools.history({action:'read',ref:'r7'})).content"]}`
 	var editRef, writeRef runrecord.EventReference
 	if err := store.Commit(ctx, id, []runrecord.Entry{
 		{Message: &model.Message{Role: "user", Content: "Apply the observed changes."}},

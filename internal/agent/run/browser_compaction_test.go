@@ -75,8 +75,8 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 	// Simulate the wire exchange: inspect, continue, reject the second page, summarize, resume, finish.
 	step := 0
 	var pinned struct {
-		Next string `json:"next_cursor"`
-		Text string `json:"content"`
+		Next string `json:"nextCursor"`
+		Text string `json:"text"`
 	}
 	var pending string
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +136,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 		case 1:
 			call(toolapi.BrowserInspect, map[string]any{"view": "text", "selector": "#proof"})
 		case 2:
-			if err := json.Unmarshal(codeOutput(toolResult, toolapi.BrowserInspect), &pinned); err != nil || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next == "" {
+			if err := json.Unmarshal(codeOutput(toolResult, "browser"), &pinned); err != nil || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next == "" {
 				t.Errorf("invalid first page: %v", err)
 			}
 			next()

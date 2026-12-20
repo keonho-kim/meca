@@ -23,6 +23,7 @@ const (
 	ObjectList     ParameterKind = "object_list"
 	IntegerList    ParameterKind = "integer_list"
 	Integer        ParameterKind = "integer"
+	Boolean        ParameterKind = "boolean"
 )
 
 type Parameter struct {

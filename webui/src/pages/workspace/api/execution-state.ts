@@ -73,16 +73,30 @@ export function applyAssignments(target: Target, event: EventJson) {
     });
     return;
   }
-  const row = rows[0];
-  const current = old.assignments;
-  const index = current?.findIndex((item) => item.id === row?.id) ?? -1;
-  const previous = current?.[index];
-  if (!previous || !row?.revision || row.revision > (previous.revision ?? 0) + 1) {
-    invalidate(key);
-    return;
+  const current = old.assignments ?? [];
+  let assignments: typeof current | undefined;
+  for (const row of rows) {
+    const source = assignments ?? current;
+    const index = row.slot ? row.slot - 1 : source.findIndex((item) => item.id === row.id);
+    const previous = source[index];
+    if (index === source.length && row.revision === 1 && row.title) {
+      assignments ??= current.slice();
+      assignments.push(row);
+      continue;
+    }
+    if (
+      !previous ||
+      previous.id !== row.id ||
+      !row.revision ||
+      row.revision > (previous.revision ?? 0) + 1
+    ) {
+      invalidate(key);
+      return;
+    }
+    if (row.revision <= (previous.revision ?? 0)) continue;
+    assignments ??= current.slice();
+    assignments[index] = { ...row, title: row.title ?? previous.title };
   }
-  if (row.revision <= (previous.revision ?? 0)) return;
-  const assignments = current.slice();
-  assignments[index] = { ...row, title: previous.title };
-  queries.setQueryData(key, { ...old, cursor: event.cursor ?? old.cursor, assignments });
+  if (assignments)
+    queries.setQueryData(key, { ...old, cursor: event.cursor ?? old.cursor, assignments });
 }

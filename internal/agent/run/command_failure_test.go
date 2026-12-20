@@ -29,9 +29,9 @@ func TestCommandExitReachesModel(t *testing.T) {
 		}
 	})
 	g := &generator{replies: []string{codeCall(`
-        const r = await tools.shell("printf progress; printf 'missing dependency' >&2; exit 7");
-        if(r.exit_code!==7 || r.stdout!=="progress" || r.stderr!=="missing dependency") throw Error("lost output");
-        return r;
+        const {status, value} = await tools.shell("printf progress; printf 'missing dependency' >&2; exit 7");
+        if(value.exitCode!==7 || value.stdout!=="progress" || value.stderr!=="missing dependency") throw Error("lost output");
+        return {status, value};
     `), "Check the dependency"}}
 	r := fixture(g, &executor{}, &journal{})
 	r.Tools = tools
@@ -41,7 +41,7 @@ func TestCommandExitReachesModel(t *testing.T) {
 		t.Fatalf("command did not resolve normally: %+v %v", result, err)
 	}
 	for _, message := range g.requests[1].Messages {
-		if message.Role == "tool" && strings.Contains(message.Content, "missing dependency") && strings.Contains(message.Content, `"exit_code":7`) {
+		if message.Role == "tool" && strings.Contains(message.Content, "missing dependency") && strings.Contains(message.Content, `"exitCode":7`) {
 			return
 		}
 	}
@@ -54,9 +54,9 @@ func TestTypeScriptReusesOneStringForFileAndStdin(t *testing.T) {
 	literal, _ := json.Marshal(source)
 	code := "const text: string = " + string(literal) + `;
 		await tools.write("literal.txt", text);
-		const result = await tools.shell("cat", {stdin:text});
-		if (result.stdout !== text || result.exit_code !== 0) throw Error("stdin changed");
-		return result;`
+		const {status, value} = await tools.shell("cat", {stdin:text});
+		if (value.stdout !== text || value.exitCode !== 0) throw Error("stdin changed");
+		return {status, value};`
 	r.Generator = &generator{replies: []string{codeCall(code), "Done"}}
 	result, err := r.Run(t.Context(), "write and echo", emit)
 	if err != nil || result.HadToolFailure || len(result.Facts.Commands) != 1 || result.Facts.Commands[0].Command != "cat" {
@@ -87,11 +87,11 @@ func TestNoMatchSearchFinishesWithoutCorrectionOrRetry(t *testing.T) {
 func TestBackgroundCommandControl(t *testing.T) {
 	r, _, _, _, _ := realBatchRunner(t, nil)
 	g := &generator{replies: []string{codeCall(`
-        const job = await tools.shell("while :; do sleep 1; done", {background:true});
-        const current = await tools.command({action:"status", id:job.id});
-        const listed = await tools.command({action:"list"});
-        const stopped = await tools.command({action:"stop", id:job.id});
-        return {active: current.exit_code === undefined && listed.items.some(x => x.id === current.id), stopped: stopped.status};`), "Done"}}
+        const {value: job} = await tools.shell("while :; do sleep 1; done", {background:true});
+        const {value: current} = await tools.command({action:"status", id:job.id});
+        const {value: listed} = await tools.command({action:"list"});
+        const {value: stopped} = await tools.command({action:"stop", id:job.id});
+        return {active: current.exitCode === undefined && Object.hasOwn(listed,current.id), stopped: stopped.state};`), "Done"}}
 	r.Generator = g
 	result, err := r.Run(t.Context(), "Start, inspect and stop a background command", emit)
 	if err != nil || len(g.requests) != 2 || result.Status != runrecord.Answered {

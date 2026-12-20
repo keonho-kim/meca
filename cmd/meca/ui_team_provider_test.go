@@ -31,28 +31,18 @@ func uiBoardCall(w http.ResponseWriter, id, code string) {
 	uiSwarmCall(w, id, "codemode", string(args))
 }
 
-// Let one child finish, then report progress while another survives reload.
+// A child explicitly requests a decision while an independent assignment finishes.
 func uiSwarmReply(w http.ResponseWriter, first bool, messages []uiFixtureMessage) {
-	args := `{"tasks":[{"mode":"single","objective":"Inspect the API. Verify routes HOLD_FIXTURE\n\n` + strings.Repeat("가", 3000) + `\n\nEnd of assignment"},{"mode":"single","objective":"Review the tests"}]}`
-	name := "delegate"
-	if !first {
-		name, args = "wait", "{}"
-		context := stringMustMessages(messages)
-		if strings.Contains(context, "Routes ready") && !strings.Contains(context, "contract-revision-42") {
-			uiBoardCall(w, "read", `return history.search("Routes ready").items[0].read().content`)
-			return
-		}
-		if strings.Contains(context, "contract-revision-42") {
-			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Parent received the route contract."},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
-			return
-		}
-		// Admission is not completion. Wait silently until the first actual report.
-		last := messages[len(messages)-1]
-		if (last.Role == "tool" || last.Role == "user") && strings.Contains(string(last.Content), "completed") {
-			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Tests checked. Other checks are running."}}]}`+"\n\n")
-		}
+	args := `{"tasks":[{"objective":"Inspect the API. Verify routes HOLD_FIXTURE\n\n` + strings.Repeat("가", 3000) + `\n\nEnd of assignment"},{"objective":"Review the tests"}]}`
+	if first {
+		uiBoardCall(w, "delegate", fmt.Sprintf(`await tools.swarm({action:"delegate",...%s})`, args))
+		return
 	}
-	uiSwarmCall(w, name, name, args)
+	if strings.Contains(stringMustMessages(messages), "contract-revision-42") {
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Parent received the route contract."},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+		return
+	}
+	http.Error(w, "unexpected parent inference", http.StatusBadRequest)
 }
 
 func uiSwarmCall(w http.ResponseWriter, id, name, args string) {

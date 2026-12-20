@@ -106,10 +106,10 @@ func (g *teamModel) Generate(ctx context.Context, request modelapi.Request, emit
 					Tool  string `json:"tool"`
 					Value struct {
 						Failure *faults.Failure `json:"failure"`
-					} `json:"value"`
+					} `json:"response"`
 				} `json:"last_tool_failure"`
 			}
-			if json.Unmarshal([]byte(m.Content), &result) == nil && result.LastToolFailure != nil && result.LastToolFailure.Tool == "leave_team" && result.LastToolFailure.Value.Failure != nil && result.LastToolFailure.Value.Failure.Code == "team_feedback_pending" {
+			if json.Unmarshal([]byte(m.Content), &result) == nil && result.LastToolFailure != nil && result.LastToolFailure.Tool == "team" && result.LastToolFailure.Value.Failure != nil && result.LastToolFailure.Value.Failure.Code == "team_feedback_pending" {
 				retryDeparture = true
 			}
 		}
@@ -123,7 +123,7 @@ func (g *teamModel) Generate(ctx context.Context, request modelapi.Request, emit
 		case 0:
 			if id == names[0] {
 				for i := range max(1, g.invitations) {
-					invitation := map[string]string{"domain": fmt.Sprintf("independent-file-%d", i), "message": "Create your own name.txt as an independent contribution. Use set_work first. Preserve the other teammates files and report results publicly."}
+					invitation := map[string]string{"domain": fmt.Sprintf("independent-file-%d", i), "message": "Create your own name.txt as an independent contribution. Claim the file before writing. Preserve the other teammates files and report results publicly."}
 					if restore {
 						invitation["member_name"] = names[i+2]
 					}
@@ -232,14 +232,14 @@ func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 							Tool  string `json:"tool"`
 							Value struct {
 								Failure *faults.Failure `json:"failure"`
-							} `json:"value"`
+							} `json:"response"`
 						} `json:"last_tool_failure"`
 					}
-					if json.Unmarshal(event.Output, &result) == nil && result.LastToolFailure != nil && result.LastToolFailure.Tool == "leave_team" && result.LastToolFailure.Value.Failure != nil && result.LastToolFailure.Value.Failure.Code == "team_feedback_pending" {
+					if json.Unmarshal(event.Output, &result) == nil && result.LastToolFailure != nil && result.LastToolFailure.Tool == "team" && result.LastToolFailure.Value.Failure != nil && result.LastToolFailure.Value.Failure.Code == "team_feedback_pending" {
 						continue
 					}
 				}
-				if op := event.Operation; event.Kind == "tool_failed" && event.Call != nil && event.Call.Name == "leave_team" && op != nil && op.Failure != nil && op.Failure.Code == "team_feedback_pending" {
+				if op := event.Operation; event.Kind == "tool_interrupted" && event.Call != nil && event.Call.Name == "leave_team" && op != nil && op.Failure != nil && op.Failure.Code == "team_feedback_pending" {
 					deferredDepartures[event.Agent] = true
 					continue
 				}

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	teamchannel "github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func TestTeamPayloadCachesKeepSourceIdentity(t *testing.T) {

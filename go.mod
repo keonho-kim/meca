@@ -34,7 +34,6 @@ require (
 	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
 	google.golang.org/protobuf v1.36.12
-	modernc.org/quickjs v0.28.0
 	modernc.org/sqlite v1.64.0
 	mvdan.cc/sh/v3 v3.15.0
 )
@@ -64,7 +63,6 @@ require (
 	golang.org/x/crypto v0.62.0 // indirect
 	// Match the libc ABI required by modernc.org/sqlite.
 	modernc.org/libc v1.83.2 // indirect
-	modernc.org/libquickjs v0.16.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.2 // indirect
 )

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/media"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -21,8 +22,16 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	r, call, proposal := s.runner, ready.call, ready.proposal
+	var guidance string
 	if runErr == nil && !outcome.Failed {
-		if err := s.checkModelInput(call, &outcome); err != nil {
+		var err error
+		if s.code != nil && len(outcome.Images) > 0 {
+			err = media.CheckInput(append(s.code.images, outcome.Images...))
+		}
+		if err == nil && outcome.Skill != nil {
+			guidance, err = s.context.guidance.prepare(outcome.Skill, outcome.Content)
+		}
+		if err != nil {
 			// Reject inputs that cannot fit before publishing them to the model.
 			outcome = toolapi.Result{Failed: true, Content: json.RawMessage(`{}`), Failure: faults.FailureOf(err)}
 			runErr = err
@@ -89,9 +98,10 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 	if event.Kind == "tool_succeeded" && proposal.Diff {
 		event.ChangePreview = boundedChangePreview(r.Redact(proposal.Preview))
 	}
-	if err := s.acceptResult(recordCtx, v, outcome, runErr, event); err != nil {
+	if err := s.acceptResult(recordCtx, v, outcome, runErr, &event); err != nil {
 		return outcome, errors.Join(errRuntimeRecord, err)
 	}
+	s.context.guidance.activate(outcome.Skill, guidance)
 	if completedCommand {
 		if err := commands.AcknowledgeCommand(outcome.Process.CommandID); err != nil {
 			return outcome, errors.Join(errRuntimeRecord, err)

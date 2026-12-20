@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
+	teamchannel "github.com/keonho-kim/meca/internal/agent/channel"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"

@@ -1,7 +1,7 @@
 // Purpose: Publish freely addressed public feedback with authenticated references and no work assignment.
 // Pattern: One-shot collaboration use case.
 // Usage: The team-only discuss tool returns immediately after the ordered public append.
-// Related: internal/agent/team/channel/attention.go, internal/tools/team/coordination.go.
+// Related: internal/agent/channel/attention.go, internal/tools/team/coordination.go.
 package team
 
 import (
@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 
 	// note resolves only this room's committed records; model text cannot choose its sender or provenance.

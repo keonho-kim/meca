@@ -3,12 +3,11 @@
 // Usage: bun test src/shared/api/transcript.test.ts.
 // Related: webui/src/shared/api/transcript.ts, webui/src/shared/api/reply.ts.
 import { expect, test } from 'bun:test';
-import {
-  parseEvent,
-  parseHistory,
-  parseNotification,
-  parseSnapshot,
-} from '@/shared/api/transcript';
+import { parseHistory, parseNotification, parseSnapshot } from '@/shared/api/transcript';
+
+function parseEvent(event: unknown) {
+  return parseNotification({ event }).event;
+}
 
 test('presentation identifiers retain their positive uint64 range and fixed decimal width', () => {
   for (const sequence of [1n, 18446744073709551615n]) {
@@ -46,7 +45,6 @@ test('fixed notices reject free text and messages cannot masquerade as lifecycle
     ]) {
       expect(() => parseEvent(mixed)).toThrow();
       expect(() => parseSnapshot({ activity: [mixed] })).toThrow();
-      expect(() => parseNotification({ event: mixed })).toThrow();
     }
   }
   expect(() =>

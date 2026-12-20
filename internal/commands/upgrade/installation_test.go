@@ -28,12 +28,19 @@ func TestUpgradeDistributionAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := installedFixture(t)
+	home := t.TempDir()
+	previous := filepath.Join(t.TempDir(), "previous")
+	if err := os.WriteFile(previous, []byte("previous installed binary"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := install.Install(ctx, install.Options{Home: home, Executable: previous, Shell: "/bin/sh", Path: "/usr/bin:/bin"}); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("SHELL", "/bin/sh")
 	archive := tarball(t, archiveEntry{name: "meca", content: string(body)})
 	client := releaseFixture(t, archive, nil, nil)
-	if _, err := Run(ctx, home, client); err != nil {
-		t.Fatal(err)
+	if result, err := Run(ctx, home, client); err != nil || result.AlreadyCurrent {
+		t.Fatalf("release replacement: %+v %v", result, err)
 	}
 	command := exec.CommandContext(ctx, install.BinaryPath(home), "--help")
 	command.Env = append(os.Environ(), "HOME="+home)

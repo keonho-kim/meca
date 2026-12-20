@@ -20,8 +20,6 @@ const (
 	LocalUnknownPreparedTool                                  Message = "unknown prepared tool"
 	LocalViewTheIntendedImageAgain                            Message = "View the intended image again."
 	MecaBootstrapConfiguration                                Message = "bootstrap configuration: %w"
-	MecaInstallationCompletedButLoginShellActivationFailed    Message = "installation completed, but login shell activation failed: %w"
-	MecaInstallationCompletedButTheLoginShellIs               Message = "installation completed, but the login shell is unavailable: %w"
 	MecaMECACurrentlySupportsLinuxAndMacOS                    Message = "MECA currently supports Linux and macOS"
 	MecaMECALOGLEVELMustBeDebugInfo                           Message = "MECA_LOG_LEVEL must be debug, info, warn or error"
 	MecaNoninteractiveModeRequiresAPromptOrStdin              Message = "noninteractive mode requires a prompt or stdin"
@@ -80,5 +78,5 @@ const (
 	NativeUnexpectedArgumentDelimiter                         Message = "unexpected argument delimiter"
 	NativeUnsupportedToolCallType                             Message = "unsupported tool call type"
 	OllamaMissingOllamaDoneState                              Message = "missing Ollama done state"
-	ServerapiContentTypeMustBeApplicationJSON                 Message = "Content-Type must be application/json"
+	ServerapiCommandContentType                               Message = "Content-Type must be application/json or application/protobuf"
 )

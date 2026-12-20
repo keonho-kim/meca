@@ -6,6 +6,7 @@ package run
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -37,6 +38,8 @@ type execution struct {
 	emit                func(runrecord.Event) error
 	statistics          *usage.Request
 	commandRevision     uint64
+	parentTools         []tool.Definition
+	joinBatch           bool
 	commandReview       string
 	userSequence        int64
 	instructionRevision uint64
@@ -48,6 +51,14 @@ func (r Runner) Run(ctx context.Context, input string, emit func(runrecord.Event
 	ctx = tool.WithSession(diagnostics.WithRedactor(ctx, r.Redact), r.Session)
 	if emit == nil {
 		return result, faults.Errorf(diagcatalog.RunExecutionDependenciesAreRequired)
+	}
+	if diagnostics.Enabled(ctx, diagcatalog.SwarmPhase) {
+		if r.Delegation != nil {
+			ctx = diagnostics.WithFields(ctx, "swarm_id", rand.Text())
+		}
+		if r.Board.Shared() {
+			ctx = diagnostics.WithFields(ctx, "assignment", r.Board.Task)
+		}
 	}
 	s, release, err := r.start(ctx, input, emit, started)
 	if err != nil {

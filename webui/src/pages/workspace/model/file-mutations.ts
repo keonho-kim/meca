@@ -9,7 +9,6 @@ import {
   blockReferences,
   enqueueReference,
   referenceActive,
-  referenceEpoch,
 } from '@/pages/workspace/model/reference-queue';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { call, type FileMutationJson, type FileMutationResultJson } from '@/shared/api';
@@ -44,8 +43,7 @@ async function recover(target: Target, key: string, signal: AbortSignal) {
   }
 }
 export function mutateFile(target: Target, change: FileMutationJson) {
-  const version = referenceEpoch(),
-    key = crypto.randomUUID();
+  const key = crypto.randomUUID();
   return enqueueReference(
     target,
     async (signal) => {
@@ -78,18 +76,16 @@ export function mutateFile(target: Target, change: FileMutationJson) {
           );
         ready = !!result.referencesReady && ['applied', 'partial'].includes(result.state ?? '');
         if (!ready) throw failure('references_pending');
-        if (version === referenceEpoch()) {
-          if (target.session)
-            useWorkspaceStore.getState().patchInput(target, { paths: result.paths ?? [] });
-          blockReferences(target);
-        }
+        if (target.session)
+          useWorkspaceStore.getState().patchInput(target, { paths: result.paths ?? [] });
+        blockReferences(target);
         return result;
       } catch (error) {
         forgetMutation(key);
-        if (version === referenceEpoch() && referenceActive(target) && !ready && !signal.aborted) {
+        if (referenceActive(target) && !ready && !signal.aborted) {
           if (error instanceof ApiError && error.rejected) {
             try {
-              await restoreReferences(target, signal, version);
+              await restoreReferences(target, signal);
             } catch {
               if (referenceActive(target)) blockReferences(target, failure('references_pending'));
             }

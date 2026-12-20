@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestUIObserverSharesSocketAndRevokesWithCookie(t *testing.T) {
@@ -59,21 +61,18 @@ func TestUIObserverSharesSocketAndRevokesWithCookie(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for len(seen) < 2 {
-		_, body, err := conn.Read(ctx)
+		kind, body, err := conn.Read(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var frame struct {
-			ID       string
-			Messages []uiMessage
+		var frame v1.ObserverBatch
+		if kind != websocket.MessageBinary || proto.Unmarshal(body, &frame) != nil || frame.Error != nil {
+			t.Fatal("invalid subscription frame", frame.Error)
 		}
-		if err := json.Unmarshal(body, &frame); err != nil {
-			t.Fatal(err)
+		if frame.Change == nil && len(frame.Messages) == 0 {
+			continue
 		}
-		if len(frame.Messages) == 0 || frame.Messages[0].Event == "error" {
-			t.Fatal("missing observer data", string(body))
-		}
-		seen[frame.ID] = true
+		seen[frame.Id] = true
 	}
 	probe, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/ui/session", nil)
 	probe.AddCookie(cookie)

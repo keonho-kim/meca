@@ -19,6 +19,48 @@ message HostRegistration {
   // UTF-8 registration JSON for the protocol advertised by HostSupport.protocol.
   // Provider credentials stay with the external app.
   bytes registration_json = 1;
+  HostManifest manifest = 2;
+}
+
+message HostManifest {
+  string protocol = 1;
+  string app = 2;
+  string version = 3;
+  string key = 4;
+  string replace = 5;
+  repeated HostModel models = 6;
+  // Dynamic tool descriptions use the app's JSON schema.
+  bytes tools_json = 7;
+}
+message HostModel {
+  string ref = 1;
+  string source = 2;
+  HostModelInfo info = 3;
+  bool streaming = 4;
+  bool tools = 5;
+  bool token_comparison = 6;
+}
+message HostModelInfo {
+  string id = 1;
+  int32 context_window = 2;
+  int32 max_input = 3;
+  int32 max_output = 4;
+  optional bool thought_summary = 5;
+  HostReasoning reasoning = 6;
+  HostImageInput image_input = 7;
+  string notice = 8;
+}
+message HostReasoning {
+  optional bool default_on = 1;
+  bool on = 2;
+  bool off = 3;
+  repeated string levels = 4;
+  string default = 5;
+}
+message HostImageInput {
+  string state = 1;
+  string source = 2;
+  string detail = 3;
 }
 message HostConnection {
   string id = 1;

@@ -30,7 +30,7 @@ func TestSpecialFileReadDoesNotBlock(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			reader := New(base, func(policy.Scope, string) (Target, error) {
+			reader := NewGuarded(base, nil, func(policy.Scope, string) (Target, error) {
 				return Target{Absolute: path, Relative: "pipe", Root: root}, nil
 			}, func(s string) string { return s })
 			done := make(chan error, 1)

@@ -24,10 +24,20 @@ func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed
 		out.WriteString("/** " + tool.Description + " */\n")
 		return
 	}
-	out.WriteString("/** await ")
+	out.WriteString("/** ")
+	if tool.ResultType != "never" {
+		out.WriteString(resultBinding)
+	} else {
+		out.WriteString("await ")
+	}
 	a := route(&tool)
 	if a.Group != "" {
-		out.WriteString(a.hint())
+		out.WriteString(Reference(a.Group))
+		if a.Verb == "" {
+			out.WriteString("(args)")
+		} else {
+			out.WriteString(`({action:"` + a.Verb + `", ...args})`)
+		}
 	} else if tool.Native && tool.Name == toolapi.WebFetch {
 		out.WriteString("tools.web_fetch(url)")
 	} else {
@@ -47,7 +57,7 @@ func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed
 		out.WriteString(" *   None.\n")
 	}
 	fields := tool.Parameters
-	if a.IDField != "" || a.Group == "browser" {
+	if tool.Native {
 		fields = append([]toolapi.Parameter(nil), fields...)
 		for i, p := range fields {
 			fields[i].Name = a.field(p.Name)

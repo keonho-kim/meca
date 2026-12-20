@@ -22,24 +22,27 @@ const (
 	MaxToolResultBytes = 8 << 20
 	MaxCalls           = 256
 	MaxPending         = 32
-	HeapBytes          = 64 << 20
 	MaxEvaluationTime  = 10 * time.Second
 )
 
 // Program is a single TypeScript async function body.
 type Program struct {
-	AgentName string              `json:"-"`
-	Publish   Publish             `json:"-"`
-	Code      string              `json:"code"`
-	Redact    func(string) string `json:"-"`
-	History   History             `json:"-"`
-	Directory string              `json:"-"`
+	// Observe collects auxiliary results outside native tool dispatch.
+	Observe   func(string, json.RawMessage) error `json:"-"`
+	AgentName string                              `json:"-"`
+	Role      Role                                `json:"-"`
+	Channel   Channel                             `json:"-"`
+	Code      string                              `json:"code"`
+	Redact    func(string) string                 `json:"-"`
+	History   History                             `json:"-"`
+	Directory string                              `json:"-"`
 }
 
 type Call struct {
-	ID        int
-	Name      string
-	Arguments json.RawMessage
+	Continuation bool
+	ID           int
+	Name         string
+	Arguments    json.RawMessage
 }
 
 type Reply struct {

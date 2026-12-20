@@ -1,6 +1,6 @@
 // Purpose: Bound console output and preserve a usable preview on overflow.
 // Pattern: Script-owned collector shared by console and process streams.
-// Usage: The QuickJS bridge supplies bounded windows; Run encodes the result once.
+// Usage: The workerd bridge supplies bounded windows; Run encodes the result once.
 // Related: internal/tools/codemode/host.go, internal/agent/run/code_projection.go.
 package codemode
 

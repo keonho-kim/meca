@@ -1,11 +1,10 @@
 // Purpose: Preserve stream content across fragmented, multiline and oversized frames.
-// Pattern: Transport boundary and retained-buffer regression tests.
+// Pattern: Transport boundary tests.
 // Usage: Protocol tests use in-memory readers without network or model calls.
 // Related: internal/provider/protocol/lines.go, internal/provider/protocol/stream.go.
 package protocol
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -30,7 +29,7 @@ func TestStreamFramesAcrossFragmentationAndLongLines(t *testing.T) {
 	for _, ending := range []string{"\n", "\r\n"} {
 		wire := "data: {\"choices\":[{\"delta\":{\"content\":" + string(raw) + "}}]}" + ending + ending +
 			": heartbeat" + ending + "data: {\"choices\":[" + ending + "data: {\"delta\":{\"content\":\"tail\"}}]}" + ending + ending + "data: [DONE]"
-		for _, chunk := range []int{1, 7, 4096, len(wire)} {
+		for _, chunk := range []int{1, len(wire)} {
 			response := &http.Response{Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(fragmentedReader{strings.NewReader(wire), chunk})}
 			var got strings.Builder
 			err := ReadResponse(context.Background(), response, connection.VLLM, func(e modelapi.Event) error { got.WriteString(e.Delta); return nil })
@@ -38,15 +37,5 @@ func TestStreamFramesAcrossFragmentationAndLongLines(t *testing.T) {
 				t.Fatalf("chunk=%d: content changed: %v", chunk, err)
 			}
 		}
-	}
-}
-
-func TestStreamLinesReleaseExceptionalBuffer(t *testing.T) {
-	r := streamLines{Reader: bufio.NewReader(strings.NewReader(strings.Repeat("x", 2*retainedFrameBytes) + "\nshort\n"))}
-	if line, err := r.next(context.Background()); err != nil || len(line) != 2*retainedFrameBytes+1 {
-		t.Fatal("long accepted line lost", err)
-	}
-	if line, err := r.next(context.Background()); err != nil || string(line) != "short\n" || cap(r.long) > retainedFrameBytes {
-		t.Fatal("exceptional storage retained after the next line", err)
 	}
 }

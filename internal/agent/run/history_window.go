@@ -1,14 +1,14 @@
-// Purpose: Bound saved results by the remaining encoded script budget.
+// Purpose: Bound each restored window separately from the script's final result.
 // Pattern: Single-pass UTF-8 window, with a separate path for complete JSON.
 // Usage: Only publish results after the journal and mask revision checks.
 // Related: internal/agent/run/code_history.go, internal/storage/content/evidence.go.
 package run
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"io"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -19,11 +19,10 @@ import (
 )
 
 const (
-	fullPrefix = `{"result":`
-	pagePrefix = `{"page":{"content":"`
-	pageCursor = `","next_cursor":"`
+	pagePrefix = `{"status":"ok","value":{"text":"`
+	pageCursor = `","nextCursor":"`
 	pageEnd    = `"}}`
-	// Leave room for a continuation within the same script.
+	// Keep scratch space and escaped text bounded while restoring large originals.
 	maxTextPage = codemode.MaxResultBytes / 2
 )
 
@@ -34,7 +33,7 @@ type historyWindow struct {
 	capacity          int
 	start, size, sent int
 	budget, space     int
-	data              strings.Builder
+	data              bytes.Buffer
 	scratch           []byte
 	text, full        bool
 }
@@ -54,10 +53,10 @@ func (w *historyWindow) ResetText() {
 // Whole values use the same JSON redaction as the live tool. If a
 // continuation was requested, stay in text mode even with a larger budget.
 func (w *historyWindow) WriteJSON(name string, b []byte) error {
-	if w.start > 0 || len(fullPrefix)+len(b)+1 > w.budget {
+	if w.start > 0 || len(b) > w.budget {
 		return io.ErrShortBuffer
 	}
-	visible, err := codemode.ModelOutput(name, b)
+	visible, err := codemode.SavedOutput(name, b)
 	if err != nil {
 		return err
 	}
@@ -65,12 +64,10 @@ func (w *historyWindow) WriteJSON(name string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	if len(fullPrefix)+len(data)+1 > w.budget {
+	if len(data) > w.budget {
 		return io.ErrShortBuffer
 	}
-	w.data.Grow(len(fullPrefix) + len(data) + 1)
-	w.data.WriteString(fullPrefix)
-	w.data.Write(data)
+	w.data = *bytes.NewBuffer(data)
 	return nil
 }
 
@@ -112,25 +109,24 @@ func (w *historyWindow) WriteString(b string) (int, error) {
 	return n, nil
 }
 
-func (w *historyWindow) finish(prefix string) (string, error) {
+func (w *historyWindow) finish(prefix string) ([]byte, error) {
 	if !w.text {
-		if w.start != 0 || w.data.Len() <= len(fullPrefix) {
-			return "", fault.Errorf(diag.HistoryCursor)
+		if w.start != 0 || w.data.Len() == 0 {
+			return nil, fault.Errorf(diag.HistoryCursor)
 		}
-		w.data.WriteByte('}')
-		return w.data.String(), nil
+		return w.data.Bytes(), nil
 	}
 	if w.start != 0 && w.start >= w.size {
-		return "", fault.Errorf(diag.HistoryCursor)
+		return nil, fault.Errorf(diag.HistoryCursor)
 	}
 	w.data.WriteString(pageCursor)
 	if w.start+w.sent < w.size || w.position.Offset > 0 {
 		if w.sent == 0 {
-			return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 		}
 		w.next = prefix + strconv.Itoa(w.start+w.sent)
 		w.data.WriteString(w.next)
 	}
 	w.data.WriteString(pageEnd)
-	return w.data.String(), nil
+	return w.data.Bytes(), nil
 }

@@ -154,3 +154,11 @@ message DetailPage {
 message Notification {
   oneof body { Reply reply = 1; Snapshot snapshot = 2; Event event = 3; }
 }
+
+// The UI multiplexes subscriptions on one socket. Empty batches are heartbeats.
+message ObserverBatch {
+  string id = 1;
+  repeated Notification messages = 2;
+  FileChange change = 3;
+  Error error = 4;
+}

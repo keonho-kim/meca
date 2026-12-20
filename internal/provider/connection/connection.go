@@ -1,7 +1,7 @@
 // Purpose: Own validated provider connections and model discovery result values.
 // Pattern: Simple Module (model-selection boundary).
 // Usage: Used by provider construction, model menus and persisted connections.
-// Related: internal/provider/discovery/client.go, internal/storage/sqlite/selection.go, SYSTEM.md.
+// Related: internal/provider/discovery/client.go, internal/storage/sqlite/selection.go, docs/development.md.
 
 package connection
 

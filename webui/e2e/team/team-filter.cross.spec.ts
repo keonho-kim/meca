@@ -17,7 +17,9 @@ test('selected peer retirement restores visible remaining output', async ({
   await page.route('**/v1/command', async (route) => {
     const command = route.request().postDataJSON();
     if (!command.state?.sessionId) return route.continue();
-    const response = await route.fetch();
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), accept: 'application/json' },
+    });
     const reply = await response.json();
     const taskId = reply.state.task.id;
     reply.state.drafts = [
@@ -61,7 +63,9 @@ test('reconnect displays the committed preview after draft memory is released', 
   await page.route('**/v1/command', async (route) => {
     const command = route.request().postDataJSON();
     if (!command.state?.sessionId) return route.continue();
-    const response = await route.fetch();
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), accept: 'application/json' },
+    });
     const reply = await response.json();
     const taskId = reply.state.task.id;
     reply.state.drafts = [

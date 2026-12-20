@@ -41,10 +41,18 @@ func codeOutput(body, tool string) json.RawMessage {
 	}
 	for _, observation := range append(result.Observations, result.Fallback.Outputs...) {
 		if observation.Tool == tool {
-			return observation.Value
+			return toolValue(observation.Value)
 		}
 	}
-	return result.Result
+	return toolValue(result.Result)
+}
+
+func toolValue(body json.RawMessage) json.RawMessage {
+	var response struct{ Value json.RawMessage }
+	if json.Unmarshal(body, &response) == nil && response.Value != nil {
+		return response.Value
+	}
+	return body
 }
 
 func innerOutcomes(j *journal) []runrecord.Event {

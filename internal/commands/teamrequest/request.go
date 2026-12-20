@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -31,9 +32,9 @@ import (
 // Execute chooses the request once, before creating any mode-specific runner.
 func Execute(ctx context.Context, s *Service, mode work.Mode, options agentrequest.Options, emit func(runrecord.Event) error) (run.Result, error) {
 	if store, ok := options.Store.(board.Store); ok && mode != work.Team && !options.CompactOnly {
-		root := board.Client{Store: store, Actor: board.Actor{Space: mode.String()}}
+		root := channel.Client{Store: store, Actor: channel.Actor{Space: mode.String()}}
 		if mode == work.Swarm {
-			root.Group = &board.Group{}
+			root.Group = &channel.Group{}
 		}
 		client, err := root.Join(ctx, options.Session.ID, "")
 		if err != nil {
@@ -107,7 +108,7 @@ func (s *Service) run(ctx context.Context, options agentrequest.Options, emit fu
 	}
 	if options.Board == nil {
 		if store, ok := s.Repository.(board.Store); ok {
-			options.Board = &board.Client{Store: store, Actor: board.Actor{Space: work.Team.String()}, Group: &board.Group{}}
+			options.Board = &channel.Client{Store: store, Actor: channel.Actor{Space: work.Team.String()}}
 		}
 	}
 	current := &request{

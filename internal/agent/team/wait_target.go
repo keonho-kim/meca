@@ -33,7 +33,7 @@ func (p *Peer) WaitTarget(ref int64, member, path string) WaitTarget {
 		}
 		if len(refs) > 1 {
 			slices.Sort(refs)
-			return WaitTarget{Status: "ambiguous", Candidates: refs, Next: "Select one peer work number with work_ref."}
+			return WaitTarget{Status: "ambiguous", Candidates: refs, Next: "Select one peer work number with workRef."}
 		}
 		if len(refs) == 1 {
 			ref = refs[0]

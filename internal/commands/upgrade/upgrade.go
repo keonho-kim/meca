@@ -67,7 +67,7 @@ func Run(ctx context.Context, home string, client *Client) (result Result, err e
 	}
 	result.AlreadyCurrent = previous == next
 	// Reinstall even identical bytes: the release owns default prompts and bundled skill files.
-	command := exec.CommandContext(ctx, candidate, "install", "--no-shell", "--migrate-sessions")
+	command := exec.CommandContext(ctx, candidate, "install", "--migrate-sessions")
 	command.Env = append(os.Environ(), "HOME="+home)
 	// Give the installer time to roll back its open SQLite transaction.
 	command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
@@ -78,7 +78,7 @@ func Run(ctx context.Context, home string, client *Client) (result Result, err e
 	}
 	result.Report = strings.TrimSpace(string(output))
 	if err != nil {
-		return result, faults.Errorf(diagcatalog.UpgradeReleaseInstallationFailed, result.Version, err, strings.TrimSpace(string(output)))
+		return result, faults.Errorf(diagcatalog.UpgradeReleaseInstallationFailed, result.Version, err, result.Report)
 	}
 	return result, nil
 }

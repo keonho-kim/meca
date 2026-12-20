@@ -31,6 +31,7 @@ func (f *codeFallback) collect(output codeObservation) error {
 			return err
 		}
 		output.Value = value
+		output.shellPreview = false
 	}
 	if f.held+cap(output.Value) > codemode.MaxFallbackBytes || len(f.Outputs) > 0 || f.Truncated {
 		if err := f.flush(); err != nil {

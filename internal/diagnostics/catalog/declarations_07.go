@@ -26,7 +26,7 @@ const (
 
 	ServerapiHttpRejected                                             Message = "http_rejected"
 	ServerapiInvalidListenPort                                        Message = "invalid listen port"
-	ServerapiInvalidOrOversizedProtobufJSONCommand                    Message = "invalid or oversized Protobuf JSON command"
+	ServerapiInvalidOrOversizedProtobufCommand                        Message = "invalid or oversized Protobuf command"
 	ServerapiListenAddressMustBeIPPort                                Message = "listen address must be IP:port: %w"
 	ServerapiListenHostMustBeAnExplicitIP                             Message = "listen host must be an explicit IP address"
 	ServerapiLoadTLSCertificate                                       Message = "load TLS certificate: %w"

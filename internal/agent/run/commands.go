@@ -99,6 +99,7 @@ func (s *execution) commitCommand(ctx context.Context, commands toolapi.CommandE
 		return nil, errors.Join(errRuntimeRecord, err)
 	}
 	s.commandRevision++
+	event.Reference = events[0].Reference
 	event.Capture, event.PreparedCapture = nil, nil
 	if err := s.emit(event); err != nil && !errors.Is(err, context.Canceled) && ctx.Err() == nil {
 		return nil, err

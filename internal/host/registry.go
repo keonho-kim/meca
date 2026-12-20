@@ -44,10 +44,13 @@ func (r *Registry) wake() {
 }
 
 func (r *Registry) Register(value Registration) (Connection, error) {
-	if err := checkRegistration(value); err != nil {
+	body, err := json.Marshal(value)
+	if err != nil {
 		return Connection{}, err
 	}
-	body, _ := json.Marshal(value)
+	if err := checkRegistration(value, len(body)); err != nil {
+		return Connection{}, err
+	}
 	var owned Registration
 	if err := json.Unmarshal(body, &owned); err != nil {
 		return Connection{}, err
@@ -59,8 +62,7 @@ func (r *Registry) Register(value Registration) (Connection, error) {
 	}
 	if value.Key != "" && value.Key == r.registration.Key {
 		a, _ := json.Marshal(r.registration)
-		b, _ := json.Marshal(value)
-		if bytes.Equal(a, b) {
+		if bytes.Equal(a, body) {
 			return r.connection, nil
 		}
 		return Connection{}, fault.New(diag.Conflict, diag.HostConflict)

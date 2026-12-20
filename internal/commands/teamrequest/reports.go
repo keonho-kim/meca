@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -44,19 +43,24 @@ func (op *control) Preparation() tool.Preparation {
 	return tool.Preparation{Name: op.name, Target: "Swarm"}
 }
 func (op *control) Execute(ctx context.Context) (tool.Result, error) {
-	return op.owner.collect(ctx, op.target)
+	// Release the VM and its reservation before waiting for a report.
+	return tool.Result{Started: true, Summary: "Swarm control", Await: func(waitCtx context.Context) (json.RawMessage, error) {
+		r, err := op.owner.collect(waitCtx, op.target, true)
+		return r.Content, err
+	}}, nil
 }
 func (c *coordinator) Await(ctx context.Context) (string, error) {
-	r, err := c.collect(ctx, -1)
+	r, err := c.collect(ctx, -1, false)
 	return string(r.Content), err
 }
 
-func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error) {
-	var flush <-chan time.Time
+// Automatic collection joins the batch. Only an explicit wait asks for
+// the next settlement. A decision request or user update wakes both.
+func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Result, error) {
 	steering := c.base.SteeringReady
 	var notes <-chan struct{}
-	if b := c.base.Board; b != nil && b.Inbox != nil && stop < 0 {
-		notes = b.Inbox.Ready
+	if stop < 0 {
+		notes = c.base.Board.Notifications()
 	}
 	for {
 		if err := ctx.Err(); err != nil {
@@ -75,13 +79,10 @@ func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error
 				stop = -1
 			}
 		}
-		if c.pending == 0 {
+		if len(c.activeSlots) == 0 || next && stop < 0 && len(c.completed) != 0 {
 			reports := c.takeReports()
 			c.mu.Unlock()
 			return encodeReports(reports)
-		}
-		if len(c.completed) > 0 && flush == nil && stop < 0 {
-			flush = time.After(120 * time.Millisecond)
 		}
 		c.mu.Unlock()
 		select {
@@ -95,8 +96,6 @@ func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error
 				continue
 			}
 		case <-notes:
-		case <-flush:
-			flush = nil
 		}
 		c.mu.Lock()
 		reports := c.takeReports()
@@ -109,7 +108,12 @@ func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error
 func (c *coordinator) takeReports() []report {
 	results := c.completed
 	c.completed = nil
-	for i := range c.jobs {
+	// A wake-up can carry a message without a completed child. Include the
+	// remaining task numbers so the parent can act without another status call.
+	if len(c.activeSlots) == 0 {
+		return results
+	}
+	for _, i := range c.activeSlots {
 		j := &c.jobs[i]
 		if j.active() {
 			results = append(results, report{Task: i + 1, Mode: j.mode, Status: j.status})
@@ -119,6 +123,9 @@ func (c *coordinator) takeReports() []report {
 }
 
 func encodeReports(results []report) (tool.Result, error) {
+	if results == nil {
+		results = []report{}
+	}
 	data, err := json.Marshal(results)
 	return tool.Result{Started: true, Content: data, Summary: "Swarm reports"}, err
 }

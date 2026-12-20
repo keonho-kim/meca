@@ -10,8 +10,8 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -164,7 +164,25 @@ func (r *Room) pruneChangesLocked() {
 	r.work.Prune(through)
 }
 
-func (p *Peer) CheckWork(paths []string) error {
+// BeginWrite serializes admission with publication. A file lease never replaces
+// a declared contribution or settles its dependants.
+func (p *Peer) BeginWrite(path string) error {
+	r := p.room
+	r.logMu.Lock()
+	defer r.logMu.Unlock()
+	return p.checkWork([]string{path}, true)
+}
+
+func (p *Peer) EndWrite(path string) {
+	r := p.room
+	r.mu.Lock()
+	r.work.EndWrite(path)
+	r.mu.Unlock()
+}
+
+func (p *Peer) CheckWork(paths []string) error { return p.checkWork(paths, false) }
+
+func (p *Peer) checkWork(paths []string, acquire bool) error {
 	r := p.room
 	r.mu.Lock()
 	if live := r.active[p.ID]; live != nil {
@@ -175,7 +193,12 @@ func (p *Peer) CheckWork(paths []string) error {
 			}
 		}
 	}
-	err := r.work.Check(p.ID, paths, p.DecisionCursor)
+	var err error
+	if acquire {
+		err = r.work.BeginWrite(p.ID, paths[0], p.DecisionCursor)
+	} else {
+		err = r.work.Check(p.ID, paths, p.DecisionCursor)
+	}
 	r.mu.Unlock()
 	if err == nil {
 		return nil
@@ -195,7 +218,7 @@ func (p *Peer) WorkPaths() []string {
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return slices.Clone(r.work.Scope(p.ID).Paths)
+	return r.work.Paths(p.ID)
 }
 
 func (p *Peer) WorkSequence() int64 {

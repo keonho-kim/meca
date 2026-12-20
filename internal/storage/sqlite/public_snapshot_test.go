@@ -1,15 +1,15 @@
 // Purpose: Keep published context bytes independent of later metadata edits and authenticate stored prefixes.
 // Pattern: Immutable shared-source regression tests.
 // Usage: go test ./internal/storage/sqlite -run TestPublicContextSnapshot.
-// Related: internal/storage/sqlite/team_messages.go, internal/agent/team/channel/context.go.
+// Related: internal/storage/sqlite/team_messages.go, internal/agent/channel/context.go.
 package sqlite
 
 import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func TestPublicContextSnapshotFreezesPublishedPrefix(t *testing.T) {

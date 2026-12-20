@@ -175,6 +175,10 @@ func (g *Generator) Generate(ctx context.Context, request model.Request, emit fu
 	}
 	return p.Send(ctx, emit)
 }
+
+// TokenComparisonEnabled reports explicit host support for model.tokens.
+func (g *Generator) TokenComparisonEnabled() bool { return g.Descriptor.TokenComparison }
+
 func (g *Generator) CompareTextTokens(ctx context.Context, modelID, before, after string) (int, int, error) {
 	if !g.Descriptor.TokenComparison || len(before) > 1<<20 || len(after) > 1<<20 {
 		return 0, 0, fault.New(diag.Unavailable, diag.HostUnavailable)

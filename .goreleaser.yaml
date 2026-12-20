@@ -38,7 +38,10 @@ archives:
     files:
       - LICENSE
       - NOTICE
-      - THIRD_PARTY_NOTICES.md
+      - src: docs/THIRD_PARTY_NOTICES.md
+        dst: THIRD_PARTY_NOTICES.md
+      - src: internal/tools/codemode/workerd/LICENSE
+        dst: WORKERD_LICENSE
       - src: internal/tools/codemode/tscompiler/LICENSE
         dst: TYPESCRIPT_LICENSE
       - src: internal/tools/codemode/tscompiler/NOTICE.txt

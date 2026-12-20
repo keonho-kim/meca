@@ -56,7 +56,7 @@ func TestCodePipelinesFastResultBeforeEarlierSlowCall(t *testing.T) {
 	g := &generator{replies: []string{codeCall(`
 		const slow=tools.shell("printf slow");
 		const fast=await tools.shell("printf fast");
-		if(fast.stdout!=="fast") throw new Error("unexpected fast result");
+		if(fast.value.stdout!=="fast") throw new Error("unexpected fast result");
 		await tools.shell("printf continuation");
 		await slow;
 	`), "Done"}}
@@ -74,18 +74,20 @@ func TestCodePipelinesFastResultBeforeEarlierSlowCall(t *testing.T) {
 	}
 	var response struct {
 		Fallback struct {
-			Outputs []struct{ Value struct{ Stdout string } }
+			Outputs []struct {
+				Response struct{ Value struct{ Stdout string } }
+			}
 		}
 	}
 	if err := json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &response); err != nil {
 		t.Fatal(err)
 	}
-	if len(response.Fallback.Outputs) != 3 || response.Fallback.Outputs[0].Value.Stdout != "fast" {
+	if len(response.Fallback.Outputs) != 3 || response.Fallback.Outputs[0].Response.Value.Stdout != "fast" {
 		t.Fatalf("fallback did not preserve completed outputs: %+v", response.Fallback.Outputs)
 	}
 	for i, output := range response.Fallback.Outputs {
 		var recorded struct{ Stdout string }
-		if err := json.Unmarshal(outcomes[i].Output, &recorded); err != nil || output.Value.Stdout != recorded.Stdout {
+		if err := json.Unmarshal(outcomes[i].Output, &recorded); err != nil || output.Response.Value.Stdout != recorded.Stdout {
 			t.Fatalf("fallback changed completion order at %d: %+v %v", i, output, err)
 		}
 	}

@@ -17,6 +17,7 @@ const (
 // Encoder is owned by one serial generation loop, never by a shared HTTP client.
 // The bound limits additional retained encodings, not accepted context size.
 type Encoder struct {
+	functionTools    bool
 	capacity         int
 	kind             connection.ProviderKind
 	model            string
@@ -55,10 +56,10 @@ func (e *Encoder) Encode(kind connection.ProviderKind, baseURL string, info *con
 	if e == nil {
 		return e.singleBody(kind, baseURL, info, request, messages, controls)
 	}
-	if e.kind != kind || e.model != request.ModelID {
+	if e.kind != kind || e.model != request.ModelID || e.functionTools != controls.FunctionTools {
 		e.Clear()
 	}
-	e.kind, e.model = kind, request.ModelID
+	e.kind, e.model, e.functionTools = kind, request.ModelID, controls.FunctionTools
 	size, text := textHistorySize(messages)
 	prepared := len(messages) > 0 && messages[0].source != nil
 	if !prepared && (!text || size < cacheThreshold) {

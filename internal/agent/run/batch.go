@@ -12,6 +12,7 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 const maxParallelTools = 16
@@ -26,9 +27,26 @@ func (s *execution) planWave(ctx context.Context, active, calls []validatedCall)
 	if len(calls) == 0 || len(active) >= maxParallelTools {
 		return idle, nil
 	}
-	// Native delegation runs alone. Its child operations acquire their own workspace leases.
-	if s.runner.Delegation != nil && len(active) == 0 && len(calls) == 1 && calls[0].definition.Native {
-		return toolapi.BatchPlan{Count: 1, PreparationConcurrency: 1}, nil
+	// Mutations of the assignment set cannot race with workspace checks.
+	if s.runner.Delegation != nil {
+		for _, c := range active {
+			if codemode.IsSwarmControl(c.call.Name) {
+				return idle, nil
+			}
+		}
+		for i, c := range calls {
+			if !codemode.IsSwarmControl(c.call.Name) {
+				continue
+			}
+			if i > 0 {
+				calls = calls[:i]
+				break
+			}
+			if len(active) > 0 {
+				return idle, nil
+			}
+			return toolapi.BatchPlan{Count: 1, PreparationConcurrency: 1}, nil
+		}
 	}
 	planner, ok := s.runner.Tools.(parallelExecutor)
 	if !ok {

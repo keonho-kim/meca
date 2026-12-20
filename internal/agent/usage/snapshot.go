@@ -13,6 +13,14 @@ import (
 // RefreshInterval bounds presentation updates without delaying completion.
 const RefreshInterval = 250 * time.Millisecond
 
+// ElapsedMillis uses the same immutable origin for assignments and usage.
+func (r *Request) ElapsedMillis(at time.Time) int64 {
+	if r == nil {
+		return 0
+	}
+	return at.Sub(r.started).Milliseconds()
+}
+
 // Snapshot never includes time spent exclusively in tool work, queues or retry backoff.
 func (r *Request) Snapshot(final bool) record.Statistics {
 	if r == nil {
@@ -21,7 +29,7 @@ func (r *Request) Snapshot(final bool) record.Statistics {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
-	s := record.Statistics{ElapsedMillis: now.Sub(r.started).Milliseconds(), Concurrent: r.concurrent,
+	s := record.Statistics{ElapsedMillis: r.ElapsedMillis(now), Concurrent: r.concurrent,
 		CodeExecutions: r.code, ToolExecutions: r.tools, GenerationMillis: r.measured.Milliseconds()}
 	s.ModelWaitMillis = r.queue.Milliseconds()
 	s.PreparationMillis = r.preparation.Milliseconds()

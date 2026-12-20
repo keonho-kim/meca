@@ -1,109 +1,238 @@
-// Purpose: Project native receipts into the values available to Code Mode.
-// Pattern: Typed boundary between durable execution facts and the model.
-// Usage: The runner calls ModelOutput after commit, before delivery or fallback.
-// Related: internal/agent/run/code_result.go, internal/tools/local/catalog/results.go.
+// Purpose: Expose committed facts through the same status/value contract for live calls and history.
+// Pattern: Native result projection with opaque external payloads.
+// Usage: Convert once before delivering a result to the worker or showing it automatically.
+// Related: internal/agent/run/code_result.go, internal/agent/run/history_window.go.
 package codemode
 
 import (
-	json "github.com/goccy/go-json"
+	"bytes"
+	"encoding/json"
+	"encoding/json/jsontext"
+	"strings"
+
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-func publicStatus(s string) string {
-	if s == "finalizing" {
-		return "running"
+// ToolResult binds the operation outcome separately from the state of its subject.
+type ToolResult[T any] struct {
+	Status string `json:"status"`
+	Value  T      `json:"value"`
+}
+
+func OK[T any](v T) ToolResult[T] { return ToolResult[T]{Status: "ok", Value: v} }
+
+const okPrefix = `{"status":"ok","value":`
+
+// Foreign keys belong to the host or MCP server. Never rewrite them recursively.
+func ExternalOutput(raw json.RawMessage) json.RawMessage {
+	raw = bytes.TrimSpace(raw)
+	prefix, suffix := okPrefix, "}"
+	if len(raw) == 0 {
+		raw = []byte("{}")
 	}
-	return s
+	switch raw[0] {
+	case '{':
+	case '[':
+		prefix += `{"entries":`
+		suffix += "}"
+	default:
+		prefix += `{"data":`
+		suffix += "}"
+	}
+	b := make([]byte, 0, len(prefix)+len(raw)+len(suffix))
+	b = append(b, prefix...)
+	b = append(b, raw...)
+	return append(b, suffix...)
 }
 
-type commandReceipt struct {
-	ID          string `json:"id"`
-	Status      string `json:"status"`
-	Exit        *int   `json:"exit_code,omitempty"`
-	Stdout      string `json:"stdout"`
-	Stderr      string `json:"stderr"`
-	StdoutPath  string `json:"stdout_path,omitempty"`
-	StderrPath  string `json:"stderr_path,omitempty"`
-	Started     *bool  `json:"started,omitempty"`
-	Truncated   bool   `json:"truncated,omitempty"`
-	Unavailable bool   `json:"output_unavailable,omitempty"`
-}
-
-type commandRow struct {
-	ID       string `json:"id"`
-	Command  string `json:"command"`
-	Status   string `json:"status"`
-	Kept     bool   `json:"kept,omitempty"`
-	ExitCode *int   `json:"exit_code,omitempty"`
-}
-
-// ModelOutput leaves external and unrelated results untouched.
+// ModelOutput borrows existing encoded fields. Long text and command streams
+// are never decoded into temporary Go strings just to rename their keys.
 func ModelOutput(name string, raw json.RawMessage) (json.RawMessage, error) {
-	if len(raw) == 0 || raw[0] != '{' {
-		return raw, nil
-	}
+	return modelOutput(name, raw, false)
+}
+
+func SavedOutput(name string, raw json.RawMessage) (json.RawMessage, error) {
+	return modelOutput(name, raw, true)
+}
+
+func modelOutput(name string, raw json.RawMessage, saved bool) (json.RawMessage, error) {
 	switch name {
-	case "write_file", "edit_file", "create_directory":
-		var v struct {
-			Path    string `json:"path"`
-			Changed bool   `json:"changed"`
-		}
-		if err := json.Unmarshal(raw, &v); err != nil {
-			return nil, err
-		}
-		if v.Path == "" {
-			return raw, nil
-		}
-		return json.Marshal(v)
-	case "execute_command", "wait_command", "cancel_command":
-		var v struct {
-			ID                                             string `json:"command_id"`
-			Status, Stdout, Stderr, StdoutPath, StderrPath string
-			Started                                        *bool
-			Truncated                                      bool
-			ExitCode                                       *int
-			Unavailable                                    bool `json:"output_unavailable"`
-		}
-		if err := json.Unmarshal(raw, &v); err != nil {
-			return nil, err
-		}
-		if v.Status == "" {
-			return raw, nil
-		}
-		out := commandReceipt{ID: v.ID, Status: publicStatus(v.Status), Exit: v.ExitCode, Stdout: v.Stdout, Stderr: v.Stderr, Truncated: v.Truncated, Unavailable: v.Unavailable}
-		out.Started = v.Started
-		if v.Truncated {
-			out.StdoutPath, out.StderrPath = v.StdoutPath, v.StderrPath
-		}
-		return json.MarshalWithOption(out, json.DisableHTMLEscape())
+	case "mcp":
+		return ExternalOutput(raw), nil
+	case "delegate":
+		return assignmentResults(raw)
 	case "list_command_runs":
-		var v struct {
-			Runs []tool.CommandRun `json:"runs"`
+		return processResults(raw)
+	case "load_skill":
+		// Keep instruction bodies in the journal and active context, including on history reads.
+		var guide struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
 		}
-		if err := json.Unmarshal(raw, &v); err != nil {
+		if err := json.Unmarshal(raw, &guide); err != nil {
 			return nil, err
 		}
-		items := make([]commandRow, len(v.Runs))
-		for i, x := range v.Runs {
-			items[i] = commandRow{x.ID, x.Command, publicStatus(x.Status), x.Kept, x.ExitCode}
-		}
-		return json.Marshal(struct {
-			Items []commandRow `json:"items"`
-		}{items})
-	case "keep_command":
-		var v struct {
-			ID     string `json:"command_id"`
-			Status string
-			Kept   bool
-		}
-		if err := json.Unmarshal(raw, &v); err != nil {
-			return nil, err
-		}
-		return json.Marshal(struct {
-			ID     string `json:"id"`
-			Status string `json:"status"`
-			Kept   bool   `json:"kept"`
-		}{v.ID, v.Status, v.Kept})
+		return json.Marshal(OK(guide))
+	case "", "view_image", "read_file", "list_directory", "read_skill_file", "search_skills",
+		"write_file", "edit_file", "create_directory", "keep_command", "wait_command", "execute_command", "cancel_command",
+		"add_team_member", "list_team_members", "read_team_messages", "set_work", "finish_work", "wait", "discuss", "leave_team",
+		tool.BrowserAction, tool.BrowserInspect, tool.WebFetch:
+	default:
+		return ExternalOutput(raw), nil
 	}
-	return raw, nil
+	if len(raw) == 0 || raw[0] != '{' {
+		return ExternalOutput(raw), nil
+	}
+	return projectFields(name, raw, saved)
+}
+
+// projectFields visits one key at a time. The decoder's raw value stays valid
+// until its next read, so the caller must append it before advancing.
+func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
+	d := jsontext.NewDecoder(bytes.NewBuffer(raw))
+	if _, err := d.ReadToken(); err != nil {
+		return nil, err
+	}
+	out := make([]byte, 0, len(raw)+64)
+	out = append(out, `{"value":{`...)
+	start := len(out)
+	status := "ok"
+	var exit []byte
+	var running bool
+	for d.PeekKind() != '}' {
+		key, err := d.ReadToken()
+		if err != nil {
+			return nil, err
+		}
+		field := key.String()
+		v, err := d.ReadValue()
+		if err != nil {
+			return nil, err
+		}
+		if field == "status" || field == "Status" {
+			if name == "execute_command" || name == "wait_command" || name == "cancel_command" || name == "keep_command" {
+				field = "state"
+				if string(v) == `"finalizing"` {
+					v = []byte(`"running"`)
+				}
+				running = string(v) == `"running"` || string(v) == `"waiting"`
+			} else {
+				if err = json.Unmarshal(v, &status); err != nil {
+					return nil, err
+				}
+				continue
+			}
+		}
+		switch name {
+		case "write_file", "edit_file", "create_directory":
+			if field != "changed" && field != "path" {
+				continue
+			}
+		case "execute_command", "wait_command", "cancel_command", "keep_command":
+			switch field {
+			case "command_id", "id":
+				field = "id"
+			case "ExitCode", "exit_code":
+				exit = append(exit[:0], v...)
+				continue
+			case "state", "kept", "output_unavailable", "output_pending", "stdout", "stderr", "started", "truncated", "stdout_path", "stderr_path":
+			case "Stdout", "Stderr", "Started", "Truncated", "StdoutPath", "StderrPath":
+				field = lowerFirst(field)
+			default:
+				continue
+			}
+			if (field == "stdoutPath" || field == "stderrPath" || field == "stdout_path" || field == "stderr_path") && string(v) == `""` {
+				continue
+			}
+		}
+		switch field {
+		case "content":
+			field = "text"
+		case "items":
+			field = "entries"
+			if string(v) == "null" {
+				v = []byte("[]")
+			}
+		case "member_name":
+			field = "name"
+		case "next_cursor":
+			if string(v) == `""` {
+				continue
+			}
+			if saved {
+				field = "truncated"
+				v = []byte("true")
+			}
+		case "Path", "Format", "Width", "Height", "Representative":
+			field = lowerFirst(field)
+		case "MIME":
+			field = "mediaType"
+		case "SizeBytes":
+			continue
+		}
+		if len(out) > start {
+			out = append(out, ',')
+		}
+		out, err = jsontext.AppendQuote(out, publicKey(field))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ':')
+		if name == "list_team_members" || name == "read_team_messages" || field == "domains" || name == "search_skills" {
+			out, err = appendPublic(out, v)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			out = append(out, v...)
+		}
+	}
+	if _, err := d.ReadToken(); err != nil {
+		return nil, err
+	}
+	if !running && len(exit) > 0 {
+		if len(out) > start {
+			out = append(out, ',')
+		}
+		out = append(out, `"exitCode":`...)
+		out = append(out, exit...)
+	}
+	out = append(out, `},"status":`...)
+	out, err := jsontext.AppendQuote(out, status)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '}'), nil
+}
+
+func lowerFirst(field string) string { return strings.ToLower(field[:1]) + field[1:] }
+
+// Only MECA-owned nested records pass here. Dynamic application data keeps its keys.
+func appendPublic(dst []byte, raw []byte) ([]byte, error) {
+	if len(raw) == 0 || raw[0] != '{' && raw[0] != '[' {
+		return append(dst, raw...), nil
+	}
+	d := jsontext.NewDecoder(bytes.NewBuffer(raw))
+	enc := bytes.NewBuffer(dst)
+	e := jsontext.NewEncoder(enc)
+	for d.PeekKind() != 0 {
+		token, err := d.ReadToken()
+		if err != nil {
+			return nil, err
+		}
+		if token.Kind() == '"' && d.StackDepth() > 0 {
+			kind, n := d.StackIndex(d.StackDepth())
+			if kind == '{' && n%2 == 1 {
+				key := token.String()
+				if key == "member_name" {
+					key = "name"
+				}
+				token = jsontext.String(publicKey(key))
+			}
+		}
+		if err = e.WriteToken(token); err != nil {
+			return nil, err
+		}
+	}
+	return bytes.TrimSuffix(enc.Bytes(), []byte("\n")), nil
 }

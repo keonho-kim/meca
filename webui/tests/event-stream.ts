@@ -2,7 +2,9 @@
 // Pattern: Deterministic WebSocket, authentication and owned-clock fixtures.
 // Usage: Native stream and workspace observer tests install and restore these adapters.
 // Related: webui/src/pages/workspace/api/observer.ts.
+import { fromJson, toBinary } from '@bufbuild/protobuf';
 import { setRequestAccess } from '@/shared/api/access-lifetime';
+import { ObserverBatchSchema } from '@/shared/api/gen/meca/v1/state_pb';
 export class TestSocket {
   static OPEN = 1;
   static ready: (socket: TestSocket) => void = () => {};
@@ -13,7 +15,7 @@ export class TestSocket {
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
   sent: { id: string; url?: string }[] = [];
   constructor() {
     TestSocket.all.push(this);
@@ -35,10 +37,13 @@ export class TestSocket {
   dispatchEvent(event: MessageEvent<string>) {
     this.onmessage?.(
       new MessageEvent('message', {
-        data: JSON.stringify({
-          id: this.id,
-          messages: [{ event: event.type, payload: JSON.parse(event.data) }],
-        }),
+        data: toBinary(
+          ObserverBatchSchema,
+          fromJson(ObserverBatchSchema, {
+            id: this.id,
+            messages: [JSON.parse(event.data)],
+          })
+        ).buffer,
       })
     );
     return true;

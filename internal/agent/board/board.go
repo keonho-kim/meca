@@ -1,7 +1,7 @@
 // Purpose: Bind posts and completed evidence to their owning conversation and agent.
 // Pattern: Request-local collaboration boundary over a durable store.
 // Usage: The command layer opens clients, while Code Mode reads or publishes through them.
-// Related: internal/storage/sqlite/board.go, internal/agent/board/inbox.go.
+// Related: internal/storage/sqlite/board.go, internal/agent/channel/delivery.go.
 package board
 
 import (
@@ -21,29 +21,25 @@ type Actor struct {
 type Post struct {
 	Actor
 	Title, Body, Tool, Status, Key string
-	Source, Parent                 int64
+	Source, Published              int64
 }
 type Query struct {
 	Text   string `json:"query"`
 	Author string `json:"author"`
-	Parent int64  `json:"parent"`
+}
+type Delivery struct {
+	Sequence     int64
+	Author, Text string
+	Urgent       bool
 }
 type Store interface {
+	BindRecipient(context.Context, string, string) error
+	NextDelivery(context.Context, string, int64) (Delivery, error)
+	Send(context.Context, Post, []string, bool) (int64, error)
 	AgentName(context.Context, string) (string, error)
-	PublishPost(context.Context, Post) (int64, error)
 	BoardPage(context.Context, Actor, Query, int64) (tool.HistoryPage, error)
 	ReadPost(context.Context, Actor, int64, tool.HistoryOutput, func() func(string, bool) string) error
 }
-type Client struct {
-	ReportTitle string
-	Actor
-	Store    Store
-	Group    *Group
-	Inbox    *Inbox
-	Progress func(string, string, string)
-}
-
-func (c *Client) Shared() bool { return c != nil && c.Group != nil }
 
 // One-line titles are presentation data, never a command to execute.
 func Title(text string) string {
@@ -54,31 +50,4 @@ func Title(text string) string {
 		}
 	}
 	return strings.Clone(text)
-}
-
-func (c *Client) Join(ctx context.Context, session, peer string) (*Client, error) {
-	a := *c
-	a.Session = session
-	a.Name = peer
-	if peer == "" {
-		name, err := c.Store.AgentName(ctx, session)
-		if err != nil {
-			return nil, err
-		}
-		a.Name = name
-	}
-	if a.Group != nil {
-		a.Inbox = a.Group.listen(a.Actor)
-	}
-	return &a, nil
-}
-
-func (c *Client) Close() {
-	if c != nil && c.Inbox != nil {
-		c.Group.mu.Lock()
-		if c.Group.live[c.Name] == c.Inbox {
-			delete(c.Group.live, c.Name)
-		}
-		c.Group.mu.Unlock()
-	}
 }

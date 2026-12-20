@@ -17,16 +17,18 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 var errCodeBoundary = faults.New(diag.FailedPrecondition, diag.CodeModelBoundary)
 
 type codeObservation struct {
-	Tool   string          `json:"tool"`
-	Saved  string          `json:"saved_output,omitempty"`
-	Value  json.RawMessage `json:"value"`
-	Source *source.Public  `json:"source,omitempty"`
+	shellPreview bool
+	Tool         string          `json:"tool"`
+	Saved        string          `json:"saved_output,omitempty"`
+	Value        json.RawMessage `json:"response"`
+	Source       *source.Public  `json:"source,omitempty"`
 }
 
 type codeExecution struct {
@@ -35,6 +37,7 @@ type codeExecution struct {
 	completed           int
 	problem             *codemode.Problem
 	awaitIndex          int
+	awaitName           string
 	notExecuted         []string
 	await               func(context.Context) (json.RawMessage, error)
 	toolRejected        bool
@@ -45,9 +48,9 @@ type codeExecution struct {
 	messageID           string
 	replies             map[string]codemode.Reply
 	observations        []codeObservation
-	skillBytes          int
 	images              []media.Image
 	steered             bool
+	delegated           bool
 	terminal            error
 	calls               int
 	instructionRevision uint64
@@ -57,6 +60,7 @@ type codeExecution struct {
 	history             *toolapi.HistoryUsage
 	observedThrough     int
 	lastFailure         *codeObservation
+	coordination        bool
 	returnStatus        string
 	fallback            codeFallback
 	commandAlerts       []codeObservation
@@ -71,11 +75,6 @@ func (s *execution) executeModelCall(ctx context.Context, reply modelapi.Respons
 		if err := s.emit(runrecord.Event{Kind: "progress", Text: reply.Text}); err != nil {
 			return err
 		}
-	}
-	if s.runner.Delegation != nil && call.definition.Native {
-		s.acknowledgeObservations(observedThrough)
-		s.repetition = repetition{}
-		return s.delegate(ctx, []validatedCall{call})
 	}
 	return s.executeCode(ctx, call.call, observedThrough)
 }
@@ -99,27 +98,44 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	}
 	input.Directory = s.runner.ProjectRoot
 	input.History = s.history
+	input.Observe = func(name string, raw json.RawMessage) error {
+		safe, err := redaction.RedactJSON(raw, s.runner.Redact)
+		if err != nil {
+			return err
+		}
+		return state.fallback.collect(codeObservation{Tool: name, Value: safe})
+	}
 	if b := s.runner.Board; b != nil {
 		input.AgentName = b.Name
 		if b.Shared() {
-			input.Publish = s.publishNote
+			input.Channel, input.Role = s.communicate, s.channelRole()
+			if b.Task > 0 {
+				ctx = toolapi.WithObservationWake(ctx, b.Notifications())
+			}
 		}
 	}
 	input.Redact = s.runner.Redact
 
-	defs := s.context.definitions
-	if d := s.runner.Delegation; d != nil && !d.CanInvestigate() {
-		defs = nil
-	}
+	defs := s.codeTools()
 	result, err := input.Run(ctx, defs, func(ctx context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
 		return s.dispatchCode(ctx, calls, deliver)
 	})
 	if state.await != nil && errors.Is(err, errCodeBoundary) && state.terminal == nil {
+		s.traceSwarm(ctx, "wait_start")
 		resumed, waitErr := state.await(ctx)
+		s.traceSwarm(ctx, "wait_end")
 		if waitErr != nil {
 			err = waitErr
 		} else {
-			state.observations[state.awaitIndex].Value = resumed
+			projected, projectErr := codemode.ModelOutput(state.awaitName, resumed)
+			if projectErr != nil {
+				return projectErr
+			}
+			safe, maskErr := redaction.RedactJSON(projected, s.runner.Redact)
+			if maskErr != nil {
+				return errors.Join(errRuntimeRecord, maskErr)
+			}
+			state.observations[state.awaitIndex].Value = safe
 		}
 	}
 	if result.History.Lists+result.History.Reads > 0 {
@@ -167,5 +183,6 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	if state.steered || state.await != nil {
 		return err
 	}
+	s.joinBatch = state.delegated && err == nil && state.lastFailure == nil && !state.toolRejected && state.instructionRevision == s.instructionRevision
 	return errors.Join(fatalBatchError(ctx, err), state.terminal, ctx.Err())
 }

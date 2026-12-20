@@ -108,7 +108,7 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	result, err := service.Run(ctx, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create a.txt and b.txt together; coordinate separate contributions.", Generator: model}, func(event runrecord.Event) error {
-		if event.Kind == "tool_failed" && event.ErrorCode == "team_work_conflict" {
+		if event.Kind == "tool_interrupted" && event.ErrorCode == "team_work_conflict" {
 			unclaimedRejected = true
 		}
 		if event.Kind == "team_discussion" && event.Agent == names[1] {

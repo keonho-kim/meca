@@ -28,7 +28,7 @@ func probeReader(tb testing.TB, body string) (*Reader, string) {
 			tb.Error(err)
 		}
 	})
-	reader := New(base, func(_ policy.Scope, p string) (Target, error) {
+	reader := NewGuarded(base, nil, func(_ policy.Scope, p string) (Target, error) {
 		return Target{Absolute: filepath.Join(base, p), Relative: p, Root: root}, nil
 	}, func(v string) string { return v })
 	return reader, base

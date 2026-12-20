@@ -33,7 +33,7 @@ func TestSelectorMemoryAdmissionAndRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &selectorCounter{}
-	selector := NewSelector("ternary-bonsai-2.5-27b", g)
+	selector := NewSelector("test-model", g)
 	text, _ := json.Marshal(strings.Repeat("<Panel a={x && y}>test</Panel>\n", 100))
 	source := `{"status":"completed","result":` + string(text) + `}`
 	project := func(text string) string { return selector.Select(t.Context(), text).Content }
@@ -54,7 +54,7 @@ func TestSelectorMemoryAdmissionAndRelease(t *testing.T) {
 func TestSelectorFailureEndsWithItsExecution(t *testing.T) {
 	source := htmlFixture()
 	counter := &selectorCounter{err: errors.New("offline tokenizer")}
-	selector := NewSelector("ternary-bonsai-2.5-27b", counter)
+	selector := NewSelector("test-model", counter)
 	for attempt := range 3 {
 		result := selector.Select(t.Context(), source)
 		if result.Content != source || result.Measured != (attempt == 0) {
@@ -62,7 +62,7 @@ func TestSelectorFailureEndsWithItsExecution(t *testing.T) {
 		}
 	}
 	counter.err = nil
-	result := NewSelector("ternary-bonsai-2.5-27b", counter).Select(t.Context(), source)
+	result := NewSelector("test-model", counter).Select(t.Context(), source)
 	if result.Content == source || result.Err != nil || counter.calls != 2 {
 		t.Fatal("optional failure escaped its execution", result, counter.calls)
 	}

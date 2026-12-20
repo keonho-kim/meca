@@ -15,7 +15,7 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/protocol/native"
 )
 
-func openAIHistory(message Message) ([]map[string]any, error) {
+func openAIHistory(message Message, custom bool) ([]map[string]any, error) {
 	var items []map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(message.continuation))
 	decoder.UseNumber()
@@ -28,7 +28,7 @@ func openAIHistory(message Message) ([]map[string]any, error) {
 	}
 	at := 0
 	var text strings.Builder
-	for _, item := range items {
+	for i, item := range items {
 		switch item["type"] {
 		case "reasoning":
 		case "function_call", "custom_tool_call":
@@ -42,12 +42,19 @@ func openAIHistory(message Message) ([]map[string]any, error) {
 				if calls[at].Name != "codemode" || json.Unmarshal(calls[at].Arguments, &arg) != nil || arg.Code != item["input"] {
 					return nil, faults.Errorf(diagcatalog.ProtocolOpenAIContinuationArgumentsDifferFromToolHistory)
 				}
-				at++
-				continue
+			} else {
+				arguments, ok := item["arguments"].(string)
+				if !ok || !native.SameArguments(arguments, string(calls[at].Arguments)) {
+					return nil, faults.Errorf(diagcatalog.ProtocolOpenAIContinuationArgumentsDifferFromToolHistory)
+				}
 			}
-			arguments, ok := item["arguments"].(string)
-			if !ok || !native.SameArguments(arguments, string(calls[at].Arguments)) {
-				return nil, faults.Errorf(diagcatalog.ProtocolOpenAIContinuationArgumentsDifferFromToolHistory)
+			// A negotiated dialect change affects the call and its output together.
+			// Only replace the validated call. Preserve adjacent reasoning and text.
+			if calls[at].Name == "codemode" && (item["type"] == "custom_tool_call") != custom {
+				items[i], err = responseCall(calls[at], custom)
+				if err != nil {
+					return nil, err
+				}
 			}
 			at++
 		case "message":
@@ -81,6 +88,5 @@ func openAIHistory(message Message) ([]map[string]any, error) {
 	if !ok || text.String() != content && strings.TrimSpace(text.String()) != content {
 		return nil, faults.Errorf(diagcatalog.ProtocolOpenAIContinuationTextDiffersFromMessageHistory)
 	}
-	// Keep item and text boundaries, argument serialization and opaque metadata intact.
 	return items, nil
 }

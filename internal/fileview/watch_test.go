@@ -23,7 +23,7 @@ func TestWatchRefreshAndCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	reader := New(base, func(policy.Scope, string) (Target, error) {
+	reader := NewGuarded(base, nil, func(policy.Scope, string) (Target, error) {
 		return Target{Absolute: base, Relative: ".", Root: root}, nil
 	}, func(v string) string { return v })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

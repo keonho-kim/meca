@@ -99,14 +99,14 @@ func TestTeamCommandsOverlapAcrossPeersAndNativeBatch(t *testing.T) {
 			for _, message := range messages {
 				if message.Role == "tool" && message.ToolName == "codemode" {
 					var result struct {
-						Result []struct{ Stdout string } `json:"result"`
+						Result []struct{ Value struct{ Stdout string } } `json:"result"`
 					}
 					if readErr := json.Unmarshal([]byte(message.Content), &result); readErr != nil {
 						err = readErr
 						break
 					}
 					for _, item := range result.Result {
-						saved = append(saved, strings.TrimSpace(strings.TrimPrefix(item.Stdout, "command-")))
+						saved = append(saved, strings.TrimSpace(strings.TrimPrefix(item.Value.Stdout, "command-")))
 					}
 				}
 			}

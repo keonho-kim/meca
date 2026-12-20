@@ -18,12 +18,20 @@ test('one parallel wave has one agent heading, independent tool disclosures and 
   await expect(commands).toHaveCount(2);
   const code = tools.locator('[data-testid="tool-entry"]').filter({ hasText: 'codemode' });
   await code.getByRole('button', { name: '완료 codemode', exact: true }).click();
-  await expect(code.locator('[data-testid="tool-content"]')).toContainText('completed');
   await code.getByRole('button', { name: '요청 원문', exact: true }).click();
   await expect(code.locator('[data-testid="tool-request-content"]')).toContainText('Promise.all');
   await expect(tools.getByText('MECA', { exact: true })).toHaveCount(1);
-  await expect(code.getByTestId('tool-content')).toContainText('parallel-second');
-  await expect(code.getByTestId('tool-content')).toContainText(/(?:종료 코드|exit_code)[^0-9]*7/);
+  // Code Mode can hold only references. Each command owns its original result.
+  for (const command of await commands.all()) await command.click();
+  const results = tools
+    .getByTestId('tool-entry')
+    .filter({ has: page.getByRole('button', { name: /execute_command$/ }) })
+    .getByTestId('tool-content');
+  await expect(results).toHaveCount(2);
+  const first = results.filter({ hasText: 'parallel-first' });
+  await first.getByRole('button', { name: '실행 정보' }).click();
+  await expect(first).toContainText(/(?:종료 코드|exit_code)[^0-9]*7/);
+  await expect(results.filter({ hasText: 'parallel-second' })).toBeVisible();
   const summary = page.locator('[data-testid="completion-summary"]');
   await expect(summary).toContainText('입력 64');
   await expect(summary).toContainText('출력 128');

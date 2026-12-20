@@ -5,6 +5,7 @@
 package codemode
 
 import (
+	"slices"
 	"strings"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -13,9 +14,17 @@ import (
 
 // Catalog describes the functions available to this model decision.
 type Catalog struct {
-	Shared bool
-	Tools  []toolapi.Definition
+	Assigning bool
+	Shared    Role
+	Tools     []toolapi.Definition
 }
+
+const resultBinding = "const {status, value} = await "
+
+// This contract applies at every phase, including the first delegation.
+const executionContract = `Write one async TypeScript body using only declared APIs. No imports or direct filesystem or network access.
+Destructure each tool or catalog result into {status, value}. Read fields on value. MECA collects results automatically. Use return for selected or computed values.
+`
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
 func (c Catalog) SizedDefinition(size int64) toolapi.Definition {
@@ -28,27 +37,37 @@ func (c Catalog) SizedDefinition(size int64) toolapi.Definition {
 
 func (c Catalog) writeDefinition(description catalogWriter) {
 	tools := c.Tools
-	description.WriteString(`Send one async TypeScript body. Strict TS7 checks before effects. QuickJS runs ES2022 with the declared host APIs. No imports, wrappers, fences or type suppression.
-Await tools. Use one path per file call and Promise.all for independent work. Check status. Declare pages with let. If page.next_cursor, page = await page.next() advances without overlap. Return concise JSON with an explicit return or console.log. Variables are local to one script. Inspect partial effects before retrying.
-For earlier facts copy the supplied history.read(...).content expression. Use it for file versions. The board lists shell and web results and shared notes. history.list().items and history.search(text).items are newest first. Entries: {title,author,tool,status?,task?,read()}. Extract with entry?.read().content. Your name is agent.name.
+	description.WriteString(executionContract)
+	if c.Assigning {
+		if !hasReportDependency(tools) {
+			description.WriteString("Submit one task. MECA waits for it after this script.\n")
+		} else {
+			description.WriteString(`Submit independent work together. MECA waits for the batch after this script.
+For a producer and consumer, submit both together, e.g.
+const {status, value} = await tools.swarm({action:"delegate",tasks:[{objective:"Send the requested input, then continue."},{objective:"Use the input.",afterReport:1}]})
+Omit afterReport for independent work.
 `)
-	if c.Shared {
-		description.WriteString("Share results via await history.post(title,body,notify?) or await entry.reply(body,notify?). Both return an entry. Filter lists by {author}. Notify a peer by name or a Swarm parent with 'parent'. Use entry.replies() for replies.\n")
+		}
+	} else {
+		description.WriteString(`TS7 checks the whole script before effects. workerd runs ES2022 with Intl and text codecs. No wrappers or type suppression.
+One path per file call. Destructure Promise.all by position with aliases like [{value: files}, {value: file}]. Use files.entries and file.text. For full scans keep the page, destructure from it, then iterate the page with for await. Check effects before retrying.
+Discover via catalog.search(query) and catalog.describe(path). Your name is agent.name. ` + historyHelp + "\n")
 	}
 	description.WriteString(pageTypes)
-	writeResultTypes(description, tools)
+	writeDeclarations(description, tools, "")
 	description.WriteString("declare const tools: {\n")
+	description.WriteString(historyAPI)
+	description.WriteString(c.Shared.types())
 	seen := map[string]bool{}
 	for i := range tools {
-		// The live team overview already covers routine roster and history reads.
-		if tools[i].Native && (tools[i].Name == "list_team_members" || tools[i].Name == "read_team_messages") {
-			continue
-		}
 		f := primary(&tools[i])
 		if a := route(&tools[i]); a.Group != "" {
 			if !seen[a.Group] {
 				groupHelp(description, a.Group)
 				seen[a.Group] = true
+			}
+			if tools[i].Name == "delegate" {
+				description.WriteString("/** " + tools[i].Description + " */\n")
 			}
 			a.signature(description, tools[i])
 			continue
@@ -86,6 +105,10 @@ func writeSignature(description catalogWriter, tool toolapi.Definition, f bindin
 	} else {
 		writeLiteral(description, f.name)
 	}
+	if tool.Native && tool.Name == "mcp" {
+		description.WriteString(": <A extends " + tool.ArgumentType + ">(args:A)=>Promise<" + tool.ResultType + ">;\n")
+		return
+	}
 	description.WriteString(": (")
 	if f.positional > 0 {
 		f.writeArgs(description, tool.Parameters)
@@ -98,23 +121,82 @@ func writeSignature(description catalogWriter, tool toolapi.Definition, f bindin
 		if tool.Native && tool.ArgumentType != "" {
 			description.WriteString(tool.ArgumentType)
 		} else {
-			writeObjectType(description, tool.Parameters)
+			writeFields(description, tool.Parameters, tool.Native)
 		}
 	}
 	description.WriteString(")=>Promise<")
 	if tool.Native && tool.ResultType != "" {
 		writeReturnType(description, &tool)
 	} else {
-		description.WriteString("unknown")
+		description.WriteString("ToolResult<Record<string,unknown>>")
 	}
 	description.WriteString(">;\n")
 }
 
-func writeResultTypes(out catalogWriter, tools []toolapi.Definition) {
-	for _, tool := range tools {
-		if tool.Native && tool.ResultDeclaration != "" {
-			out.WriteString(tool.ResultDeclaration)
-			return
+func hasReportDependency(tools []toolapi.Definition) bool {
+	for _, d := range tools {
+		if d.Name != "delegate" {
+			continue
+		}
+		for _, p := range d.Parameters {
+			if p.Name == "tasks" {
+				return hasField(p, "afterReport")
+			}
+		}
+	}
+	return false
+}
+
+func hasField(p toolapi.Parameter, name string) bool {
+	return slices.ContainsFunc(p.Fields, func(f toolapi.Parameter) bool { return f.Name == name })
+}
+
+// Only native list fields have public aliases. The model, TS7 and
+// catalog.describe all use the same live schema, including handoff fields.
+func itemType(d toolapi.Definition, p toolapi.Parameter) string {
+	if d.Native && p.Kind == toolapi.ObjectList {
+		switch d.Name {
+		case "delegate":
+			return "SwarmTask"
+		case "set_work":
+			return "WorkDomain"
+		}
+	}
+	return ""
+}
+
+func writeInputTypes(out catalogWriter, d toolapi.Definition) {
+	for _, p := range d.Parameters {
+		name := itemType(d, p)
+		if name == "" {
+			continue
+		}
+		out.WriteString("type " + name + " = ")
+		writeFields(out, p.Fields, true)
+		if d.Name == "delegate" && hasField(p, "afterReport") {
+			out.WriteString("&({after?:never}|{afterReport?:never})")
+		}
+		if d.Name == "delegate" && hasField(p, "from") {
+			out.WriteString("&({from?:never}|{session?:never})")
+		}
+		out.WriteString(";\n")
+	}
+}
+
+func writeDeclarations(out catalogWriter, tools []toolapi.Definition, only string) {
+	var seen []string
+	for i := range tools {
+		tool := &tools[i]
+		if only != "" && primary(tool).name != only {
+			if (only == "team" || only == "history") && tool.Name == "set_work" {
+				writeInputTypes(out, *tool)
+			}
+			continue
+		}
+		writeInputTypes(out, *tool)
+		if d := tool.ResultDeclaration; tool.Native && d != "" && !slices.Contains(seen, d) {
+			out.WriteString(d)
+			seen = append(seen, d)
 		}
 	}
 }

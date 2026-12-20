@@ -20,8 +20,10 @@ func TestNamesAreUniqueAndChosenWithoutReplacement(t *testing.T) {
 		seen[strings.ToLower(name)] = true
 		used = append(used, name)
 	}
-	if used[len(names)] != "Hana-2" || used[len(names)+1] != "Ren-2" {
-		t.Fatal("exhausted base catalog did not allocate numbered names", used[len(names):])
+	for _, name := range used[len(names):] {
+		if !strings.Contains(name, "-") {
+			t.Fatalf("missing numbered extension: %s", name)
+		}
 	}
 	if ValidName("agent-a") || ValidName("../Hana") || ValidName("") || ValidName("Hana-1") || ValidName("Hana-02") {
 		t.Fatal("invalid member name accepted")

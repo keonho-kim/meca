@@ -93,7 +93,7 @@ func (e *Encoder) encodeMessage(message Message) ([]byte, error) {
 	if !connection.UsesResponses(kind) {
 		return wireJSON.Marshal(message)
 	}
-	input, err := responseInput([]Message{message}, freeform(kind, e.model))
+	input, err := responseInput([]Message{message}, kind == connection.OpenAI && !e.functionTools)
 	if err != nil || len(input) == 0 {
 		return nil, err
 	}

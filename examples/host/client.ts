@@ -57,10 +57,13 @@ export class HostClient {
   }
 
   async register(registration: unknown): Promise<Connection> {
+    const { tools, ...identity } = registration as Record<string, unknown>;
     return this.post("/v1/host", {
-      registrationJson: encodeBytes(
-        encoder.encode(JSON.stringify({ ...(registration as object), key: this.registrationKey })),
-      ),
+      manifest: {
+        ...identity,
+        key: this.registrationKey,
+        ...(tools ? { toolsJson: encodeBytes(encoder.encode(JSON.stringify(tools))) } : {}),
+      },
     }) as Promise<Connection>;
   }
 

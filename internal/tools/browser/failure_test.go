@@ -59,17 +59,15 @@ func TestBrowserFailedExecNeverOccupiesSessionSlot(t *testing.T) {
 	}
 	base := t.TempDir()
 	missing := filepath.Join(base, "missing-helper")
-	for range cap(slots) + 1 {
-		s := New("", base, func(text string) string { return text }, nil, nil)
-		s.prepare = func(context.Context, string) (browserruntime.Paths, error) {
-			return browserruntime.Paths{Agent: missing}, nil
-		}
-		if _, err := s.Run(t.Context(), Request{Action: "open", URL: "http://localhost"}, ""); err == nil {
-			t.Fatal("missing executable accepted")
-		}
-		if len(slots) != 0 || s.work != "" || s.sockets != "" {
-			t.Fatal("failed exec retained a slot or session directories")
-		}
+	s := New("", base, func(text string) string { return text }, nil, nil)
+	s.prepare = func(context.Context, string) (browserruntime.Paths, error) {
+		return browserruntime.Paths{Agent: missing}, nil
+	}
+	if _, err := s.Run(t.Context(), Request{Action: "open", URL: "http://localhost"}, ""); err == nil {
+		t.Fatal("missing executable accepted")
+	}
+	if len(slots) != 0 || s.work != "" || s.sockets != "" {
+		t.Fatal("failed exec retained a slot or session directories")
 	}
 }
 

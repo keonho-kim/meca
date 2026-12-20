@@ -60,7 +60,9 @@ func (r *request) execute(ctx context.Context, member identity.Member, input str
 			return result, err
 		}
 		defer own.Board.Close()
-		peer.BoardReady = own.Board.Inbox.Ready
+		if own.Board.Inbox != nil {
+			peer.Swarm = own.Board
+		}
 		if notify := own.Board.Progress; notify != nil {
 			notify(own.Board.Name, "", "")
 		}

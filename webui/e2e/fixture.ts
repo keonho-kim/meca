@@ -2,17 +2,23 @@
 // Pattern: Playwright fixtures and shared behavior actions.
 // Usage: Specs request the server fixture and authenticate with connectBrowser as needed.
 // Related: webui/e2e/browser-server.ts, webui/playwright.config.ts.
+
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { fromBinary, toJson } from '@bufbuild/protobuf';
 import { test as base, expect, type Page } from '@playwright/test';
-
 import { type BrowserFixture, withBrowserServer } from '#e2e/server';
+import { ReplySchema } from '../src/shared/api/gen/meca/v1/state_pb';
 
 export type { BrowserFixture } from '#e2e/server';
+
+export async function readReply(response: { body(): Promise<Uint8Array> }) {
+  return toJson(ReplySchema, fromBinary(ReplySchema, await response.body()));
+}
 
 export async function authenticateBrowser(page: Page, fixture: BrowserFixture) {
   // Non-desktop behavior specs must not open a system dialog on the developer machine.

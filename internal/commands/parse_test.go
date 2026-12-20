@@ -1,7 +1,7 @@
 // Purpose: Verify local command recognition and quoted directory arguments.
 // Pattern: Table-driven behavioral tests.
 // Usage: go test ./internal/commands.
-// Related: internal/commands/parse.go, SYSTEM.md.
+// Related: internal/commands/parse.go, docs/development.md.
 
 package commands
 

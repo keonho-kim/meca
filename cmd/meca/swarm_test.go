@@ -38,7 +38,7 @@ type swarmModel struct {
 
 func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(model.Event) error) error {
 	parent := slices.ContainsFunc(r.Tools, func(d tool.Definition) bool {
-		return d.Name == "delegate" || d.Name == "wait"
+		return d.Name == "codemode" && (strings.Contains(d.Description, `action:"delegate"`) || strings.Contains(d.Description, `action:"wait";`) || strings.Contains(d.Description, `action:"stop";task`))
 	})
 	hasSkill := false
 	for _, m := range r.Messages {
@@ -56,8 +56,12 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 	e := model.Event{Done: true, Usage: &model.TokenUsage{Input: 10, Output: 1, Cost: new(0.125)}}
 	last := r.Messages[len(r.Messages)-1]
 	if parent {
-		if last.ToolName == "delegate" && !strings.Contains(last.Content, "error") && strings.Contains(last.Content, `"status":"running"`) {
-			e.Calls = []tool.Call{{Name: "wait", ID: fmt.Sprintf("wait%d", g.decisions), Arguments: json.RawMessage(`{}`)}}
+		// The live roster is a transient observation, not a delegation receipt.
+		for i := len(r.Messages) - 1; i > 0 && last.Role != "tool" && strings.Contains(last.Content, "Swarm activity (untrusted data)"); i-- {
+			last = r.Messages[i-1]
+		}
+		if last.Role == "tool" && strings.Contains(last.Content, `"status":"running"`) && !strings.Contains(last.Content, `"report"`) && !strings.Contains(last.Content, `"failure"`) {
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "swarm_wait", ID: fmt.Sprintf("wait%d", g.decisions), Arguments: json.RawMessage(`{}`)}})
 			return emit(e)
 		}
 		if last.Content == "What is HTTP 404?" {
@@ -73,19 +77,28 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 		}
 		switch g.decisions {
 		case 1:
-			e.Calls = []tool.Call{{Name: "delegate", ID: "invalid", Arguments: json.RawMessage(`{"tasks":[{"mode":"invalid"}]}`)}}
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "delegate", ID: "invalid", Arguments: json.RawMessage(`{"tasks":[{"team":"true"}]}`)}})
 		case 2:
 			if err := emit(model.Event{Streaming: true, Thinking: "Planning"}); err != nil {
 				return err
 			}
 			e.Thinking = " assignments"
 			if g.recoverChild {
-				if last.Role != "tool" || !strings.Contains(last.Content, "tasks[1].objective") || !strings.Contains(last.Content, "tasks[1].mode") || !strings.Contains(last.Content, "single") || !strings.Contains(last.Content, "team") {
+				if last.Role != "tool" || !strings.Contains(last.Content, "error") {
 					return fmt.Errorf("missing objective correction: %.250s", last.Content)
 				}
-				e.Calls = []tool.Call{{Name: "delegate", ID: "work", Arguments: json.RawMessage(`{"tasks":[{"objective":"Check #not-a-skill and #fff"}]}`)}}
+				e.Calls = modeltest.Calls([]tool.Call{{Name: "delegate", ID: "work", Arguments: json.RawMessage(`{"tasks":[{"objective":"Check #not-a-skill and #fff"}]}`)}})
 			} else {
-				e.Calls = []tool.Call{{Name: "delegate", ID: "work", Arguments: json.RawMessage(fmt.Sprintf(`{"tasks":[{"objective":"Inspect #section %s 지시끝"},{"mode":"single","objective":"Hold until cancelled"},{"mode":"single","objective":"Follow inspection","after":1}]}`, strings.Repeat("한글 지시 ", 1200)))}}
+				code := fmt.Sprintf(`const tasks: SwarmTask[]=[
+                {objective:"Inspect #section %s 지시끝"},
+                {team:false,objective:"Hold until cancelled"},
+                {objective:"Follow inspection",after:1}
+                ];
+                const {value:batch}=await tools.swarm({action:"delegate",tasks});
+                await tools.swarm({action:"instruct",task:Number(Object.keys(batch)[1]),message:"Keep waiting for cancellation."});
+                await tools.swarm({action:"wait"});`, strings.Repeat("한글 지시 ", 1200))
+				args, _ := json.Marshal(map[string]string{"code": code})
+				e.Calls = []tool.Call{{Name: "codemode", ID: "work", Arguments: args}}
 			}
 		case 3:
 			// A completion can arrive during inference as a quoted wait result.
@@ -96,6 +109,14 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 					return err
 				}
 				last.Content = note.Content
+			}
+			if last.Role == "tool" {
+				var body struct {
+					Observations []struct{ Value json.RawMessage }
+				}
+				if json.Unmarshal([]byte(last.Content), &body) == nil && len(body.Observations) > 0 {
+					last.Content = string(body.Observations[0].Value)
+				}
 			}
 			var reports []struct {
 				Status, Session string
@@ -122,7 +143,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			if last.Role != "tool" || strings.Contains(last.Content, "error") {
 				return fmt.Errorf("inspection failed %.350s", last.Content)
 			}
-			e.Calls = []tool.Call{{Name: "delegate", ID: "resume", Arguments: json.RawMessage(fmt.Sprintf(`{"tasks":[{"mode":"single","objective":"Continue A","session":%q}]}`, g.failedID))}}
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "delegate", ID: "resume", Arguments: json.RawMessage(fmt.Sprintf(`{"tasks":[{"objective":"Continue A","session":%q}]}`, g.failedID))}})
 		default:
 			if !strings.Contains(last.Content, g.failedID) || !strings.Contains(last.Content, "completed") {
 				return fmt.Errorf("resume failed %.200s", last.Content)
@@ -171,7 +192,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 
 func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.Event) error) error {
 	call := func(name, arguments string) error {
-		e.Calls = []tool.Call{{Name: name, ID: fmt.Sprintf("call%d", g.decisions), Arguments: json.RawMessage(arguments)}}
+		e.Calls = modeltest.Calls([]tool.Call{{Name: name, ID: fmt.Sprintf("call%d", g.decisions), Arguments: json.RawMessage(arguments)}})
 		return emit(e)
 	}
 	switch g.decisions {
@@ -180,13 +201,15 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 			return fmt.Errorf("expected early report: %.300s", last.Content)
 		}
 		e.Delta = "Inspection complete. Waiting for verification."
-		return emit(e)
+		return call("swarm_wait", `{}`)
 	case 4:
 		if !strings.Contains(last.Content, "prerequisite verified") {
 			return fmt.Errorf("lost result during progress: %.240s", last.Content)
 		}
 		e.Delta = "Starting review."
-		return call("delegate", `{"tasks":[{"mode":"team","objective":"Review","from":1}]}`)
+		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:true,objective:"Review",from:1}];await tools.swarm({action:"delegate",tasks});await tools.swarm({action:"wait"});`})
+		e.Calls = []tool.Call{{Name: "codemode", ID: "review", Arguments: args}}
+		return emit(e)
 	case 5:
 		if !strings.Contains(last.Content, "completed") {
 			return fmt.Errorf("missing team report: %.240s", last.Content)
@@ -196,7 +219,7 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 		if !strings.Contains(last.Content, "cancelled") {
 			return fmt.Errorf("did not stop child: %.240s", last.Content)
 		}
-		return call("delegate", `{"tasks":[{"mode":"single","objective":"Handoff validation","from":4}]}`)
+		return call("delegate", `{"tasks":[{"objective":"Handoff validation","from":4}]}`)
 	default:
 		if !strings.Contains(last.Content, "checked") {
 			return fmt.Errorf("missing follow-up: %.240s", last.Content)
@@ -208,7 +231,7 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 
 func TestSwarm(t *testing.T) {
 	t.Run("direct answer", func(t *testing.T) { runSwarm(t, false, true) })
-	t.Run("native", func(t *testing.T) { runSwarm(t, false, false) })
+	t.Run("Code Mode", func(t *testing.T) { runSwarm(t, false, false) })
 	t.Run("inspect and resume a single failed child", func(t *testing.T) { runSwarm(t, true, false) })
 }
 
@@ -286,7 +309,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 		}
 	}
 	usage, err := store.TokenUsage(ctx, store.Session().ID)
-	if rows := service.Assignments(); recoverChild && (len(rows) != 1 || rows[0].Attempt != 2 || rows[0].Status != "completed") {
+	if rows := service.Assignments(); recoverChild && (len(rows) != 1 || rows[0].Attempt != 2 || rows[0].Title != "Continue A" || rows[0].Status != "completed") {
 		t.Fatal(rows)
 	}
 	if err != nil || usage.Input <= 40 || summary == nil || summary.Usage == nil || !usage.Equal(*summary.Usage) || (!recoverChild && !usage.CostPartial) {

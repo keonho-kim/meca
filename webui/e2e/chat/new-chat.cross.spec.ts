@@ -20,7 +20,9 @@ test('workspace selection enables the same empty chat without a new-chat click',
 }) => {
   await page.route('**/v1/command', async (route) => {
     if (!route.request().postDataJSON().listWorkspaces) return route.continue();
-    const response = await route.fetch();
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), accept: 'application/json' },
+    });
     const reply = await response.json();
     delete reply.workspaces.defaultId;
     await route.fulfill({ response, json: reply });
@@ -203,7 +205,7 @@ test('Swarm preserves parent progress and pending assignments across reload', as
   const log = board.getByRole('group', { name: '활동', exact: true });
   const receiving = log.getByRole('button').filter({ hasText: '응답 생성 중' });
   await expect(receiving).toContainText(/\d\s*(?:B|KiB)\b/);
-  const progress = page.getByText('Tests checked. Other checks are running.', { exact: true });
+  const progress = page.getByText('Parent received the route contract.', { exact: true });
   await expect(progress).toBeVisible();
   const follow = board.getByRole('button', { name: '최신 활동 따라가기' });
   await follow.click();

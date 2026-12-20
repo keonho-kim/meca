@@ -7,14 +7,19 @@ package context
 import (
 	"strings"
 	"testing"
-
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 )
 
 func TestSkillReadsPreserveExactInstructionsOnce(t *testing.T) {
-	read := modelapi.Message{ID: "skill_note", Role: "user", Content: "SKILL unique-instruction secret"}
-	for _, history := range [][]modelapi.Message{{read}, nil} {
-		request, err := Build(Input{System: "Policy", Messages: history, SkillReads: []modelapi.Message{read}, Redact: func(s string) string { return strings.ReplaceAll(s, "secret", "[redacted]") }, MaxBytes: 10000})
+	var p Projection
+	version := 0
+	input := Input{System: "Policy", SkillReads: []string{"SKILL unique-instruction secret"}, MaxBytes: 10000, Projection: &p, RedactionVersion: func() int { return version }, Redact: func(s string) string {
+		if version == 0 {
+			return s
+		}
+		return strings.ReplaceAll(s, "secret", "[redacted]")
+	}}
+	for version = 0; version < 2; version++ {
+		request, err := Build(input)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -22,7 +27,7 @@ func TestSkillReadsPreserveExactInstructionsOnce(t *testing.T) {
 		for _, m := range request.Messages {
 			text += m.Content
 		}
-		if strings.Count(text, "unique-instruction") != 1 || strings.Contains(text, "secret") {
+		if strings.Count(text, "unique-instruction") != 1 || strings.Contains(text, "secret") != (version == 0) {
 			t.Fatalf("context=%q", text)
 		}
 	}

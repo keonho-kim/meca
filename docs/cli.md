@@ -8,6 +8,8 @@ Run `meca --help` to see the available commands and options. Put the project pat
 | --- | --- |
 | `meca [path]`, `meca resume` | Start or resume a terminal conversation |
 | `--print`, `--mode json`, `--export`, `--diagnose` | Run non-interactive tasks |
+| `meca develop [--skill NAME] "keywords"` | Search local guides without a model |
+| `meca install`, `meca upgrade`, `meca uninstall` | Install, update or remove MECA |
 | `meca [path] --server` | Serve the API |
 | `--server --ui` | Serve the API and embedded WebUI |
 | `--server --external-host` | Use application models and tools |
@@ -63,8 +65,6 @@ meca develop --skill frontend "infinite scroll"
 meca develop --skill project:review "database"
 ```
 
-If a bundled executable fails integrity checks, stop MECA and inspect `~/.meca/runtime/`. Move the affected runtime directory out of that folder. MECA restores it from the installed binary on next use. If the executable itself is suspect, reinstall from a verified release.
-
 [Using and writing skills](skills.md)
 
 ## Installation, upgrade and removal
@@ -73,15 +73,20 @@ If a bundled executable fails integrity checks, stop MECA and inspect `~/.meca/r
 
 ```sh
 ./meca install
-./meca install --no-shell
-./meca install --ext browser --no-shell
+./meca install --ext browser
 ```
 
-Run one command as the account that will use MECA. The installer places the executable in `~/.local/bin`. Use `--no-shell` for unattended installation. The optional `--ext browser` prepares [browser tools](codemode.md#browser-tools). If browser setup fails, the base installation can still be present. Check `meca --help` before retrying.
+Run one command as the account that will use MECA. Installation puts `meca` in `~/.local/bin` and returns to the caller. If that directory is missing from PATH, MECA uses `SHELL` to register it in the startup files for zsh, bash, sh or dash.
+
+Open a new terminal to pick up the updated PATH. In a script or the current terminal, use `"$HOME/.local/bin/meca" --help` immediately. In a minimal environment, set `SHELL` to the path of a supported shell or include `$HOME/.local/bin` in PATH before installing.
+
+The optional `--ext browser` prepares [browser tools](codemode.md#browser-tools). If setup fails, check `meca --help` before retrying. The base installation may already be available.
+
+Installation checks the compiler and workerd under `~/.meca/runtime/`. See [runtime recovery](configuration.md#troubleshooting) if either fails to start.
 
 ### Upgrade
 
-Stop MECA and [back up your state](configuration.md#api-key-encryption-and-recovery) first.
+Check the [release notes](release-notes.md#installation-and-upgrade) for manual upgrade requirements. Stop MECA and [back up your state](configuration.md#api-key-encryption-and-recovery) first.
 
 ```sh
 meca upgrade
@@ -91,7 +96,7 @@ MECA selects the archive for the current platform, verifies the release, checks 
 
 For authenticated GitHub downloads, MECA checks `GH_TOKEN`, then `GITHUB_TOKEN`, then the signed-in `gh` account.
 
-The installer refreshes bundled prompts and skills, publishes the executable and migrates supported session databases. Schema 29 includes revisions for partial Swarm charges and the conversation board. Run `meca upgrade` before opening sessions that lack required revisions. For a manual upgrade, extract the matching archive and run `./meca install --no-shell --migrate-sessions`.
+The installer refreshes bundled prompts and skills, publishes the executable and migrates supported session databases. For a manual upgrade, [verify and extract the archive](releases.md#release-archives). From the extracted directory run `./meca install --migrate-sessions`.
 
 The session migration preserves the selected execution mode, titles and pins. Conflicting execution settings stop migration for the affected database. Keep its original files for recovery.
 

@@ -1,7 +1,7 @@
 // Purpose: Define the monochrome glass material through Astryx's public theme contract.
 // Pattern: Extension of the official neutral theme.
 // Usage: The build compiles this descriptor; HTML loads its CSS and main imports its module.
-// Related: webui/src/app/main.tsx, webui/src/app/styles/layout-theme.ts, webui/DESIGN.md.
+// Related: webui/src/app/main.tsx, webui/src/app/styles/layout-theme.ts, docs/development.md.
 
 import { defineTheme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';

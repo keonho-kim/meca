@@ -8,14 +8,14 @@ package serverapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/coder/websocket"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"google.golang.org/protobuf/encoding/protojson"
+	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
+	"google.golang.org/protobuf/proto"
 )
 
 type uiSubscription struct {
@@ -104,23 +104,21 @@ func (t *Transport) uiObserver(w http.ResponseWriter, r *http.Request) {
 		active[frame.ID] = uiSubscription{stopWatch, done}
 		go func() {
 			defer close(done)
-			send := func(messages []uiMessage) error {
+			send := func(batch *v1.ObserverBatch) error {
 				select {
 				case window <- struct{}{}:
 				case <-watchCtx.Done():
 					return watchCtx.Err()
 				}
-				encoded, err := json.Marshal(struct {
-					ID       string      `json:"id"`
-					Messages []uiMessage `json:"messages"`
-				}{frame.ID, messages})
+				batch.Id = frame.ID
+				encoded, err := proto.Marshal(batch)
 				if err != nil {
 					<-window
 					return err
 				}
 				write, release := context.WithTimeout(watchCtx, 15*time.Second)
 				defer release()
-				err = conn.Write(write, websocket.MessageText, encoded)
+				err = conn.Write(write, websocket.MessageBinary, encoded)
 				if err != nil {
 					cancel()
 				}
@@ -128,8 +126,7 @@ func (t *Transport) uiObserver(w http.ResponseWriter, r *http.Request) {
 			}
 			err := t.observeUI(watchCtx, target, send)
 			if err != nil && watchCtx.Err() == nil {
-				body, _ := protojson.Marshal(t.api.errorReply("", err).GetError())
-				if send([]uiMessage{{Event: "error", Payload: body}}) != nil {
+				if send(&v1.ObserverBatch{Error: t.api.errorReply("", err).GetError()}) != nil {
 					cancel()
 				}
 			}

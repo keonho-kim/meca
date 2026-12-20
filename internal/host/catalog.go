@@ -16,12 +16,8 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/identity"
 )
 
-func checkRegistration(v Registration) error {
-	body, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	if len(v.Key) > 128 || v.Key != "" && !connection.ValidExternalID(v.Key) || v.Protocol != Protocol || !connection.ValidExternalID(v.App) || !connection.ValidExternalID(v.Version) || len(v.Models) > 128 || len(v.Tools) > 128 || len(body) > 1<<20 {
+func checkRegistration(v Registration, size int) error {
+	if len(v.Key) > 128 || v.Key != "" && !connection.ValidExternalID(v.Key) || v.Protocol != Protocol || !connection.ValidExternalID(v.App) || !connection.ValidExternalID(v.Version) || len(v.Models) > 128 || len(v.Tools) > 128 || size > 1<<20 {
 		return fault.New(diag.InvalidArgument, diag.HostInvalid, "registration")
 	}
 	seen := map[string]bool{}
@@ -63,7 +59,7 @@ func checkParameters(fields []tool.Parameter, depth int) error {
 		if !connection.ValidExternalID(p.Name) || seen[p.Name] || p.Max < 0 || p.MaxBytes < 0 || p.MaxBytes > MaxEventBytes || len(p.Values) > 128 {
 			return fault.New(diag.InvalidArgument, diag.HostInvalid, "parameter")
 		}
-		if !slices.Contains([]tool.ParameterKind{tool.Text, tool.SingleLineText, tool.TextList, tool.LiteralPath, tool.ObjectList, tool.Integer}, p.Kind) {
+		if !slices.Contains([]tool.ParameterKind{tool.Text, tool.SingleLineText, tool.TextList, tool.LiteralPath, tool.ObjectList, tool.Integer, tool.Boolean}, p.Kind) {
 			return fault.New(diag.InvalidArgument, diag.HostInvalid, "parameter kind")
 		}
 		for _, value := range p.Values {

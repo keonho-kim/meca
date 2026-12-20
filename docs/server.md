@@ -59,6 +59,10 @@ Read the session ID from `state.session.id`. If no model is available, use `setM
 
 Set `workspaceId` for another workspace. The optional `id` correlates a reply with a command. Inspect `reply.error` as well as the transport status. A capacity error returns HTTP 429.
 
+### Encodings
+
+The command endpoint accepts `application/json` and `application/protobuf`. Send `Accept: application/protobuf` for a binary `Reply`. JSON is the default response. A client can negotiate these independently. The WebUI posts JSON commands and requests binary replies. Its cookie-authenticated `/v1/ui/events` socket carries binary `ObserverBatch` frames with a subscription ID and notifications, a file change or an error. An empty batch is a heartbeat. Subscription controls and acknowledgements use text frames.
+
 The [command](../api/meca/v1/control.proto), [reply](../api/meca/v1/state.proto) and [service](../api/meca/v1/service.proto) definitions specify the full contract. JSON uses lower camel case, decimal strings for 64-bit integers and Base64 for bytes.
 
 ### Execution mode
@@ -73,10 +77,9 @@ Send only changed execution settings for the target session. An idle conversatio
 - Set `swarmConcurrency` (1–16) while the resulting mode is Swarm. Send `language` separately.
 - The response contains the saved state. Session modes commit together in SQLite. The global limit commits separately in the configuration file. If the global write fails, the mode remains saved. Refresh state before retrying only the missing change.
 - `settings_changed` events with `preferences` provide the session mode flags and any updated global limit. Other settings events require a refresh.
-- `state.assignments` contains structured rows with `id`, `revision`, `status`, `time` (assignment time), `updated` (last change), `attempt` (starting at one), `mode`, `title` and optional `phase`, `tool`, `progress`, `author` and `notify`. The `title` contains the redacted parent objective, including Markdown and line breaks. Retain it when applying status revisions, which omit it. Phases include `model`, `tool`, `waiting` for a model slot, `dependency` and `memory`.
-- Apply `swarm_changed.assignmentUpdate` in cursor order. When `replace` is true, replace the visible assignments with `rows`. Preserve selection by ID across batches. Render the optional `author` and `notify` fields with the current progress message. The roster can grow beyond the concurrency setting as slots become available. Optional `sourceTask` points to a prior assignment by one-based board position. A handoff gets a new ID. A resumed assignment keeps its ID. Otherwise update the matching ID, ignore older or equal revisions and reload the session snapshot for an unknown row or skipped revision.
-- For a Swarm task, `commands` identifies a Single child by session ID and a Team member by `sessionID/peer`.
-- A Swarm parent uses one server task slot. Cancelling it also stops active children. Treat `canceling` as active. Wait for a terminal `taskStatus` before reading final `sessionUsage` so that child usage has settled.
+A Swarm parent uses one server task slot. Cancelling it also stops active children. Treat `canceling` as active. Wait for a terminal `taskStatus` before reading final usage. The `commands` operation identifies a Single child by session ID and a Team member by `sessionID/peer`.
+
+### Usage snapshots
 
 Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in `usage`. Totals include recorded child usage. During a task, use the latest `statistics.sessionUsage` for live conversation totals. It already includes this request. Replace previous values on each snapshot or update, including after reconnecting.
 
@@ -87,9 +90,31 @@ Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in
 
 ## Request state and restoration
 
+Keep `task.id` from the `start` reply. To check a task after reconnecting, send a command with that ID.
+
+```json
+{"taskStatus":{"taskId":"<returned-task-id>"}}
+```
+
+A completed answer has `task.status` set to `answered`. Verify `task.persistence` is `confirmed` before relying on the saved result. If persistence is uncertain, check the conversation and working files before repeating any action.
+
 Reuse the same `start.key` and unchanged input after a lost acknowledgement. Use `lookupRequest` to check admission before submitting again. Changing input requires a new key. Inspect uncertain changes before retrying a file mutation or a command.
 
 Closing the client leaves accepted tasks running. Selecting another conversation preserves explicitly kept processes in their original session. Use `closeSession` on the owning session to release them. Use `steer` to send additional text or paths to the current task. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
+
+### Swarm assignment updates
+
+Start with `state.assignments`. Apply `swarm_changed.assignmentUpdate` in cursor order using the [event schema](../api/meca/v1/events.proto).
+
+1. On `replace`, replace the entire roster with `rows`. Otherwise apply every row in one-based `slot` order. Append new rows in order.
+2. Match by stable `id`. Ignore older or equal revisions. Reload the snapshot for a revision gap or inconsistent slot. Preserve selection across batches.
+3. Keep the redacted objective in `title` when a status update omits it. Accept a new title on retry. Render `author` and `notify` with the current progress when present.
+
+The roster can exceed the concurrency limit as slots are reused. A resumed assignment keeps its ID and increments `attempt`. A handoff has a new ID and `sourceTask` points to the original board number.
+
+`time` records assignment and `updated` records the latest change. For each attempt, `queuedMs`, `launchedMs` and `finishedMs` are offsets from request start. A blocked assignment can finish without launching. The earliest launch measures time to first delegation.
+
+At completion, `recipients` counts participants who received instructions and `changedFiles` counts distinct observed paths. Verify the outcome separately from delivery.
 
 ## SSE
 
@@ -104,7 +129,12 @@ Use `workspace_id`, `session_id` or `task_id` to scope the stream. Track event I
 
 ## WebSocket
 
-With `--protocol socket`, connect to `/v1/socket` and send `{"authenticate":"<token>"}` as the first text frame within five seconds. Then send command or watch frames.
+With `--protocol socket`, connect to `/v1/socket` and authenticate within five seconds. The first frame selects the encoding for the connection.
+
+- **Binary** — encode `SocketFrame.authenticate` with Protobuf. Send binary `SocketFrame` messages and decode each binary response as a `Notification`.
+- **Text** — send `{"authenticate":"<token>"}` and use Protobuf JSON for all subsequent frames.
+
+Use the same encoding for commands, watches and replay. Reconnect to change encodings. Both paths enforce the same authentication and admission limits.
 
 ## gRPC, gRPC-Web and Connect
 

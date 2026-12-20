@@ -23,11 +23,17 @@ Enter a base URL without a generation path. Supply an API key if the provider re
 
 Search **Model ID** with parts of the ID in any order, such as `deepseek flash 1214`. In the terminal, press Right on **Model ID**, clear an existing value with Ctrl+U, then use Up and Down to highlight a match and Tab to select it. In the WebUI, clear the current selection and type into the field.
 
+### Routing and reasoning
+
 For OpenRouter, choose **Mode** above **Model ID**. In the terminal use Left and Right. **Standard (Balanced)** uses the default route. **Fastest (Nitro)** prioritizes throughput. **Cheapest (Floor)** prioritizes price. MECA saves the model ID with `:nitro` or `:floor` for these priorities. [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) describes how endpoints are selected.
+
+Routing and reasoning are separate. Leaving the reasoning effort unset on OpenAI lets the provider choose its default. **Fold thinking** only changes the display. A model can use reasoning tokens even when no reasoning text appears.
+
+### Local models
 
 For Unsloth Studio, start Studio and enter its API key when authentication is enabled. Select the exact serving ID from `/v1/models`, including the quantization suffix when present. MECA uses the active context length when available, then the advertised maximum or native window. Loading and hardware settings belong to Studio.
 
-Tool use requires native tool calling. Images require image input support. Reasoning controls depend on the selected model and provider. Folding Thinking in the terminal only changes its display.
+Tool use requires native tool calling. Images require image input support. Reasoning controls depend on the selected model and provider.
 
 To use a registered application's model, follow [external host setup](host.md#model-selection-and-request-context).
 
@@ -90,7 +96,7 @@ All agent sessions in a MECA process share four slots for preparing and sending 
 
 Use `[compaction]` for summarization and `[diagnostics]` for connection checks. Keep the token window, working-context bytes and process memory budget separate when tuning large tasks.
 
-Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The default is 512 MiB. For example, run `MECA_MEMORY_BUDGET_MIB=1024 meca` to allow more simultaneous work. [Resource ownership](../SYSTEM.md#resource-ownership) explains which memory this covers.
+Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The default is 512 MiB. The budget limits reservations. [Reported RSS](usage.md#reading-the-counters) measures resident memory and can differ from it. One eighth stays available for completing operations. Each Code Mode script reserves a 64 MiB isolate budget. MECA uses sampled worker startup RSS to leave room for native allocations during concurrent work. A request can wait for in-flight reservations to return. If retained context alone prevents admission, reduce the working set or raise the budget. For example, run `MECA_MEMORY_BUDGET_MIB=1024 meca` to allow more simultaneous work.
 
 ## Local state
 
@@ -98,6 +104,7 @@ Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The defau
 | --- | --- |
 | `config.toml` | Language, default model, role inference, loop/compaction budgets and TUI preferences |
 | `prompts/single/`, `prompts/team/`, `prompts/swarm/` | Each profile owns `system.md` and `compaction.md`. Swarm uses its own parent profile and loads Single or Team for each child. |
+| `runtime/` | Private executables for TypeScript, workerd, ripgrep, ast-grep and RTK OSS |
 | `sessions/` | Project conversations, private workers and disposable project metadata snapshots |
 | `credentials.db` | Encrypted provider credentials and MCP secrets |
 | `credential-keys/keys.db` | Versioned encryption keys |
@@ -121,6 +128,7 @@ See [upgrade and cancellation](cli.md#upgrade) before replacing the executable o
 
 ## Troubleshooting
 
+- **Bundled runtime unavailable** — Check the [platform requirements](releases.md#release-archives) and write and execute access under `~/.meca/runtime/`. For a failed integrity check, stop MECA and move the affected runtime directory aside. A verified MECA binary restores missing tools on demand.
 - **Model unavailable** — Run `meca --diagnose`. Check the endpoint, model ID and credentials.
 - **MCP connection failed** — Check the executable or URL and authentication. Reconnect after a transport failure. Inspect any partial effects before retrying.
 - **Storage error** — Check ownership, permissions and disk space. Preserve the original files before attempting recovery.

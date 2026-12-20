@@ -78,7 +78,7 @@ func TestBrowserScreenshotDeliveredOnce(t *testing.T) {
 		shot,
 	}}}
 	s.acknowledgeObservations(len(s.context.messages))
-	if m := s.context.messages[2]; len(m.Images) != 0 || m.TransientObservation || m.Content != `{"read":true,"saved_outputs":["history.read('7').content"]}` {
+	if m := s.context.messages[2]; len(m.Images) != 0 || m.TransientObservation || m.Content != `{"read":true,"saved_outputs":["await tools.history({action:'read',ref:'r7'})"]}` {
 		t.Fatal("delivered browser screenshot still occupies model context")
 	}
 	if len(s.context.messages[0].Images) != 1 || len(s.context.messages[1].Images) != 1 {
@@ -88,8 +88,8 @@ func TestBrowserScreenshotDeliveredOnce(t *testing.T) {
 
 func TestSelectedFindingsSurviveFollowupCalls(t *testing.T) {
 	g := &generator{replies: []string{
-		codeCall(`const page=await tools.browser({action:"text"}); return page.content?.split(" ")[0]`),
-		codeCall(`const page=await tools.browser({action:"text"}); console.log(page.content)`),
+		codeCall(`const {value}=await tools.browser({action:"text"}); return value.text?.split(" ")[0]`),
+		codeCall(`const {value}=await tools.browser({action:"text"}); console.log(value.text)`),
 		codeCall(`await tools.browser({action:"close"})`),
 		"done",
 	}}

@@ -38,7 +38,7 @@ func TestSkillMentionReadBeforeFirstModelRequest(t *testing.T) {
 	_, err := r.Run(context.Background(), "Use #review", func(e runrecord.Event) error {
 		if e.Skill != nil {
 			reads++
-			if len(j.messages) < 2 || len(j.events) == 0 {
+			if len(j.events) == 0 || j.events[len(j.events)-1].Kind != "skill_loaded" || !strings.Contains(string(j.events[len(j.events)-1].Output), "Read-me-exactly") || len(e.Output) != 0 {
 				t.Fatal("read published before commit")
 			}
 		}

@@ -1,6 +1,6 @@
 // Purpose: Reject oversized logical or escaped requests before staging attachments without blocking input.
 // Pattern: Weak immutable preflight cache with cooperative, cancellable large-text scanning.
-// Usage: Composer and submission use asynchronous admission; boundary tests also exercise the pure path.
+// Usage: Composer and submission share one admission check before uploads.
 // Related: webui/src/pages/workspace/model/input-usage.ts, webui/src/shared/lib/scheduling/index.ts.
 import { inputBytes } from '@/pages/workspace/model/input-usage';
 import type { Input } from '@/pages/workspace/model/types';
@@ -49,39 +49,25 @@ function textBudget(input: Input, capabilities: CapabilitiesJson) {
   });
   return command - new TextEncoder().encode(envelope).length;
 }
-export function checkSubmissionLimits(input: Input, capabilities: CapabilitiesJson) {
-  const limit = textBudget(input, capabilities),
-    base = inputBytes(input),
-    known = wireSizes.get(input);
-  if (known !== undefined) {
-    if (known > limit) throw failure('input_limit');
-    return;
-  }
-  let bytes = base;
-  for (const extra of escapedChunks(input.text)) {
-    bytes = base + extra;
-    if (bytes > limit) throw failure('input_limit');
-  }
-  wireSizes.set(input, bytes);
-}
 export async function admitSubmission(
   input: Input,
   capabilities: CapabilitiesJson,
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted();
-  if (input.text.length < 65536 || wireSizes.has(input)) {
-    checkSubmissionLimits(input, capabilities);
+  const limit = textBudget(input, capabilities);
+  const known = wireSizes.get(input);
+  if (known !== undefined) {
+    if (known > limit) throw failure('input_limit');
     return;
   }
-  const limit = textBudget(input, capabilities),
-    base = inputBytes(input);
-  let bytes = base,
-    deadline = performance.now() + 4;
+  const base = inputBytes(input);
+  let bytes = base;
+  let deadline = input.text.length >= 65536 ? performance.now() + 4 : undefined;
   for (const extra of escapedChunks(input.text)) {
     bytes = base + extra;
     if (bytes > limit) throw failure('input_limit');
-    if (performance.now() >= deadline) {
+    if (deadline !== undefined && performance.now() >= deadline) {
       await yieldToInput(signal);
       deadline = performance.now() + 4;
     }

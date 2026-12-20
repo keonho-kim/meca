@@ -50,42 +50,68 @@ func (b *batch) publishBatch() {
 	s := c.service
 	s.mu.Lock()
 	rows := s.assignments
+	update := work.AssignmentUpdate{Replace: len(rows) == 0}
+	if c.base.AssignmentsChanged != nil {
+		update.Rows = make([]work.Assignment, 0, len(b.Tasks))
+	}
 	batchID := rand.Text()
-	at := time.Now().Format("15:04:05")
+	now := time.Now()
+	at := now.Format("15:04:05")
 	for i := range b.Tasks {
 		t := &b.Tasks[i]
 		if t.slot < 0 {
 			t.slot = len(rows)
 			title := c.base.Vault.Redact(t.Objective)
-			rows = append(rows, work.Assignment{ID: batchID + "-" + strconv.Itoa(t.slot+1), Time: at, Mode: t.Mode, Title: title})
+			rows = append(rows, work.Assignment{Slot: uint32(t.slot + 1), ID: batchID + "-" + strconv.Itoa(t.slot+1), Time: at, Mode: t.Mode, Title: title})
 			c.jobs = append(c.jobs, job{session: t.Session, objective: title, key: t.key, mode: t.Mode})
 		}
 		j := &c.jobs[t.slot]
+		if j.key != t.key || j.objective != t.Objective {
+			j.key, j.objective = t.key, c.base.Vault.Redact(t.Objective)
+			rows[t.slot].Title = j.objective
+		}
+		if t.From > 0 {
+			// Another batch can retry the source while this task waits for a lease.
+			prior := c.jobs[t.From-1].report
+			t.input = &prior
+		}
 		j.task = *t
 		j.directory = t.Directory
 		j.status = "queued"
 		j.predecessor = -1
-		if t.After > 0 {
-			j.predecessor = b.Tasks[t.After-1].slot
+		if pos := max(t.After, t.AfterReport); pos > 0 {
+			j.predecessor = b.Tasks[pos-1].slot
+			if t.AfterReport > 0 {
+				source := &c.jobs[j.predecessor].task
+				source.recipients = append(source.recipients, t.slot+1)
+			}
 		}
-		c.pending++
+		c.activeSlots = append(c.activeSlots, t.slot)
 		row := &rows[t.slot]
-		if t.From != 0 {
-			row.SourceTask = uint32(t.From)
-		}
+		row.SourceTask = uint32(t.From)
 		row.Revision++
 		row.Attempt++
+		row.QueuedMillis = c.base.Meter.ElapsedMillis(now)
+		row.LaunchedMillis, row.FinishedMillis = nil, nil
+		row.Recipients, row.ChangedFiles = 0, 0
+		if c.base.Board.Shared() {
+			c.base.Board.Group.Queue(t.slot + 1)
+		}
 		row.Updated = at
 		row.Author, row.Notify = "", ""
 		row.Status, row.Phase, row.Tool, row.Progress = "queued", "", "", ""
-		if t.After > 0 {
+		if j.predecessor >= 0 {
 			row.Phase = "dependency"
 		}
+		if update.Rows != nil {
+			update.Rows = append(update.Rows, *row)
+		}
 	}
+	slices.Sort(c.activeSlots)
 	s.assignments = rows
 	s.mu.Unlock()
 	if send := b.owner.base.AssignmentsChanged; send != nil {
-		send(work.AssignmentUpdate{Replace: true, Rows: slices.Clone(rows)})
+		send(update)
 	}
 }
 
@@ -93,16 +119,16 @@ func (c *coordinator) phase(i int, phase, tool, progress string) {
 	// Serialize notices without holding the service lock across callbacks.
 	c.publishing.Lock()
 	defer c.publishing.Unlock()
-	c.publishPhase(i, phase, tool, progress, "", "")
+	c.publishPhase(i, phase, tool, progress, "", "", nil)
 }
 
 func (c *coordinator) progress(i int, author, title, notify string) {
 	c.publishing.Lock()
 	defer c.publishing.Unlock()
-	c.publishPhase(i, "progress", "", title, author, notify)
+	c.publishPhase(i, "progress", "", title, author, notify, nil)
 }
 
-func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify string) {
+func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify string, result *report) {
 	if phase == "model" || phase == "receiving" {
 		if c.receiving == nil {
 			c.receiving = make(map[int]time.Time)
@@ -118,8 +144,15 @@ func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify 
 	switch phase {
 	case "completed", "blocked", "failed", "cancelled", "running":
 		row.Status = phase
+		elapsed := c.base.Meter.ElapsedMillis(time.Now())
+		if result != nil {
+			row.FinishedMillis = &elapsed
+			row.Recipients, row.ChangedFiles = uint32(len(result.Received)), uint32(len(result.Paths))
+		} else if row.LaunchedMillis == nil {
+			row.LaunchedMillis = &elapsed
+		}
 		if progress != "" {
-			row.Notify = ""
+			row.Author, row.Notify = "", ""
 			row.Progress = progress
 		}
 		row.Phase, row.Tool = "", ""
@@ -135,7 +168,7 @@ func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify 
 	row.Revision++
 	row.Updated = time.Now().Format("15:04:05")
 	updated := *row
-	// The immutable parent objective travels once per batch or full snapshot.
+	// Only admission and retry carry the full current objective.
 	updated.Title = ""
 	s.mu.Unlock()
 	if send := c.base.AssignmentsChanged; send != nil {

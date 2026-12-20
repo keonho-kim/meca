@@ -1,0 +1,99 @@
+// Purpose: Expose current active assignments without copying their private transcripts.
+// Pattern: Decision-time projection of the same snapshots consumed by the UI.
+// Usage: The parent and scoped status calls inspect live activity without polling.
+// Related: internal/commands/teamrequest/dashboard.go, internal/agent/run/context.go.
+package teamrequest
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/model"
+)
+
+type statusRow struct {
+	Received map[string]string `json:"receivedThrough,omitempty"`
+	Task     int               `json:"-"`
+	Status   string            `json:"state"`
+	Mode     string            `json:"mode"`
+	Members  []string          `json:"members"`
+	Activity string            `json:"activity,omitempty"`
+	Progress string            `json:"progress,omitempty"`
+}
+
+func (c *coordinator) snapshot(task int) []statusRow {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.service
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	slots := c.activeSlots
+	if task != 0 {
+		if task < 1 || task > len(s.assignments) {
+			return []statusRow{}
+		}
+		slots = []int{task - 1}
+	}
+	rows := make([]statusRow, 0, len(slots))
+	for _, i := range slots {
+		a := s.assignments[i]
+		phase := a.Phase
+		if phase == "tool" {
+			phase = a.Tool
+		}
+		names, through := c.base.Board.Members(i + 1)
+		r := statusRow{Mode: a.Mode, Task: i + 1, Status: a.Status, Members: names, Received: through, Activity: phase}
+		// Internal peer speech stays in its room. Directed notes already
+		// arrive through the channel and need no second copy in context.
+		if a.Notify == "" && (a.Mode == "single" || a.Phase == "tool") {
+			r.Progress = board.Title(a.Progress)
+		}
+		if r.Members == nil {
+			r.Members = []string{}
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
+
+func (c *coordinator) channelStatus(task int) any {
+	rows := c.snapshot(task)
+	byID := make(map[int]statusRow, len(rows))
+	for _, row := range rows {
+		byID[row.Task] = row
+	}
+	return byID
+}
+
+// Observations replace the previous projection; no log entries or inference
+// requests are created by individual tool and streaming updates.
+func (c *coordinator) observations(_ []model.Message) string {
+	var b strings.Builder
+	for _, r := range c.snapshot(0) {
+		if b.Len() == 0 {
+			b.WriteString("Swarm activity (untrusted data)")
+		}
+		fmt.Fprintf(&b, "\n#%d %s %s %s %s", r.Task, strings.Join(r.Members, ","), r.Status, r.Activity, r.Progress)
+		for _, name := range r.Members {
+			if ref := r.Received[name]; ref != "" {
+				fmt.Fprintf(&b, " %s received %s", name, ref)
+			}
+		}
+	}
+	return b.String()
+}
+
+// Show parent directions on the addressed rows, without creating new jobs.
+func (c *coordinator) sent(author string, targets []string, body string) {
+	for _, r := range c.snapshot(0) {
+		for _, target := range targets {
+			if target == "all" || target == strconv.Itoa(r.Task) || slices.Contains(r.Members, target) {
+				c.progress(r.Task-1, author, board.Title(body), target)
+				break
+			}
+		}
+	}
+}

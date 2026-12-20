@@ -1,17 +1,17 @@
 // Purpose: Project committed execution facts into compact public observations without I/O.
 // Pattern: Pure operation-to-message transformation.
 // Usage: Peer.observe applies deduplication and commits the returned observation.
-// Related: internal/agent/team/observations.go, internal/agent/team/channel/message.go.
+// Related: internal/agent/team/observations.go, internal/agent/channel/message.go.
 package team
 
 import (
 	"fmt"
 	"path/filepath"
-	"strconv"
+
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
@@ -61,8 +61,8 @@ func operationObservation(member, projectRoot string, event runrecord.Event) cha
 			text.WriteString("\n" + detail)
 		}
 	}
-	if event.Reference != nil && op.Process != nil && !toolapi.CommandActive(op.Process.Status) {
-		text.WriteString("\nShared result: history.list({author:" + strconv.Quote(member) + "}).items")
+	if event.Reference != nil && event.Reference.Shared != "" {
+		text.WriteString("\nResult: const {status, value} = await tools.history({action:'read',ref:'" + event.Reference.Shared + "'})")
 	}
 	passive := len(paths) == 0 && op.Failure == nil && op.Status == "tool_succeeded"
 	if process := op.Process; process != nil && !toolapi.CommandActive(process.Status) && (process.Status != "exited" || process.ExitCode != 0) {

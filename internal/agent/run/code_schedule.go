@@ -12,7 +12,7 @@ import (
 
 func (d *codeDispatcher) start() (bool, error) {
 	s := d.execution
-	calls, active := codeCalls(d.pending), codeCalls(d.active)
+	calls, active := planCalls(d.pending, d.active)
 	plan, err := s.planWave(d.ctx, active, calls)
 	if err != nil {
 		return false, err
@@ -86,4 +86,18 @@ func (d *codeDispatcher) start() (bool, error) {
 		})
 	}
 	return true, nil
+}
+
+// Keep active and pending views in a single bounded allocation.
+// Durable event pointers can outlive this wave, so never reuse its storage.
+func planCalls(pending, active []*codeTask) ([]validatedCall, []validatedCall) {
+	n := min(len(pending), maxParallelTools-len(active))
+	buf := make([]validatedCall, n+len(active))
+	for i, t := range pending[:n] {
+		buf[i] = t.call
+	}
+	for i, t := range active {
+		buf[n+i] = t.call
+	}
+	return buf[:n:n], buf[n:]
 }

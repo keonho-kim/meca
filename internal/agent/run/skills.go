@@ -1,15 +1,15 @@
-// Purpose: Read explicit user skill mentions and retain ordinary read results for this request's context.
+// Purpose: Activate explicit user skills before the next model decision.
 // Pattern: Request input and result handling.
 // Usage: Initial input, steering and committed tool outcomes use the same reader and journal.
-// Related: internal/skills/instruction/document.go, internal/agent/run/action_result.go, internal/agent/context/skill_reads.go.
+// Related: internal/skills/instruction/document.go, internal/agent/run/action_result.go, internal/agent/run/skill_retention.go.
 package run
 
 import (
 	"context"
-	"crypto/rand"
 	"time"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/redaction"
+
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -61,29 +61,27 @@ func (s *execution) readMentions(ctx context.Context, text string) error {
 }
 
 func (s *execution) saveSkillRead(ctx context.Context, doc instruction.Document) error {
-	if version := s.context.guidance.index["skill:"+doc.ID].revision; version == doc.Revision {
+	g := &s.context.guidance
+	if g.active(&doc) {
 		return nil
 	}
 	body, err := doc.ModelContent()
 	if err != nil {
 		return err
 	}
-	content := "Explicitly requested skill instructions:\n" + string(body)
-	message := modelapi.Message{ID: "skill_" + rand.Text(), Role: "system", Content: content}
-	message.Content = s.runner.Redact(message.Content)
-	if err := s.checkInstruction("skill:"+doc.ID, "", message.ContextBytes()); err != nil {
+	body, err = redaction.RedactJSON(body, s.runner.Redact)
+	if err != nil {
 		return err
 	}
-	event := runrecord.Event{Presentation: s.order.Next(), Kind: "skill_loaded", Skill: skillReadMetadata(doc), Text: "Read skill " + doc.Name}
-	event.OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)
-	if err := s.save(ctx, message, event); err != nil {
+	text, err := g.prepare(&doc, body)
+	if err != nil {
 		return err
 	}
-	if err := s.retainSkillRead(doc, s.context.messages[len(s.context.messages)-1]); err != nil {
+	event := runrecord.Event{Presentation: s.order.Next(), Kind: "skill_loaded", Skill: skillReadMetadata(doc), Text: "Read skill " + doc.Name, OccurredAt: time.Now().UTC().Format(time.RFC3339Nano), Output: body}
+	if err := s.record(ctx, event); err != nil {
 		return err
 	}
-	if err := s.emit(event); err != nil {
-		return err
-	}
-	return nil
+	g.activate(&doc, text)
+	event.Output = nil
+	return s.emit(event)
 }

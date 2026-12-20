@@ -1,15 +1,15 @@
 // Purpose: Verify inbox admission drains a partial cached page through the latest user request.
 // Pattern: Receive cursor regression test.
 // Usage: go test ./internal/agent/team -run TestPublicHistoryInbox.
-// Related: internal/agent/team/inbox.go, internal/agent/team/channel/history.go.
+// Related: internal/agent/team/inbox.go, internal/agent/channel/history.go.
 package team
 
 import (
 	"context"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/media"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 

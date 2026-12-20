@@ -1,7 +1,7 @@
 // Purpose: Preserve public collaboration references and self-reported work without copying message bodies.
 // Pattern: Immutable event metadata.
 // Usage: Team publication creates metadata; SQLite and terminal projections restore the same values.
-// Related: internal/agent/record/events.go, internal/agent/team/channel/message.go.
+// Related: internal/agent/record/events.go, internal/agent/channel/message.go.
 package record
 
 import (

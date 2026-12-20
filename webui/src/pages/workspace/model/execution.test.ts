@@ -5,17 +5,15 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test';
 import type { CommandJson, ReplyJson } from '@/shared/api';
 import * as api from '@/shared/api';
-import { queries as cache, commandResult, parseReply } from '@/shared/api';
+import { queries as cache } from '@/shared/api';
 
-const invoke = spyOn(api, 'call');
+const taskApi: { call(workspace: string, command: CommandJson): Promise<ReplyJson> } = api;
+const invoke = spyOn(taskApi, 'call');
 afterAll(() => invoke.mockRestore());
 const { useWorkspaceStore, emptyInput, targetKey } = await import('@/pages/workspace/model/store');
-const { startRequest, clearPending, awaitSubmission } = await import(
-  '@/pages/workspace/model/submission'
-);
-const { completed, clearFollowups, queueEditing } = await import(
-  '@/pages/workspace/model/followups'
-);
+const { startRequest, awaitSubmission } = await import('@/pages/workspace/model/submission');
+const { completed, queueEditing } = await import('@/pages/workspace/model/followups');
+const { forgetConversation } = await import('@/pages/workspace/model/deletion');
 const { ApiError } = await import('@/shared/lib/errors');
 const target = { workspace: 'project', session: 'conversation' };
 const input = (text: string) => ({ ...emptyInput(), text });
@@ -23,14 +21,15 @@ function deferred<T>() {
   return Promise.withResolvers<T>();
 }
 function respond(handle: (command: CommandJson) => Promise<ReplyJson>) {
-  invoke.mockImplementation(async (_workspace, command) =>
-    parseReply(await handle(command), commandResult(command))
-  );
+  invoke.mockImplementation(async (_workspace, command) => {
+    const { task } = await handle(command);
+    if (!task) throw new Error('Expected a task reply');
+    return { task };
+  });
 }
 beforeEach(() => {
   cache.clear();
-  clearPending();
-  clearFollowups();
+  forgetConversation(target);
   invoke.mockReset();
   useWorkspaceStore.setState({
     selection: target,
@@ -149,8 +148,7 @@ test('image retention is bounded across unsent conversations', () => {
   expect(useWorkspaceStore.getState().inputs[targetKey(other)]).toBeUndefined();
 });
 
-test('conversation deletion releases its cached bodies and drafts without clearing another conversation', async () => {
-  const { forgetConversation } = await import('@/pages/workspace/model/deletion');
+test('conversation deletion releases its cached bodies and drafts without clearing another conversation', () => {
   cache.setQueryData(['history', target.workspace, target.session, '0'], { body: 'private body' });
   cache.setQueryData(['history', target.workspace, 'other', '0'], { body: 'keep body' });
   useWorkspaceStore.getState().patchInput(target, { text: 'unsent' });

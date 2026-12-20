@@ -75,6 +75,8 @@ func (p Parameter) Expected() string {
 		return choices.String()
 	}
 	switch p.Kind {
+	case Boolean:
+		return "boolean"
 	case Integer:
 		return fmt.Sprintf("integer %d..%d", p.Min, p.Max)
 	case ObjectList, TextList, IntegerList:

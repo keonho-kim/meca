@@ -74,7 +74,7 @@ func (op *inspection) Execute(ctx context.Context) (tool.Result, error) {
 		for i := range page.Entries {
 			page.Entries[i].Name = op.executor.redact(page.Entries[i].Name)
 		}
-		body := map[string]any{"status": status, "items": page.Entries, "next_cursor": ""}
+		body := map[string]any{"path": op.executor.redact(in.Path), "status": status, "items": page.Entries, "next_cursor": ""}
 		if page.More {
 			body["next_cursor"] = observation.FileCursor{Revision: page.Revision, Offset: cursor.Offset + int64(limit)}.Encode()
 		}

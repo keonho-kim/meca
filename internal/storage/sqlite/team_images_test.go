@@ -8,9 +8,9 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
 )
 
 func TestTeamUserImagesUsePublicOwnerAndPinUnreadInput(t *testing.T) {

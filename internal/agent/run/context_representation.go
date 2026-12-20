@@ -15,14 +15,14 @@ import (
 
 func (s *execution) representToolResult(ctx context.Context) func(string) string {
 	if s.context.toolRepresentation == nil {
-		counter, ok := s.runner.Generator.(representation.TokenComparer)
-		if !ok {
-			return nil
+		var counter representation.TokenComparer
+		if g, ok := s.runner.Generator.(interface {
+			representation.TokenComparer
+			TokenComparisonEnabled() bool
+		}); ok && g.TokenComparisonEnabled() {
+			counter = g
 		}
 		s.context.toolRepresentation = representation.NewSelector(s.runner.Model, counter)
-		if s.context.toolRepresentation == nil {
-			return nil
-		}
 	}
 	return func(source string) string {
 		started := time.Now()
@@ -34,6 +34,9 @@ func (s *execution) representToolResult(ctx context.Context) func(string) string
 				diagnostics.Log(ctx, diag.ContextRepresented, "operation", "lossless_context", "status", "adopted", "input_tokens", selected.After, "input_source", "tokenizer", "count", selected.Before-selected.After, "bytes", len(selected.Content), "duration_ms", time.Since(started).Milliseconds())
 			}
 		}
-		return selected.Content
+		if selected.Content != source {
+			return s.runner.Redact(selected.Content)
+		}
+		return source
 	}
 }

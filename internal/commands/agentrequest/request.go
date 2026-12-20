@@ -7,7 +7,7 @@ package agentrequest
 import (
 	"context"
 
-	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
@@ -43,7 +43,7 @@ type Runtime struct {
 }
 
 type Options struct {
-	Board              *board.Client
+	Board              *channel.Client
 	WorkDirectory      string
 	Meter              *usage.Request
 	EncodingBudget     run.EncodingBudget

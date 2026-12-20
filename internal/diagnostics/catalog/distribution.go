@@ -12,7 +12,7 @@ const (
 	DistributionServerRequired  Message = "server is unavailable in this terminal build"
 	MecaHelpCommon              Message = "MECA\nUsage: meca [path] [--print|--mode json] [--session ID] [prompt]\n       meca --session ID --export\n       meca --diagnose"
 	MecaHelpServer              Message = "       meca [path] --server [--ui] [--external-host] [--protocol sse|socket|grpc] [--listen IP:port]\n            [--session ID] [--concurrency N] [--token-file PATH] [--tls-cert PATH --tls-key PATH]\n            [--allow-host host:port] [--allow-origin http(s)://host:port]"
-	MecaHelpMaintenance         Message = "       meca install [--no-shell] [--migrate-sessions] [--ext browser]\n       meca upgrade\n       meca uninstall\n       meca develop [--skill NAME] \"keywords\" (search installed development guides)"
+	MecaHelpMaintenance         Message = "       meca install [--migrate-sessions] [--ext browser]\n       meca upgrade\n       meca uninstall\n       meca develop [--skill NAME] \"keywords\" (search installed development guides)"
 	UpgradeCheckingDistribution Message = "MECA 최신 릴리스를 확인합니다…"
 	UpgradeDistributionCurrent  Message = "이미 최신 릴리스입니다: %s"
 	UpgradeDistributionComplete Message = "MECA 업데이트 완료: %s"

@@ -4,6 +4,15 @@
 // Related: internal/diagnostics/catalog/codes.go, internal/diagnostics/fault/tool.go.
 package catalog
 
+// IsCoordination identifies rejected effects which require a current decision.
+func IsCoordination(code string) bool {
+	switch code {
+	case TeamWorkConflict, StaleTarget, InstructionChanged, TeamFeedbackPending:
+		return true
+	}
+	return false
+}
+
 func Semantic(code string) string {
 	switch code {
 	case StorageBusy:

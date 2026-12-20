@@ -5,11 +5,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mutateFile } from '@/pages/workspace/model/file-mutations';
 import { refreshReferences, selectReference } from '@/pages/workspace/model/file-references';
-import {
-  cancelReferenceTarget,
-  cancelSelections,
-  waitSelections,
-} from '@/pages/workspace/model/reference-queue';
+import { cancelReferenceTarget, waitSelections } from '@/pages/workspace/model/reference-queue';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
 import type { CommandJson } from '@/shared/api';
 
@@ -35,7 +31,7 @@ function respond(run: (command: CommandJson) => Response | Promise<Response>) {
   );
 }
 afterEach(() => {
-  cancelSelections();
+  cancelReferenceTarget(target);
   globalThis.fetch = originalFetch;
   useWorkspaceStore.setState(originalState);
 });

@@ -5,9 +5,9 @@
 import { expect, test } from 'bun:test';
 import { TestSocket as Connection, settleStream, streamFetch } from '#test/event-stream';
 import { observe } from '@/pages/workspace/api/events';
-import { clearFollowups } from '@/pages/workspace/model/followups';
+import { forgetConversation } from '@/pages/workspace/model/deletion';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
-import { awaitSubmission, clearPending } from '@/pages/workspace/model/submission';
+import { awaitSubmission } from '@/pages/workspace/model/submission';
 import type { EventJson, SnapshotJson } from '@/shared/api';
 import { queries } from '@/shared/api';
 
@@ -71,8 +71,6 @@ test('stale completions cannot start queued work or invalidate freshly loaded hi
   let dispose: (() => void) | undefined;
   try {
     queries.clear();
-    clearFollowups();
-    clearPending();
     useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), selection: target }, true);
     globalThis.WebSocket = Connection as unknown as typeof WebSocket;
     globalThis.fetch = streamFetch(async (_url, options) => {
@@ -135,8 +133,7 @@ test('stale completions cannot start queued work or invalidate freshly loaded hi
     expect(queries.getQueryState(history)?.isInvalidated).toBe(false);
   } finally {
     dispose?.();
-    clearFollowups();
-    clearPending();
+    forgetConversation(target);
     queries.clear();
     globalThis.fetch = original.fetch;
     globalThis.WebSocket = original.WebSocket;

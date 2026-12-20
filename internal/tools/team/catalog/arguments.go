@@ -48,7 +48,7 @@ func Parse(call toolapi.Call) (Arguments, error) {
 		input.After, err = strconv.ParseInt(input.Cursor, 10, 64)
 		if err != nil || input.After <= 0 {
 			var issues toolapi.ArgumentError
-			issues.Add("cursor", "the next_cursor of the preceding messages page", "invalid")
+			issues.Add("cursor", "the value.nextCursor of the preceding messages page", "invalid")
 			return Arguments{}, issues.Err()
 		}
 	}

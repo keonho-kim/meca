@@ -22,6 +22,8 @@ type representationGenerator struct {
 	comparisons   int
 }
 
+func (g *representationGenerator) TokenComparisonEnabled() bool { return true }
+
 func (g *representationGenerator) CompareTextTokens(ctx context.Context, model, before, after string) (int, int, error) {
 	g.comparisons++
 	if !representation.Equivalent(before, after) {
@@ -32,7 +34,7 @@ func (g *representationGenerator) CompareTextTokens(ctx context.Context, model, 
 
 func TestContextRepresentationFailureStopsRemainingRun(t *testing.T) {
 	g := &representationGenerator{err: errors.New("offline tokenizer")}
-	s := &execution{runner: Runner{Model: "ternary-bonsai-2.5-27b", Generator: g}}
+	s := &execution{runner: Runner{Model: "test-model", Generator: g}}
 	text, _ := json.Marshal(strings.Repeat("<Panel>value</Panel>", 100))
 	source := `{"status":"completed","result":` + string(text) + `}`
 	for range 3 {
@@ -48,9 +50,9 @@ func TestContextRepresentationFailureStopsRemainingRun(t *testing.T) {
 func TestContextRepresentationAdoptionAndOriginalPreservation(t *testing.T) {
 	output, _ := json.Marshal(map[string]any{"Status": "exited", "ExitCode": 0, "Stdout": strings.Repeat("<Panel a={x && y}>passed</Panel>\n", 200), "Stderr": "", "Truncated": false})
 	value := string(output)
-	for _, mode := range []string{"smaller", "larger", "error", "unverified model"} {
+	for _, mode := range []string{"smaller", "larger", "error", "local"} {
 		t.Run(mode, func(t *testing.T) {
-			base := &generator{replies: []string{codeCall(`return await tools.inspect_fixture({path:"a"});`), "done"}}
+			base := &generator{replies: []string{codeCall(`return (await tools.inspect_fixture({path:"a"})).value;`), "done"}}
 			g := &representationGenerator{generator: base, before: 1000, after: 500}
 			if mode == "larger" {
 				g.after = 1100
@@ -60,9 +62,10 @@ func TestContextRepresentationAdoptionAndOriginalPreservation(t *testing.T) {
 			}
 			j := &journal{}
 			r := fixture(base, &executor{outcomes: []toolapi.Result{{Content: []byte(value)}}}, j)
-			r.Generator, r.Model = g, "ternary-bonsai-2.5-27b"
-			if mode == "unverified model" {
+			r.Generator, r.Model = g, "test-model"
+			if mode == "local" {
 				r.Model = "another-model"
+				r.Generator = base
 			}
 			if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
 				t.Fatal(err)
@@ -71,7 +74,7 @@ func TestContextRepresentationAdoptionAndOriginalPreservation(t *testing.T) {
 			for _, m := range base.requests[1].Messages {
 				found = found || strings.Contains(m.Content, "<Panel")
 			}
-			if found != (mode == "smaller") {
+			if found != (mode == "smaller" || mode == "local") {
 				t.Fatal("wrong adoption", mode)
 			}
 			originalFound := false
@@ -89,7 +92,7 @@ func TestContextRepresentationAdoptionAndOriginalPreservation(t *testing.T) {
 			if !originalFound {
 				t.Fatal("complete original did not survive Code Mode and persistence")
 			}
-			if mode != "unverified model" && g.comparisons != 1 {
+			if mode != "local" && g.comparisons != 1 {
 				t.Fatal("unexpected comparisons", g.comparisons)
 			}
 		})

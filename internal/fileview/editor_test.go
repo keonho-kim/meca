@@ -24,7 +24,7 @@ func TestEditorRevisionAndRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	reader := New(base, func(_ policy.Scope, p string) (Target, error) {
+	reader := NewGuarded(base, nil, func(_ policy.Scope, p string) (Target, error) {
 		return Target{Absolute: path, Relative: "source.txt", Root: root}, nil
 	}, func(v string) string { return strings.ReplaceAll(v, "SECRET", "[redacted]") })
 	settings := policy.System

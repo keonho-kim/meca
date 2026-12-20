@@ -37,6 +37,7 @@ func (s *execution) recordRejected(ctx context.Context, v validatedCall, outcome
 		return err
 	}
 	e := runrecord.Event{Kind: "tool_failed", CallID: call.ID, Call: &call, Text: s.runner.Redact(failure.Error()), Output: body}
+	outcome.Failure = failure
 	if interrupted(cause, outcome) {
 		e.Kind = "tool_interrupted"
 	}
@@ -47,7 +48,7 @@ func (s *execution) recordRejected(ctx context.Context, v validatedCall, outcome
 	}
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := s.acceptResult(recordCtx, v, outcome, cause, e); err != nil {
+	if err := s.acceptResult(recordCtx, v, outcome, cause, &e); err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
 	return emit(e)

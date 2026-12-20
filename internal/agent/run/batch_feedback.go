@@ -77,12 +77,8 @@ func (s *execution) skipCalls(ctx context.Context, calls []validatedCall, reason
 	return result
 }
 
-// A delegate needs a paired native reply. Inside Code Mode, only new user
-// instructions supersede the original failure that stopped the batch.
+// New user instructions supersede the original failure that stopped the batch.
 func (s *execution) recordSkip(ctx context.Context, v validatedCall, outcome toolapi.Result, event runrecord.Event, reason skipReason) error {
-	if s.code == nil {
-		return s.saveReport(ctx, v.call, outcome, []runrecord.Event{event})
-	}
 	if err := s.recordEvents(ctx, []runrecord.Event{event}); err != nil {
 		return err
 	}

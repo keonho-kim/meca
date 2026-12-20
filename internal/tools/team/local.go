@@ -18,17 +18,26 @@ type localOperation struct {
 	call      toolapi.Call
 	operation toolapi.Execution
 	held      *workspace.Lease
+	writing   bool
 	paths     []string
 }
 
 func (op *localOperation) Preparation() toolapi.Preparation { return op.operation.Preparation() }
 func (op *localOperation) Release() {
+	if op.writing {
+		op.writing = false
+		op.executor.Peer.EndWrite(op.paths[0])
+	}
 	op.held.Release()
 	op.held = nil
 	toolapi.Release(op.operation)
 }
 func (op *localOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	defer op.Release()
+	// The dispatcher releases the lease after recording the effect. A racing
+	// writer must see either the reservation or the committed change.
+	if !op.writing {
+		defer op.Release()
+	}
 	e := op.executor
 	switch op.call.Name {
 	case "read_file":
@@ -43,6 +52,9 @@ func (op *localOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 
 	if err := e.Peer.CheckUserDecision(); err != nil {
 		return toolapi.Result{Failed: true, Failure: faults.FailureOf(err)}, err
+	}
+	if autoFile(op.call.Name) && !op.writing {
+		return op.operation.Execute(ctx)
 	}
 	if err := e.Peer.CheckWork(op.paths); err != nil {
 		failure := &faults.Failure{Code: diagcatalog.StaleTarget, Detail: err.Error(), Next: diagcatalog.Text(diagcatalog.TeamReadCurrentTeammateWorkAndRegenerateThis)}

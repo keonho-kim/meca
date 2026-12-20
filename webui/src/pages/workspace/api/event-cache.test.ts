@@ -80,9 +80,16 @@ test('Swarm activity updates one row and recovers a missing revision', () => {
       assignments: [{ ...rows[0], revision: 2, phase: 'model' }, rows[1]],
     });
     expect(queries.getQueryState(key)?.isInvalidated).toBe(false);
+    const retry = { ...rows[1], slot: 2, revision: 2, title: 'revised' };
+    const next = { id: 'c', revision: 1, slot: 3, title: 'new' };
+    projectEventCache([{ ...frame, assignmentUpdate: { rows: [retry, next] } }]);
+    expect(queries.getQueryData<{ assignments: unknown[] }>(key)?.assignments.slice(1)).toEqual([
+      retry,
+      next,
+    ]);
     update(3);
     expect(queries.getQueryData(key)).toMatchObject({
-      assignments: [{ ...rows[0], revision: 3, phase: 'model' }, rows[1]],
+      assignments: [{ ...rows[0], revision: 3, phase: 'model' }, retry, next],
     });
     update(5);
     expect(queries.getQueryState(key)?.isInvalidated).toBe(true);

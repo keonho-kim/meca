@@ -1,8 +1,8 @@
-// Purpose: Paint bounded editor syntax through Astryx's public tokenizer and CSS Highlight API.
-// Pattern: Cancellable presentation adapter without token DOM nodes or HTML injection.
+// Purpose: Tokenize editor text within the highlighting budget.
+// Pattern: Cancellable streaming tokenizer.
 // Usage: The editor owns cancellation and removes painted ranges on edits, preview and unmount.
 // Related: webui/src/shared/ui/code-editor/index.tsx, webui/src/shared/lib/code-language/index.ts.
-import { applyHighlightRangesFlat, tokenizeStreaming } from '@astryxdesign/core/CodeBlock';
+import { type applyHighlightRangesFlat, tokenizeStreaming } from '@astryxdesign/core/CodeBlock';
 
 export function canHighlight(text: string) {
   if (text.length > 65536) return false;
@@ -41,16 +41,4 @@ export async function syntaxTokens(text: string, language: string, signal: Abort
   );
   signal.throwIfAborted();
   if (!budget.signal.aborted) return lines;
-}
-
-export async function paintSyntax(
-  element: HTMLElement,
-  text: string,
-  language: string,
-  signal: AbortSignal
-) {
-  if (typeof CSS === 'undefined' || !('highlights' in CSS) || typeof Highlight === 'undefined')
-    return;
-  const lines = await syntaxTokens(text, language, signal);
-  if (lines?.length) return applyHighlightRangesFlat(element, lines);
 }

@@ -54,9 +54,9 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 		}
 		found := false
 		for _, msg := range request.Messages {
-			if msg.Role == "tool" && msg.ToolName == "codemode" && strings.Contains(msg.Content, `"tool":"load_skill"`) &&
-				strings.Contains(msg.Content, `"tool":"set_work"`) && strings.Contains(msg.Content, `"status":"`+status+`"`) {
-				found = id == g.names[1] || (strings.Contains(msg.Content, `"tool":"list_directory"`) && strings.Contains(msg.Content, `"tool":"discuss"`))
+			if msg.Role == "tool" && msg.ToolName == "codemode" && strings.Contains(msg.Content, `"tool":"skill"`) &&
+				strings.Contains(msg.Content, `"tool":"work"`) && strings.Contains(msg.Content, `"status":"`+status+`"`) {
+				found = id == g.names[1] || (strings.Contains(msg.Content, `"tool":"list"`) && strings.Contains(msg.Content, `"tool":"team"`))
 			}
 		}
 		if !found {
@@ -95,9 +95,9 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 			}
 			// A conflict is a value. The same script can register independent
 			// work and wait for the owner's actual publication before resuming.
-			code := `const claim = await tools.work({action:"claim",summary:"Implement",paths:["shared.txt"]});
-            if (claim.status !== "conflict" || !claim.owner) throw Error("no owner");
-            return await Promise.all([tools.work({action:"claim",summary:"Verify",paths:["checks.txt"],depends_on:[claim.sequence]}),
+			code := `const {status, value: claim} = await tools.work({action:"claim",summary:"Implement",paths:["shared.txt"]});
+            if (status !== "conflict" || !claim.owner) throw Error("no owner");
+            return await Promise.all([tools.work({action:"claim",summary:"Verify",paths:["checks.txt"],dependsOn:[claim.sequence]}),
                 tools.skill({action:"load",id:"meca:backend"})]);`
 			body, _ := json.Marshal(map[string]string{"code": code})
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{{Name: "codemode", ID: "claim", Arguments: body}}})

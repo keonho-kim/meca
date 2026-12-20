@@ -1,6 +1,6 @@
 // Purpose: Install MECA with private credentials, release prompts and skills, and shell PATH registration.
 // Pattern: Installation use case.
-// Usage: cmd/meca invokes Install before terminal startup.
+// Usage: cmd/meca invokes Install for setup and session upgrades.
 // Related: internal/commands/install/binary.go, internal/commands/install/shell.go,
 // internal/config/credentials/prepare.go, internal/config/bootstrap/bootstrap.go, internal/config/bootstrap/refresh_skills.go.
 package install
@@ -17,6 +17,8 @@ import (
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/tools/codemode/tscompiler"
+	"github.com/keonho-kim/meca/internal/tools/codemode/workerd"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 	"github.com/keonho-kim/meca/internal/tools/searchbin"
 )
 
@@ -32,8 +34,8 @@ type Options struct {
 
 type Installed struct {
 	// Binary is set after the base installation succeeds, even if an extension fails.
-	Binary       string
-	RestartShell bool
+	Binary      string
+	PathMissing bool
 }
 
 func Install(ctx context.Context, options Options) (result Installed, err error) {
@@ -78,12 +80,12 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 		return result, err
 	}
 	binary := BinaryPath(options.Home)
-	restartShell := !slices.Contains(filepath.SplitList(options.Path), filepath.Dir(binary))
+	pathMissing := !slices.Contains(filepath.SplitList(options.Path), filepath.Dir(binary))
 	var names []string
 	for _, r := range previous.Profiles {
 		names = append(names, r.Name)
 	}
-	if restartShell {
+	if pathMissing {
 		selected, err := profileNames(root, options.Shell)
 		if err != nil {
 			return result, err
@@ -104,6 +106,12 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 		}
 	}
 	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	if err := tscompiler.Prepare(ctx, options.Home); err != nil {
+		return result, err
+	}
+	if err := workerd.Prepare(ctx, options.Home); err != nil {
 		return result, err
 	}
 	if err := credentials.Prepare(ctx, state.Name()); err != nil {
@@ -143,8 +151,10 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 		}
 	}
 	tscompiler.Prune(state)
+	workerd.Prune(state)
 	searchbin.Prune(state)
-	result = Installed{Binary: binary, RestartShell: restartShell}
+	rtk.Prune(state)
+	result = Installed{Binary: binary, PathMissing: pathMissing}
 	if options.PrepareExtension != nil {
 		return result, options.PrepareExtension(ctx, state.Name())
 	}

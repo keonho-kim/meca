@@ -1,16 +1,16 @@
 // Purpose: Expose discovery to the script without routing it through tool execution.
-// Pattern: Immutable QuickJS bootstrap fragment.
+// Pattern: Immutable workerd bootstrap fragment.
 // Usage: The bridge installs a read-only catalog for each isolated program.
 // Related: internal/tools/codemode/bridge.go, internal/tools/codemode/discovery.go.
 package codemode
 
 const catalogSource = `
-	const search = (query = "") => parse(lookup("search", query));
+	const search = (query = "") => lookup("search", query);
 	const describe = name => lookup("describe", name);
 	const browse = async (path = "", options = {}) => {
-		if (!path) return ["tools","history","runtime", ...(skills ? ["skills"] : []), ...(mcp ? ["mcp"] : [])];
-		if (path === "history" || path === "runtime") return describe(path);
-		if (path === "tools") return parse(lookup("tools",options.query ?? ""));
+		if (!path) return lookup("roots","");
+		if (path === "runtime") return describe(path);
+		if (path === "tools") return lookup("tools",options.query ?? "");
 		if (path.startsWith("tools/")) return describe(path.slice(6));
 		if (path.startsWith("tools.") || path.startsWith('tools["')) return describe(path);
 		if (skills && path === "skills") return tools.skill({action:"search",query:options.query,cursor:options.cursor});

@@ -1,7 +1,7 @@
 // Purpose: Compare model text token counts through LM Studio's bounded SDK RPC protocol.
 // Pattern: Read-only tokenizer adapter.
-// Usage: The run-scoped generator measures a lossless candidate before context adoption.
-// Related: internal/agent/run/context_representation.go, internal/provider/transport/transport.go.
+// Usage: The opt-in contexteval command measures candidates without generation.
+// Related: scripts/contexteval/evaluate.go, internal/provider/transport/transport.go.
 package httpclient
 
 import (
@@ -17,10 +17,6 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
-
-func (g *runGenerator) CompareTextTokens(ctx context.Context, model, before, after string) (int, int, error) {
-	return g.client.CompareTextTokens(ctx, model, before, after)
-}
 
 // CompareTextTokens uses the existing configured origin and credentials only.
 // The socket belongs to this comparison and is closed on every exit path.

@@ -36,7 +36,7 @@ func (s *execution) checkSteering(ctx context.Context, revision uint64) error {
 	if _, err := s.steer(ctx); err != nil {
 		return err
 	}
-	if revision != s.instructionRevision {
+	if revision != s.instructionRevision || s.runner.Board.Urgent() {
 		return faults.NewInstructionChanged()
 	}
 	if guard, ok := s.runner.Tools.(instructionGuard); ok {

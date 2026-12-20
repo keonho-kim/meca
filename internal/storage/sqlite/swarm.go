@@ -63,6 +63,12 @@ func (s *Store) OpenSwarmChild(ctx context.Context, id, mode string) (*Store, *S
 	if err != nil {
 		return nil, nil, "", errors.Join(err, child.Close())
 	}
+	child.boardRoot = s
+	if id != "" {
+		if err = child.resumeEvidence(ctx); err != nil {
+			return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
+		}
+	}
 	// Keep old audit fields intact on resume. New requests store their
 	// objective only in the child journal.
 	gen := rand.Text()
@@ -71,7 +77,6 @@ func (s *Store) OpenSwarmChild(ctx context.Context, id, mode string) (*Store, *S
 	if err != nil {
 		return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
 	}
-	child.boardRoot = s
 	return child, lease, gen, nil
 }
 

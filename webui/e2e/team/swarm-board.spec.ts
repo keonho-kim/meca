@@ -10,7 +10,9 @@ test('a child shares its contract before completion', async ({ server, page }) =
   await create(page);
   await chooseMode(page, 'Swarm');
   await send(page, 'SWARM_DASHBOARD_FIXTURE');
-  const notice = page.locator('[data-slot="swarm-log"]').getByText(/\w+ → @parent · Routes ready/);
+  const notice = page
+    .locator('[data-slot="swarm-log"]')
+    .getByText(/\w+ → @parent · .*Routes ready/);
   await expect(notice).toBeVisible();
   await expect(page.getByText('Parent received the route contract.').first()).toBeVisible();
   await page.reload();
