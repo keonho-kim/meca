@@ -4,7 +4,7 @@ Download a [release](https://github.com/keonho-kim/meca/releases/latest) for you
 
 ## Release archives
 
-Every archive contains the platform compiler inside `meca` and includes `TYPESCRIPT_LICENSE` and `TYPESCRIPT_NOTICE.txt` alongside MECA’s notices.
+Every archive contains TypeScript, ripgrep and ast-grep inside `meca` and includes `TYPESCRIPT_LICENSE` and `TYPESCRIPT_NOTICE.txt` alongside MECA’s notices.
 
 [GoReleaser](../.goreleaser.yaml) produces three archives named `meca_<version>_<platform>.tar.gz`. Each includes the CLI, terminal, API, embedded WebUI and license notices.
 

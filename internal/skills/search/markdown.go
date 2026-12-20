@@ -1,201 +1,71 @@
-// Purpose: Extract a ranked heading and a UTF-8-safe excerpt from a Markdown stream.
-// Pattern: Single-pass section accumulator.
-// Usage: Find scans each file with the same query and reuses the line buffer.
-// Related: internal/skills/search/query.go, internal/skills/search/ranking.go.
+// Purpose: Score one Markdown guide without copying its body into a second representation.
+// Pattern: Single-pass field visitor.
+// Usage: Add weighs headings, metadata, the skill name and body separately.
+// Related: internal/skills/search/search.go, internal/skills/search/query.go.
 package search
 
 import (
-	"bufio"
-	"bytes"
-	"context"
-	"io"
+	"path"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
-type section struct {
-	heading, label, excerpt      string
-	line, proximity, phraseBonus int
-}
-type document struct {
-	*query
-	best                    Match
-	path, title, tags, uses string
-	section
-	seen []bool
-}
-
-func (d *document) finish() {
-	if d.line == 0 {
-		return
+func clipped(s string) string {
+	count := 0
+	for n := range s {
+		if count == 140 {
+			return s[:n] + "…"
+		}
+		count++
 	}
-	score := d.proximity + d.phraseBonus
-	if strings.Contains(d.heading, d.query.phrase) {
-		score += 12
-	}
-	if strings.Contains(d.title, d.query.phrase) {
-		score += 6
-	}
-	if strings.Contains(d.uses, d.query.phrase) {
-		score += 4
-	}
-	hits, primary := 0, 0
-	for i, term := range d.terms {
-		found := d.seen[i]
-		core := false
-		if strings.Contains(d.heading, term) {
-			core = true
-			score += 5
-		}
-		if strings.Contains(d.title, term) {
-			core = true
-			score += 3
-		}
-		if strings.Contains(d.tags, term) {
-			core = true
-			score += 6
-		}
-		if strings.Contains(d.uses, term) {
-			found = true
-			score += 3
-		}
-		if strings.Contains(d.path, term) {
-			found = true
-			score++
-		}
-		if core {
-			primary++
-		}
-		if core || found {
-			hits++
-		}
-	}
-	if hits < d.minimum || hits < d.best.Terms || hits == d.best.Terms && score <= d.best.score {
-		return
-	}
-	d.best.Line, d.best.Heading, d.best.Excerpt = d.line, d.label, d.excerpt
-	d.best.Terms, d.best.score, d.best.technical = hits, score, primary == len(d.terms)
+	return s
 }
 
-func (d *document) body(line []byte) {
-	// Discard Markdown destinations without losing the link label.
-	for pos := 0; pos < len(line); {
-		at := bytes.Index(line[pos:], []byte("]("))
-		if at < 0 {
-			break
-		}
-		pos += at + 1
-		end := bytes.IndexByte(line[pos:], ')')
-		if end < 0 {
-			break
-		}
-		line = append(line[:pos], line[pos+end+1:]...)
-	}
-	text := d.normalize(line, false)
-	hits := 0
-	for i, term := range d.terms {
-		if bytes.Contains(text, []byte(term)) {
-			d.seen[i] = true
-			hits++
-		}
-	}
-	if hits == 0 {
-		return
-	}
-	if bytes.Contains(text, []byte(d.query.phrase)) {
-		d.phraseBonus = 4
-	}
-	if hits > d.proximity {
-		d.proximity = hits
-		d.excerpt = excerpt(line)
-	}
-}
-
-func (q *query) scan(ctx context.Context, f io.Reader, skill, path string, buf []byte) (Match, error) {
-	d := document{query: q, seen: make([]bool, len(q.terms)), path: string(q.normalize([]byte(skill+"/"+path), false)),
-		best: Match{Skill: skill, Path: path, Total: len(q.terms), example: strings.HasPrefix(path, "references/applications/")}}
-	s := bufio.NewScanner(f)
-	s.Buffer(buf, 1<<20)
-	var fence byte
-	var width int
-	for n := 1; s.Scan(); n++ {
-		if err := ctx.Err(); err != nil {
-			return Match{}, err
-		}
-		line := s.Bytes()
-		trim := bytes.TrimSpace(line)
-		if len(trim) == 0 {
+func (q *Query) scan(m *Match, description, text string) {
+	_, name, _ := strings.Cut(m.ID, ":")
+	q.count(name, metadata)
+	q.count(description, metadata)
+	q.count(strings.TrimSuffix(path.Base(m.Path), ".md"), metadata)
+	var fence, first string
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
 			continue
 		}
-		if trim[0] == '`' || trim[0] == '~' {
-			k := 1
-			for k < len(trim) && trim[k] == trim[0] {
-				k++
+		if fence != "" {
+			if strings.HasPrefix(line, fence) && strings.Trim(line, fence[:1]) == "" {
+				fence = ""
 			}
-			if k >= 3 {
-				if fence == 0 {
-					fence, width = trim[0], k
-				} else if trim[0] == fence && k >= width && k == len(trim) {
-					fence = 0
-				}
-				continue
-			}
-		}
-		if fence == 0 && line[0] == '#' {
-			rest := bytes.TrimLeft(line, "#")
-			if len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
-				d.finish()
-				label := strings.Join(strings.Fields(strings.TrimRight(string(rest), "# \t")), " ")
-				d.section = section{label: label, line: n, heading: string(q.normalize([]byte(label), false))}
-				if len(line)-len(rest) == 1 {
-					d.title = d.heading
-				}
-				clear(d.seen)
-				continue
-			}
-		}
-		if fence == 0 && bytes.HasSuffix(line, []byte(" -->")) {
-			if value, ok := bytes.CutPrefix(line, []byte("<!-- keywords: ")); ok {
-				d.tags = string(q.normalize(value, false))
-				continue
-			}
-			if value, ok := bytes.CutPrefix(line, []byte("<!-- uses: ")); ok {
-				d.uses = string(q.normalize(value, false))
-				continue
-			}
-		}
-		if d.line == 0 {
-			d.section = section{label: path, line: 1, heading: d.path}
-		}
-		d.body(line)
-	}
-	d.finish()
-	return d.best, s.Err()
-}
-
-// Bound the copy by displayed code points, even if a single line is large.
-func excerpt(line []byte) string {
-	var out strings.Builder
-	left := 140
-	space := false
-	for len(line) > 0 && left > 0 {
-		r, size := utf8.DecodeRune(line)
-		line = line[size:]
-		if unicode.IsSpace(r) {
-			space = out.Len() > 0
 			continue
 		}
-		if space {
-			if left == 1 {
-				break
-			}
-			out.WriteByte(' ')
-			left--
-			space = false
+		if strings.HasPrefix(line, "~~~") || strings.HasPrefix(line, "```") {
+			fence = line[:len(line)-len(strings.TrimLeft(line, line[:1]))]
+			continue
 		}
-		out.WriteRune(r)
-		left--
+		// Comments can contain useful search terms, but never serve as previews.
+		if strings.HasPrefix(line, "<!--") && strings.HasSuffix(line, "-->") {
+			q.count(line, body)
+			continue
+		}
+		if v, ok := strings.CutPrefix(strings.TrimLeft(line, "#"), " "); ok {
+			if m.Title == "" {
+				m.Title = v
+				q.count(v, title)
+			} else {
+				q.count(v, heading)
+			}
+			continue
+		}
+		if first == "" {
+			first = line
+		}
+		if q.count(line, body) && m.Excerpt == "" {
+			m.Excerpt = line
+		}
 	}
-	return out.String()
+	if m.Title == "" {
+		m.Title = path.Base(m.Path)
+	}
+	if m.Excerpt == "" {
+		m.Excerpt = first
+	}
 }

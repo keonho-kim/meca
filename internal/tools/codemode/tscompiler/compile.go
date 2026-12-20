@@ -20,8 +20,9 @@ import (
 )
 
 type Result struct {
-	JS, Message        string
-	Code, Line, Column int
+	JS, Message, Tool, Missing string
+	Syntax                     bool
+	Line, Column               int
 }
 
 var slot = make(chan struct{}, 1)
@@ -53,9 +54,9 @@ func Compile(ctx context.Context, code, types string) (Result, error) {
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	if err = cmd.Start(); err == nil {
-		processmemory.SetCompiler(cmd.Process)
+		release := processmemory.Track(cmd.Process)
 		err = cmd.Wait()
-		processmemory.SetCompiler(nil)
+		release()
 	}
 	if err != nil {
 		if child.Err() != nil {

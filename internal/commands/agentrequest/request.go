@@ -49,7 +49,6 @@ type Options struct {
 	AssignmentsChanged func(work.AssignmentUpdate)
 	ChildUsageChanged  func(bool)
 	ModelWaiting       func()
-	AdmitModel         func(context.Context, func()) (bool, error)
 	Host               *host.Context
 	SkillReads         []instruction.Document
 	Delegated          bool
@@ -74,7 +73,7 @@ func New(options Options) agentsession.Request {
 		value := *selected.Thinking
 		thinking = &value
 	}
-	runner := run.Runner{Meter: options.Meter, EncodingBudget: options.EncodingBudget, AcquireModel: modelSlots.forConnection(selected.Connection, options.ModelWaiting), AdmitModel: options.AdmitModel,
+	runner := run.Runner{Meter: options.Meter, EncodingBudget: options.EncodingBudget, AcquireModel: modelSlots.forConnection(selected.Connection, options.ModelWaiting),
 		Images:     options.Images,
 		SkillReads: options.SkillReads,
 		Delegated:  options.Delegated,
@@ -84,7 +83,8 @@ func New(options Options) agentsession.Request {
 		Model: selected.Model, Provider: selected.Connection.ID,
 		Thinking: thinking, ThinkingSupported: selected.ThinkingSupported, ReasoningEffort: selected.Effort(), Scope: policy.System, Limits: options.Config.Loop, Inference: &parameters,
 		Redact: options.Vault.Redact, RedactionVersion: options.Vault.RedactionVersion,
-		NewStreamMask: options.Vault.NewStreamMask, PollSteering: options.PollSteering, SteeringReady: options.SteeringReady,
+		NewStreamMask: options.Vault.NewStreamMask, NewChunkMask: options.Vault.NewChunkMask,
+		PollSteering: options.PollSteering, SteeringReady: options.SteeringReady,
 	}
 
 	if options.Skills != nil {

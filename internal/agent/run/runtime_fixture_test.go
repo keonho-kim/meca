@@ -14,6 +14,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
 
 type generator struct {
@@ -64,8 +65,9 @@ type executor struct {
 
 func (*executor) Definitions() []toolapi.Definition {
 	path := toolapi.Parameter{Name: "path", Description: "Path?", Kind: toolapi.LiteralPath, Required: true, MaxBytes: 4096}
-	definitions := []toolapi.Definition{{Name: "write_file", Native: true, Description: "Write", Effect: policy.Change, Parameters: []toolapi.Parameter{path, {Name: "content", Description: "Content?", Kind: toolapi.Text, Required: true, AllowEmpty: true, MaxBytes: 4096}}}, {Name: "inspect_fixture", Description: "Read", Effect: policy.Read, Parameters: []toolapi.Parameter{path}}, {Name: "execute_command", Native: true, Description: "Run", Effect: policy.Command, Parameters: []toolapi.Parameter{{Name: "command", Description: "Command?", Kind: toolapi.Text, Required: true, MaxBytes: 4096}}}}
-	return definitions
+	definitions := catalogtest.Only("write_file", "execute_command")
+	return append(definitions, toolapi.Definition{Name: "inspect_fixture", Description: "Read", Effect: policy.Read, Parameters: []toolapi.Parameter{path}})
+
 }
 func (e *executor) Prepare(_ context.Context, _ policy.Scope, c toolapi.Call) (toolapi.Execution, error) {
 	e.prepared++

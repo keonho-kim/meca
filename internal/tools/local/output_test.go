@@ -50,7 +50,7 @@ func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result.Capture, err = e.CommandCapture(t.Context(), result.Process.CommandID)
+	result.Capture, err = captureBytes(t, e, result.Process.CommandID)
 	if err != nil {
 		t.Fatal(err)
 	}

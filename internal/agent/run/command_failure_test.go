@@ -53,8 +53,8 @@ func TestTypeScriptReusesOneStringForFileAndStdin(t *testing.T) {
 	source := "한글 ``bool`` ${name} \\n '\"$HOME\"'\\path\nsecond line"
 	literal, _ := json.Marshal(source)
 	code := "const text: string = " + string(literal) + `;
-		await tools.write("literal.txt", text, {format_policy:"literal"});
-		const result = await tools.shell("cat", text);
+		await tools.write("literal.txt", text);
+		const result = await tools.shell("cat", {stdin:text});
 		if (result.stdout !== text || result.exit_code !== 0) throw Error("stdin changed");
 		return result;`
 	r.Generator = &generator{replies: []string{codeCall(code), "Done"}}
@@ -81,5 +81,24 @@ func TestNoMatchSearchFinishesWithoutCorrectionOrRetry(t *testing.T) {
 	}
 	if len(result.Facts.Commands) != 1 || result.Facts.Commands[0].ExitCode == nil || *result.Facts.Commands[0].ExitCode != 1 || result.HadToolFailure {
 		t.Fatalf("observation overwrote command failure facts: %+v", result)
+	}
+}
+
+func TestBackgroundCommandControl(t *testing.T) {
+	r, _, _, _, _ := realBatchRunner(t, nil)
+	g := &generator{replies: []string{codeCall(`
+        const job = await tools.shell("while :; do sleep 1; done", {background:true});
+        const current = await tools.command({action:"status", id:job.id});
+        const listed = await tools.command({action:"list"});
+        const stopped = await tools.command({action:"stop", id:job.id});
+        return {active: current.exit_code === undefined && listed.items.some(x => x.id === current.id), stopped: stopped.status};`), "Done"}}
+	r.Generator = g
+	result, err := r.Run(t.Context(), "Start, inspect and stop a background command", emit)
+	if err != nil || len(g.requests) != 2 || result.Status != runrecord.Answered {
+		t.Fatalf("background control: %v %+v", err, result)
+	}
+	body := latestCodeOutput(g.requests[1])
+	if !strings.Contains(body, `"active":true`) || !strings.Contains(body, `"stopped":"interrupted"`) {
+		t.Fatal(body)
 	}
 }

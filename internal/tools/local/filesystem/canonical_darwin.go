@@ -10,10 +10,13 @@ import (
 	"bytes"
 	"errors"
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
+
+var pathBuffers = sync.Pool{New: func() any { return new([4096]byte) }}
 
 func physicalPath(path string) (result string, err error) {
 	fd, err := unix.Open(path, unix.O_EVTONLY|unix.O_CLOEXEC, 0)
@@ -21,7 +24,8 @@ func physicalPath(path string) (result string, err error) {
 		return "", err
 	}
 	defer func() { err = errors.Join(err, unix.Close(fd)) }()
-	var buffer [4096]byte
+	buffer := pathBuffers.Get().(*[4096]byte)
+	defer pathBuffers.Put(buffer)
 	// FcntlInt uses libSystem but carries the buffer address as an integer.
 	// Pin its storage until the call returns so the address remains valid.
 	var pinned runtime.Pinner

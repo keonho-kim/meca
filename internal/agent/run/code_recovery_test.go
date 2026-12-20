@@ -67,9 +67,7 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 		case 2:
 			body := latestCodeOutput(request)
 			var response struct {
-				Status       string `json:"status"`
-				ReturnStatus string `json:"return_status"`
-				Fallback     struct {
+				Fallback struct {
 					Outputs   []codeObservation
 					Truncated bool
 				}
@@ -77,7 +75,7 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 			if err := json.Unmarshal([]byte(body), &response); err != nil {
 				return err
 			}
-			if response.Status != "completed" || response.ReturnStatus != "undefined" || len(response.Fallback.Outputs) != 2 || response.Fallback.Truncated {
+			if len(response.Fallback.Outputs) != 2 || response.Fallback.Truncated {
 				return fmt.Errorf("missing completed outputs: %s", body)
 			}
 			if response.Fallback.Outputs[0].Tool != "write_file" || response.Fallback.Outputs[1].Tool != "execute_command" {
@@ -115,28 +113,28 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 	}
 }
 
-func TestCodeDefinedNullRemainsAnIntentionalResult(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`await tools.inspect_fixture({path:"a"}); return null;`), "Done"}}
-	e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"private":"unneeded original"}`)}}}
-	r := fixture(g, e, &journal{})
-	if _, err := r.Run(t.Context(), "Perform the requested operation.", emit); err != nil {
-		t.Fatal(err)
-	}
-	var result struct {
-		Status       string
-		ReturnStatus string `json:"return_status"`
-		Result       json.RawMessage
-		Fallback     json.RawMessage
-	}
-	body := latestCodeOutput(g.requests[1])
-	if err := json.Unmarshal([]byte(body), &result); err != nil {
-		t.Fatal(err)
-	}
-	if result.Status != "completed" || result.ReturnStatus != "value" || string(result.Result) != "null" || len(result.Fallback) != 0 {
-		t.Fatalf("explicit null lost its meaning: %s", body)
-	}
-	if strings.Contains(body, "unneeded original") {
-		t.Fatal("intentional null exposed intermediate data")
+func TestExplicitOutputSkipsIntermediateResults(t *testing.T) {
+	for _, code := range []string{`return null`, `console.log("done")`} {
+		g := &generator{replies: []string{codeCall(`await tools.inspect_fixture({path:"a"}); ` + code), "Done"}}
+		e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"private":"unneeded original"}`)}}}
+		r := fixture(g, e, &journal{})
+		if _, err := r.Run(t.Context(), "Perform the requested operation.", emit); err != nil {
+			t.Fatal(err)
+		}
+		body := latestCodeOutput(g.requests[1])
+		var result struct {
+			Result, Console, Fallback json.RawMessage
+		}
+		if err := json.Unmarshal([]byte(body), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Fallback) != 0 || strings.Contains(body, "unneeded original") {
+			t.Fatalf("unexpected intermediate result: %s", body)
+		}
+		if code == "return null" && string(result.Result) != "null" ||
+			code != "return null" && !strings.Contains(string(result.Console), "done") {
+			t.Fatalf("missing output: %s", body)
+		}
 	}
 }
 
@@ -253,5 +251,19 @@ func TestCodeFallbackDeliversALargeCompleteResultToTheModel(t *testing.T) {
 	}
 	if response.Fallback.Truncated || len(response.Fallback.Outputs) != 1 || response.Fallback.Outputs[0].Value.Text != text || e.executed != 1 {
 		t.Fatal("model did not receive the complete output from one execution")
+	}
+}
+
+func TestCommittedOutputFallback(t *testing.T) {
+	r, _ := recoveryRunner(t)
+	g := &generator{replies: []string{codeCall(`await tools.inspect_fixture({path:"a"});`), "Done"}}
+	raw, _ := json.Marshal(map[string]string{"text": "stored result " + strings.Repeat("x", 1<<20)})
+	e := &executor{outcomes: []toolapi.Result{{Content: raw}}}
+	r.Tools, r.Generator = e, g
+	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
+		t.Fatal(err)
+	}
+	if e.executed != 1 || len(g.requests) != 2 || !strings.Contains(latestCodeOutput(g.requests[1]), "stored result") {
+		t.Fatal("output was lost or replayed")
 	}
 }

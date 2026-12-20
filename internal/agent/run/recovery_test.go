@@ -29,7 +29,7 @@ func (g recoveryGenerator) Generate(ctx context.Context, _ modelapi.Request, emi
 			return err
 		}
 		for range 5 {
-			time.Sleep(500 * time.Millisecond)
+			time.Sleep(6 * time.Hour)
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -86,28 +86,17 @@ func TestRecoveryBeforeOutputAccountsEveryAttempt(t *testing.T) {
 	}
 }
 
-func TestRecoveryActiveCallSurvivesElapsedTaskBudget(t *testing.T) {
+func TestLongRunningStreamCompletes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := fixture(&generator{}, &executor{}, &journal{})
 		r.Generator = recoveryGenerator{slow: true}
-		r.Limits = DefaultLimits()
-		r.Limits.MaxSeconds, r.Limits.MaxModelSeconds = 1, 1
-		result, err := r.Run(context.Background(), "hello", emit)
-		if err != nil || result.Text != "recovered" {
+		replies := 0
+		r.OnAnswer = func(context.Context, string) (bool, error) { replies++; return replies == 1, nil }
+		result, err := r.Run(t.Context(), "hello", emit)
+		if err != nil || replies != 2 || result.Text != "recovered" {
 			t.Fatalf("active call interrupted: %+v %v", result, err)
 		}
 	})
-}
-
-func TestRecoveryRespectsCallBudget(t *testing.T) {
-	r := fixture(&generator{}, &executor{}, &journal{})
-	r.Generator = recoveryGenerator{}
-	r.Limits = DefaultLimits()
-	r.Limits.MaxModelCalls = 1
-	_, err := r.Run(context.Background(), "hello", emit)
-	if err == nil || !strings.Contains(err.Error(), "budget exhausted before provider retry") {
-		t.Fatalf("budget error=%v", err)
-	}
 }
 
 func TestRecoveryMalformedToolReplyRecordsFailure(t *testing.T) {
@@ -227,7 +216,6 @@ func TestRecoveryStopsAfterOneMalformedToolCorrection(t *testing.T) {
 	j, tools := &journal{}, &executor{}
 	r := fixture(&generator{}, tools, j)
 	r.Limits = DefaultLimits()
-	r.Limits.MaxModelCalls = 4
 	const draft = "Preparing the tool call."
 	cause := &modelapi.ToolCallError{Detail: "invalid generated arguments"}
 	var requests, notices int

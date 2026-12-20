@@ -24,6 +24,7 @@ type Output struct {
 }
 
 type cappedOutput struct {
+	discard   bool
 	directory string
 	spill     *spillCapture
 	failure   error
@@ -43,6 +44,9 @@ const captureHalf = 8 * 1024 * 1024
 func (output *cappedOutput) Write(content []byte) (int, error) {
 	output.mu.Lock()
 	defer output.mu.Unlock()
+	if output.discard {
+		return len(content), nil
+	}
 	if len(content) > 0 {
 		output.timingMu.Lock()
 		output.lastWrite = time.Now()

@@ -22,7 +22,7 @@ func TestReinstallRefreshesBuiltinSkills(t *testing.T) {
 	original := map[string][]byte{}
 	for _, name := range []string{
 		"architecture/SKILL.md", "create-skill/SKILL.md",
-		"architecture/references/team-workflow.md", "architecture/scripts/terms.txt",
+		"architecture/references/team-workflow.md",
 	} {
 		path := filepath.Join(root, name)
 		body, err := os.ReadFile(path)

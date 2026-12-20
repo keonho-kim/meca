@@ -6,6 +6,7 @@ package codemode
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -50,9 +51,49 @@ func TestReturnedJSONUsesUTF8ByteLimit(t *testing.T) {
 			if len(result.Value) > MaxResultBytes {
 				t.Fatal("oversized result escaped the runtime")
 			}
-			if err != nil && !strings.Contains(err.Error(), "returned JSON") {
-				t.Fatalf("missing actionable size error: %v", err)
+			if err != nil && (len(result.Value) != 0 || result.ToolRejected) {
+				t.Fatal("oversized JSON must fail at the script boundary without a partial result")
 			}
 		})
+	}
+}
+
+func TestScriptHostOutputAndTimerDelivery(t *testing.T) {
+	t.Setenv("MECA_TEST_SECRET", "host-only")
+	result, err := (Program{Directory: "/project", Code: `
+ const canceled=setTimeout(()=>console.error("unexpected"),0);
+ clearTimeout(canceled);
+ process.nextTick(()=>process.stdout.write("begin "));
+ await new Promise(resolve=>setTimeout(resolve,1));
+ console.log({path:process.cwd()});
+ function logLater(message) { console.error(message); }
+ setTimeout(logLater,0,"end");
+ return process.env.MECA_TEST_SECRET ?? "isolated";
+ `}).Run(t.Context(), nil, nil)
+	var output struct{ Stdout, Stderr string }
+	if err != nil || string(result.Value) != `"isolated"` || json.Unmarshal(result.Console, &output) != nil || output.Stdout != "begin {\"path\":\"/project\"}\n" || output.Stderr != "end\n" {
+		t.Fatalf("%s %s %v", result.Value, result.Console, err)
+	}
+}
+
+func TestPropertyDiagnosticUsesInferredFields(t *testing.T) {
+	_, err := (Program{Code: `type Page={items:string[];revision:number};const page:Page={items:["a"],revision:2};return page.entries`}).Run(t.Context(), nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "items") || !strings.Contains(err.Error(), "revision") {
+		t.Fatal(err)
+	}
+}
+
+func TestOversizedConsolePreservesOutputAndReturn(t *testing.T) {
+	result, err := (Program{Code: `
+		console.log("before");
+		console.error("start🙂"+"x".repeat(1024 * 1024)+"한글end");
+		return process.stdout.write("after");
+	`}).Run(t.Context(), nil, nil)
+	var out struct {
+		Stdout, Stderr string
+		Truncated      bool
+	}
+	if err != nil || string(result.Value) != "false" || json.Unmarshal(result.Console, &out) != nil || !out.Truncated || out.Stdout != "before\n" || !strings.HasPrefix(out.Stderr, "start🙂") || !strings.HasSuffix(out.Stderr, "한글end\n") || len(out.Stderr) > maxConsoleBytes {
+		t.Fatalf("unexpected console result: returned %s, captured %d bytes, err %v", result.Value, len(result.Console), err)
 	}
 }

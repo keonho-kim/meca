@@ -1,6 +1,6 @@
 ---
 name: backend
-description: Build APIs, storage, caching, message consumers, offsets, rebalancing, streaming and queries. Use for reliability, deployment and resource limits.
+description: Design or debug APIs, storage and background processing when consistency, concurrency, caching or recovery affects behavior.
 license: Apache-2.0
 ---
 
@@ -8,10 +8,9 @@ license: Apache-2.0
 
 Identify who can perform the operation, which records it may affect and when it commits. Trace a real caller through validation, storage and recovery.
 
-- Copy the linked path exactly when reading a reference. If a read fails, search with `meca develop --skill backend "keywords"`.
 - Validate at the boundary. Preserve exact values, authorization scope and ordering. Keep writes that must succeed together in one transaction.
 - Handle a lost response after commit separately from a rejected request. Bound reads, queues and retries. Propagate cancellation and release resources on every exit.
-- Verify the observable effect with a disposable fixture. Include a duplicate, conflicting or interrupted request when that risk exists.
+- Check the observable effect with the smallest representative input. Include a duplicate, conflicting or interrupted request when that risk exists.
 
 | Decision | Read directly |
 | --- | --- |
@@ -37,4 +36,4 @@ Identify who can perform the operation, which records it may affect and when it 
 | Failure and recovery | [Invariant verification](references/operations/invariant-verification.md) |
 | Security, integrations and other workloads | [Backend topics](references/backend.md) |
 
-Specify durable success, retryable failure and uncertain completion. Use `meca:frontend` for client behavior.
+Specify durable success, retryable failure and uncertain completion.

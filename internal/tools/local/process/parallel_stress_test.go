@@ -10,7 +10,6 @@ import (
 	"os"
 	"sync"
 	"testing"
-	"time"
 )
 
 func Test128CommandsRunAndJoinWithoutGlobalQueue(t *testing.T) {
@@ -26,7 +25,7 @@ func Test128CommandsRunAndJoinWithoutGlobalQueue(t *testing.T) {
 	}()
 	for i := range registries {
 		r := &registries[i]
-		r.Begin(ctx, time.Now().Add(time.Minute))
+		r.Begin(ctx)
 		for range 16 {
 			if _, err := r.Start(ctx, Command{Directory: root, Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}); err != nil {
 				t.Fatal(err)

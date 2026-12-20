@@ -53,7 +53,7 @@ type Envelope struct {
 	Kind       string    `json:"kind"`
 	Connection string    `json:"connection"`
 	Scope      Scope     `json:"scope"`
-	Deadline   time.Time `json:"deadline"`
+	Deadline   time.Time `json:"deadline,omitzero"`
 	Payload    []byte    `json:"payload,omitempty"`
 }
 type Scope struct{ Workspace, Session, Task, Agent string }

@@ -190,9 +190,9 @@ func TestParallelCancellationJoinsWorkersAndPairsResults(t *testing.T) {
 	if runErr == nil || result.Status != runrecord.Interrupted || held.active.Load() != 0 {
 		t.Fatalf("%+v active=%d %v", result, held.active.Load(), runErr)
 	}
-	count := len(innerOutcomes(j))
-	if count != 2 {
-		t.Fatalf("cancelled calls lost their results: %d", count)
+	outcomes := innerOutcomes(j)
+	if len(outcomes) != 2 || outcomes[0].Kind != "tool_interrupted" || outcomes[1].Kind != "tool_interrupted" || result.HadToolFailure {
+		t.Fatalf("cancelled calls: %+v, failed=%t", outcomes, result.HadToolFailure)
 	}
 }
 

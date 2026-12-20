@@ -43,7 +43,7 @@ func (s *Session) reuseDocument(ctx context.Context, r Request) (Page, bool, err
 	if r.Action == "open" {
 		s.pending = ""
 		s.setAddress("")
-		if pageLocation(s.recent.address) != pageLocation(r.URL) {
+		if r.Path != "" || pageLocation(s.recent.address) != pageLocation(r.URL) {
 			return Page{}, false, nil
 		}
 		s.pending = s.recent.address

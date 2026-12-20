@@ -6,7 +6,6 @@ package mcp
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -95,7 +94,7 @@ func request[P, R any](ctx context.Context, raw json.RawMessage, fn func(context
 	return fn(ctx, &params)
 }
 
-func invoke(ctx context.Context, conn *connection, q Request) (any, error) {
+func invoke(ctx context.Context, conn *connection, q Request, token string) (any, error) {
 	c := conn.session
 	switch q.Action {
 	case "connect", "reconnect":
@@ -118,7 +117,7 @@ func invoke(ctx context.Context, conn *connection, q Request) (any, error) {
 			params.Arguments = json.RawMessage("{}")
 		}
 		call := &sdk.CallToolParams{Name: params.Name, Arguments: params.Arguments}
-		call.SetProgressToken(rand.Text())
+		call.SetProgressToken(token)
 		conn.toolsVersion.Add(1)
 		return c.CallTool(ctx, call)
 	case "prompts/list":

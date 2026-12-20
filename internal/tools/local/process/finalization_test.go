@@ -22,7 +22,7 @@ func TestFinalizationAdmissionFailureRecordsUncertainCapture(t *testing.T) {
 		}
 		defer release()
 		r := &Registry{projection: budget}
-		j := &job{}
+		j := &job{stdout: &cappedOutput{}, stderr: &cappedOutput{}}
 		if _, err := j.stdout.Write(make([]byte, 128<<10)); err != nil {
 			t.Fatal(err)
 		}

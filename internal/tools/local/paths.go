@@ -11,6 +11,7 @@ import (
 )
 
 type target struct {
+	requested          string
 	absolute, relative string
 	root               *os.Root
 }
@@ -29,6 +30,7 @@ func (executor *Executor) resolveTarget(scope policy.Scope, path string) (target
 	if err != nil {
 		return target{}, err
 	}
+	requested := absolute
 	absolute, err = executor.boundary.ReadTarget(absolute)
 	if err != nil {
 		return target{}, err
@@ -41,5 +43,5 @@ func (executor *Executor) resolveTarget(scope policy.Scope, path string) (target
 	if scope == policy.System {
 		root = executor.systemRoot
 	}
-	return target{absolute: absolute, relative: relative, root: root}, nil
+	return target{requested: requested, absolute: absolute, relative: relative, root: root}, nil
 }

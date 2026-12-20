@@ -20,6 +20,8 @@ import (
 )
 
 type execution struct {
+	historyCursor       string
+	historyPosition     tool.HistoryPosition
 	releaseSlot         func()
 	repetition          repetition
 	context             contextState
@@ -33,9 +35,9 @@ type execution struct {
 	result              Result
 	checkpoint          runrecord.Checkpoint
 	emit                func(runrecord.Event) error
-	usage               requestBudget
 	statistics          *usage.Request
 	commandRevision     uint64
+	commandReview       string
 	userSequence        int64
 	instructionRevision uint64
 }
@@ -52,6 +54,12 @@ func (r Runner) Run(ctx context.Context, input string, emit func(runrecord.Event
 		return result, err
 	}
 	defer release()
+	if d := r.Delegation; d != nil {
+		// Command ownership and tool preparation must share the same reentrant lease.
+		var releaseParent func()
+		ctx, releaseParent = d.BindParent(ctx)
+		defer releaseParent()
+	}
 	ctx = diagnostics.WithFields(ctx, "component", "agent", "session_id", r.Session, "run_id", s.checkpoint.ID)
 	diagnostics.Log(ctx, diagcatalog.RunStarted)
 	defer func() {

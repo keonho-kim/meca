@@ -25,7 +25,9 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 	if outcome.Depart && toolErr == nil && !failed {
 		s.result.Departed = true
 	}
-	s.result.HadToolFailure = s.result.HadToolFailure || failed || toolErr != nil
+	if (failed || toolErr != nil) && !interrupted(toolErr, outcome) {
+		s.result.HadToolFailure = true
+	}
 	if ctx.Err() != nil {
 		return errors.Join(ctx.Err(), s.observeResult(v, outcome))
 	}
@@ -62,8 +64,18 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 	if s.code == nil && s.runner.Delegation != nil {
 		return s.saveReport(ctx, v.call, outcome, events)
 	}
-	if err := s.recordEvents(ctx, events); err != nil {
+	var receipt *runrecord.EventReference
+	if s.code != nil && len(events) > 1 && events[0].Kind == "tool_succeeded" && len(events[0].Output) > 0 {
+		if _, ok := s.runner.Journal.(toolapi.HistoryReader); ok && s.runner.NewChunkMask != nil {
+			receipt = new(runrecord.EventReference)
+		}
+	}
+	if err := s.commitEvents(ctx, events, receipt); err != nil {
 		return err
 	}
-	return s.acceptCodeResult(v, outcome, toolErr)
+	return s.acceptCodeResult(v, outcome, toolErr, receipt)
+}
+
+func interrupted(err error, outcome toolapi.Result) bool {
+	return errors.Is(err, context.Canceled) || outcome.Process != nil && outcome.Process.Status == "interrupted"
 }

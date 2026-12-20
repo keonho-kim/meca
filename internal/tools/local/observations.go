@@ -14,6 +14,7 @@ import (
 )
 
 func (e *Executor) EndObservations(ctx context.Context) error {
+	e.lastRead.Store(nil)
 	var err error
 	if e.browser != nil {
 		err = e.browser.Close(ctx)

@@ -4,6 +4,8 @@
 // Related: internal/skills/reader.go, internal/agent/tool/execution.go, internal/agent/run/skills.go.
 package instruction
 
+import "encoding/json"
+
 type Metadata struct {
 	ID            string   `json:"id"`
 	Name          string   `json:"name"`
@@ -20,11 +22,28 @@ type Document struct {
 	Body     string `json:"body"`
 }
 
+// ModelContent keeps internal version metadata out of model instructions and tool replies.
+func (d Document) ModelContent() ([]byte, error) {
+	return json.Marshal(struct {
+		Metadata
+		Content string `json:"content"`
+	}{d.Metadata, d.Body})
+}
+
 type Selector struct{ ID, Path string }
+
+// ReferencePage is the model view of one text or image resource.
+type ReferencePage struct {
+	Content    string `json:"content"`
+	MediaType  string `json:"media_type"`
+	Binary     bool   `json:"binary,omitempty"`
+	NextCursor string `json:"next_cursor"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
+}
 
 // ReferenceRead identifies text already returned by one native read result.
 type ReferenceRead struct {
 	ID, Path, Revision string
 	Offset             int64
-	Complete           bool
 }

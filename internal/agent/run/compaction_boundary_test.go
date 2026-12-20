@@ -133,12 +133,26 @@ func TestCapacityRecoveryResetsAfterSuccessfulResponse(t *testing.T) {
 		r.Journal = store
 		r.Memory = &compact.Controller{Repository: store, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 		calls, summaries := 0, 0
+		r.DiscoverSkills = func(context.Context) string { return "guide-preview" }
 		r.Generator = boundaryModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 			if len(request.Tools) == 0 {
 				summaries++
 				return emit(modelapi.Event{Delta: "- Continue current work.", Done: true})
 			}
+			preview := false
+			for _, m := range request.Messages {
+				if m.Content == "guide-preview" {
+					preview = true
+				}
+			}
+			// A full context needs compaction even after dropping optional metadata.
+			if preview && calls == summaries*2 {
+				return &modelapi.ContextLimitError{}
+			}
 			calls++
+			if calls%2 == 0 && !preview {
+				t.Fatal("guide discovery lost across compaction")
+			}
 			if consecutive || calls == 1 || calls == 3 {
 				return &modelapi.ContextLimitError{}
 			}

@@ -16,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/presentation"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -67,7 +68,7 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 		allowed := definitions[:0]
 		for _, def := range definitions {
 			switch def.Name {
-			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "cancel_command", "write_file", "edit_file", "create_directory", "view_image":
+			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "write_file", "edit_file", "create_directory", "view_image", toolapi.BrowserAction, toolapi.BrowserInspect:
 				allowed = append(allowed, def)
 			}
 		}
@@ -112,10 +113,6 @@ func (r Runner) newExecution(ctx context.Context, limits Limits, emit func(runre
 			event.Presentation = s.order.Next()
 		}
 		return send(event)
-	}
-	s.usage.begin(limits)
-	if !r.Deadline.IsZero() {
-		s.usage.deadline = r.Deadline
 	}
 	return s
 }

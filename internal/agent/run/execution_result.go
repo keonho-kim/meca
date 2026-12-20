@@ -5,9 +5,6 @@
 package run
 
 import (
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +12,8 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -29,12 +28,15 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 			runErr = err
 		}
 	}
-	event := runrecord.Event{CallID: call.ID, Call: &call}
+	event := runrecord.Event{Capture: outcome.Capture, CallID: call.ID, Call: &call}
 	event.OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)
 	commands, ownsCommands := r.Tools.(toolapi.CommandExecutor)
 	completedCommand := ownsCommands && outcome.Process != nil && outcome.Process.CommandID != "" && !toolapi.CommandActive(outcome.Process.Status)
 	if completedCommand && len(outcome.Capture) == 0 && !commandOutputUnavailable(outcome) {
-		capture, err := commands.CommandCapture(recordCtx, outcome.Process.CommandID)
+		err := s.captureCommand(recordCtx, commands, outcome.Process.CommandID, &event)
+		if event.PreparedCapture != nil {
+			defer event.PreparedCapture.Close()
+		}
 		if err != nil {
 			outcome, err = s.failedCommandCapture(outcome, outcome.Process.CommandID, err)
 			if err != nil {
@@ -42,7 +44,6 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 			}
 			runErr = outcome.Failure
 		}
-		outcome.Capture = capture
 	}
 	if v.definition.Effect == policy.Change && !outcome.StartedKnown {
 		outcome.Started = true
@@ -69,6 +70,9 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 		outcome.Failure.Next = r.Redact(outcome.Failure.Next)
 		event.Text = outcome.Failure.Error()
 	}
+	if interrupted(runErr, outcome) {
+		event.Kind = "tool_interrupted"
+	}
 	opFact := toolapi.Operation{Target: outcome.Target, Versions: outcome.Versions, Started: outcome.Started, RunID: s.checkpoint.ID, CallID: call.ID, Name: call.Name, Status: event.Kind, Changes: outcome.Changes, Result: event.Text, Failure: outcome.Failure, Process: outcome.Process}
 	opFact.Revision = s.checkpoint.ChangeRevision
 	if call.Name == "execute_command" {
@@ -82,7 +86,6 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 	if outcome.Skill != nil && event.Kind == "tool_succeeded" {
 		event.Skill = skillReadMetadata(*outcome.Skill)
 	}
-	event.Capture = outcome.Capture
 	if event.Kind == "tool_succeeded" && proposal.Diff {
 		event.ChangePreview = boundedChangePreview(r.Redact(proposal.Preview))
 	}
@@ -94,7 +97,7 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 			return outcome, errors.Join(errRuntimeRecord, err)
 		}
 	}
-	event.Capture = nil // Original captures are durable, never copied into live presentation events.
+	event.Capture, event.PreparedCapture = nil, nil // Original captures are durable, never copied into live presentation events.
 	if err := emit(event); err != nil && !(ctx.Err() != nil && errors.Is(err, ctx.Err())) {
 		return outcome, errors.Join(errRuntimeRecord, err)
 	}

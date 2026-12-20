@@ -7,13 +7,13 @@ package local
 import (
 	"encoding/json"
 	"testing"
-	"time"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 func TestParsedArgumentsRecheckChangedBytes(t *testing.T) {
 	e := &Executor{}
+	defer e.arguments.clear()
 	call := toolapi.Call{ID: "call_one", Name: "write_file", Arguments: json.RawMessage(`{"path":"a","content":"old"}`)}
 	_, first, err := e.parsedCall(call)
 	if err != nil {
@@ -35,7 +35,7 @@ func TestParsedArgumentsRecheckChangedBytes(t *testing.T) {
 
 func TestParsedArgumentsReleasedWhenRequestStops(t *testing.T) {
 	e := &Executor{}
-	e.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	e.BeginCommands(t.Context())
 	call := toolapi.Call{ID: "call_request", Name: "write_file", Arguments: json.RawMessage(`{"path":"a","content":"temporary request source"}`)}
 	if _, _, err := e.parsedCall(call); err != nil {
 		t.Fatal(err)

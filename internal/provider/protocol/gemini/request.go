@@ -22,9 +22,6 @@ func Base(request modelapi.Request, system []string, thinking any, omitSummary b
 		body.Config.Thinking = map[string]bool{"includeThoughts": true}
 	}
 	body.Tools = tools
-	if request.RequireTool && len(tools) > 0 {
-		body.ToolConfig = map[string]map[string]string{"functionCallingConfig": {"mode": "ANY"}}
-	}
 	for _, text := range system {
 		if body.System == nil {
 			body.System = &Content{}

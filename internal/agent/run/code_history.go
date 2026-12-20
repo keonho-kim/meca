@@ -1,0 +1,106 @@
+// Purpose: Serve scoped, redacted result pages to a script without executing any operation.
+// Pattern: Read-only journal projection, scoped to the running session.
+// Usage: executeCode supplies this callback to the isolated history binding.
+// Related: internal/storage/sqlite/tool_history.go, internal/tools/codemode/history.go.
+package run
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/keonho-kim/meca/internal/agent/tool"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
+)
+
+func (s *execution) history(ctx context.Context, ref, cursor string, budget int) (string, error) {
+	reader, ok := s.runner.Journal.(tool.HistoryReader)
+	if !ok || s.runner.NewChunkMask == nil || s.runner.Redact == nil {
+		return "", fault.Errorf(diag.HistoryUnavailable)
+	}
+	version := 0
+	if s.runner.RedactionVersion != nil {
+		version = s.runner.RedactionVersion()
+	}
+	var body string
+	if ref == "" {
+		var before int64
+		if cursor != "" {
+			n, err := strconv.ParseInt(cursor, 10, 64)
+			if err != nil || n <= 0 {
+				return "", fault.Errorf(diag.HistoryCursor)
+			}
+			before = n
+		}
+		page, err := reader.ListToolOutputs(ctx, s.runner.Session, before)
+		if err != nil {
+			return "", fault.Errorf(diag.HistoryUnavailable)
+		}
+		for i := range page.Items {
+			item := &page.Items[i]
+			item.Target = excerpt(s.runner.Redact(item.Target), 256)
+			item.Tool = s.runner.Redact(codemode.PublicName(item.Tool))
+		}
+		for {
+			data, err := json.Marshal(page)
+			if err != nil {
+				return "", err
+			}
+			if len(data) <= budget {
+				body = string(data)
+				break
+			}
+			n := len(page.Items) / 2
+			if n == 0 {
+				return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+			}
+			page.Items, page.Next = page.Items[:n], page.Items[n-1].Ref
+		}
+	} else {
+		seq, err := strconv.ParseInt(ref, 10, 64)
+		if err != nil || seq <= 0 {
+			return "", fault.Errorf(diag.HistoryCursor)
+		}
+		prefix := ref + ":" + strconv.Itoa(version) + ":"
+		space := min(budget, maxTextPage) - len(pagePrefix) - len(pageCursor) - len(pageEnd) - len(prefix) - len(strconv.Itoa(math.MaxInt))
+		if space < 6 {
+			return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+		}
+		page := historyWindow{budget: budget, capacity: space, redact: s.runner.Redact}
+		if cursor != "" {
+			raw, ok := strings.CutPrefix(cursor, prefix)
+			offset, err := strconv.Atoi(raw)
+			if !ok || err != nil || offset <= 0 {
+				return "", fault.Errorf(diag.HistoryCursor)
+			}
+			page.start = offset
+			if s.historyCursor == cursor && s.runner.RedactionVersion != nil {
+				page.position = s.historyPosition
+			}
+		}
+		s.historyCursor, s.historyPosition = "", tool.HistoryPosition{}
+		if err := reader.StreamToolOutput(ctx, s.runner.Session, seq, &page, s.runner.NewChunkMask); err != nil {
+			if errors.Is(err, io.ErrShortBuffer) {
+				return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
+			}
+			return "", fault.Errorf(diag.HistoryUnavailable)
+		}
+		body, err = page.finish(prefix)
+		if err == nil && page.position.Offset > 0 && s.runner.RedactionVersion != nil && s.runner.RedactionVersion() == version {
+			s.historyCursor, s.historyPosition = page.next, page.position
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	if s.runner.RedactionVersion != nil && version != s.runner.RedactionVersion() {
+		return "", fault.Errorf(diag.HistoryCursor)
+	}
+	return body, nil
+}

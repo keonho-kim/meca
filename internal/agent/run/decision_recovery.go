@@ -27,8 +27,7 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 		}
 		return errors.Join(tail.cause, askErr)
 	}
-	if draft.truncatedText && decision.request.MaxOutput == 0 && decision.prepared.Budget.InputTokens > 0 &&
-		s.usage.ModelCalls < s.limits.MaxModelCalls {
+	if draft.truncatedText && decision.request.MaxOutput == 0 && decision.prepared.Budget.InputTokens > 0 {
 		draft.continuation = &textContinuation{text: draft.output.text, revision: decision.instructionRevision, cause: askErr}
 		return nil
 	}
@@ -63,9 +62,6 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 	}
 	if (!empty && malformed == nil) || retry.corrected {
 		return askErr
-	}
-	if s.usage.ModelCalls >= s.limits.MaxModelCalls {
-		return errors.Join(askErr, errModelBudget)
 	}
 	retry.corrected = true
 	notice := diagcatalog.RunRetryInvalidToolCall

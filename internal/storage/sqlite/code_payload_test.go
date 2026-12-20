@@ -38,7 +38,7 @@ func TestCodeResultRechecksOriginalBeforeCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	message := modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: "code", Content: `{"status":"completed","result":` + string(original) + `,"tool_calls":1}`}
-	prepared, err := store.prepareJournal(t.Context(), []runrecord.Entry{{Message: &message}})
+	prepared, err := store.prepareJournal(t.Context(), []runrecord.Entry{{Message: &message}}, testStage(t))
 	if err != nil {
 		t.Fatal(err)
 	}

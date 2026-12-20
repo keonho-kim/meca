@@ -29,12 +29,12 @@ const (
 	BrowserInvalidSelector   Message = "selectors cannot be command options"
 	BrowserInvalidValue      Message = "values cannot be command options"
 	BrowserInvalidBounds     Message = "invalid result page bounds"
-	BrowserInvalidResultRead Message = "result reads cannot execute actions"
-	BrowserMissingResult     Message = "paging requires result_id and revision"
+	BrowserInvalidResultRead Message = "provide a browser cursor without actions or view options"
 	BrowserMixedInput        Message = "choose an action or an inspection"
 	BrowserUnknownView       Message = "unknown inspection"
 	BrowserInvalidDepth      Message = "snapshot depth must be 1 to 12"
-	BrowserInvalidURL        Message = "open requires an HTTP(S) URL without credentials"
+	BrowserInvalidURL        Message = "open requires either an HTTP(S) URL without credentials or an HTML path inside the project"
+	BrowserPreview           Message = "cannot serve local HTML preview: %w"
 	BrowserMissingTarget     Message = "action requires a selector or current element ref"
 	BrowserMissingKey        Message = "press requires a key"
 	BrowserInvalidDirection  Message = "invalid scroll direction"
@@ -61,8 +61,6 @@ const BrowserMemoryObservation Message = "cannot check browser memory admission:
 
 const BrowserStableMetadata Message = "invalid Chrome Stable release metadata"
 const BrowserStableVerification Message = "Chrome executable did not report the selected Stable version"
-
-const BrowserInvalidCursor Message = "continue with the exact result_id, revision and next_offset from the latest page"
 
 const BrowserInstallPreparing Message = "MECA 브라우저 도구를 준비하고 실행을 확인합니다."
 const BrowserRuntimeMissing Message = "browser dependencies are missing. Run meca install --ext browser"

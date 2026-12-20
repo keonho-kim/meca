@@ -20,7 +20,7 @@ type readyExecution struct {
 
 func (s *execution) freezeExecution(ctx context.Context, call toolapi.Call) (*readyExecution, toolapi.Result, error) {
 	var outcome toolapi.Result
-	if err := s.checkTimeBudget(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, outcome, err
 	}
 	if call.Name == "view_image" && !s.runner.ImageInput {

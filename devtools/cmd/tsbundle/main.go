@@ -8,7 +8,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -28,7 +28,7 @@ const noticeSHA256 = "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e3442
 const output = "../internal/tools/codemode/tscompiler"
 
 //go:embed worker.go
-var worker []byte
+var worker embed.FS
 
 func main() {
 	all := flag.Bool("all", false, "build all supported distribution targets")
@@ -106,7 +106,7 @@ func generate(all bool) error {
 	if err = os.CopyFS(filepath.Join(work, "internal"), os.DirFS(filepath.Join(src.Dir, "internal"))); err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(work, "worker.go"), worker, 0600); err != nil {
+	if err = os.CopyFS(work, worker); err != nil {
 		return err
 	}
 	for _, target := range []struct{ os, arch string }{{"darwin", "arm64"}, {"linux", "amd64"}, {"linux", "arm64"}} {
@@ -127,6 +127,9 @@ func generate(all bool) error {
 }
 
 func build(dir, platform, arch string) error {
+	if err := bundleSearch(platform + "_" + arch); err != nil {
+		return err
+	}
 	name := "ts7_" + platform + "_" + arch
 	path := filepath.Join(dir, "tsc")
 	// Reconcile indirect requirements in the temporary copy for the pinned overrides.

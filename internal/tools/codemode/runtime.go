@@ -7,6 +7,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	goruntime "runtime"
 	"time"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -16,6 +17,9 @@ import (
 )
 
 type runtime struct {
+	tick        *quickjs.Value
+	output      output
+	directory   string
 	ctx         context.Context
 	vm          *quickjs.VM
 	tools       *quickjs.Value
@@ -25,13 +29,12 @@ type runtime struct {
 	pending     []Call
 	active      map[int]bool
 	calls       int
-	names       map[string]bool
 	defs        []toolapi.Definition
 	remaining   time.Duration
 }
 
 func (r *runtime) close() {
-	for _, value := range []*quickjs.Value{r.serialize, r.deliver, r.isToolError, r.tools} {
+	for _, value := range []*quickjs.Value{r.tick, r.serialize, r.deliver, r.isToolError, r.tools} {
 		if value != nil {
 			value.Free()
 		}
@@ -40,24 +43,39 @@ func (r *runtime) close() {
 
 func (r *runtime) install(definitions []toolapi.Definition) error {
 	type entry struct {
-		Host, Name, Path string
-		Options          bool     `json:",omitempty"`
-		Keys             []string `json:",omitempty"`
+		Name, Path string
+		Native     bool `json:",omitempty"`
+		Options    bool `json:",omitempty"`
+		Continue   []string
+		Keys       []string `json:",omitempty"`
+		Actions    []string `json:",omitempty"`
+		IDField    string   `json:",omitempty"`
+		Operation  string   `json:",omitempty"`
 	}
 	exposed := make([]entry, 0, len(definitions))
 	var skills, mcp bool
-	r.names = make(map[string]bool, len(definitions))
 	r.defs = definitions
 	r.active = make(map[int]bool)
 	for i := range definitions {
 		f := primary(&definitions[i])
 		d := &definitions[i]
-		exposed = append(exposed, entry{d.Name, f.name, Reference(f.name), f.allowsOptions(), f.keys})
+		keys := make([]string, min(f.positional, len(d.Parameters)))
+		for j := range keys {
+			keys[j] = d.Parameters[j].Name
+		}
+		a := route(d)
+		item := entry{Continue: continuationFields(d, f), Name: f.name, Path: Reference(f.name), Native: d.Native, Options: f.positional > 0 && len(d.Parameters) > f.positional, Keys: keys, Actions: a.options(d), IDField: a.IDField}
+		if a.Group != "" {
+			item.Operation = d.Name
+		}
+		exposed = append(exposed, item)
 		if d.Native {
-			skills = skills || d.Name == "list_skills"
+			skills = skills || d.Name == "search_skills"
 			mcp = mcp || d.Name == "mcp"
 		}
-		r.names[d.Name] = true
+	}
+	if err := r.vm.RegisterHostFunc("__mecaOutput", r.output.write); err != nil {
+		return runtimeError(err)
 	}
 	if err := r.vm.RegisterHostFunc("__mecaLookup", lookup(definitions)); err != nil {
 		return runtimeError(err)
@@ -75,7 +93,7 @@ func (r *runtime) install(definitions []toolapi.Definition) error {
 			return err
 		}
 		defer factory.Free()
-		controller, err := factory.CallValue(quickjs.UndefinedValue, string(encoded), skills, mcp, MaxResultBytes)
+		controller, err := factory.CallValue(quickjs.UndefinedValue, string(encoded), skills, mcp, MaxResultBytes, MaxPending, maxConsoleBytes, goruntime.GOOS, goruntime.GOARCH, r.directory)
 		if err != nil {
 			return err
 		}
@@ -83,7 +101,7 @@ func (r *runtime) install(definitions []toolapi.Definition) error {
 		for _, binding := range []struct {
 			name   string
 			target **quickjs.Value
-		}{{"tools", &r.tools}, {"deliver", &r.deliver}, {"isToolError", &r.isToolError}, {"serialize", &r.serialize}} {
+		}{{"tick", &r.tick}, {"tools", &r.tools}, {"deliver", &r.deliver}, {"isToolError", &r.isToolError}, {"serialize", &r.serialize}} {
 			atom, err := r.vm.NewAtom(binding.name)
 			if err != nil {
 				return err
@@ -105,19 +123,20 @@ func (r *runtime) enqueue(args []any) (any, error) {
 	if len(args) != 2 {
 		return nil, faults.New(diag.InvalidArgument, diag.CodeInvalidBridge)
 	}
-	name, nameOK := args[0].(string)
+	index, ok := args[0].(int)
 	body, bodyOK := args[1].(string)
-	if !nameOK || !bodyOK || len(body) == 0 || body[0] != '{' || len(body) > MaxArgumentBytes || !json.Valid([]byte(body)) {
+	if !ok || index < 0 || index >= len(r.defs) || !bodyOK || len(body) == 0 || body[0] != '{' || len(body) > MaxArgumentBytes {
 		return nil, faults.New(diag.InvalidArgument, diag.CodeInvalidBridge)
-	}
-	if !r.names[name] {
-		return nil, faults.New(diag.InvalidArgument, diag.CodeUnknownTool, name)
 	}
 	if r.calls >= MaxCalls || len(r.active) >= MaxPending {
 		return nil, faults.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool calls")
 	}
+	arguments := json.RawMessage(body)
+	if !json.Valid(arguments) {
+		return nil, faults.New(diag.InvalidArgument, diag.CodeInvalidBridge)
+	}
 	r.calls++
 	r.active[r.calls] = true
-	r.pending = append(r.pending, Call{ID: r.calls, Name: name, Arguments: json.RawMessage(body)})
+	r.pending = append(r.pending, Call{ID: r.calls, Name: r.defs[index].Name, Arguments: arguments})
 	return r.calls, nil
 }

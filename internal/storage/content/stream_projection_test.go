@@ -58,3 +58,38 @@ func TestWideFramePreview(t *testing.T) {
 		t.Fatalf("valid payload cannot be previewed: %v", err)
 	}
 }
+
+type evidencePage struct{ strings.Builder }
+
+func (p *evidencePage) ResetText()  { p.Reset() }
+func (p *evidencePage) ResumeText() {}
+func (p *evidencePage) Ready() bool { return p.Len() > 0 }
+
+func TestEvidenceResumeMasksAcrossPages(t *testing.T) {
+	var registry redaction.Registry
+	if err := registry.Remember("secret-canary"); err != nil {
+		t.Fatal(err)
+	}
+	prefix := strings.Repeat("a", 8190)
+	text := prefix + "secret-canary" + strings.Repeat("한", 100)
+	raw := []byte(`{"content":"` + text + `"}`)
+	original := bytes.NewReader(raw)
+	r := EvidenceRange{ReadAt: func(_ context.Context, b []byte, off int64) (int, error) { return original.ReadAt(b, off) }}
+	pump := func(_ context.Context, emit func([]byte) error) error {
+		split := len(prefix) + 64
+		if err := emit(raw[:split]); err != nil {
+			return err
+		}
+		return emit(raw[split:])
+	}
+	var first, second evidencePage
+	if err := r.Project(t.Context(), &first, pump, registry.NewChunkMask); err != nil || r.Offset == 0 {
+		t.Fatal("no continuation", err)
+	}
+	if err := r.Project(t.Context(), &second, nil, registry.NewChunkMask); err != nil {
+		t.Fatal(err)
+	}
+	if first.String()+second.String() != registry.Redact(text) {
+		t.Fatal("inconsistent masking across saved pages")
+	}
+}

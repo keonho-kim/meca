@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -33,15 +32,17 @@ func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 	c := &coordinator{service: s}
 	c.base.Vault = &credentials.Vault{}
 	c.base.Config.SwarmConcurrency = 2
-	c.budget.Store(10)
 	prepare := func(second string) (tool.Execution, error) {
-		body := fmt.Sprintf(`{"root":"course","tasks":[{"scope":"api","objective":"Build"},{"scope":%q,"objective":"Teach"}]}`, second)
+		body := fmt.Sprintf(`{"root":"course","tasks":[{"scope":"api","objective":"Build"},{"scope":%q,"objective":"Build"}]}`, second)
 		return c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(body)})
+	}
+	if _, err := prepare("api/."); err == nil {
+		t.Fatal("duplicate work in the same directory")
 	}
 	if _, err := prepare("../outside"); err == nil {
 		t.Fatal("allowed scope outside root")
 	}
-	if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":" /Users/me","tasks":[{"objective":"Teach"}]}`)}); err == nil || !strings.Contains(err.Error(), "root") {
+	if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":" /Users/me","tasks":[{"objective":"Build"}]}`)}); err == nil || !strings.Contains(err.Error(), "root") {
 		t.Fatal("missed malformed root", err)
 	}
 	op, err := prepare("web")
@@ -79,7 +80,6 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 		c := &coordinator{service: s}
 		c.base.Vault = &credentials.Vault{}
 		c.base.Config.SwarmConcurrency = 2
-		c.budget.Store(8)
 		root, home := t.TempDir(), t.TempDir()
 		s.Workspace = func() (*filesystem.Boundary, error) { return filesystem.New(root, home, filepath.Join(home, ".meca")) }
 		op, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"study-with-go","tasks":[{"scope":"projects/api","objective":"Prepare API"}]}`)})
@@ -146,7 +146,6 @@ func TestSwarmAdmission(t *testing.T) {
 		}}
 		c := &coordinator{service: service}
 		c.base.Config.SwarmConcurrency = 5
-		c.budget.Store(10)
 		c.base.Vault = &credentials.Vault{}
 		b := batch{owner: c, Tasks: []assignment{{Mode: "team"}, {Mode: "single"}, {Mode: "team"}, {Mode: "single"}, {Mode: "single"}}}
 		for i := range b.Tasks {
@@ -183,27 +182,6 @@ func TestSwarmAdmission(t *testing.T) {
 	})
 }
 
-func TestChildrenLeaveOneCallForTheParent(t *testing.T) {
-	c := &coordinator{}
-	c.budget.Store(4)
-	var workers sync.WaitGroup
-	child := c.admission(1)
-	parent := c.admission(0)
-	for range 8 {
-		workers.Go(func() { _, _ = child(t.Context(), nil) })
-	}
-	workers.Wait()
-	if c.budget.Load() != 1 {
-		t.Fatal("wrong remaining budget", c.budget.Load())
-	}
-	if ok, err := parent(t.Context(), nil); err != nil || !ok {
-		t.Fatal("lost reporting call", err)
-	}
-	if ok, _ := parent(t.Context(), nil); ok {
-		t.Fatal("shared budget exceeded")
-	}
-}
-
 func TestSwarmReportsFailuresAndRejectsStaleDelegation(t *testing.T) {
 	var starts atomic.Int32
 	c := &coordinator{service: &Service{Spawn: func(context.Context, string, string) (Worker, error) {
@@ -212,12 +190,11 @@ func TestSwarmReportsFailuresAndRejectsStaleDelegation(t *testing.T) {
 	}}}
 	c.base.Vault = &credentials.Vault{}
 	c.base.Config.SwarmConcurrency = 2
-	c.budget.Store(12)
 	defer c.Close()
 	tasks := []assignment{{Mode: "single", Objective: "inspect", slot: -1}, {Mode: "single", Objective: "review", slot: -1}}
 	first, second := batch{owner: c, Tasks: tasks}, batch{owner: c, Tasks: tasks}
 	result, err := first.Execute(t.Context())
-	if err != nil || !result.Started || c.CheckAnswer() != nil {
+	if err != nil || !result.Started {
 		t.Fatal("parent cannot report failures", err)
 	}
 	for c.Pending() {
@@ -237,7 +214,6 @@ func TestSwarmBatchLimitAndSelectiveRetry(t *testing.T) {
 	}}}
 	c.base.Vault = &credentials.Vault{}
 	c.base.Config.SwarmConcurrency = 16
-	c.budget.Store(20)
 	defer c.Close()
 	prepare := func(first, count int) (tool.Execution, error) {
 		tasks := make([]map[string]string, count)
@@ -285,7 +261,12 @@ func TestSwarmBatchLimitAndSelectiveRetry(t *testing.T) {
 	}
 	submit(18, 16)
 	submit(34, 14)
-	if _, err := prepare(48, 1); err == nil || c.CheckAnswer() != nil {
-		t.Fatal("expected final report after bounded recovery")
+	submit(48, 16)
+	for range 3 {
+		submit(2, 1)
+	}
+	rows = c.service.Assignments()
+	if len(rows) != 63 || rows[1].Attempt != 5 || rows[62].Title != "inspect 63" {
+		t.Fatal("missing assignment or retry", len(rows))
 	}
 }

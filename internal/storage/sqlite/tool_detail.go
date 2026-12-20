@@ -8,9 +8,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	json "github.com/goccy/go-json"
-
 	"io/fs"
+
+	json "github.com/goccy/go-json"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -93,4 +93,36 @@ func (s *Store) toolDetail(ctx context.Context, ref runrecord.EventReference, bo
 	}
 	projected, err := history.Display(0, "event", body, record.body, arguments)
 	return projected.Event, err
+}
+
+// ReadToolOutput restores the JSON value of one committed tool result.
+// A large capture, argument list or diagnostic never needs to accompany it.
+func (s *Store) ReadToolOutput(ctx context.Context, ref runrecord.EventReference) (json.RawMessage, error) {
+	if ref.Session != s.session.ID || ref.Sequence < 1 {
+		return nil, history.ErrNotFound
+	}
+	var body, refs []byte
+	if err := s.db.QueryRowContext(ctx, "SELECT body,refs FROM tool_events WHERE sequence=?", ref.Sequence).Scan(&body, &refs); err != nil {
+		return nil, err
+	}
+	var fields struct {
+		Output json.RawMessage `json:"output"`
+	}
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	var paths map[string]string
+	if err := json.Unmarshal(refs, &paths); err != nil {
+		return nil, err
+	}
+	if id, ok := paths[`["output"]`]; ok {
+		if string(fields.Output) != "null" {
+			return nil, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPlaceholder)
+		}
+		return s.payload(ctx, id)
+	}
+	if len(fields.Output) == 0 {
+		return nil, history.ErrNotFound
+	}
+	return fields.Output, nil
 }

@@ -5,7 +5,7 @@
 
 ## Use browser evidence
 
-- Follow the [browser tools](browser-tools.md) for Playwright CLI setup, the user installation request when it is missing, session ownership and optional diagnostics. Use current snapshot references for interaction and inspect actual captures; snapshot text alone does not establish painted appearance. Wait for observable readiness, investigate console/network failures and recheck affected behavior after corrections.
+- Follow the [browser guidance](browser-tools.md) for relevant interaction checks. Check appearance using actual captures when available. Explain limitations if a visual check is unavailable.
 
 ## Check information and direction first
 

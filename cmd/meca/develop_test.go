@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/config/statefs"
@@ -38,7 +37,7 @@ func TestDevelopExecutable(t *testing.T) {
 		t.Fatalf("install: %v\n%s", err, output)
 	}
 	installed := filepath.Join(home, ".local/bin/meca")
-	if output, err := run(installed, "develop", "--skill", "frontend", "무한스크롤"); err != nil || !strings.Contains(output, "meca:frontend references/") {
+	if output, err := run(installed, "develop", "--skill", "frontend", "infinite scrolling"); err != nil || !strings.Contains(output, "meca:frontend references/") {
 		t.Fatalf("installed search: %v\n%s", err, output)
 	}
 	if output, err := run(installed, "develop"); err == nil || !strings.Contains(output, "usage: meca develop") {
@@ -76,7 +75,7 @@ func checkDevelopAgentCommand(t *testing.T, home string) {
 			t.Error(err)
 		}
 	})
-	executor.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	executor.BeginCommands(t.Context())
 	settings := policy.System
 	execute := func(name string, args map[string]any) toolapi.Result {
 		t.Helper()

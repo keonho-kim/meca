@@ -18,7 +18,7 @@ MECA reads code, edits files and runs checks in your project. Use a local or hos
 ## Key features
 
 - **One agent or several.** Work with a single agent, pair equal peers in Team, or let Swarm split a task across private sessions and report back in one conversation.
-- **Type-checked tools.** [Code Mode](docs/codemode.md) checks a whole script with TypeScript 7 before QuickJS runs any tool. Independent operations can run in parallel.
+- **Type-checked tools.** [Code Mode](docs/codemode.md) checks a whole script with TypeScript 7 before QuickJS runs any tool. Independent operations can run in parallel. The agent can search text with bundled ripgrep and match code patterns with ast-grep.
 - **A small runtime footprint.** The compiler runs on demand and exits after each check. MECA keeps large tool results on the host and loads details as needed.
 - **Resumable work.** Steer a running task, queue a follow-up or branch a saved conversation. When MECA compacts the model context, the original messages and tool results remain available.
 

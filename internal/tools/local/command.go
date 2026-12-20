@@ -7,6 +7,7 @@ package local
 import (
 	"context"
 	"errors"
+	"time"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
@@ -15,7 +16,7 @@ import (
 func (op *commandOperation) command(ctx context.Context) (toolapi.Result, error) {
 	var id string
 	var err error
-	command := process.Command{Directory: op.executor.project, Text: op.input.Command, Stdin: op.input.Stdin, Env: op.environment}
+	command := process.Command{Directory: op.executor.project, Text: op.input.Command, Stdin: op.input.Stdin, Env: op.environment, Search: op.search}
 	identity := process.CallIdentity{CallID: op.callID, ExecutionID: op.executionID, ParentExecutionID: op.parentExecutionID, BatchID: op.batchID}
 	if op.admit == nil {
 		if _, err = op.admitCommand(ctx); err != nil {
@@ -33,11 +34,19 @@ func (op *commandOperation) command(ctx context.Context) (toolapi.Result, error)
 		}
 		return toolapi.Result{}, err
 	}
-	state, err := op.executor.commands.Wait(ctx, id, op.executor.commandWait)
+	duration := op.observationWindow(op.executor.commandWait)
+	state, err := op.executor.commands.Wait(ctx, id, duration)
 	if err != nil {
 		state, cancelErr := op.executor.commands.Cancel(context.Background(), id)
 		result, readErr := op.executor.commandResult(state)
 		return result, errors.Join(err, cancelErr, readErr)
 	}
 	return op.executor.commandResult(state)
+}
+
+func (op *operation) observationWindow(fallback time.Duration) time.Duration {
+	if op.input.WaitSeconds != nil {
+		return time.Duration(*op.input.WaitSeconds) * time.Second
+	}
+	return fallback
 }

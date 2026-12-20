@@ -12,18 +12,16 @@ import (
 
 type projectedSkill struct {
 	source, message modelapi.Message
-	bytes           int
 }
 
-func (p *Projection) appendSkillReads(input Input, messages []modelapi.Message, present map[string]bool) ([]modelapi.Message, int) {
+func (p *Projection) appendSkillReads(input Input, messages []modelapi.Message, present map[string]bool) []modelapi.Message {
 	if len(input.SkillReads) == 0 {
 		clear(p.skills)
 		p.skills = nil
-		return messages, 0
+		return messages
 	}
 	previous := p.skills
 	p.skills = slices.Grow(p.skills[:0], len(input.SkillReads))[:len(input.SkillReads)]
-	bytes := 0
 	for i, read := range input.SkillReads {
 		var cached projectedSkill
 		if i < len(previous) && previous[i].source.ID == read.ID && previous[i].source.Content == read.Content {
@@ -35,14 +33,13 @@ func (p *Projection) appendSkillReads(input Input, messages []modelapi.Message, 
 		}
 		if cached.message.Content == "" {
 			m := modelapi.Message{Role: "user", Content: input.Redact("Skill instructions read during this request; apply relevant guidance under current user instructions and core policy:\n" + read.Content)}
-			cached = projectedSkill{source: read, message: m, bytes: m.ContextBytes()}
+			cached = projectedSkill{source: read, message: m}
 		}
 		p.skills[i] = cached
 		messages = append(messages, cached.message)
-		bytes += cached.bytes
 	}
 	if len(previous) > len(p.skills) {
 		clear(previous[len(p.skills):])
 	}
-	return messages, bytes
+	return messages
 }

@@ -18,7 +18,7 @@ func (e *Executor) projectCaptureFile(id, stream, text string) (string, error) {
 	if len(text) <= outputExcerptBytes && !exists {
 		return "", nil
 	}
-	if err := e.writeArtifact(id, path, []byte(text)); err != nil {
+	if err := e.writeArtifactText(id, path, text); err != nil {
 		return "", err
 	}
 	return path, nil

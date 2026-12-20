@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/keonho-kim/meca/internal/diagnostics"
+	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 )
 
 type key struct{}
@@ -16,10 +19,12 @@ type directoryKey struct{}
 type Gate struct {
 	mu      sync.Mutex
 	owners  map[*lease]struct{}
+	next    uint64
 	changed chan struct{}
 	waiting []*waiter
 }
 type lease struct {
+	id     uint64
 	gate   *Gate
 	closed bool
 	holds  int
@@ -64,6 +69,10 @@ func Acquire(ctx context.Context) (func(), error) {
 	g := l.gate
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if l.id == 0 {
+		g.next++
+		l.id = g.next
+	}
 	ticket := &waiter{owner: l}
 	queued := false
 	remove := func() {
@@ -85,7 +94,8 @@ func Acquire(ctx context.Context) (func(), error) {
 			remove()
 			return nil, context.Canceled
 		}
-		if g.available(l, ticket) {
+		blocker := g.blocker(l, ticket)
+		if blocker == 0 {
 			remove()
 			if g.owners == nil {
 				g.owners = make(map[*lease]struct{})
@@ -105,6 +115,11 @@ func Acquire(ctx context.Context) (func(), error) {
 		if !queued {
 			g.waiting = append(g.waiting, ticket)
 			queued = true
+			// Only log contention. No paths or command text leave the gate.
+			g.mu.Unlock()
+			diagnostics.Log(ctx, catalog.WorkspaceWait, "component", "workspace", "lease_id", l.id, "owner_id", blocker)
+			g.mu.Lock()
+			continue
 		}
 		if g.changed == nil {
 			g.changed = make(chan struct{})
@@ -119,13 +134,13 @@ func Acquire(ctx context.Context) (func(), error) {
 	}
 }
 
-func (g *Gate) available(owner *lease, ticket *waiter) bool {
+func (g *Gate) blocker(owner *lease, ticket *waiter) uint64 {
 	if _, held := g.owners[owner]; held {
-		return true
+		return 0
 	}
 	for active := range g.owners {
 		if overlaps(owner.paths, active.paths) {
-			return false
+			return active.id
 		}
 	}
 	for _, waiting := range g.waiting {
@@ -133,10 +148,10 @@ func (g *Gate) available(owner *lease, ticket *waiter) bool {
 			break
 		}
 		if overlaps(owner.paths, waiting.owner.paths) {
-			return false
+			return waiting.owner.id
 		}
 	}
-	return true
+	return 0
 }
 
 func overlaps(first, second []string) bool {

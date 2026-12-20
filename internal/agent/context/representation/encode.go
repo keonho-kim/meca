@@ -45,7 +45,7 @@ func Encode(source string) string {
 	if encoder.WriteToken(open) != nil {
 		return source
 	}
-	nodes, status, completed := 1, false, false
+	nodes, status, completed := 1, false, true
 	for decoder.StackDepth() > 0 {
 		depth := decoder.StackDepth()
 		parent, index := decoder.StackIndex(depth)

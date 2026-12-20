@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -173,8 +172,6 @@ func (r *Runtime) run(ctx context.Context, q Request) (any, error) {
 	if q.Action == "reconnect" {
 		r.retire(e.Revision)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
 	c, err := r.acquire(e.Revision)
 	if err != nil {
 		return nil, err
@@ -188,9 +185,7 @@ func (r *Runtime) run(ctx context.Context, q Request) (any, error) {
 	}
 	r.mu.Lock()
 	ctx, stop := context.WithCancelCause(ctx)
-	clock := &inputClock{ctx: ctx}
-	clock.timer = time.AfterFunc(90*time.Second, func() { stop(context.DeadlineExceeded) })
-	c.active = clock
+	clock := r.startClock(ctx, stop, c, q.Action == "tools/call")
 	defer func() {
 		r.mu.Lock()
 		c.active = nil
@@ -223,7 +218,7 @@ func (r *Runtime) run(ctx context.Context, q Request) (any, error) {
 		r.mu.Unlock()
 		defer func() { r.mu.Lock(); c.sampling = nil; r.mu.Unlock() }()
 	}
-	value, err := invoke(ctx, c, q)
+	value, err := invoke(ctx, c, q, clock.token)
 	if err != nil {
 		var known *fault.Error
 		if errors.As(err, &known) {

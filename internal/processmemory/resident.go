@@ -1,38 +1,53 @@
-// Purpose: Sample MECA and its single active TypeScript compiler together.
-// Pattern: Process-wide snapshot over native RSS readers.
-// Usage: The TUI and server read ResidentBytes while tscompiler owns the child.
-// Related: internal/tools/codemode/tscompiler/compile.go, internal/processmemory/resident_linux.go, internal/processmemory/resident_darwin.go.
+// Purpose: Account for live MECA runtime executables alongside the parent.
+// Pattern: Process registration covering successful Start through Wait.
+// Usage: Compiler and search adapters register their short-lived workers.
+// Related: internal/processmemory/resident_linux.go, internal/processmemory/resident_darwin.go.
 package processmemory
 
 import (
 	"os"
-	"sync/atomic"
+	"sync"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-var compiler atomic.Pointer[os.Process]
+var children sync.Map
 
-// SetCompiler publishes the child between Start and Wait under the compiler slot.
-func SetCompiler(child *os.Process) {
-	compiler.Store(child)
+func Track(child *os.Process) func() {
+	children.Store(child, (func(string) bool)(nil))
+	return func() { children.Delete(child) }
 }
 
-// ResidentBytes reports current RSS, excluding unrelated subprocesses.
+// TrackSearch accounts only for search processes inside an owned shell group.
+func TrackSearch(shell *os.Process, match func(string) bool) func() {
+	children.Store(shell, match)
+	return func() { children.Delete(shell) }
+}
+
 func ResidentBytes() (uint64, error) {
-	child := compiler.Load()
 	host, err := residentBytes(os.Getpid())
-	if err != nil || child == nil {
-		return host, err
+	if err != nil {
+		return 0, err
 	}
-	extra, err := residentBytes(child.Pid)
-	// The worker can exit or be replaced during the two native reads.
-	if err != nil || compiler.Load() != child {
-		return host, nil
-	}
-	if extra > ^uint64(0)-host {
-		return 0, fault.Errorf(diag.ProcessmemoryResidentMemorySizeOverflows)
-	}
-	return host + extra, nil
+	children.Range(func(key, value any) bool {
+		child := key.(*os.Process)
+		var extra uint64
+		var cause error
+		if match := value.(func(string) bool); match != nil {
+			extra = searchBytes(child.Pid, match)
+		} else {
+			extra, cause = residentBytes(child.Pid)
+		}
+		if _, alive := children.Load(key); cause != nil || !alive {
+			return true
+		}
+		if extra > ^uint64(0)-host {
+			err = fault.Errorf(diag.ProcessmemoryResidentMemorySizeOverflows)
+			return false
+		}
+		host += extra
+		return true
+	})
+	return host, err
 }

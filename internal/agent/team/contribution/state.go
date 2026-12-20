@@ -22,7 +22,7 @@ type Scope struct {
 	Paths                     []string            `json:"paths"`
 	Contract                  string              `json:"contract,omitempty"`
 	Sequence                  int64               `json:"sequence"`
-	Revision                  uint64              `json:"revision"`
+	Revision                  uint64              `json:"-"`
 	ReplyTo                   int64               `json:"reply_to,omitempty"`
 	Domains                   []source.WorkDomain `json:"domains,omitzero"`
 }

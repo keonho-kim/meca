@@ -48,28 +48,21 @@ func Reference(name string) string {
 }
 
 func writeObjectType(out catalogWriter, parameters []toolapi.Parameter) {
-	out.WriteString("{\n")
-	for _, p := range parameters {
-		writeLiteral(out, p.Name)
+	out.WriteString("{")
+	for i, p := range parameters {
+		if i > 0 {
+			out.WriteByte(';')
+		}
+		if isIdentifier(p.Name) {
+			out.WriteString(p.Name)
+		} else {
+			writeLiteral(out, p.Name)
+		}
 		if !p.Required {
 			out.WriteByte('?')
 		}
-		out.WriteString(": ")
-		switch {
-		case len(p.Values) > 0:
-			for index, value := range p.Values {
-				if index > 0 {
-					out.WriteString(" | ")
-				}
-				writeLiteral(out, value)
-			}
-		case p.Kind == toolapi.ObjectList:
-			writeObjectType(out, p.Fields)
-			out.WriteString("[]")
-		default:
-			out.WriteString(parameterType(p.Kind))
-		}
-		out.WriteString(";\n")
+		out.WriteByte(':')
+		writeParameterType(out, p)
 	}
 	out.WriteByte('}')
 }
@@ -87,4 +80,21 @@ func writeLiteral(out catalogWriter, s string) {
 	out.WriteByte('"')
 	out.WriteString(s)
 	out.WriteByte('"')
+}
+
+func writeParameterType(out catalogWriter, p toolapi.Parameter) {
+	switch {
+	case len(p.Values) > 0:
+		for index, value := range p.Values {
+			if index > 0 {
+				out.WriteString(" | ")
+			}
+			writeLiteral(out, value)
+		}
+	case p.Kind == toolapi.ObjectList:
+		writeObjectType(out, p.Fields)
+		out.WriteString("[]")
+	default:
+		out.WriteString(parameterType(p.Kind))
+	}
 }

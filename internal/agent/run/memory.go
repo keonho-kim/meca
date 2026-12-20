@@ -1,6 +1,6 @@
 // Purpose: Compact conversation memory at a decision boundary and reload the committed context.
 // Pattern: Compaction integration use case.
-// Usage: Called by the execution loop; compaction shares the same model-call and time budget.
+// Usage: Called by the execution loop; compaction uses the same request context.
 // Related: internal/agent/compact/controller.go, internal/agent/run/generate.go, internal/agent/run/context.go.
 package run
 
@@ -64,6 +64,11 @@ func (s *execution) compactMemory(ctx context.Context, budget modelapi.InputBudg
 		return err
 	}
 	s.context.historyLoaded = true
+	// Restore after a committed compaction. A pressure retry can drop
+	// the preview again without a discovery loop.
+	if s.context.skillCatalog == "" && s.runner.DiscoverSkills != nil {
+		s.context.skillCatalog = s.runner.DiscoverSkills(ctx)
+	}
 	s.beforeCompaction = &before
 	event := runrecord.Event{Kind: "compaction", Text: "Compacted conversation memory; original records retained"}
 	if err := s.record(ctx, event); err != nil {
@@ -73,10 +78,6 @@ func (s *execution) compactMemory(ctx context.Context, budget modelapi.InputBudg
 }
 
 func (s *execution) generateCompaction(ctx context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
-	if err := s.modelCall(ctx); err != nil {
-		return faults.Errorf(diagcatalog.RunCompaction, err)
-	}
-	s.checkpoint.ModelCalls = s.usage.ModelCalls
 	request.Thinking = s.runner.Thinking
 	request.ReasoningEffort = s.runner.ReasoningEffort
 	parameters, err := inference.Resolve(s.runner.Inference, inference.Compaction)

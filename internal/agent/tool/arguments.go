@@ -254,6 +254,9 @@ func scalar(p Parameter, raw jsontext.Value) (any, string) {
 		if len(raw) > 2+12*p.Max || jsonv2.Unmarshal(raw, &text) != nil || !validShortLine(text, p.Max, p.AllowEmpty) {
 			return nil, "invalid single line"
 		}
+	} else if bytes.IndexByte(raw, '\\') < 0 {
+		// ReadValue has already validated the string token and the document is UTF-8.
+		text = string(raw[1 : len(raw)-1])
 	} else if err := json.Unmarshal(raw, &text); err != nil || strings.ContainsRune(text, 0) {
 		return nil, "invalid string"
 	}

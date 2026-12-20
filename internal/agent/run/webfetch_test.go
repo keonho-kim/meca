@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
+	"github.com/keonho-kim/meca/internal/tools/browser/webfetch"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	"github.com/keonho-kim/meca/internal/agent/inference"
@@ -39,10 +40,14 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 	}
 	// This fixture serves plain text. Installation discovery does not start Chromium.
 	t.Setenv("MECA_BROWSER_EXECUTABLE", executable)
-	const pageBytes = 256
+
 	const first, second, third = "FIRST_SECTION", "PENDING_SECTION", "LAST_SECTION"
 	var source strings.Builder
-	for _, marker := range []string{first, second, third} {
+	for i, marker := range []string{first, second, third} {
+		pageBytes := webfetch.DefaultPageBytes
+		if i == 0 {
+			pageBytes = webfetch.FirstPageBytes
+		}
 		source.WriteString(marker)
 		source.WriteString(strings.Repeat("x", pageBytes-len(marker)))
 	}
@@ -96,18 +101,17 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			}
 		}
 		call := func(input map[string]any) error {
-			input["limit"] = pageBytes
 			body, err := json.Marshal(input)
 			if err != nil {
 				return err
 			}
-			return emit(modelapi.Event{Done: true, Calls: modeltest.Calls([]toolapi.Call{{Name: toolapi.WebFetch, ID: fmt.Sprintf("call_page_%d", step), Arguments: body}})})
+			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{modeltest.Observe(toolapi.Call{Name: toolapi.WebFetch, ID: fmt.Sprintf("call_page_%d", step), Arguments: body})}})
 		}
-		next := func(offset int) error {
-			if len(live) != 1 || live[0].Tool != toolapi.WebFetch || live[0].NextOffset != offset {
+		next := func() error {
+			if len(live) != 1 || live[0].Tool != toolapi.WebFetch || live[0].Cursor == "" {
 				t.Fatalf("step %d, unexpected continuation: %+v", step, live)
 			}
-			return call(map[string]any{"result_id": live[0].ResultID, "revision": live[0].Revision, "offset": live[0].NextOffset})
+			return call(map[string]any{"cursor": live[0].Cursor})
 		}
 		if step >= 3 && containsPage(request.Messages, first) {
 			t.Fatal("consumed first page returned to model context")
@@ -124,7 +128,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			if !strings.Contains(result, first) || strings.Contains(result, second) {
 				t.Fatalf("first model request did not receive exactly the first page: result=%q cursors=%+v downloads=%d", result, live, downloads.Load())
 			}
-			return next(pageBytes)
+			return next()
 		case 3:
 			pending = result
 			if !strings.Contains(pending, second) {
@@ -140,7 +144,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			if result != pending {
 				t.Fatal("context recovery lost the unacknowledged page")
 			}
-			return next(2 * pageBytes)
+			return next()
 		case 6:
 			if !strings.Contains(result, third) || containsPage(request.Messages, second) || strings.Contains(result, "UNREAD_SUFFIX") {
 				t.Fatal("continuation failed to advance exactly one page")

@@ -1,12 +1,14 @@
-// Purpose: Reuse immutable parsed call arguments across planning and preparation within one request.
-// Pattern: Executor-owned bounded content-addressed cache.
+// Purpose: Reuse immutable parsed call arguments across planning and preparation within one dispatch.
+// Pattern: Executor-owned bounded per-call cache.
 // Usage: Local planning and preparation call parsedCall; lifecycle boundaries clear retained arguments.
 // Related: internal/tools/local/parallel.go, internal/tools/local/prepare.go, internal/tools/local/catalog/arguments.go.
 package local
 
 import (
-	"crypto/sha256"
+	"bytes"
 	"sync"
+
+	"golang.org/x/sync/semaphore"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	toolcatalog "github.com/keonho-kim/meca/internal/tools/local/catalog"
@@ -14,11 +16,15 @@ import (
 
 const argumentCacheBytes = 8 << 20
 
+// Optional parsed inputs share one process allowance. A miss never waits.
+var argumentSpace = semaphore.NewWeighted(2 * argumentCacheBytes)
+
 type argumentKey struct {
-	name   string
-	digest [32]byte
+	name string
+	id   string
 }
 type parsedArguments struct {
+	raw   []byte
 	spec  toolcatalog.Specification
 	input toolcatalog.Arguments
 	bytes int
@@ -26,7 +32,6 @@ type parsedArguments struct {
 type argumentCache struct {
 	mu         sync.Mutex
 	values     map[argumentKey]parsedArguments
-	order      []argumentKey
 	bytes      int
 	generation uint64
 }
@@ -35,7 +40,9 @@ func (c *argumentCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.values = nil
-	c.order = nil
+	if c.bytes > 0 {
+		argumentSpace.Release(int64(c.bytes))
+	}
 	c.bytes = 0
 	c.generation++
 }
@@ -67,13 +74,13 @@ func (e *Executor) cachedArguments(call toolapi.Call) (parsedArguments, error) {
 	if err := call.CheckIdentity(); err != nil {
 		return parsedArguments{}, err
 	}
-	key := argumentKey{call.Name, sha256.Sum256(call.Arguments)}
+	key := argumentKey{call.Name, call.ID}
 	cache := &e.arguments
 	cache.mu.Lock()
 	known, ok := cache.values[key]
 	generation := cache.generation
 	cache.mu.Unlock()
-	if ok {
+	if ok && bytes.Equal(known.raw, call.Arguments) {
 		return known, nil
 	}
 	spec, input, err := toolcatalog.Parse(call)
@@ -82,23 +89,23 @@ func (e *Executor) cachedArguments(call toolapi.Call) (parsedArguments, error) {
 		return parsed, err
 	}
 	size := parsed.bytes
-	if size <= argumentCacheBytes {
-		cache.mu.Lock()
-		if _, ok := cache.values[key]; !ok && cache.generation == generation {
-			for cache.bytes+size > argumentCacheBytes && len(cache.order) > 0 {
-				old := cache.order[0]
-				cache.order = cache.order[1:]
-				cache.bytes -= cache.values[old].bytes
-				delete(cache.values, old)
-			}
-			if cache.values == nil {
-				cache.values = make(map[argumentKey]parsedArguments)
-			}
-			cache.values[key] = parsed
-			cache.order = append(cache.order, key)
-			cache.bytes += size
-		}
-		cache.mu.Unlock()
+	if size > argumentCacheBytes {
+		return parsed, nil
 	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if _, exists := cache.values[key]; exists || cache.generation != generation || size > argumentCacheBytes-cache.bytes || !argumentSpace.TryAcquire(int64(size)) {
+		return parsed, nil
+	}
+	if cache.values == nil {
+		cache.values = make(map[argumentKey]parsedArguments)
+	}
+	// Provider IDs may repeat, and a caller can edit its buffer in place.
+	parsed.raw = bytes.Clone(call.Arguments)
+	cache.values[key] = parsed
+	cache.bytes += size
 	return parsed, nil
 }
+
+// ReleaseArguments drops all validated calls once the dispatch workers have joined.
+func (e *Executor) ReleaseArguments() { e.arguments.clear() }

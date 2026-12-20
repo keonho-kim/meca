@@ -64,6 +64,12 @@ func (r *artifactRetention) evict() error {
 }
 
 func (e *Executor) writeArtifact(id, path string, body []byte) error {
+	return e.replaceArtifact(id, path, len(body), func(f *os.File) error { _, err := f.Write(body); return err })
+}
+func (e *Executor) writeArtifactText(id, path, body string) error {
+	return e.replaceArtifact(id, path, len(body), func(f *os.File) error { _, err := f.WriteString(body); return err })
+}
+func (e *Executor) replaceArtifact(id, path string, size int, write func(*os.File) error) error {
 	r := &e.retained
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -74,7 +80,7 @@ func (e *Executor) writeArtifact(id, path string, body []byte) error {
 	if limitCount == 0 {
 		limitCount = maxArtifactCommands
 	}
-	if int64(len(body)) > limitBytes {
+	if int64(size) > limitBytes {
 		return capacity.ErrLimit
 	}
 	entry := r.entries[id]
@@ -85,15 +91,15 @@ func (e *Executor) writeArtifact(id, path string, body []byte) error {
 	if entry != nil {
 		previous = entry.files[path]
 	}
-	delta := int64(len(body)) - previous
+	delta := int64(size) - previous
 	for r.bytes+delta > limitBytes || entry == nil && len(r.entries) >= limitCount {
 		if err := r.evict(); err != nil {
 			return err
 		}
 	}
-	if len(body) > 0 {
+	if size > 0 {
 		for {
-			err := capacity.CheckFree(e.artifacts, 1<<30+uint64(len(body)))
+			err := capacity.CheckFree(e.artifacts, 1<<30+uint64(size))
 			if err == nil {
 				break
 			}
@@ -105,7 +111,7 @@ func (e *Executor) writeArtifact(id, path string, body []byte) error {
 			}
 		}
 	}
-	if err := writeArtifactFile(path, body); err != nil {
+	if err := writeArtifactFile(path, write); err != nil {
 		return err
 	}
 	if entry == nil {
@@ -115,7 +121,7 @@ func (e *Executor) writeArtifact(id, path string, body []byte) error {
 		entry = &commandArtifact{id: id, files: make(map[string]int64)}
 		r.entries[id] = entry
 	}
-	entry.files[path] = int64(len(body))
+	entry.files[path] = int64(size)
 	r.bytes += delta
 	return nil
 }
@@ -129,7 +135,7 @@ func (r *artifactRetention) clear() {
 }
 
 // Temporary logs need atomic replacement, not another durable fsync boundary.
-func writeArtifactFile(path string, body []byte) (resultErr error) {
+func writeArtifactFile(path string, write func(*os.File) error) (resultErr error) {
 	file, err := os.CreateTemp(filepath.Dir(path), ".pending-log-*")
 	if err != nil {
 		return err
@@ -139,7 +145,7 @@ func writeArtifactFile(path string, body []byte) (resultErr error) {
 			resultErr = errors.Join(resultErr, err)
 		}
 	}()
-	_, writeErr := file.Write(body)
+	writeErr := write(file)
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return err
 	}

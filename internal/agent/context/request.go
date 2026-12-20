@@ -60,27 +60,30 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		p.memory = summarySnapshot{}
 	}
 	present := input.Objective == ""
-	for i := len(input.Messages) - 1; i >= 0 && !present; i-- {
-		present = input.Messages[i].Role == "user" && input.Messages[i].Content == input.Objective
+	presentReads := make(map[string]bool, len(input.SkillReads))
+	for _, read := range input.SkillReads {
+		presentReads[read.ID] = false
 	}
+	for i := len(input.Messages) - 1; i >= 0 && (!present || len(presentReads) > 0); i-- {
+		m := input.Messages[i]
+		if _, ok := presentReads[m.ID]; ok && m.ID != "" {
+			presentReads[m.ID] = true
+		}
+		if !present && m.Role == "user" && m.Content == input.Objective {
+			present = true
+		}
+	}
+	// Restored guidance is background context. Keep the latest tool result last.
+	messages = p.appendSkillReads(input, messages, presentReads)
 	if !present && input.Memory != "" {
 		messages = append(messages, modelapi.Message{Role: "user", Content: input.Redact(input.Objective)})
 		present = true
 	}
 	prefix := len(messages)
-	presentReads := make(map[string]bool, len(input.SkillReads))
-	for _, read := range input.SkillReads {
-		if read.ID != "" {
-			presentReads[read.ID] = false
-		}
-	}
-	messages, bytes, err := p.appendHistory(input, messages, presentReads)
+	messages, bytes, err := p.appendHistory(input, messages)
 	if err != nil {
 		return modelapi.Request{}, err
 	}
-	var skillBytes int
-	messages, skillBytes = p.appendSkillReads(input, messages, presentReads)
-	bytes += skillBytes
 	for _, message := range messages[:prefix] {
 		bytes += message.ContextBytes()
 	}

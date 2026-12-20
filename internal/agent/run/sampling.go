@@ -19,10 +19,6 @@ func (s *execution) sample(job model.Sample) {
 		job.Reply <- model.SampleResult{Err: err}
 		return
 	}
-	if err := s.modelCall(ctx); err != nil {
-		job.Reply <- model.SampleResult{Err: err}
-		return
-	}
 	req.ModelID = s.runner.Model
 	if settings := s.runner.Inference; settings != nil && settings.Agent.MaxOutputTokens > 0 {
 		req.MaxOutput = min(req.MaxOutput, settings.Agent.MaxOutputTokens)

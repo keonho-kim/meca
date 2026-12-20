@@ -60,6 +60,7 @@ func (s *execution) applyInstructions(ctx context.Context, messages []string) er
 			return err
 		}
 		s.instructionRevision++
+		s.commandReview = ""
 		if err := s.readMentions(ctx, text); err != nil {
 			return err
 		}

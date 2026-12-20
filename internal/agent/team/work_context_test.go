@@ -37,7 +37,7 @@ func TestOverviewStaysWithin256KiBAndPreservesRegisteredWork(t *testing.T) {
 	}
 	peer := &Peer{ID: "Hana", room: r}
 	text := peer.ContextObservations(nil)
-	if len(text) > 256*1024 || !utf8.ValidString(text) || !strings.Contains(text, "list_team_members") {
+	if len(text) > 256*1024 || !utf8.ValidString(text) || !strings.Contains(text, `tools.team({action:"members"})`) {
 		t.Fatalf("overview is oversized or lacks its continuation guidance: %d bytes", len(text))
 	}
 	last := r.work.Scope(lastMember)
@@ -86,7 +86,7 @@ func TestWorkContextBoundsRepeatedTextWithoutTruncatingStoredScope(t *testing.T)
 	if len(full.Summary) > 4096 || len(full.Paths) != len(paths) {
 		t.Fatal("current state retained unbounded text or lost ownership")
 	}
-	public, err := p.ReadMessages(r.ctx, 0)
+	public, _, err := p.ReadMessages(r.ctx, 0)
 	if err != nil || len(public) != 1 || public[0].Text != summary {
 		t.Fatal("full public declaration was lost", err)
 	}

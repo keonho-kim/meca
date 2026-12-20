@@ -1,121 +1,114 @@
-// Purpose: Normalize whole search terms and resolve dictionary-backed Korean compounds.
-// Pattern: Query-local parser with bounded suffix matching.
-// Usage: Find builds a query from the installed aliases and reuses its token buffer.
-// Related: internal/skills/search/search.go, internal/config/bootstrap/defaults/architecture/scripts/terms.txt.
+// Purpose: Match technical terms, English inflections and partial metadata.
+// Pattern: Query-local token matching with no vocabulary or persistent index.
+// Usage: The Markdown visitor feeds one field at a time to count.
+// Related: internal/skills/search/markdown.go, internal/skills/search/search.go.
 package search
 
 import (
-	"bufio"
-	"io"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/blevesearch/go-porterstemmer"
 )
 
-type query struct {
-	aliases       map[string]string
-	longest       int
-	terms         []string
-	phrase        string
-	minimum       int
-	compoundFound bool
-	buffer        []byte
+type term struct {
+	word, stem string
+	partial    bool
 }
 
-func parse(dictionary io.Reader, raw string) (*query, error) {
-	q := &query{aliases: make(map[string]string)}
-	lines := bufio.NewScanner(dictionary)
-	for lines.Scan() {
-		fields := strings.Fields(lines.Text())
-		for i := 1; i < len(fields); i++ {
-			q.aliases[fields[i]] = fields[0]
-			q.longest = max(q.longest, len(fields[i]))
+func separator(r rune) bool {
+	return !(unicode.IsLetter(r) || unicode.IsNumber(r) || r == '+' || r == '#')
+}
+
+func english(s string) bool {
+	if len(s) < 4 || len(s) > 48 {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < 'a' || s[i] > 'z' {
+			return false
 		}
 	}
-	if err := lines.Err(); err != nil {
-		return nil, err
+	return true
+}
+
+func stem(s string) string {
+	if english(s) {
+		return porterstemmer.StemString(s)
 	}
-	q.phrase = string(q.normalize([]byte(raw), true))
+	return s
+}
+
+func New(raw string) *Query {
+	q := new(Query)
 	seen := map[string]bool{}
-	for _, w := range strings.Fields(q.phrase) {
-		if !seen[w] {
-			q.terms = append(q.terms, " "+w+" ")
-			seen[w] = true
-		}
-	}
-	q.minimum = len(q.terms)
-	if strings.IndexFunc(raw, unicode.IsSpace) >= 0 || q.compoundFound {
-		q.minimum = (q.minimum + 1) / 2
-	}
-	return q, nil
-}
-
-// Match complete aliases only. Prefer the longest prefix with a valid remainder.
-func (q *query) compound(word string) string {
-	if len(word) > 256 || strings.IndexFunc(word, func(r rune) bool { return !unicode.Is(unicode.Hangul, r) }) >= 0 {
-		return word
-	}
-	suffix := make([]string, len(word)+1)
-	for i := len(word) - 1; i >= 0; i-- {
-		if !utf8.RuneStart(word[i]) {
+	for word := range strings.FieldsFuncSeq(strings.ToLower(raw), separator) {
+		if strings.Trim(word, "+#") == "" || seen[word] {
 			continue
 		}
-		for j := min(len(word), i+q.longest); j > i; j-- {
-			if j != len(word) && suffix[j] == "" {
+		seen[word] = true
+		q.terms = append(q.terms, term{word: word, stem: stem(word), partial: utf8.RuneCountInString(word) >= 4})
+	}
+	q.hits = make([]field, len(q.terms))
+	return q
+}
+
+// An exact word in a title outranks a body match, regardless of repetition.
+type field uint8
+
+const (
+	missing field = iota
+	fragment
+	body
+	heading
+	metadata
+	title
+)
+
+func (t term) match(word string, where field) field {
+	if strings.EqualFold(word, t.word) {
+		return where
+	}
+	if len(word) >= 3 && len(t.word) >= 3 && strings.EqualFold(word[:2], t.word[:2]) && stem(strings.ToLower(word)) == t.stem {
+		return where
+	}
+	if where > body && t.partial && strings.Contains(strings.ToLower(word), t.word) {
+		return fragment
+	}
+	return missing
+}
+
+func (q *Query) count(text string, where field) bool {
+	hit := false
+	for word := range strings.FieldsFuncSeq(text, separator) {
+		for i, t := range q.terms {
+			if q.hits[i] >= where && (where != body || hit) {
 				continue
 			}
-			if term, ok := q.aliases[word[i:j]]; ok {
-				suffix[i] = term
-				if j < len(word) {
-					suffix[i] += " " + suffix[j]
-				}
-				break
+			if strength := t.match(word, where); strength != missing {
+				q.hits[i] = max(q.hits[i], strength)
+				hit = true
 			}
 		}
 	}
-	if suffix[0] == "" {
-		return word
-	}
-	q.compoundFound = true
-	return suffix[0]
+	return hit
 }
 
-// Pad terms with spaces to distinguish short names such as INP from input.
-func (q *query) normalize(line []byte, expand bool) []byte {
-	out := append(q.buffer[:0], ' ')
-	for i := 0; i < len(line); {
-		start := len(out)
-		for i < len(line) {
-			b := line[i]
-			if b < utf8.RuneSelf {
-				i++
-				if b >= 'A' && b <= 'Z' {
-					b += 'a' - 'A'
-				}
-				if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9') {
-					break
-				}
-				out = append(out, b)
-			} else {
-				r, n := utf8.DecodeRune(line[i:])
-				i += n
-				if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
-					break
-				}
-				out = utf8.AppendRune(out, unicode.ToLower(r))
+// Ripgrep only selects candidates. Allow for spelling changes at the stem
+// boundary, then let the same English stemmer decide which words match.
+func (q *Query) Patterns() []string {
+	patterns := make([]string, 0, len(q.terms))
+	for _, t := range q.terms {
+		p := t.word
+		if english(p) {
+			n := 0
+			for n < len(p) && n < len(t.stem) && p[n] == t.stem[n] {
+				n++
 			}
+			p = p[:max(3, n-1)]
 		}
-		if len(out) == start {
-			continue
-		}
-		word := out[start:]
-		if alias, ok := q.aliases[string(word)]; ok {
-			out = append(out[:start], alias...)
-		} else if expand && word[0] >= utf8.RuneSelf {
-			out = append(out[:start], q.compound(string(word))...)
-		}
-		out = append(out, ' ')
+		patterns = append(patterns, p)
 	}
-	q.buffer = out
-	return out
+	return patterns
 }

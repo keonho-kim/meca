@@ -13,7 +13,7 @@ import (
 
 func TestCommandSnapshotOutputTiming(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		j := &job{state: State{Status: "running"}, started: time.Now(), done: make(chan struct{})}
+		j := &job{stdout: &cappedOutput{}, stderr: &cappedOutput{}, state: State{Status: "running"}, started: time.Now(), done: make(chan struct{})}
 		check := func(elapsed int64, age *int64) {
 			t.Helper()
 			body, err := json.Marshal(j.snapshot())

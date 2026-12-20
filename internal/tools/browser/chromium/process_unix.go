@@ -69,13 +69,12 @@ func start(ctx context.Context, executable, base string) (_ *pipe, _ func() erro
 		"--proxy-server=http://" + listener.Addr().String(), "--proxy-bypass-list=<-loopback>",
 		"--host-resolver-rules=MAP * ~NOTFOUND", "--disable-quic",
 		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-		"--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-		"--password-store=basic", "--use-mock-keychain",
 		"--disable-component-update", "--disable-default-apps", "--disable-extensions",
-		"--disable-sync", "--disable-breakpad", "--disable-crash-reporter", "--disable-domain-reliability", "--disable-client-side-phishing-detection",
+		"--disable-breakpad", "--disable-crash-reporter", "--disable-domain-reliability", "--disable-client-side-phishing-detection",
 		"--disable-features=MediaRouter,OptimizationHints,AutofillServerCommunication",
 		"--no-startup-window",
 	}
+	args = append(args, IsolationArgs()...)
 	command := exec.CommandContext(lifetime, executable, args...)
 	command.ExtraFiles = []*os.File{childInput, childOutput}
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

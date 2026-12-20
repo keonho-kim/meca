@@ -40,10 +40,10 @@ func (a *childActivity) update(agent, phase, tool string) {
 		} else {
 			a.peers[agent] = activityLabel{phase, tool}
 		}
-		if phase == "" || tool == "wait" {
+		if phase == "" || tool == "wait" || tool == "wait_command" {
 			for _, p := range a.peers {
 				phase, tool = p.phase, p.tool
-				if tool != "wait" {
+				if tool != "wait" && tool != "wait_command" {
 					break
 				}
 			}

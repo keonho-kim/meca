@@ -76,7 +76,7 @@ func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error
 			c.mu.Unlock()
 			return encodeReports(reports)
 		}
-		if len(c.completed) > 0 && flush == nil && stop < 0 && c.budget.Load() > 1 {
+		if len(c.completed) > 0 && flush == nil && stop < 0 {
 			flush = time.After(120 * time.Millisecond)
 		}
 		c.mu.Unlock()
@@ -93,12 +93,10 @@ func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error
 		case <-flush:
 			flush = nil
 		}
-		if c.budget.Load() > 1 {
-			c.mu.Lock()
-			reports := c.takeReports()
-			c.mu.Unlock()
-			return encodeReports(reports)
-		}
+		c.mu.Lock()
+		reports := c.takeReports()
+		c.mu.Unlock()
+		return encodeReports(reports)
 	}
 }
 

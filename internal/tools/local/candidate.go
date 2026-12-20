@@ -7,9 +7,7 @@ package local
 import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/tools/local/textedit"
-	"github.com/keonho-kim/meca/internal/tools/local/textformat"
 )
 
 func (op *fileOperation) prepareChange() error {
@@ -19,8 +17,8 @@ func (op *fileOperation) prepareChange() error {
 	if err != nil {
 		return err
 	}
-	if rev := op.input.Revision; rev != "" && (!op.original.exists || rev != fileview.MetadataRevision(op.original.info)) {
-		return faults.New(diagcatalog.StaleTarget, diagcatalog.StaleReadRevision)
+	if !op.executor.observed.matches(op.source, op.original) {
+		return staleFile()
 	}
 	if op.spec.Name != "write_file" && !op.original.exists {
 		return faults.Errorf(diagcatalog.LocalPathNotFound)
@@ -29,20 +27,15 @@ func (op *fileOperation) prepareChange() error {
 	if op.original.exists && op.original.info.IsDir() {
 		return faults.Errorf(diagcatalog.LocalTargetIsADirectory)
 	}
-	op.replacement = []byte(op.input.Content)
 	if op.spec.Name == "edit_file" {
-		replacement, spans, err := textedit.Replace(op.source.absolute, before, op.input.OldText, op.input.NewText)
+		replacement, spans, err := textedit.Replace(op.source.absolute, before, op.input.OldText, op.input.NewText, op.executor.redactRange)
 		if err != nil {
 			return err
 		}
 		op.replacement = replacement
 		op.editSpans = spans
-	}
-	if op.spec.Name == "write_file" {
-		op.replacement, err = textformat.Preserve(before, op.replacement, op.input.FormatPolicy)
-		if err != nil {
-			return err
-		}
+	} else {
+		op.replacement = []byte(op.input.Content)
 	}
 	if err := op.preparePreview(before, op.replacement); err != nil {
 		return err

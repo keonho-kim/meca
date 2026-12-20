@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/rand"
 	"strings"
 	"testing"
@@ -163,8 +164,19 @@ func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
 	defer store.Close()
 	ctx := context.Background()
 	id := store.Session().ID
-	capture, _ := json.Marshal(map[string]string{"Stdout": strings.Repeat("full-captured-output\n", 10000)})
-	if err = store.RecordEvent(ctx, id, runrecord.Event{Kind: "tool_succeeded", Capture: capture, Output: json.RawMessage(`{"Stdout":"excerpt"}`)}); err != nil {
+	capture, _ := json.Marshal(map[string]string{"Stdout": strings.Repeat("full-captured-output 한글🙂\n", 10000)})
+	blocks, err := store.PrepareCapture(ctx, func(out io.Writer) error {
+		_, err := io.Copy(out, bytes.NewReader(capture))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocks == nil {
+		t.Fatal("missing capture")
+	}
+	defer blocks.Close()
+	if err = store.RecordEvent(ctx, id, runrecord.Event{Kind: "tool_succeeded", PreparedCapture: blocks, Output: json.RawMessage(`{"Stdout":"excerpt"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	page, _, err := store.Timeline(ctx, id, 0, 10)
@@ -175,7 +187,62 @@ func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
 	if err = store.Export(ctx, id, &exported); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(exported.String(), "full-captured-output") {
+	if !bytes.Contains(exported.Bytes(), capture) {
 		t.Fatal("original capture was not retained")
+	}
+}
+
+func TestSwarmReportSurvivesChildClose(t *testing.T) {
+	root, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	ctx := t.Context()
+	child, lease, _, err := root.OpenSwarmChild(ctx, "", "single")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	text := strings.Repeat("01234한글 \"🙂\"\n", 70000)
+	var ref runrecord.MessageReference
+	if err := child.Commit(ctx, child.Session().ID, []runrecord.Entry{{Message: &modelapi.Message{Role: "assistant", Content: text}, MessageReceipt: &ref}}); err != nil {
+		child.Close()
+		t.Fatal(err)
+	}
+	if err := child.AppendMessage(ctx, child.Session().ID, modelapi.Message{Role: "assistant", Content: "later reply"}); err != nil {
+		child.Close()
+		t.Fatal(err)
+	}
+	if err := child.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ref.Sequence == 0 {
+		t.Fatal("missing stored report")
+	}
+	var got strings.Builder
+	if err := root.StreamSwarmReport(ctx, ref, &got); err != nil || got.String() != text {
+		t.Fatal("handoff lost report", err)
+	}
+}
+
+func TestMixedHistoryRestoresLargeOriginals(t *testing.T) {
+	s, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx, id := t.Context(), s.Session().ID
+	data := make([]byte, 2<<20)
+	if _, err := rand.New(rand.NewSource(9)).Read(data); err != nil {
+		t.Fatal(err)
+	}
+	m := modelapi.Message{Role: "assistant", Content: base64.StdEncoding.EncodeToString(data), Reasoning: strings.Repeat("한글 <&> 🙂\n", 90000)}
+	if err = s.AppendMessage(ctx, id, m); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := s.ContextMessages(ctx, id, 0, 10<<20, true, nil)
+	if err != nil || len(ms) != 1 || ms[0].Content != m.Content || ms[0].Reasoning != m.Reasoning {
+		t.Fatal("mixed text changed after commit", err)
 	}
 }

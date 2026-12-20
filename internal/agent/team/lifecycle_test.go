@@ -28,7 +28,7 @@ func TestCancellationJoinsEveryPeerWithoutRestarting(t *testing.T) {
 	var calls, closed atomic.Int32
 	finished := make(chan error, 1)
 	go func() {
-		_, err := Run(ctx, Options{Store: &memoryRoom{}, Emit: quiet, MaxModelCalls: 10, MaxSeconds: 5,
+		_, err := Run(ctx, Options{Store: &memoryRoom{}, Emit: quiet,
 			Execute: func(ctx context.Context, _ identity.Member, _ string, _ *Peer) (run.Result, error) {
 				calls.Add(1)
 				started <- struct{}{}
@@ -53,7 +53,7 @@ func TestSharedDeliveryFailureStopsTheWholeRequest(t *testing.T) {
 	want := errors.New("public observation could not be delivered")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	result, err := Run(ctx, Options{Store: &memoryRoom{}, MaxModelCalls: 10, MaxSeconds: 5,
+	result, err := Run(ctx, Options{Store: &memoryRoom{},
 		Emit: func(event runrecord.Event) error {
 			if event.Kind == "team_notice" {
 				return want
@@ -65,34 +65,6 @@ func TestSharedDeliveryFailureStopsTheWholeRequest(t *testing.T) {
 		}}, "Build the requested change")
 	if !errors.Is(err, want) || result.Status != runrecord.Stopped || result.End.Status != work.Failed {
 		t.Fatalf("result=%+v error=%v", result, err)
-	}
-}
-
-func TestModelAdmissionBudgetIsShared(t *testing.T) {
-	var admitted atomic.Int32
-	result, err := Run(context.Background(), Options{Store: &memoryRoom{}, Emit: quiet, MaxModelCalls: 1, MaxSeconds: 5,
-		Execute: func(ctx context.Context, _ identity.Member, _ string, peer *Peer) (run.Result, error) {
-			allowed, err := peer.AdmitModel(ctx, nil)
-			if err != nil {
-				return run.Result{}, err
-			}
-			if allowed {
-				admitted.Add(1)
-			}
-			return run.Result{Status: runrecord.Stopped, End: work.End{Reason: "model call budget exhausted"}}, nil
-		}}, "Work within the request budget")
-	if admitted.Load() != 1 || err == nil || !strings.Contains(err.Error(), "model call budget exhausted") || result.Status != runrecord.Stopped || result.End.Status != work.Exhausted {
-		t.Fatalf("admitted=%d result=%+v error=%v", admitted.Load(), result, err)
-	}
-}
-
-func TestPeerBudgetOutcomeReachesTheTeamResult(t *testing.T) {
-	result, err := Run(t.Context(), Options{Store: &memoryRoom{}, Emit: quiet, MaxModelCalls: 10, MaxSeconds: 5,
-		Execute: func(context.Context, identity.Member, string, *Peer) (run.Result, error) {
-			return run.Result{Status: runrecord.Stopped, End: work.End{Status: work.Exhausted, Reason: "private context budget exhausted"}}, nil
-		}}, "Work within the context budget")
-	if err == nil || result.End.Status != work.Exhausted {
-		t.Fatal("team discarded the typed peer outcome", result, err)
 	}
 }
 
@@ -176,7 +148,7 @@ func TestFailedPublicWriteCancelsAndJoinsRunningPeers(t *testing.T) {
 	var joined, closed atomic.Int32
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, err := Run(ctx, Options{Store: failedPublicStore{&memoryRoom{}}, Emit: quiet, MaxModelCalls: 10, MaxSeconds: 5,
+	_, err := Run(ctx, Options{Store: failedPublicStore{&memoryRoom{}}, Emit: quiet,
 		Execute: func(ctx context.Context, member identity.Member, _ string, peer *Peer) (run.Result, error) {
 			defer closed.Add(1)
 			if joined.Add(1) == 2 {
@@ -198,7 +170,7 @@ func TestFailedPublicWriteCancelsAndJoinsRunningPeers(t *testing.T) {
 func TestFinalPeerCleanupFailureIsReturnedAfterJoining(t *testing.T) {
 	want := errors.New("final private session flush failed")
 	goodbye := make(chan struct{})
-	result, err := Run(context.Background(), Options{Store: &memoryRoom{}, Emit: quiet, MaxModelCalls: 10, MaxSeconds: 5,
+	result, err := Run(context.Background(), Options{Store: &memoryRoom{}, Emit: quiet,
 		Execute: func(ctx context.Context, member identity.Member, _ string, peer *Peer) (run.Result, error) {
 			if member.ID == "Ren" {
 				if _, err := peer.Inbox(ctx); err != nil {

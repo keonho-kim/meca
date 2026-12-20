@@ -176,7 +176,7 @@ func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 	}
 	defer store.Close()
 	vault := &credentials.Vault{State: state}
-	service := teamService(store, home, state, vault, nil, nil, nil)
+	service := teamService(store, home, state, vault, nil, nil, nil, nil)
 	local, err := service.NewTools(teamrequest.LocalOptions{})
 	if err != nil {
 		t.Fatal(err)

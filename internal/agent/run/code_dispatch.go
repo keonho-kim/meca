@@ -40,6 +40,9 @@ type codeDispatcher struct {
 }
 
 func (s *execution) dispatchCode(ctx context.Context, inputs []codemode.Call, deliver codemode.Deliver) (err error) {
+	if owner, ok := s.runner.Tools.(interface{ ReleaseArguments() }); ok {
+		defer owner.ReleaseArguments()
+	}
 	ctx = instruction.WithExplicitReads(ctx, s.context.explicitSkills)
 	ctx, cancel := context.WithCancel(ctx)
 	d := &codeDispatcher{execution: s, ctx: ctx, completed: make(chan codeCompletion, maxParallelTools)}
@@ -167,7 +170,7 @@ func (d *codeDispatcher) check() error {
 	if s.code.steered || s.result.Departed {
 		return errCodeBoundary
 	}
-	if err := s.checkTimeBudget(d.ctx); err != nil {
+	if err := d.ctx.Err(); err != nil {
 		return err
 	}
 	return nil

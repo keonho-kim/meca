@@ -6,6 +6,7 @@ package content
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"io"
@@ -82,4 +83,10 @@ func TestBlockIndexRejectsCorruptionAndWrongSource(t *testing.T) {
 			t.Fatal("corrupt index accepted", at)
 		}
 	}
+}
+
+func (c *Codec) EncodeBlocks(raw, digest []byte) (BlockIndex, [][]byte, error) {
+	var blocks [][]byte
+	index, err := c.WriteBlocks(context.Background(), bytes.NewReader(raw), len(raw), digest, func(_ int, body []byte) error { blocks = append(blocks, body); return nil })
+	return index, blocks, err
 }

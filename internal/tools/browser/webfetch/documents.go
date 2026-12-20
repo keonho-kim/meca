@@ -29,32 +29,24 @@ const MaxPageBytes = 16 << 10
 const maxDocuments = 8
 
 type Input struct {
-	URL, ResultID, Revision string
-	Offset, Limit           *int
+	URL, Cursor string
 }
-
 type Request struct {
-	target             *url.URL
-	resultID, revision string
-	offset, limit      int
+	target *url.URL
+	cursor string
 }
 
 type Page struct {
 	URL        string `json:"url,omitempty"`
 	Title      string `json:"title,omitempty"`
-	Text       string `json:"text"`
-	ResultID   string `json:"result_id,omitempty"`
-	Revision   string `json:"revision,omitempty"`
-	Offset     int    `json:"offset,omitempty"`
-	NextOffset int    `json:"next_offset,omitempty"`
-	TotalBytes int    `json:"total_bytes,omitempty"`
+	Text       string `json:"content"`
+	NextCursor string `json:"next_cursor"`
 	Untrusted  bool   `json:"untrusted"`
 }
 
 type storedDocument struct {
-	id, revision string
-	mask         int
-	body         observation.Body
+	mask int
+	body observation.Body
 }
 
 type Documents struct {
@@ -77,27 +69,20 @@ func (s *Documents) Prepare(input Input) (Request, error) {
 	if s == nil {
 		return request, fault.New(diag.FailedPrecondition, diag.WebFetchDisabled)
 	}
-	if input.Limit != nil && (*input.Limit < utf8.UTFMax || *input.Limit > MaxPageBytes) {
-		return request, fault.New(diag.InvalidArgument, diag.WebFetchInput)
-	}
 	if input.URL != "" {
-		if input.ResultID != "" || input.Revision != "" || input.Offset != nil {
+		if input.Cursor != "" {
 			return request, fault.New(diag.InvalidArgument, diag.WebFetchInput)
 		}
 		address, err := parseURL(input.URL)
 		if err != nil {
 			return request, err
 		}
-		request.target, request.limit = address, FirstPageBytes
+		request.target = address
 	} else {
-		if len(input.ResultID) == 0 || len(input.ResultID) > 64 || len(input.Revision) == 0 || len(input.Revision) > 64 ||
-			input.Offset == nil || *input.Offset < 1 || *input.Offset >= MaxDocumentBytes {
+		if input.Cursor == "" || len(input.Cursor) > 64 {
 			return request, fault.New(diag.InvalidArgument, diag.WebFetchInput)
 		}
-		request = Request{resultID: input.ResultID, revision: input.Revision, offset: *input.Offset, limit: DefaultPageBytes}
-	}
-	if input.Limit != nil {
-		request.limit = *input.Limit
+		request.cursor = input.Cursor
 	}
 	return request, nil
 }
@@ -115,7 +100,7 @@ func (s *Documents) Read(ctx context.Context, r Request, render chromium.Render)
 }
 
 func (s *Documents) fetch(ctx context.Context, r Request, render chromium.Render) (Page, error) {
-	if _, err := pageLimit(ctx, r.limit, "", ""); err != nil {
+	if _, err := pageLimit(ctx, DefaultPageBytes, "", ""); err != nil {
 		return Page{}, err
 	}
 	mask := s.maskVersion()
@@ -138,7 +123,12 @@ func (s *Documents) fetch(ctx context.Context, r Request, render chromium.Render
 	if len(doc.text) > MaxDocumentBytes {
 		return Page{}, fault.New(diag.ResourceExhausted, diag.WebFetchBodyLimit)
 	}
-	limit, err := pageLimit(ctx, r.limit, doc.url, doc.title)
+	// Avoid a disk-backed cursor when the whole document fits. Keep long previews small.
+	size := FirstPageBytes
+	if len(doc.text) <= MaxPageBytes {
+		size = MaxPageBytes
+	}
+	limit, err := pageLimit(ctx, size, doc.url, doc.title)
 	if err != nil {
 		return Page{}, err
 	}
@@ -151,8 +141,8 @@ func (s *Documents) fetch(ctx context.Context, r Request, render chromium.Render
 				return Page{}, err
 			}
 		}
-		item := storedDocument{id: "result_" + rand.Text(), revision: rand.Text(), mask: mask}
-		item.body, err = observation.Store(filepath.Join(s.work, item.id), doc.text, end)
+		item := storedDocument{mask: mask}
+		item.body, err = observation.Store(filepath.Join(s.work, rand.Text()), doc.text, end)
 		if err != nil {
 			return Page{}, err
 		}
@@ -160,8 +150,7 @@ func (s *Documents) fetch(ctx context.Context, r Request, render chromium.Render
 			return Page{}, errors.Join(ctx.Err(), fault.Errorf(diag.WebFetchCursor), item.body.Discard())
 		}
 		s.results = append(s.results, item)
-		page.ResultID, page.Revision = item.id, item.revision
-		page.NextOffset, page.TotalBytes = item.body.Next(), item.body.Size()
+		page.NextCursor = item.body.Cursor()
 		page.Text = strings.Clone(doc.text[:end])
 	}
 	return page, ctx.Err()
@@ -171,28 +160,26 @@ func (s *Documents) next(ctx context.Context, r Request) (Page, error) {
 	mask := s.maskVersion()
 	for i := range s.results {
 		item := &s.results[i]
-		if item.id != r.resultID {
+		if r.cursor == "" || item.body.Cursor() != r.cursor {
 			continue
 		}
-		if item.revision != r.revision || item.mask != mask || item.body.Next() != r.offset {
+		if item.mask != mask {
 			break
 		}
-		limit, err := pageLimit(ctx, r.limit, "", "")
+		limit, err := pageLimit(ctx, DefaultPageBytes, "", "")
 		if err != nil {
 			return Page{}, err
 		}
-		text, ok, err := item.body.Consume(r.offset, limit, func() bool { return mask == s.maskVersion() && ctx.Err() == nil })
+		text, ok, err := item.body.Consume(limit, func() bool { return mask == s.maskVersion() && ctx.Err() == nil })
 		if err != nil {
 			return Page{}, err
 		}
 		if !ok {
 			break
 		}
-		page := Page{Text: text, Untrusted: true, Offset: r.offset, ResultID: item.id, NextOffset: item.body.Next()}
-		if page.NextOffset == 0 {
+		page := Page{Text: text, Untrusted: true, NextCursor: item.body.Cursor()}
+		if page.NextCursor == "" {
 			s.results = slices.Delete(s.results, i, i+1)
-		} else {
-			page.Revision, page.TotalBytes = item.revision, item.body.Size()
 		}
 		return page, nil
 	}
@@ -220,7 +207,7 @@ func (s *Documents) Cursors() []toolapi.ObservationCursor {
 	mask := s.maskVersion()
 	for _, item := range s.results {
 		if item.mask == mask {
-			cursors = append(cursors, toolapi.ObservationCursor{Tool: toolapi.WebFetch, ResultID: item.id, Revision: item.revision, NextOffset: item.body.Next()})
+			cursors = append(cursors, toolapi.ObservationCursor{Tool: toolapi.WebFetch, Cursor: item.body.Cursor()})
 		}
 	}
 	if mask != s.maskVersion() {

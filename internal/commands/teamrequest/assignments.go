@@ -28,14 +28,15 @@ type Worker struct {
 
 type report struct {
 	Task    int      `json:"task"`
-	Session string   `json:"session"`
+	Session string   `json:"session,omitempty"`
 	Mode    string   `json:"mode"`
 	Status  string   `json:"status"`
-	Report  string   `json:"report"`
+	Report  string   `json:"report,omitempty"`
 	Failure *failure `json:"failure,omitempty"`
 	Warning string   `json:"warning,omitempty"`
 	Issues  *issues  `json:"issues,omitempty"`
 
+	ref       record.MessageReference
 	evidence  failure
 	Paths     []string `json:"changed_files,omitempty"`
 	seenPaths map[string]bool
@@ -122,6 +123,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 			c.service.track(w.Session.ID+"/"+peer, source)
 		})
 		text, status, err = res.Text, res.Status, cause
+		out.ref = res.MessageRef
 	} else {
 		local, cause := w.Service.NewTools(LocalOptions{Directory: t.Directory, Host: o.Host, Skills: o.Skills, Images: make(chan struct{}, 1)})
 		if cause != nil {
@@ -137,10 +139,14 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		o.Tools = local
 		res, cause := session.Execute(ctx, agentrequest.New(o), emit)
 		text, status, err = res.Text, res.Status, cause
+		out.ref = res.MessageRef
 	}
 	if status == record.Answered && err == nil {
 		out.Status = "completed"
 	}
 	out.Report = o.Vault.Redact(text)
+	if out.Status != "completed" || out.Report != text || out.ref.Session != out.Session {
+		out.ref = record.MessageReference{}
+	}
 	return err
 }

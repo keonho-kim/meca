@@ -83,15 +83,11 @@ func (c *Codec) WriteBlocks(ctx context.Context, source io.Reader, size int, exp
 		if trimmed := bytes.TrimRightFunc(text, unicode.IsSpace); len(trimmed) > 0 {
 			index.TrimEnd = index.TextBytes + len(trimmed)
 		}
-		packed, err := c.Encode(piece)
+		block, packed, err := c.encodeBlock(piece)
 		if err != nil {
 			return BlockIndex{}, err
 		}
-		codec := 2
-		if len(piece) < 1024 || len(packed) >= len(piece) {
-			packed, codec = bytes.Clone(piece), 0
-		}
-		block := Block{RawStart: rawStart, RawBytes: len(piece), TextStart: index.TextBytes, TextBytes: len(text), StoredBytes: len(packed), Codec: codec, Digest: sha256.Sum256(piece)}
+		block.RawStart, block.TextStart, block.TextBytes = rawStart, index.TextBytes, len(text)
 		if err := put(len(index.Blocks), packed); err != nil {
 			return BlockIndex{}, err
 		}
@@ -122,4 +118,16 @@ func (c *Codec) WriteBlocks(ctx context.Context, source io.Reader, size int, exp
 		index.TrimEnd = index.TrimStart
 	}
 	return index, nil
+}
+
+func (c *Codec) encodeBlock(piece []byte) (Block, []byte, error) {
+	packed, err := c.Encode(piece)
+	if err != nil {
+		return Block{}, nil, err
+	}
+	codec := 2
+	if len(piece) < 1024 || len(packed) >= len(piece) {
+		packed, codec = bytes.Clone(piece), 0
+	}
+	return Block{RawBytes: len(piece), StoredBytes: len(packed), Codec: codec, Digest: sha256.Sum256(piece)}, packed, nil
 }

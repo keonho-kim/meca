@@ -1,7 +1,7 @@
 // Purpose: Carry compact observed files and command outcomes for run reports.
 // Pattern: Runtime fact values.
 // Usage: Run results carry Facts independently of conversation history.
-// Related: internal/agent/run/observations.go, internal/agent/run/report.go.
+// Related: internal/agent/run/observations.go, internal/agent/run/run.go.
 package tool
 
 import (

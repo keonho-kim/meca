@@ -29,7 +29,13 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 	catalog := codemode.Catalog{Tools: definitions}
 	description := catalog.SizedDefinition(catalog.DefinitionBytes()).Description
 	result, err := (codemode.Program{Code: `
+ const [past] = catalog.search("history");
+ if (past !== "history" || !(await catalog.browse()).includes(past) ||
+     catalog.describe(past) !== await catalog.browse(past) || typeof history.read !== "function") {
+   throw Error("Cannot discover previous outputs");
+ }
  const paths = await catalog.browse("tools");
+ if (new Set(paths).size!==paths.length) throw Error("repeated function");
  for (const path of paths) {
    if (typeof tools[path] !== "function" || !catalog.describe(path).includes(path + "(")) {
      throw new Error("Unusable catalog path: " + path);
@@ -39,8 +45,8 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
  if (path !== "tools.list" || typeof tools.list !== "function" || typeof Reflect.get(globalThis,"list") !== "undefined") {
    throw new Error("Directory lookup and execution disagree");
  }
- const [work] = catalog.search("set_work");
- if (catalog.describe(work) !== await catalog.browse("tools/set_work")) {
+ const [work] = catalog.search("work");
+ if (catalog.describe(work) !== await catalog.browse("tools/work")) {
    throw new Error("Tool help disagrees with search");
  }
  const [app] = catalog.search("9lookup");
@@ -53,7 +59,7 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 	// Use the returned paths as a model would, including a numeric app name.
 	for i, want := range []string{"set_work", "9lookup"} {
 		var name string
-		out, err := (codemode.Program{Code: "return await " + paths[i] + []string{`({summary:"Read",paths:[]})`, `({items:[]})`}[i]}).Run(t.Context(), definitions, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
+		out, err := (codemode.Program{Code: "return await " + paths[i] + []string{`({action:"claim",summary:"Read",paths:[]})`, `({items:[]})`}[i]}).Run(t.Context(), definitions, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
 			name = calls[0].Name
 			_, err := deliver(calls[0].ID, codemode.Reply{})
 			return err
@@ -63,17 +69,7 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 		}
 	}
 
-	start := strings.Index(description, "declare const tools:")
-	if start < 0 {
-		t.Fatal("missing tool declarations")
-	}
-	declarations := description[start:]
-	for _, name := range []string{"tools.load_skill", "tools.edit", "tools.set_work", `tools["9lookup"]`} {
-		if !strings.Contains(declarations, name+"(") {
-			t.Errorf("missing callable %s", name)
-		}
-	}
-	if !strings.Contains(declarations, "items[].value") || !strings.Contains(declarations, `"a*/b"`) {
+	if !strings.Contains(description, "items[].value") || !strings.Contains(description, `"a*/b"`) {
 		t.Fatal("nested input or literal alternatives lost")
 	}
 }

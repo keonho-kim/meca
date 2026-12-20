@@ -96,7 +96,6 @@ func TestStreamingOutputLimitKeepsOnePartialReply(t *testing.T) {
 	j := &journal{}
 	r := fixture(&generator{}, &executor{}, j)
 	r.Limits = DefaultLimits()
-	r.Limits.MaxModelCalls = 3
 	limit := &modelapi.OutputLimitError{Reason: "output token limit"}
 	calls := 0
 	r.Generator = boundaryModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {

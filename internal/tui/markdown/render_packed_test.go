@@ -31,3 +31,26 @@ func TestDirectPackedRenderingMatchesFullRows(t *testing.T) {
 		t.Fatal("over-budget compact result retained")
 	}
 }
+
+func TestLargeMarkdownWindowsMatchOriginal(t *testing.T) {
+	for _, text := range []string{strings.Repeat("**문단** `code`\n\n", 8000) + "last", strings.Repeat("- **item** content\n", 8000) + "continued\n"} {
+		want := Render(text, 80)
+		for _, budget := range []int{4096, 16 << 20} {
+			packed, plan := RenderResumable(text, 80, budget)
+			for _, start := range []int{0, len(want) / 2, len(want) - 3} {
+				end := min(len(want), start+6)
+				var got []Line
+				if plan != nil {
+					plan.Walk(start, func(l Line) bool { got = append(got, l); return len(got) < end-start })
+				} else if packed != nil {
+					for i := start; i < end; i++ {
+						got = append(got, packedLogicalLine(packed, i))
+					}
+				}
+				if !reflect.DeepEqual(got, want[start:end]) {
+					t.Fatalf("rendered window changed at %d", start)
+				}
+			}
+		}
+	}
+}

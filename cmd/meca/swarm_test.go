@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +26,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
 type swarmModel struct {
@@ -40,12 +43,12 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 	})
 	hasSkill := false
 	for _, m := range r.Messages {
-		if strings.Contains(m.Content, `"id":"meca:backend"`) {
+		if strings.Contains(m.Content, "Audit instruction for this session") {
 			hasSkill = true
 			break
 		}
 	}
-	if parent == hasSkill {
+	if parent == hasSkill && r.Messages[len(r.Messages)-1].Content != "What is HTTP 404?" {
 		return fmt.Errorf("explicit skill delivery mismatch for parent=%t", parent)
 	}
 	if _, err := scriptedPeerName(r); err == nil {
@@ -58,18 +61,20 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			e.Calls = []tool.Call{{Name: "wait", ID: fmt.Sprintf("wait%d", g.decisions), Arguments: json.RawMessage(`{}`)}}
 			return emit(e)
 		}
+		if last.Content == "What is HTTP 404?" {
+			e.Delta = "Not found."
+			return emit(e)
+		}
+		if !g.recoverChild && g.decisions == 0 {
+			g.decisions = 1
+		}
 		g.decisions++
 		if !g.recoverChild && g.decisions >= 3 {
 			return g.follow(last, e, emit)
 		}
 		switch g.decisions {
 		case 1:
-			if g.recoverChild {
-				e.Calls = []tool.Call{{Name: "delegate", ID: "invalid", Arguments: json.RawMessage(`{"tasks":[{"mode":"invalid"}]}`)}}
-				return emit(e)
-			}
-			e.Delta = "Premature answer"
-			e.Streaming = true
+			e.Calls = []tool.Call{{Name: "delegate", ID: "invalid", Arguments: json.RawMessage(`{"tasks":[{"mode":"invalid"}]}`)}}
 		case 2:
 			if err := emit(model.Event{Streaming: true, Thinking: "Planning"}); err != nil {
 				return err
@@ -203,22 +208,26 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 }
 
 func TestSwarm(t *testing.T) {
-	t.Run("native", func(t *testing.T) { runSwarm(t, false) })
-	t.Run("inspect and resume a single failed child", func(t *testing.T) { runSwarm(t, true) })
+	t.Run("direct answer", func(t *testing.T) { runSwarm(t, false, true) })
+	t.Run("native", func(t *testing.T) { runSwarm(t, false, false) })
+	t.Run("inspect and resume a single failed child", func(t *testing.T) { runSwarm(t, true, false) })
 }
 
-func runSwarm(t *testing.T, recoverChild bool) {
+func runSwarm(t *testing.T, recoverChild, direct bool) {
 	home, project := t.TempDir(), t.TempDir()
 	cfg, state, catalog := runtimeFixture(t, home, true)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
+	// The server already owns a workspace lease when it starts a Swarm request.
+	ctx, release := workspacegate.Bind(ctx, &workspacegate.Gate{})
+	defer release()
 	store, err := catalog.Create(ctx, project, project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	vault := &credentials.Vault{State: state}
-	service := teamService(store, home, state, vault, nil, nil, nil)
+	service := teamService(store, home, state, vault, nil, nil, nil, nil)
 	local, err := service.NewTools(teamrequest.LocalOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -230,8 +239,23 @@ func runSwarm(t *testing.T, recoverChild bool) {
 	if recoverChild {
 		cfg.SwarmConcurrency = 1
 	}
+	skill := filepath.Join(project, ".agents", "skills", "audit")
+	if err := os.MkdirAll(skill, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: audit\ndescription: Review changes\n---\nAudit instruction for this session"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	ready := make(chan struct{})
-	req := service.Swarm(agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit #meca:backend", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}})
+	req := service.Swarm(agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit #project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}})
+	if direct {
+		req.Text = "What is HTTP 404?"
+		answer, err := session.Execute(ctx, req, func(record.Event) error { return nil })
+		if err != nil || answer.Text != "Not found." || len(service.Assignments()) != 0 {
+			t.Fatal(answer.Text, err, service.Assignments())
+		}
+		return
+	}
 	progress := false
 	planning := false
 	var summary *record.Statistics
@@ -244,9 +268,6 @@ func runSwarm(t *testing.T, recoverChild bool) {
 				close(ready)
 			}
 			progress = true
-		}
-		if e.Kind == "stream" && e.Text == "Premature answer" {
-			return fmt.Errorf("unverified answer escaped")
 		}
 		if e.Statistics != nil {
 			summary = e.Statistics

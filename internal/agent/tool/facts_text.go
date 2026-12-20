@@ -1,7 +1,7 @@
 // Purpose: Describe actual partial effects when a model cannot provide its final report.
 // Pattern: Deterministic report projection.
 // Usage: Run finalization and recovery render Facts without another model call.
-// Related: internal/agent/tool/facts.go, internal/agent/run/report.go.
+// Related: internal/agent/tool/facts.go, internal/agent/run/run.go.
 package tool
 
 import (

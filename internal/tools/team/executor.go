@@ -12,7 +12,6 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/skills"
-	localcatalog "github.com/keonho-kim/meca/internal/tools/local/catalog"
 	"github.com/keonho-kim/meca/internal/tools/team/catalog"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
@@ -39,6 +38,11 @@ type Executor struct {
 // CheckUserDecision lets the runtime reject stale waves without projecting public notes mid-call.
 func (e *Executor) CheckUserDecision() error { return e.Peer.CheckUserDecision() }
 
+func (e *Executor) ReleaseArguments() {
+	if local, ok := e.Local.(interface{ ReleaseArguments() }); ok {
+		local.ReleaseArguments()
+	}
+}
 func (e *Executor) SetSkillImageInput(enabled bool) {
 	if local, ok := e.Local.(interface{ SetSkillImageInput(bool) }); ok {
 		local.SetSkillImageInput(enabled)
@@ -46,16 +50,15 @@ func (e *Executor) SetSkillImageInput(enabled bool) {
 }
 
 func (e *Executor) Definitions() []toolapi.Definition {
-	definitions := e.Local.Definitions()
-	for i := range definitions {
-		switch definitions[i].Name {
-		case "write_file", "edit_file", "create_directory":
-			definitions[i].Description += " Declare the target files or subdirectories with tools.set_work before changing them. Respect the named teammate's ownership and inspect newer relevant changes before retrying a conflict."
-		case "execute_command":
-			definitions[i].Description = localcatalog.CommandDescription("Claim changes with tools.set_work. Release ready work with tools.finish_work before waiting on a peer. Each call starts a new process. Reuse shared checks until inputs change.")
+	defs := e.Local.Definitions()
+	// Only Team can convert a missing file into a pending peer handoff.
+	for i := range defs {
+		if defs[i].Native && defs[i].Name == "read_file" {
+			defs[i].ResultType += ` & {owner?:never;work_ref?:never} | {path:string;status:"pending";content:string;owner:string;work_ref:number}`
+			break
 		}
 	}
-	return append(definitions, catalog.Definitions()...)
+	return append(defs, catalog.Definitions()...)
 }
 
 func (e *Executor) ValidateCallArguments(call toolapi.Call, definition toolapi.Definition) error {

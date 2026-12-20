@@ -24,8 +24,8 @@ func (s *Session) Cursors(ctx context.Context) ([]toolapi.ObservationCursor, err
 	mask := s.maskVersion()
 	for i := len(s.results) - 1; i >= 0; i-- {
 		r := s.results[i]
-		if !s.stopped && r.body.Next() > 0 && r.mask == mask {
-			cursors = append(cursors, toolapi.ObservationCursor{Tool: toolapi.BrowserInspect, ResultID: r.id, Revision: r.revision, NextOffset: r.body.Next()})
+		if !s.stopped && r.body.Cursor() != "" && r.mask == mask {
+			cursors = append(cursors, toolapi.ObservationCursor{Tool: toolapi.BrowserInspect, Cursor: r.body.Cursor()})
 		}
 	}
 	if mask != s.maskVersion() {
@@ -37,12 +37,12 @@ func (s *Session) Cursors(ctx context.Context) ([]toolapi.ObservationCursor, err
 	return cursors, nil
 }
 
-func (r storedResult) receipt(offset int, body string) Page {
-	return Page{URL: r.url, ResultID: r.id, Revision: r.revision, Offset: offset, NextOffset: r.body.Next(), TotalBytes: r.body.Size(), Text: body, Untrusted: true}
+func (r storedResult) receipt(body string) Page {
+	return Page{URL: r.url, id: r.id, Text: body, Untrusted: true, NextCursor: r.body.Cursor()}
 }
 
 func (r storedResult) unchanged() Page {
-	page := r.receipt(0, "")
+	page := r.receipt("")
 	page.Unchanged = true
 	return page
 }
@@ -50,22 +50,22 @@ func (r storedResult) unchanged() Page {
 func (s *Session) page(r Request) (Page, error) {
 	for i := range s.results {
 		result := &s.results[i]
-		if result.id != r.ResultID {
+		if r.Cursor == "" || result.body.Cursor() != r.Cursor {
 			continue
 		}
-		if r.Revision != result.revision || result.mask != s.maskVersion() {
+		if result.mask != s.maskVersion() {
 			break
 		}
 		limit := r.Limit
 		if limit == 0 {
 			limit = 8192
 		}
-		text, ok, err := result.body.Consume(r.Offset, limit, func() bool { return result.mask == s.maskVersion() })
+		text, ok, err := result.body.Consume(limit, func() bool { return result.mask == s.maskVersion() })
 		if err != nil {
 			return Page{}, err
 		}
 		if ok {
-			return result.receipt(r.Offset, text), nil
+			return result.receipt(text), nil
 		}
 		break
 	}

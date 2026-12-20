@@ -13,10 +13,10 @@ import (
 )
 
 func StreamMasked(ctx context.Context, out io.Writer, jsonValue bool, pump func(context.Context, func([]byte) error) error, newMask func() func(string, bool) string) error {
-	if newMask == nil {
-		return fault.Errorf(diag.DetailMaskFactoryRequired)
-	}
 	if !jsonValue {
+		if newMask == nil {
+			return fault.Errorf(diag.DetailMaskFactoryRequired)
+		}
 		mask := newMask()
 		if err := pump(ctx, func(body []byte) error { _, err := io.WriteString(out, mask(string(body), false)); return err }); err != nil {
 			return err
@@ -24,19 +24,19 @@ func StreamMasked(ctx context.Context, out io.Writer, jsonValue bool, pump func(
 		_, err := io.WriteString(out, mask("", true))
 		return err
 	}
-	return streamJSONProjection(ctx, out, pump, newMask, false)
+	return streamJSONProjection(ctx, out, pump, newMask, false, nil)
 }
 
 // StreamJSONText decodes a root JSON string while preserving other JSON value types and number notation.
 func StreamJSONText(ctx context.Context, out io.Writer, pump func(context.Context, func([]byte) error) error, newMask func() func(string, bool) string) error {
+	return streamJSONProjection(ctx, out, pump, newMask, true, nil)
+}
+
+func streamJSONProjection(ctx context.Context, out io.Writer, pump func(context.Context, func([]byte) error) error, newMask func() func(string, bool) string, unquote bool, evidence *evidenceText) error {
 	if newMask == nil {
 		return fault.Errorf(diag.DetailMaskFactoryRequired)
 	}
-	return streamJSONProjection(ctx, out, pump, newMask, true)
-}
-
-func streamJSONProjection(ctx context.Context, out io.Writer, pump func(context.Context, func([]byte) error) error, newMask func() func(string, bool) string, unquote bool) error {
-	stream := jsonOriginalStream{ctx: ctx, output: out, newMask: newMask, unquote: unquote}
+	stream := jsonOriginalStream{ctx: ctx, output: out, newMask: newMask, unquote: unquote, evidence: evidence}
 	var syntax rawJSONSyntax
 	if err := pump(ctx, func(body []byte) error {
 		if !syntax.write(body) {
@@ -62,6 +62,7 @@ type jsonOriginalStream struct {
 	mask            func(string, bool) string
 	root            byte
 	unquote         bool
+	evidence        *evidenceText
 }
 
 func (s *jsonOriginalStream) write(body []byte) error {
@@ -77,7 +78,11 @@ func (s *jsonOriginalStream) write(body []byte) error {
 				}
 				at++
 			}
-			if _, err := s.output.Write(body[:at]); err != nil {
+			if s.evidence != nil {
+				if err := s.evidence.structure(body[:at]); err != nil {
+					return err
+				}
+			} else if _, err := s.output.Write(body[:at]); err != nil {
 				return err
 			}
 			body = body[at:]
@@ -87,7 +92,7 @@ func (s *jsonOriginalStream) write(body []byte) error {
 			if s.root == 0 {
 				s.root = '"'
 			}
-			if !s.unquote || s.root != '"' {
+			if s.evidence == nil && (!s.unquote || s.root != '"') {
 				if err := s.literal("\""); err != nil {
 					return err
 				}
@@ -103,7 +108,7 @@ func (s *jsonOriginalStream) write(body []byte) error {
 			if err := s.flush(true); err != nil {
 				return err
 			}
-			if !s.unquote || s.root != '"' {
+			if s.evidence == nil && (!s.unquote || s.root != '"') {
 				if err := s.literal("\""); err != nil {
 					return err
 				}
@@ -136,7 +141,11 @@ func (s *jsonOriginalStream) flush(final bool) error {
 		return err
 	}
 	masked := s.mask(string(text), final)
-	if s.unquote && s.root == '"' {
+	if s.evidence != nil {
+		if err := s.evidence.scalar(masked, final); err != nil {
+			return err
+		}
+	} else if s.unquote && s.root == '"' {
 		if _, err := io.WriteString(s.output, masked); err != nil {
 			return err
 		}

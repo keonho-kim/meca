@@ -14,6 +14,15 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/protocol/chat"
 )
 
+type chatFunctionCall struct {
+	Type     string `json:"type"`
+	ID       string `json:"id,omitempty"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments any    `json:"arguments"`
+	} `json:"function"`
+}
+
 func Messages(kind connection.ProviderKind, source []modelapi.Message) ([]Message, error) {
 	var messages []Message
 	var pending []media.Image
@@ -84,17 +93,17 @@ func Messages(kind connection.ProviderKind, source []modelapi.Message) ([]Messag
 			if kind == connection.Claude || kind == connection.Gemini || connection.UsesResponses(kind) {
 				message.nativeCalls = m.Calls
 			} else {
-				var calls []map[string]any
-				for _, call := range m.Calls {
-					var arguments any = string(call.Arguments)
+				calls := make([]chatFunctionCall, len(m.Calls))
+				for i, call := range m.Calls {
+					entry := &calls[i]
+					entry.Type = "function"
+					entry.Function.Name = call.Name
 					if kind == connection.Ollama {
-						arguments = call.Arguments
+						entry.Function.Arguments = call.Arguments
+					} else {
+						entry.Function.Arguments = string(call.Arguments)
+						entry.ID = call.ID
 					}
-					entry := map[string]any{"type": "function", "function": map[string]any{"name": call.Name, "arguments": arguments}}
-					if kind != connection.Ollama {
-						entry["id"] = call.ID
-					}
-					calls = append(calls, entry)
 				}
 				body, err := wireJSON.Marshal(calls)
 				if err != nil {

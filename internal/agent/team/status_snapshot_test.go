@@ -35,7 +35,7 @@ func TestPassiveStatusReplacesTransientViewWithoutGrowingPrivateHistory(t *testi
 	if !strings.Contains(text, "file-39.txt") || strings.Contains(text, "file-0.txt") {
 		t.Fatal("transient command state accumulated old commands", text)
 	}
-	values, err := b.ReadMessages(r.ctx, 0)
+	values, _, err := b.ReadMessages(r.ctx, 0)
 	if err != nil || len(values) != 40 {
 		t.Fatal("original public history was discarded", len(values), err)
 	}

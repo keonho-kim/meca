@@ -18,7 +18,11 @@ func (s *execution) acknowledgeObservations(through int) {
 			continue
 		}
 		s.context.historyBytes -= int64(m.ContextBytes())
-		m.Content = toolapi.ObservationRead
+		m.Content = m.ObservationReceipt
+		m.ObservationReceipt = ""
+		if m.Content == "" {
+			m.Content = toolapi.ObservationRead
+		}
 		m.Images = nil
 		m.TransientObservation = false
 		s.context.historyBytes += int64(m.ContextBytes())
@@ -47,9 +51,14 @@ func (s *execution) observationContinuations(ctx context.Context) (string, error
 	if err != nil || len(cursors) == 0 {
 		return "", err
 	}
+	for i, c := range cursors {
+		if c.Tool == toolapi.BrowserInspect {
+			cursors[i].Tool = "browser"
+		}
+	}
 	body, err := json.Marshal(cursors)
 	if err != nil {
 		return "", err
 	}
-	return "Unread observations. Continue only if needed by calling the listed tool with result_id, revision and next_offset as offset:\n" + string(body), nil
+	return "Unread observations. Continue with the listed cursor only if needed. For browser use action=more.\n" + string(body), nil
 }

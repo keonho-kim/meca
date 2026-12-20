@@ -6,6 +6,7 @@ package teamrequest
 
 import (
 	"context"
+	"io"
 	"sync"
 
 	"github.com/keonho-kim/meca/internal/agent/prompt"
@@ -36,15 +37,16 @@ type LocalOptions struct {
 	Images    chan struct{}
 }
 type Service struct {
-	LoadSwarm   func() (prompt.Templates, error)
-	Workspace   func() (*filesystem.Boundary, error)
-	Spawn       func(context.Context, string, string) (Worker, error)
-	assignments []work.Assignment
-	Repository  team.Repository
-	Open        func(context.Context, string) (Child, error)
-	NewTools    func(LocalOptions) (teamtools.Local, error)
-	LoadPrompts func() (prompt.Templates, error)
-	Record      func(context.Context, runrecord.Event) error
-	mu          sync.Mutex
-	active      map[string]commandSource
+	StreamReport func(context.Context, runrecord.MessageReference, io.Writer) error
+	LoadSwarm    func() (prompt.Templates, error)
+	Workspace    func() (*filesystem.Boundary, error)
+	Spawn        func(context.Context, string, string) (Worker, error)
+	assignments  []work.Assignment
+	Repository   team.Repository
+	Open         func(context.Context, string) (Child, error)
+	NewTools     func(LocalOptions) (teamtools.Local, error)
+	LoadPrompts  func() (prompt.Templates, error)
+	Record       func(context.Context, runrecord.Event) error
+	mu           sync.Mutex
+	active       map[string]commandSource
 }

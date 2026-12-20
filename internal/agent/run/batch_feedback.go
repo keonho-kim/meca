@@ -90,7 +90,7 @@ func (s *execution) recordSkip(ctx context.Context, v validatedCall, outcome too
 		s.code.notExecuted = append(s.code.notExecuted, v.call.Name)
 	}
 	if reason == skipForInstruction {
-		return s.acceptCodeResult(v, outcome, outcome.Failure)
+		return s.acceptCodeResult(v, outcome, outcome.Failure, nil)
 	}
 	s.code.replies[v.call.ExecutionKey()] = codemode.Reply{Value: outcome.Content, Error: event.Text}
 	return nil

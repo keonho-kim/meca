@@ -1,10 +1,11 @@
 // Purpose: Store unread UTF-8 observation bytes and reclaim each consumed block.
 // Pattern: Forward-only artifact owned by one serialized tool session.
-// Usage: Browser inspection and WebFetch keep their cursor identity and policy outside Body.
+// Usage: Browser and WebFetch match Cursor before consuming the next page.
 // Related: internal/tools/browser/paging.go, internal/tools/browser/webfetch/documents.go.
 package observation
 
 import (
+	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,14 +16,13 @@ import (
 const BlockBytes = 128 << 10
 
 type Body struct {
-	path              string
+	path, cursor      string
 	size, start, next int
 	blocks            []int
 }
 
-func (b Body) Next() int     { return b.next }
-func (b Body) Size() int     { return b.size }
-func (b Body) Retained() int { return b.size - b.start }
+func (b Body) Cursor() string { return b.cursor }
+func (b Body) Retained() int  { return b.size - b.start }
 
 // End returns a UTF-8 boundary at or before the requested byte limit.
 func End(text string, limit int) int {
@@ -42,7 +42,7 @@ func Store(path, text string, firstEnd int) (Body, error) {
 		return Body{}, err
 	}
 	body.path = path
-	body.next = firstEnd
+	body.next, body.cursor = firstEnd, rand.Text()
 	for start := firstEnd; start < len(text); {
 		end := start + End(text[start:], BlockBytes)
 		file, err := os.OpenFile(body.blockPath(start), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -63,10 +63,11 @@ func (b Body) blockPath(start int) string {
 	return filepath.Join(b.path, strconv.Itoa(start))
 }
 
-// Consume advances only the expected position and only after current confirms
+// Consume rotates the cursor only after current confirms
 // the caller's redaction revision. The session serializes this transaction.
-func (b *Body) Consume(offset, limit int, current func() bool) (string, bool, error) {
-	if len(b.blocks) == 0 || offset != b.next || limit < utf8.UTFMax {
+func (b *Body) Consume(limit int, current func() bool) (string, bool, error) {
+	offset := b.next
+	if len(b.blocks) == 0 || limit < utf8.UTFMax {
 		return "", false, nil
 	}
 	path := b.blockPath(b.start)
@@ -104,6 +105,10 @@ func (b *Body) Consume(offset, limit int, current func() bool) (string, bool, er
 		}
 	}
 	b.next = next
+	b.cursor = ""
+	if next > 0 {
+		b.cursor = rand.Text()
+	}
 	return string(data[:end]), true, nil
 }
 
@@ -115,6 +120,7 @@ func (b *Body) Discard() error {
 	}
 	b.path = ""
 	b.blocks = nil
+	b.cursor = ""
 	b.start, b.next = b.size, 0
 	return nil
 }

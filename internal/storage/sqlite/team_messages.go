@@ -7,11 +7,10 @@ package sqlite
 import (
 	"context"
 
-	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
-	teamidentity "github.com/keonho-kim/meca/internal/agent/team/identity"
-
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
+	teamidentity "github.com/keonho-kim/meca/internal/agent/team/identity"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -23,6 +22,7 @@ func (s *Store) AppendTeamMessage(ctx context.Context, message teamchannel.Messa
 	if message.Passive && !message.Observation || message.Observation && (message.From == "user" || message.FromStream || message.Declaration || message.Discussion || message.Final) || message.Declaration && (message.From == "user" || message.FromStream || message.Discussion || message.Final) || message.Discussion && (message.From == "user" || message.FromStream || message.Final) || message.From == "user" && message.Note != nil {
 		return message, faults.Errorf(diagcatalog.SqliteInconsistentPublicMessageProvenance)
 	}
+	message.MessageRef = runrecord.MessageReference{}
 	message.Note = message.Note.Clone()
 	var records []runrecord.Entry
 	if message.From == "user" {
@@ -34,7 +34,7 @@ func (s *Store) AppendTeamMessage(ctx context.Context, message teamchannel.Messa
 		event := runrecord.Event{Presentation: message.Presentation, Kind: message.Kind(), Agent: message.From, Final: message.Final, Text: message.Text, Team: message.Note}
 		records = []runrecord.Entry{{Event: &event}}
 		if message.Final {
-			records = append([]runrecord.Entry{{Message: &modelapi.Message{Presentation: message.Presentation, ID: "team-report", Role: "assistant", Content: message.Text}}}, records...)
+			records = append([]runrecord.Entry{{MessageReceipt: &message.MessageRef, Message: &modelapi.Message{Presentation: message.Presentation, ID: "team-report", Role: "assistant", Content: message.Text}}}, records...)
 		}
 	}
 	if message.Reference != nil {

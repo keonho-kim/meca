@@ -15,7 +15,10 @@ profile=${1:-unit}
 if [ "$#" -gt 1 ] && [ "$profile" != browser ]; then print_check_usage; fi
 if [ "$profile" != scripts ]; then
     worker="internal/tools/codemode/tscompiler/ts7_$(go env GOOS)_$(go env GOARCH)"
-    if [ ! -f "$worker.go" ] || [ ! -f "$worker.gz" ] || [ go.mod -nt "$worker.go" ] ||
+    search="internal/tools/searchbin"
+    target="$(go env GOOS)_$(go env GOARCH)"
+    if [ ! -f "$search/assets_$target.go" ] || [ ! -f "$search/rg_$target.gz" ] || [ ! -f "$search/ast_$target.gz" ] ||
+        [ devtools/cmd/tsbundle/search.go -nt "$search/assets_$target.go" ] || [ ! -f "$worker.go" ] || [ ! -f "$worker.gz" ] || [ go.mod -nt "$worker.go" ] ||
         [ devtools/cmd/tsbundle/worker.go -nt "$worker.go" ] || [ devtools/cmd/tsbundle/main.go -nt "$worker.go" ]; then
         go -C devtools run ./cmd/tsbundle
     fi

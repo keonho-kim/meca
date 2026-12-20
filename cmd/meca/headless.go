@@ -135,5 +135,5 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if err != nil {
 		return err
 	}
-	return headless.Run(ctx, teamService(store, home, state, vault, web, nil, connections), executionMode, options, os.Stdout, mode.Output == "json")
+	return headless.Run(ctx, teamService(store, home, state, vault, web, nil, connections, executor.Services()), executionMode, options, os.Stdout, mode.Output == "json")
 }

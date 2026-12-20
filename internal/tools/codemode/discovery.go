@@ -19,15 +19,14 @@ func inlineHelp(d tool.Definition) bool {
 	if !d.Native {
 		return len(d.Description) <= 256 && len(d.Parameters) <= 4
 	}
-	switch d.Name {
-	case "delegate", "list_skills", "mcp":
-		return true
-	}
-	return false
+	return d.Name == "delegate"
 }
 
 func summary(d tool.Definition) string {
 	text, _, _ := strings.Cut(d.Description, "\n")
+	if d.Native && d.Name == "mcp" {
+		return strings.ReplaceAll(text, "*/", "* /")
+	}
 	if i := strings.Index(text, ". "); i >= 0 {
 		text = text[:i+1]
 	}
@@ -41,10 +40,23 @@ func summary(d tool.Definition) string {
 	return strings.ReplaceAll(text, "*/", "* /")
 }
 
-func writeHelp(out catalogWriter, d tool.Definition, f binding) {
-	out.WriteString(d.ResultDeclaration)
+func writeHelp(out catalogWriter, defs []tool.Definition, name string) {
+	out.WriteString(pageTypes)
+	for i := range defs {
+		if d := &defs[i]; d.Native && d.ResultDeclaration != "" && primary(d).name == name {
+			out.WriteString(d.ResultDeclaration)
+			break
+		}
+	}
 	out.WriteString("declare const tools: {\n")
-	writeEntry(out, d, f, true)
+	for i := range defs {
+		d := &defs[i]
+		f := primary(d)
+		if f.name != name {
+			continue
+		}
+		writeEntry(out, *d, f, true)
+	}
 	out.WriteString("};")
 }
 
@@ -74,20 +86,26 @@ func lookup(defs []tool.Definition) func([]any) (any, error) {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "catalog lookup")
 		}
 		remaining--
+		if args[0] == "describe" && q == "runtime" {
+			return hostTypes, nil
+		}
+		if args[0] == "describe" && (q == "history" || q == "history.read" || q == "history.list") {
+			return historyHelp + "\n" + historyTypes, nil
+		}
+		includeHistory := args[0] == "search" && strings.TrimSpace(q) != "" && !strings.HasPrefix(q, "tools.")
 		q = lookupName(q)
 		if args[0] == "describe" {
 			for i := range defs {
 				f := primary(&defs[i])
 				if f.name == q {
-					d := defs[i]
 					var count catalogCount
-					writeHelp(&count, d, f)
+					writeHelp(&count, defs, q)
 					if count > MaxResultBytes {
 						return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool description")
 					}
 					var b strings.Builder
 					b.Grow(int(count))
-					writeHelp(&b, d, f)
+					writeHelp(&b, defs, q)
 					return b.String(), nil
 				}
 			}
@@ -99,6 +117,7 @@ func lookup(defs []tool.Definition) func([]any) (any, error) {
 			for i, d := range defs {
 				searchText[i] = strings.ToLower(d.Description)
 				var text strings.Builder
+				text.WriteString(route(&d).searchKeys(&d))
 				for _, field := range d.Parameters {
 					text.WriteString(field.Name)
 					text.WriteByte(' ')
@@ -108,15 +127,27 @@ func lookup(defs []tool.Definition) func([]any) (any, error) {
 				params[i] = strings.ToLower(text.String())
 			}
 		}
-		query := searchmatch.NewToolQuery[string](q, len(defs))
+		query := searchmatch.NewToolQuery[string](q, len(defs)+1)
 		for i := range defs {
 			f := primary(&defs[i])
 			query.Consider(f.name, f.name, searchText[i], params[i])
 		}
-		for i, name := range query.Matches {
-			query.Matches[i] = Reference(name)
+		if includeHistory {
+			query.Consider("", "history", strings.ToLower(historyHelp), "history.list history.read saved_outputs")
 		}
-		data, err := json.Marshal(query.Matches)
+		unique := query.Matches[:0]
+		seen := map[string]bool{}
+		for _, name := range query.Matches {
+			if name == "" { // The history namespace is not a tools member.
+				unique = append(unique, "history")
+				continue
+			}
+			if !seen[name] {
+				unique = append(unique, Reference(name))
+				seen[name] = true
+			}
+		}
+		data, err := json.Marshal(unique)
 		return string(data), err
 	}
 }

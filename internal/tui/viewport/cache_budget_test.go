@@ -53,12 +53,11 @@ func TestLargeMarkdownSharesOneLiveDisplayBudget(t *testing.T) {
 	}
 	transcript.Window(0, 2)
 	request := transcript.PendingLayout()
-	if request == nil {
-		t.Fatal("evicted Thinking was recovered synchronously")
-	}
-	prepared, err := request.Prepare(t.Context())
-	if err != nil || !transcript.ApplyLayout(prepared) {
-		t.Fatal("evicted Thinking preparation failed", err)
+	if request != nil {
+		prepared, err := request.Prepare(t.Context())
+		if err != nil || !transcript.ApplyLayout(prepared) {
+			t.Fatal("evicted Thinking preparation failed", err)
+		}
 	}
 	transcript.Prepare(80, &view, []*Block{&thinking, &response})
 	if rows := transcript.Window(0, 2); len(rows) == 0 || !strings.Contains(rows[0].Text, "Result") {

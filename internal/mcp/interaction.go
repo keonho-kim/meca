@@ -21,10 +21,25 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
+const inputIdle = 90 * time.Second
+
 type inputClock struct {
-	ctx     context.Context
-	timer   *time.Timer
-	waiting int
+	token    string
+	until    time.Time
+	progress float64
+	seen     bool
+	ctx      context.Context
+	timer    *time.Timer
+	waiting  int
+}
+
+// Caller holds Runtime.mu. The callback rechecks the deadline if a reset
+// races an already scheduled expiry or a user interaction.
+func (c *inputClock) arm() {
+	c.until = time.Now().Add(inputIdle)
+	if c.timer != nil {
+		c.timer.Reset(inputIdle)
+	}
 }
 
 type question struct {
@@ -83,7 +98,7 @@ func (r *Runtime) ask(ctx context.Context, e entry, kind string, value any) (ans
 		if clock != nil {
 			clock.waiting--
 			if clock.waiting == 0 && clock.ctx.Err() == nil {
-				clock.timer.Reset(90 * time.Second)
+				clock.arm()
 			}
 		}
 		r.mu.Unlock()
@@ -209,4 +224,28 @@ func validateAnswer(q question, a answer) error {
 		return invalid("form response")
 	}
 	return nil
+}
+
+// Caller holds Runtime.mu. Disconnects and explicit cancellation also
+// propagate through ctx while a request is awaiting user input.
+func (r *Runtime) startClock(ctx context.Context, stop context.CancelCauseFunc, c *connection, toolCall bool) *inputClock {
+	clock := &inputClock{ctx: ctx}
+	if toolCall {
+		clock.token = rand.Text()
+	}
+	clock.arm()
+	clock.timer = time.AfterFunc(inputIdle, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if c.active != clock || clock.waiting != 0 {
+			return
+		}
+		if left := time.Until(clock.until); left > 0 {
+			clock.timer.Reset(left)
+			return
+		}
+		stop(context.DeadlineExceeded)
+	})
+	c.active = clock
+	return clock
 }

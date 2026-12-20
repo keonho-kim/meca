@@ -36,10 +36,12 @@ func TestDevelopmentSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("architecture/scripts/terms.txt", "infinite 무한\nscroll scrolling 스크롤\n")
-	write("frontend/references/list.md", "# Infinite scrolling\n<!-- uses: timelines -->\n")
+	for _, name := range []string{"architecture", "frontend", "backend"} {
+		write(name+"/SKILL.md", "---\nname: "+name+"\ndescription: Reference guide\n---\n")
+	}
+	write("frontend/references/list.md", "# Infinite scrolling\nFor long timelines.\n")
 	write("frontend/references/applications/demo.md", "# Infinite scroll\n")
-	write("backend/references/input.md", "# Input filtering\n<!-- keywords: SSRF -->\n")
+	write("backend/references/input.md", "# Input filtering\nCheck SSRF.\n")
 	search := func(args ...string) string {
 		t.Helper()
 		var out bytes.Buffer
@@ -50,9 +52,9 @@ func TestDevelopmentSearch(t *testing.T) {
 	}
 
 	t.Run("rank and scope", func(t *testing.T) {
-		joined := search("무한스크롤")
-		if !strings.HasPrefix(joined, "meca:frontend references/list.md:") || joined != search("무한", "스크롤") || joined != search("infinite scroll") {
-			t.Fatalf("missing or inconsistent compound search: %s", joined)
+		joined := search("INFINITE SCROLL")
+		if !strings.Contains(joined, "meca:frontend references/list.md:") || joined != search("infinite scroll") {
+			t.Fatal(joined)
 		}
 		if got := search("--skill", "meca:frontend", "timelines"); !strings.Contains(got, "references/list.md:") {
 			t.Fatal(got)
@@ -73,17 +75,17 @@ func TestDevelopmentSearch(t *testing.T) {
 	t.Run("edited sections and bounded output", func(t *testing.T) {
 		const path = "architecture/references/local notes.md"
 		write(path, "# Notes\n~~~\n## hidden\n~~~\nuniqueexcerpt "+strings.Repeat("한", 90))
-		if got := search("uniqueexcerpt"); !utf8.ValidString(got) || !strings.Contains(got, "local notes.md:1: Notes") || !strings.Contains(got, "한") {
+		if got := search("uniqueexcerpt"); !utf8.ValidString(got) || !strings.Contains(got, "local notes.md: Notes") || !strings.Contains(got, "한") {
 			t.Fatal(got)
 		}
 		write(path, "# Notes\n## Updated\nfixture.literal[0].needle\n")
-		if got := search("fixture.literal[0].needle"); !strings.Contains(got, "local notes.md:2: Updated") {
+		if got := search("fixture.literal[0].needle"); !strings.Contains(got, "local notes.md: Notes") {
 			t.Fatal(got)
 		}
 		for i := range 11 {
 			write(fmt.Sprintf("backend/references/%02d.md", i), "# Cache\n")
 		}
-		if got := search("cache"); strings.Count(got, "meca:backend ") != 10 {
+		if got := search("cache"); strings.Count(got, "meca:backend ") != 5 {
 			t.Fatalf("expected one bounded page: %s", got)
 		}
 	})

@@ -1,6 +1,6 @@
 ---
 name: design
-description: Design hierarchy, responsive composition, typography, tokens, visualization, imagery, motion, accessibility and feedback. Use for visual critique and design reviews.
+description: Review or design visual hierarchy, typography, color, layout and motion when content, readability or visual quality is the focus.
 license: Apache-2.0
 ---
 
@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Identify the audience, primary task and most important content. Inspect real copy, available imagery, existing components and brand constraints before choosing a direction.
 
-- Read the guide matching the main visual decision. Establish a reading order, group related controls and make the next action easy to find.
+- Establish a reading order, group related controls and make the next action easy to find.
 - Choose a type scale, spacing rhythm and color roles that work with real content. Give images a purpose. Communicate status through text or shape as well as color.
 - Adapt the composition to available space, long labels and enlarged text. Keep important actions reachable. Motion should explain a change and preserve the same usable end state with reduced motion.
 - Review the rendered result with representative content, including empty, busy and error states when relevant. Resolve clipping, lost hierarchy or ambiguous actions before adding decoration.
@@ -29,4 +29,4 @@ Identify the audience, primary task and most important content. Inspect real cop
 | Rendered review and other topics | [Quality](references/ui/quality.md), [design topics](references/ui.md) |
 | Composition examples and attribution | [Studies](references/ui/visual-studies.md), [provenance](references/ui/example-provenance.md) |
 
-Use `meca:frontend` for the behavior behind a control, including state, focus, keyboard and recovery. Load only examples needed for a specific decision.
+Use examples only for the visual decisions they illustrate.

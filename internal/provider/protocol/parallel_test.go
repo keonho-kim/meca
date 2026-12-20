@@ -37,76 +37,46 @@ func TestParallelNativeRequests(t *testing.T) {
 	}
 }
 
-func TestParallelCodeModeUsesOneOuterCall(t *testing.T) {
-	request := modelapi.Request{ModelID: "gpt-6-luna", MaxOutput: 100, Tools: []toolapi.Definition{{
-		Name: "codemode", Description: "Run",
-		Parameters: []toolapi.Parameter{{Name: "code", Kind: toolapi.Text, Required: true, MaxBytes: 4096}},
-	}}}
-	messages := []Message{{Role: "user", Content: "inspect"}}
-	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.UnslothStudio, connection.LMStudio, connection.OpenRouter, connection.Claude} {
-		t.Run(string(kind), func(t *testing.T) {
-			var encoder Encoder
-			defer encoder.Clear()
-			assertEncodedRequest(t, &encoder, kind, request, messages, Controls{})
-			_, body, err := Encode(kind, "https://model.test", nil, request, messages, Controls{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			var wire struct {
-				Choice   json.RawMessage `json:"tool_choice"`
-				Parallel *bool           `json:"parallel_tool_calls"`
-			}
-			if err := json.Unmarshal(body, &wire); err != nil {
-				t.Fatal(err)
-			}
-			if kind == connection.Claude {
-				var choice struct {
-					Type    string
-					Disable bool `json:"disable_parallel_tool_use"`
+func TestParallelWorkUsesOneOptionalOuterCall(t *testing.T) {
+	for _, def := range []toolapi.Definition{
+		{Name: "delegate", Description: "Assign work", Parameters: []toolapi.Parameter{{
+			Name: "tasks", Kind: toolapi.ObjectList, Required: true, Max: 4,
+			Fields: []toolapi.Parameter{{Name: "objective", Kind: toolapi.Text, Required: true}},
+		}}},
+		{Name: "codemode", Description: "Run", Parameters: []toolapi.Parameter{
+			{Name: "code", Kind: toolapi.Text, Required: true, MaxBytes: 4096},
+		}},
+	} {
+		request := modelapi.Request{ModelID: "gpt-6-luna", MaxOutput: 100, Tools: []toolapi.Definition{def}}
+		messages := []Message{{Role: "user", Content: "inspect"}}
+		for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.UnslothStudio, connection.LMStudio, connection.OpenRouter, connection.Claude} {
+			t.Run(def.Name+"/"+string(kind), func(t *testing.T) {
+				var encoder Encoder
+				defer encoder.Clear()
+				assertEncodedRequest(t, &encoder, kind, request, messages, Controls{})
+				_, body, err := Encode(kind, "https://model.test", nil, request, messages, Controls{})
+				if err != nil {
+					t.Fatal(err)
 				}
-				if json.Unmarshal(wire.Choice, &choice) != nil || choice.Type != "auto" || !choice.Disable {
+				var wire struct {
+					Choice   json.RawMessage `json:"tool_choice"`
+					Parallel *bool           `json:"parallel_tool_calls"`
+				}
+				if err := json.Unmarshal(body, &wire); err != nil {
+					t.Fatal(err)
+				}
+				if kind == connection.Claude {
+					var choice struct {
+						Type    string
+						Disable bool `json:"disable_parallel_tool_use"`
+					}
+					if json.Unmarshal(wire.Choice, &choice) != nil || choice.Type != "auto" || !choice.Disable {
+						t.Fatal(string(body))
+					}
+				} else if string(wire.Choice) != `"auto"` || wire.Parallel == nil || *wire.Parallel {
 					t.Fatal(string(body))
 				}
-			} else if string(wire.Choice) != `"auto"` || wire.Parallel == nil || *wire.Parallel {
-				t.Fatal(string(body))
-			}
-		})
-	}
-}
-
-func TestRequiredDelegation(t *testing.T) {
-	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.OpenRouter, connection.Claude, connection.Gemini} {
-		request := modelapi.Request{ModelID: "m", MaxOutput: 100, RequireTool: true, Tools: []toolapi.Definition{{Name: "delegate", Description: "Assign work"}}}
-		_, body, err := Encode(kind, "http://localhost", nil, request, []Message{{Role: "user", Content: "inspect"}}, Controls{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var wire struct {
-			Choice   json.RawMessage `json:"tool_choice"`
-			Parallel bool            `json:"parallel_tool_calls"`
-			Config   struct {
-				Call struct {
-					Mode string `json:"mode"`
-				} `json:"functionCallingConfig"`
-			} `json:"toolConfig"`
-		}
-		if err := json.Unmarshal(body, &wire); err != nil {
-			t.Fatal(err)
-		}
-		switch kind {
-		case connection.Gemini:
-			if wire.Config.Call.Mode != "ANY" {
-				t.Fatal(string(body))
-			}
-		case connection.Claude:
-			var choice struct{ Type string }
-			if json.Unmarshal(wire.Choice, &choice) != nil || choice.Type != "any" {
-				t.Fatal(string(body))
-			}
-		default:
-			if string(wire.Choice) != `"required"` || wire.Parallel {
-				t.Fatal(string(body))
-			}
+			})
 		}
 	}
 }

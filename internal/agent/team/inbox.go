@@ -7,6 +7,7 @@ package team
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/run"
 	"github.com/keonho-kim/meca/internal/agent/team/channel"
@@ -83,7 +84,7 @@ receive:
 		p.receivedView = view
 	} else {
 		// A bounded receive page cannot use a newer snapshot as if its intervening notes were seen.
-		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.read_team_messages; tools.list_team_members provides current contributions.", p.Cursor)}}
+		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.team({action:\"messages\"}); tools.team({action:\"members\"}) provides current contributions.", p.Cursor)}}
 		batch.Reconsider = true
 	}
 	if live := r.active[p.ID]; live != nil {
@@ -96,18 +97,22 @@ receive:
 	r.mu.Unlock()
 	return batch, nil
 }
-func (p *Peer) ReadMessages(ctx context.Context, after int64) ([]channel.Message, error) {
+func (p *Peer) ReadMessages(ctx context.Context, after int64) ([]channel.Message, string, error) {
 	r := p.room
 	r.mu.Lock()
 	through := r.latestPublic
 	r.mu.Unlock()
 	values, err := r.public.Read(ctx, r.options.Store, after, through, channel.PublicPage(100))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	messages := make([]channel.Message, len(values))
 	for i, value := range values {
 		messages[i] = value.Message
 	}
-	return messages, nil
+	var cursor string
+	if len(messages) > 0 && messages[len(messages)-1].Sequence < through {
+		cursor = strconv.FormatInt(messages[len(messages)-1].Sequence, 10)
+	}
+	return messages, cursor, nil
 }

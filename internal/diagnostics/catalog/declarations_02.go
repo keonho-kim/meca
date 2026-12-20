@@ -17,7 +17,7 @@ const (
 	ContextInvalidConversationRole                                    Message = "invalid conversation role"
 	ContextProtectedCredentialsChangedWhileAssemblingContextRebuild   Message = "protected credentials changed while assembling context; rebuild the request"
 	ContributionChangedOrMayHaveAffectedAfterYour                     Message = "%s changed or may have affected %s after your last decision; read the latest result and inspect the file before regenerating this operation"
-	ContributionIsOutsideYourCurrentContributionUseSet                Message = "%s is outside your current contribution; use tools.set_work with concrete paths before changing it"
+	ContributionIsOutsideYourCurrentContributionUseSet                Message = "%s is outside your current contribution; use tools.work({action:\"claim\", summary, paths}) with concrete paths before changing it"
 	ContributionIsWorkingOnCoordinateAHandoffOr                       Message = "%s is working on %s; coordinate a handoff or choose another contribution"
 	ContributionOwnsAgreeOnAHandoffBeforeChanging                     Message = "%s owns %s; agree on a handoff before changing it"
 	ControllerNotADirectory                                           Message = "not a directory: %s"

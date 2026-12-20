@@ -9,7 +9,6 @@ import (
 	"crypto/rand"
 	"slices"
 	"sync"
-	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -46,10 +45,7 @@ func (r *Registry) Begin(ctx context.Context, id, kind string, payload []byte) (
 	c := &Call{ID: "call_" + rand.Text(), registry: r, connection: id, bytes: len(payload)}
 	r.pending[c.ID] = c
 	r.bytes += len(payload)
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		deadline = time.Now().Add(60 * time.Second)
-	}
+	deadline, _ := ctx.Deadline()
 	scope, _ := ctx.Value(scopeKey{}).(Scope)
 	r.appendEvent(Envelope{Call: c.ID, Kind: kind, Scope: scope, Deadline: deadline, Payload: payload})
 	return c, nil

@@ -158,8 +158,8 @@ func TestRunStatisticsIncludesCompaction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := fixture(&generator{}, &executor{}, &journal{})
 		r.Generator = throughputGenerator{}
-		s := execution{runner: r, limits: DefaultLimits(), usage: requestBudget{}, emit: emit, statistics: usage.New(time.Now())}
-		s.usage.begin(s.limits)
+		s := execution{runner: r, limits: DefaultLimits(), emit: emit, statistics: usage.New(time.Now())}
+
 		for _, role := range []inference.Role{inference.Agent, inference.Compaction} {
 			if err := s.generate(context.Background(), modelapi.Request{}, role, nil, func(modelapi.Event) error { return nil }); err != nil {
 				t.Fatal(err)

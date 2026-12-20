@@ -166,7 +166,7 @@ func TestRoomRestoresInitialPairAndInvitedPeer(t *testing.T) {
 			return run.Result{Text: "Implemented and checked"}, nil
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		result, err := Run(ctx, Options{Store: store, Execute: execute, Emit: quiet, MaxModelCalls: 100, MaxSeconds: 5}, "Build the requested feature")
+		result, err := Run(ctx, Options{Store: store, Execute: execute, Emit: quiet}, "Build the requested feature")
 		cancel()
 		if err != nil || result.Agent != "Arjun" || result.Text == "" {
 			t.Fatalf("result=%+v err=%v", result, err)
@@ -190,8 +190,8 @@ func TestRoomRestoresInitialPairAndInvitedPeer(t *testing.T) {
 func testRoom(t *testing.T) *Room {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(context.Background())
-	r := &Room{ctx: ctx, cancel: cancel, active: map[string]*participant{}, changed: make(chan struct{}, 1), deadline: time.Now().Add(time.Minute)}
-	r.options = Options{Store: &memoryRoom{}, Emit: quiet, MaxModelCalls: 32, Execute: func(ctx context.Context, _ identity.Member, _ string, _ *Peer) (run.Result, error) {
+	r := &Room{ctx: ctx, cancel: cancel, active: map[string]*participant{}, changed: make(chan struct{}, 1)}
+	r.options = Options{Store: &memoryRoom{}, Emit: quiet, Execute: func(ctx context.Context, _ identity.Member, _ string, _ *Peer) (run.Result, error) {
 		<-ctx.Done()
 		return run.Result{}, ctx.Err()
 	}}
@@ -203,9 +203,8 @@ func testRoom(t *testing.T) *Room {
 	t.Cleanup(func() { cancel(nil); r.workers.Wait() })
 	return r
 }
-func TestConcurrentInvitationsGrowWithinModelBudget(t *testing.T) {
+func TestConcurrentInvitationsStartIndependentWorkers(t *testing.T) {
 	r := testRoom(t)
-	r.options.MaxModelCalls = 12
 	p := &Peer{ID: "Hana", room: r}
 	var workers sync.WaitGroup
 	for i := range 20 {
@@ -219,8 +218,8 @@ func TestConcurrentInvitationsGrowWithinModelBudget(t *testing.T) {
 	workers.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.countLocked() != 12 || len(r.options.Store.(*memoryRoom).members) != 12 || r.reservedModelCalls != 10 {
-		t.Fatalf("active=%d members=%d reservations=%d", r.countLocked(), len(r.options.Store.(*memoryRoom).members), r.reservedModelCalls)
+	if r.countLocked() != 22 || len(r.options.Store.(*memoryRoom).members) != 22 {
+		t.Fatalf("active=%d members=%d", r.countLocked(), len(r.options.Store.(*memoryRoom).members))
 	}
 }
 func TestConcurrentGoodbyesLeaveExactlyOneReporter(t *testing.T) {

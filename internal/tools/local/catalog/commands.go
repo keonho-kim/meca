@@ -11,12 +11,17 @@ import (
 
 const commandResultDescription = "A nonzero exit resolves normally. Inspect exit_code, stdout and stderr. Large output includes excerpts and session log paths. "
 
+func commandWait(description string) toolapi.Parameter {
+	return toolapi.Parameter{Name: "wait_seconds", Description: description, Kind: toolapi.Integer, Max: 86400}
+}
+
 func commandSpecifications() []Specification {
-	id := toolapi.Parameter{Name: "command_id", Description: "Opaque command_id returned by tools.shell or tools.list_command_runs in this session. Never an OS PID.", Kind: toolapi.Text, Required: true, MaxBytes: 128}
-	wait := toolapi.Parameter{Name: "wait_seconds", Description: "Maximum time to wait for completion, in seconds. Default 180; 0 checks immediately. Expiration returns the current pending state and does not stop the command or renew its execution budget.", Kind: toolapi.Integer, Max: 86400}
+	id := toolapi.Parameter{Name: "command_id", Description: "Opaque id returned by tools.shell or tools.command({action:\"list\"}) in this session. Never an OS PID.", Kind: toolapi.Text, Required: true, MaxBytes: 128}
+	wait := commandWait("Omit to wait for exit. Zero inspects immediately. Expiration returns the pending state without stopping the command.")
 	return []Specification{
-		{"list_command_runs", "Listing commands", "List commands started by this session: waiting, running and finalizing commands and completed results awaiting collection. Returns command_id, command, status, elapsed time and last output time. Does not inspect system processes or consume results.", nil, policy.ProcessControl},
-		{"wait_command", "Waiting for command", "Wait for an owned command to finish, or return its pending state when the wait expires. Use the same command_id instead of executing the command again. Default wait is 180 seconds.", []toolapi.Parameter{id, wait}, policy.ProcessControl},
+		{"list_command_runs", "Listing commands", "List active and kept commands in this session: including completed results awaiting collection. Does not inspect system processes or consume results.", nil, policy.ProcessControl},
+		{"wait_command", "Waiting for command", "Use status for an immediate snapshot. Use wait for finite work only.", []toolapi.Parameter{id, wait}, policy.ProcessControl},
+		{"keep_command", "Keeping command", "Keep a running service until session close only on user request. Output capture ends at handoff. Use the stop action to end it.", []toolapi.Parameter{id}, policy.ProcessControl},
 		{"cancel_command", "Cancelling command", "Cancel an owned command and its ordinary child process group, wait for cleanup, and return actual status and partial output. A command already finished returns its recorded result. Cancellation does not undo changes.", []toolapi.Parameter{id}, policy.ProcessControl},
 	}
 }

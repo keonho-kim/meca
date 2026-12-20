@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"log/slog"
 	"sync/atomic"
 	"testing"
@@ -55,7 +56,6 @@ func TestSharedProposalConnectsInvitationsAndDeclaredDomains(t *testing.T) {
 func TestInvitationLeavesUnrelatedTeammatesIdle(t *testing.T) {
 	r := testRoom(t)
 	const existing = 32
-	r.options.MaxModelCalls = 64
 	for i := 2; i < existing; i++ {
 		member, err := r.options.Store.CreateTeamAgent(r.ctx)
 		if err != nil {
@@ -79,7 +79,7 @@ func TestInvitationLeavesUnrelatedTeammatesIdle(t *testing.T) {
 	if signalled != 0 {
 		t.Fatalf("%d unrelated teammates received a wake signal", signalled)
 	}
-	messages, err := (&Peer{ID: "Ren", room: r}).ReadMessages(r.ctx, 0)
+	messages, _, err := (&Peer{ID: "Ren", room: r}).ReadMessages(r.ctx, 0)
 	if err != nil || len(messages) != 1 {
 		t.Fatalf("invitation must remain public: %v %v", messages, err)
 	}
@@ -101,7 +101,7 @@ func TestInvitationTimingUsesOneIdentifierWithoutWorkText(t *testing.T) {
 		t.Fatalf("invite failed: %v %v", result, err)
 	}
 	peer := &Peer{ID: result["member_name"].(string), room: r}
-	if allowed, err := peer.AdmitModel(t.Context(), nil); !allowed || err != nil {
+	if err := peer.Emit(runrecord.Event{Kind: "generation_started"}); err != nil {
 		t.Fatal("invitee could not use its first call", err)
 	}
 	if err := sink.Close(); err != nil {
@@ -230,7 +230,7 @@ func TestNewWorkClaimBeforeActivationDiscardsPreparedPeer(t *testing.T) {
 		t.Fatalf("claim or invitation failed: %v %v", claimErr, err)
 	}
 	members, err := store.TeamMembers(wait, "", 8)
-	if err != nil || len(members) != 2 || r.reservedModelCalls != 0 {
+	if err != nil || len(members) != 2 {
 		t.Fatalf("prepared session or model reservation leaked: %v %v", members, err)
 	}
 }

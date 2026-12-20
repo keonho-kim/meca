@@ -47,7 +47,7 @@ func TestActiveInvitationDoesNotPublishOrRestart(t *testing.T) {
 	if err != nil || result["status"] != "already_active" {
 		t.Fatalf("%+v %v", result, err)
 	}
-	messages, err := peer.ReadMessages(r.ctx, 0)
+	messages, _, err := peer.ReadMessages(r.ctx, 0)
 	if err != nil || len(messages) != 0 || len(r.active["Ren"].wake) != 0 {
 		t.Fatal("active peer received another instruction")
 	}

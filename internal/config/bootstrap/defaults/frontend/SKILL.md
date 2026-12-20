@@ -1,6 +1,6 @@
 ---
 name: frontend
-description: Implement client state functions, optimistic updates, browser interactions, components, Atomic Design, streaming, accessibility, security and web performance.
+description: Implement and troubleshoot browser interactions, client state, rendering and accessibility across loading, failure and recovery.
 license: Apache-2.0
 ---
 
@@ -8,10 +8,10 @@ license: Apache-2.0
 
 Follow a real user action through input, local state, the request, the rendered result and recovery. Inspect the existing framework, component contracts and state owners first.
 
-- Read the relevant guide before deciding how to manage asynchronous work, focus or complex interactions. Keep authoritative data separate from unsaved edits.
+- Keep authoritative data separate from unsaved edits.
 - Prefer native controls and the project's accessible components. Give each interactive element an accessible name. Preserve keyboard operation, focus and input through pending, error and retry states.
 - Cancel obsolete work and reject stale results. Release listeners, observers, timers and object URLs when their owner changes or closes.
-- Verify the user can finish the interaction with keyboard and pointer at relevant widths. Exercise failure and retry when they change what the user can do.
+- Check the changed user flow with relevant input methods and representative widths. Reuse existing checks. Use the managed browser when available, or report unverified interactions. Avoid building a separate browser harness.
 
 | Decision | Read directly |
 | --- | --- |
@@ -36,4 +36,4 @@ Follow a real user action through input, local state, the request, the rendered 
 | Loading and pending work | [Progress](references/ui/loading-and-progress.md) |
 | Other controls | [Component choices](references/ui/components/index.md) |
 
-Use `meca:design` for visual hierarchy and layout decisions. Use `meca:backend` when changing the service contract.
+Verify the state transitions that connect user actions to service responses.

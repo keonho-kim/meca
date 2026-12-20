@@ -15,19 +15,17 @@ import (
 
 func TestTeamTerminalOutcome(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		cause    error
-		deadline time.Time
-		want     work.Status
+		name  string
+		cause error
+		want  work.Status
 	}{
-		{"completed", nil, time.Time{}, work.Completed},
-		{"cancelled", context.Canceled, time.Time{}, work.Interrupted},
-		{"parent deadline", context.DeadlineExceeded, time.Now().Add(time.Hour), work.Interrupted},
-		{"team budget", context.DeadlineExceeded, time.Now().Add(-time.Hour), work.Exhausted},
+		{"completed", nil, work.Completed},
+		{"cancelled", context.Canceled, work.Interrupted},
+		{"parent deadline", context.DeadlineExceeded, work.Interrupted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var saved record.Event
-			r := &Room{ctx: t.Context(), runID: "run_outcome", deadline: tc.deadline, result: Result{Text: "answer", Started: time.Now()}, options: Options{
+			r := &Room{ctx: t.Context(), runID: "run_outcome", result: Result{Text: "answer", Started: time.Now()}, options: Options{
 				Record: func(_ context.Context, event record.Event) error { saved = event; return nil },
 				Emit:   quiet,
 			}}

@@ -6,7 +6,6 @@ package run
 
 import (
 	"context"
-
 	"strings"
 	"unicode/utf8"
 
@@ -28,15 +27,20 @@ func (s *execution) finish(ctx context.Context, reply modelapi.Response, observe
 	}
 	s.checkpoint.Status = runrecord.Answered
 	s.result.Text = text
-	if s.checkpoint.Phase == "reporting" {
-		if err := s.save(ctx, modelapi.Message{Role: "assistant", Content: text, PreserveObservations: true}); err != nil {
-			return err
-		}
-	} else {
-		reply.Text = text
-		if err := s.saveDecision(ctx, reply, observedThrough); err != nil {
-			return err
-		}
+	s.result.MessageRef = runrecord.MessageReference{}
+	m := modelapi.Message{Role: "assistant", Content: text, PreserveObservations: s.checkpoint.Phase == "reporting"}
+	if !m.PreserveObservations {
+		m.Reasoning, m.ReasoningState = reply.Reasoning, reply.ReasoningState
+	}
+	var ref runrecord.MessageReference
+	if err := s.saveEntries(ctx, []runrecord.Entry{{Message: &m, MessageReceipt: &ref}}); err != nil {
+		return err
+	}
+	if m.Content == text {
+		s.result.MessageRef = ref
+	}
+	if !m.PreserveObservations {
+		s.acknowledgeObservations(observedThrough)
 	}
 	return s.emit(runrecord.Event{Kind: "response", Text: text})
 }

@@ -50,7 +50,7 @@ func TestHostRPC(t *testing.T) {
 			}
 			defer stream.Close()
 			event, err := stream.Receive()
-			if err != nil || event.CallId != call.ID {
+			if err != nil || event.CallId != call.ID || event.Deadline != "" {
 				t.Fatal(event, err)
 			}
 			ack, err := client.RespondHost(t.Context(), &v1.HostResponse{ConnectionId: registered.Id, CallId: call.ID, Sequence: 1, Kind: "done", Payload: []byte(`{}`)})

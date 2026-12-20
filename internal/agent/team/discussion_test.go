@@ -105,7 +105,7 @@ func TestDiscussionOwnFollowupStaysPublicWithoutReturningToItsAuthor(t *testing.
 	if err != nil || len(batch.Messages) != 1 || !batch.Reconsider || !strings.Contains(batch.Messages[0].Content, "compatibility check") {
 		t.Fatal("an undirected public followup failed to reach the other peer", batch, err)
 	}
-	stored, err := a.ReadMessages(r.ctx, original)
+	stored, _, err := a.ReadMessages(r.ctx, original)
 	if err != nil || len(stored) != 1 || stored[0].Sequence != sequence || stored[0].Note.ReplyTo != original || stored[0].Note.ReplyAuthor != a.ID {
 		t.Fatal("public followup lost its original reference", stored, err)
 	}

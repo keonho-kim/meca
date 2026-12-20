@@ -14,7 +14,7 @@ import (
 func TestUpgradeRemovesRetiredExecutionSetting(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, Filename)
-	if err := os.WriteFile(path, []byte("permission = \"all_mighty\"\nlanguage = \"ko\"\ncontext_length = 131072\n"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("permission = \"all_mighty\"\nlanguage = \"ko\"\ncontext_length = 131072\n[loop]\nmax_model_calls = 20\nmax_seconds = 300\nmax_model_seconds = 123\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(directory)
@@ -29,7 +29,7 @@ func TestUpgradeRemovesRetiredExecutionSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := Load(directory)
-	if err != nil || string(cfg.Language) != "ko" || cfg.ContextLength != 131072 {
+	if err != nil || string(cfg.Language) != "ko" || cfg.ContextLength != 131072 || cfg.Loop.MaxModelSeconds != 123 {
 		t.Fatal(cfg.Language, cfg.ContextLength, err)
 	}
 	before, err := os.ReadFile(path)

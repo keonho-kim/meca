@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
@@ -18,7 +17,7 @@ func TestRegistryDoneWaitsForArchiveAndSurvivesAcknowledgement(t *testing.T) {
 	var registry Registry
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	registry.Begin(ctx, time.Now().Add(5*time.Second))
+	registry.Begin(ctx)
 	archiving, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
@@ -59,30 +58,11 @@ func TestRegistryDoneWaitsForArchiveAndSurvivesAcknowledgement(t *testing.T) {
 	}
 }
 
-func TestRegistryInitialAndFollowupWaitWindows(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		started := time.Now()
-		cancelled := false
-		j := &job{state: State{ID: "cmd_owned", Status: "running"}, started: started, done: make(chan struct{}), cancel: func() { cancelled = true }}
-		defer close(j.done)
-		registry := Registry{jobs: map[string]*job{"cmd_owned": j}}
-		state, err := registry.Wait(context.Background(), "cmd_owned", InitialWait)
-		if err != nil || state.Status != "running" || time.Since(started) != 30*time.Second || cancelled {
-			t.Fatalf("initial wait terminated or waited beyond 30 seconds: %+v %v", state, err)
-		}
-		followup := time.Now()
-		state, err = registry.Wait(context.Background(), "cmd_owned", DefaultWait)
-		if err != nil || state.Status != "running" || time.Since(followup) != 180*time.Second || cancelled {
-			t.Fatalf("followup wait changed its independent default: %+v %v", state, err)
-		}
-	})
-}
-
 func TestRegistryWaitDoesNotCancel(t *testing.T) {
 	root := t.TempDir()
 	release := filepath.Join(root, "release")
 	var registry Registry
-	registry.Begin(context.Background(), time.Now().Add(time.Minute))
+	registry.Begin(context.Background())
 	t.Cleanup(func() { registry.End() })
 	registry.Save = func(string, string, Output, error) error { return nil }
 	id, err := registry.Start(context.Background(), Command{Directory: root, Text: "printf started; while [ ! -f release ]; do sleep 0.02; done; printf finished", Env: os.Environ()}, CallIdentity{CallID: "call_1"})
@@ -104,7 +84,7 @@ func TestRegistryWaitDoesNotCancel(t *testing.T) {
 
 func TestRegistryOwnsCancellationAndCapacity(t *testing.T) {
 	var registry Registry
-	registry.Begin(context.Background(), time.Now().Add(time.Minute))
+	registry.Begin(context.Background())
 	registry.Save = func(string, string, Output, error) error { return nil }
 	t.Cleanup(func() { registry.End() })
 	for range 16 {
@@ -134,7 +114,7 @@ func TestRegistryOwnsCancellationAndCapacity(t *testing.T) {
 
 func TestRegistryWatcherCancellationLeavesCommandRunning(t *testing.T) {
 	var registry Registry
-	registry.Begin(context.Background(), time.Now().Add(time.Minute))
+	registry.Begin(context.Background())
 	registry.Save = func(string, string, Output, error) error { return nil }
 	t.Cleanup(func() { registry.End() })
 	id, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"})

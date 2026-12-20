@@ -74,9 +74,9 @@ Send only changed execution settings for the target session. An idle conversatio
 - The response contains the saved state. Session modes commit together in SQLite. The global limit commits separately in the configuration file. If the global write fails, the mode remains saved. Refresh state before retrying only the missing change.
 - `settings_changed` events with `preferences` provide the session mode flags and any updated global limit. Other settings events require a refresh.
 - `state.assignments` contains structured rows with `id`, `revision`, `status`, `time` (assignment time), `updated` (last change), `attempt` (starting at one), `mode`, `title` and optional `phase`, `tool` and `progress`. The `title` contains the redacted parent objective, including Markdown and line breaks. Retain it when applying status revisions, which omit it. Phases include `model`, `tool`, `waiting` for a model slot, `dependency` and `memory`.
-- Apply `swarm_changed.assignmentUpdate` in cursor order. When `replace` is true, replace the visible assignments with `rows`. Preserve selection by ID across batches. Each request admits up to 48 assignments including retries. Optional `sourceTask` points to a prior assignment by one-based board position. A handoff gets a new ID. A resumed assignment keeps its ID. Otherwise update the matching ID, ignore older or equal revisions and reload the session snapshot for an unknown row or skipped revision.
+- Apply `swarm_changed.assignmentUpdate` in cursor order. When `replace` is true, replace the visible assignments with `rows`. Preserve selection by ID across batches. The roster can grow beyond the concurrency setting as slots become available. Optional `sourceTask` points to a prior assignment by one-based board position. A handoff gets a new ID. A resumed assignment keeps its ID. Otherwise update the matching ID, ignore older or equal revisions and reload the session snapshot for an unknown row or skipped revision.
 - For a Swarm task, `commands` identifies a Single child by session ID and a Team member by `sessionID/peer`.
-- A Swarm parent uses one server task slot. Cancelling it also stops active children.
+- A Swarm parent uses one server task slot. Cancelling it also stops active children. Treat `canceling` as active. Wait for a terminal `taskStatus` before reading final `sessionUsage` so that child usage has settled.
 
 Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in `usage`. Totals include recorded child usage. During a task, use the latest `statistics.sessionUsage` for live conversation totals. It already includes this request. Replace previous values on each snapshot or update, including after reconnecting.
 
@@ -89,7 +89,7 @@ Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in
 
 Reuse the same `start.key` and unchanged input after a lost acknowledgement. Use `lookupRequest` to check admission before submitting again. Changing input requires a new key. Inspect uncertain changes before retrying a file mutation or a command.
 
-Closing the client leaves accepted tasks running. Use `steer` to send additional text or paths to the current task. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
+Closing the client leaves accepted tasks running. Selecting another conversation preserves explicitly kept processes in their original session. Use `closeSession` on the owning session to release them. Use `steer` to send additional text or paths to the current task. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
 
 ## SSE
 
@@ -122,7 +122,7 @@ Send an authenticated `mcp` command in the selected workspace and parse `mcp.res
 - `save` accepts a [server definition](configuration.md#mcp-servers) and optional `secret` or `clearSecret`. Include the current revision when updating or removing a registration.
 - Supply `name`, `scope` and `revision` for a selected server. Use `connect`, `reconnect` or `disconnect` to manage its connection. Refresh the registration if its revision is stale.
 - Encode method inputs as a JSON string in `paramsJson`. Use [tool discovery](codemode.md#mcp-tools) before `tools/call` when needed. Available methods depend on the connected server.
-- `pending` lists OAuth and elicitation questions. Use `respond` with the question ID, action and content. Each response is single-use. [Interactive input](configuration.md#interactive-input-and-apps) explains the time limits.
+- `pending` lists OAuth and elicitation questions. Use `respond` with the question ID, action and content. Each response is single-use. [Interactive input](configuration.md#interactive-input-and-apps) explains inactivity and progress.
 
 The [method catalog](../internal/mcp/methods.go) identifies model-visible and inspector-only operations. Clients can discover the supported methods at runtime with `catalog`.
 

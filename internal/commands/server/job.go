@@ -13,11 +13,16 @@ import (
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
+func hasKeptCommands(c *Conversation) bool {
+	owner, ok := c.Runtime.Tools.(interface{ HasKeptCommands() bool })
+	return ok && owner.HasKeptCommands()
+}
+
 // idleJobs requires s.mu and detaches entries before cleanup can block.
 func (s *Service) idleJobs(keep *Conversation) []*Conversation {
 	var values []*Conversation
 	for id, c := range s.conversations.jobs {
-		if c != keep && c != s.conversations.conversation && s.sessionRequest(id) == nil {
+		if c != keep && c != s.conversations.conversation && s.sessionRequest(id) == nil && !hasKeptCommands(c) {
 			delete(s.conversations.jobs, id)
 			if s.conversations.retiring == nil {
 				s.conversations.retiring = make(map[string]chan struct{})

@@ -9,10 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-
 	"strings"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -82,11 +80,11 @@ func (s *Store) sharedContext(ctx context.Context, page []storedRecord) (map[str
 	out := make(map[string]string, len(refs))
 	for _, ref := range refs {
 		content, ok := bySequence[ref.sequence]
-		raw, err := json.Marshal(content)
+		encoded, err := s.room.teamContent.encoding(ref.sequence, content)
 		if err != nil {
 			return nil, err
 		}
-		if !ok || len(raw) != ref.size || recordcontent.ID(raw) != ref.digest {
+		if !ok || encoded.size != ref.size || encoded.id != ref.digest {
 			return nil, faults.Errorf(diagcatalog.SqliteReferencedPublicMessageFailedLengthHashVerification)
 		}
 		out[ref.id] = content
@@ -94,14 +92,10 @@ func (s *Store) sharedContext(ctx context.Context, page []storedRecord) (map[str
 	return out, nil
 }
 func (s *Store) publicMessage(ctx context.Context, record storedRecord, prefix *string) (teamchannel.Message, error) {
-	body, err := s.unpackRecord(ctx, record, nil)
-	if err != nil {
-		return teamchannel.Message{}, err
-	}
 	message := teamchannel.Message{Sequence: record.sequence, Session: s.session.ID, Prefix: prefix}
 	if record.kind == "message" {
-		var value modelapi.Message
-		if err := json.Unmarshal(body, &value); err != nil {
+		value, _, err := s.contextRecord(ctx, record, nil, nil)
+		if err != nil {
 			return message, err
 		}
 		if value.Role != "user" {
@@ -113,8 +107,8 @@ func (s *Store) publicMessage(ctx context.Context, record storedRecord, prefix *
 		if prefix == nil {
 			return message, faults.Errorf(diagcatalog.SqlitePublicContextPrefixIsMissing)
 		}
-		var value runrecord.Event
-		if err := json.Unmarshal(body, &value); err != nil {
+		value, err := s.publicEvent(ctx, record)
+		if err != nil {
 			return message, err
 		}
 		if value.Kind != "team_message" && value.Kind != "team_progress" && value.Kind != "team_work" && value.Kind != "team_discussion" && value.Kind != "team_observation" && value.Kind != "team_status" {
@@ -132,4 +126,38 @@ func (s *Store) publicMessage(ctx context.Context, record storedRecord, prefix *
 		message.Observation = value.Kind == "team_observation" || message.Passive
 	}
 	return message, nil
+}
+
+// Public messages normally have only a text reference. Keep notes and
+// attribution in the envelope and stream the separately stored field once.
+func (s *Store) publicEvent(ctx context.Context, r storedRecord) (runrecord.Event, error) {
+	var event runrecord.Event
+	if len(r.refs) > 2 {
+		var refs map[string]string
+		if err := json.Unmarshal(r.refs, &refs); err != nil {
+			return event, err
+		}
+		if ref := refs[`["text"]`]; len(refs) == 1 && ref != "" {
+			var envelope struct {
+				runrecord.Event
+				Text json.RawMessage `json:"text"`
+			}
+			if err := json.Unmarshal(r.body, &envelope); err != nil {
+				return event, err
+			}
+			if string(envelope.Text) != "null" {
+				return event, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPlaceholder)
+			}
+			event = envelope.Event
+			text, err := s.loadContextText(ctx, ref)
+			event.Text = text
+			return event, err
+		}
+	}
+	body, err := s.unpackRecord(ctx, r, nil)
+	if err != nil {
+		return event, err
+	}
+	err = json.Unmarshal(body, &event)
+	return event, err
 }

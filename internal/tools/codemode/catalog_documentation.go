@@ -5,7 +5,6 @@
 package codemode
 
 import (
-	"fmt"
 	"strings"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -21,9 +20,20 @@ func writeCommentLine(out catalogWriter, indent, text string) {
 }
 
 func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed bool) {
+	if tool.Native && tool.Name == "wait_command" {
+		out.WriteString("/** " + tool.Description + " */\n")
+		return
+	}
 	out.WriteString("/** await ")
-	out.WriteString(Reference(tool.Name))
-	out.WriteString("(args)")
+	a := route(&tool)
+	if a.Group != "" {
+		out.WriteString(a.hint())
+	} else if tool.Native && tool.Name == toolapi.WebFetch {
+		out.WriteString("tools.web_fetch(url)")
+	} else {
+		out.WriteString(Reference(tool.Name))
+		out.WriteString("(args)")
+	}
 	if !detailed {
 		out.WriteString(" — ")
 		out.WriteString(summary(tool))
@@ -36,7 +46,19 @@ func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed
 	if len(tool.Parameters) == 0 {
 		out.WriteString(" *   None.\n")
 	}
-	writeParameterDocumentation(out, tool.Parameters, "", "  ", tool.Native && tool.Name == "mcp")
+	fields := tool.Parameters
+	if a.IDField != "" || a.Group == "browser" {
+		fields = append([]toolapi.Parameter(nil), fields...)
+		for i, p := range fields {
+			fields[i].Name = a.field(p.Name)
+			if tool.Name == toolapi.BrowserInspect && p.Name == "view" {
+				fields[i].Name = "action"
+				fields[i].Values = append(p.Values[:len(p.Values):len(p.Values)], "more")
+				fields[i].Required = true
+			}
+		}
+	}
+	writeParameterDocumentation(out, fields, "", "  ", tool.Native && tool.Name == "mcp")
 	out.WriteString(" */\n")
 }
 
@@ -64,44 +86,8 @@ func writeParameterDocumentation(out catalogWriter, parameters []toolapi.Paramet
 			out.WriteString(p.Description)
 			out.WriteByte('\n')
 		}
-		out.WriteString(" * ")
-		out.WriteString(indent)
-		out.WriteString("  Constraints: ")
-		writeParameterConstraints(out, p)
-		out.WriteString(".\n")
 		if p.Kind == toolapi.ObjectList {
 			writeParameterDocumentation(out, p.Fields, name+"[]", indent+"  ", false)
 		}
-	}
-}
-
-func writeParameterConstraints(out catalogWriter, p toolapi.Parameter) {
-	switch p.Kind {
-	case toolapi.JSONObject:
-		fmt.Fprintf(out, "JSON object, max %d UTF-8 bytes", p.MaxBytes)
-	case toolapi.Integer:
-		fmt.Fprintf(out, "integer, %d..%d", p.Min, p.Max)
-	case toolapi.ObjectList, toolapi.TextList, toolapi.IntegerList:
-		fmt.Fprintf(out, "%d..%d items", p.MinimumItems(), p.Max)
-		if p.Kind == toolapi.TextList {
-			fmt.Fprintf(out, "; each nonblank, max %d UTF-8 bytes", min(p.MaxBytes, MaxArgumentBytes))
-		}
-	case toolapi.SingleLineText:
-		if p.AllowEmpty {
-			out.WriteString("empty or visible single line")
-		} else {
-			out.WriteString("visible single line")
-		}
-		fmt.Fprintf(out, "; max %d Unicode code points", p.Max)
-	default:
-		if p.AllowEmpty {
-			out.WriteString("empty allowed")
-		} else {
-			out.WriteString("nonblank")
-		}
-		if p.Kind == toolapi.LiteralPath {
-			out.WriteString("; no CR/LF")
-		}
-		fmt.Fprintf(out, "; max %d UTF-8 bytes", min(p.MaxBytes, MaxArgumentBytes))
 	}
 }

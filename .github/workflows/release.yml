@@ -46,7 +46,7 @@ jobs:
         id: version
         run: bash scripts/release/prepare.sh >> "$GITHUB_OUTPUT"
 
-      - name: Build embedded TypeScript compiler
+      - name: Bundle TypeScript and native search executables
         run: go -C devtools run ./cmd/tsbundle -all
 
       - name: Check embedded compiler dependencies

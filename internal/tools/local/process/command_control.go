@@ -6,7 +6,6 @@ package process
 
 import (
 	"context"
-
 	"sort"
 	"time"
 
@@ -59,23 +58,36 @@ func (r *Registry) Wait(ctx context.Context, id string, duration time.Duration) 
 	if err != nil {
 		return State{}, err
 	}
+	return j.snapshotAfter(ctx, duration)
+}
+
+func (j *job) snapshotAfter(ctx context.Context, duration time.Duration) (State, error) {
+	err := waitDone(ctx, j.done, duration)
+	return j.snapshot(), err
+}
+
+func waitDone(ctx context.Context, done <-chan struct{}, duration time.Duration) error {
+	if duration == 0 {
+		return ctx.Err()
+	}
 	select {
-	case <-j.done:
-		return j.snapshot(), nil
+	case <-done:
+		return nil
 	default:
 	}
-	if duration <= 0 {
-		return j.snapshot(), nil
+	var timeout <-chan time.Time
+	if duration > 0 {
+		timer := time.NewTimer(duration)
+		defer timer.Stop()
+		timeout = timer.C
 	}
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
 	select {
-	case <-j.done:
-		return j.snapshot(), nil
-	case <-timer.C:
-		return j.snapshot(), nil
+	case <-done:
+		return nil
+	case <-timeout:
+		return nil
 	case <-ctx.Done():
-		return j.snapshot(), ctx.Err()
+		return ctx.Err()
 	}
 }
 
@@ -85,7 +97,7 @@ func (r *Registry) Cancel(ctx context.Context, id string) (State, error) {
 		return State{}, err
 	}
 	j.cancel()
-	return r.Wait(ctx, id, 24*time.Hour)
+	return j.snapshotAfter(ctx, DefaultWait)
 }
 
 func (r *Registry) List() []State { return r.AppendStates(nil) }

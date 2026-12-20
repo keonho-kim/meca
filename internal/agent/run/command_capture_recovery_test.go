@@ -6,8 +6,8 @@ package run
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"io"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/record"
@@ -17,14 +17,14 @@ import (
 
 type unavailableCaptureFixture struct{ *commandFixture }
 
-func (*unavailableCaptureFixture) CommandCapture(context.Context, string) (json.RawMessage, error) {
-	return nil, errors.New("injected missing capture")
+func (*unavailableCaptureFixture) CommandCapture(context.Context, string, io.Writer) error {
+	return errors.New("injected missing capture")
 }
 
 type missingCaptureExecutor struct{ *local.Executor }
 
-func (*missingCaptureExecutor) CommandCapture(context.Context, string) (json.RawMessage, error) {
-	return nil, errors.New("injected lost original")
+func (*missingCaptureExecutor) CommandCapture(context.Context, string, io.Writer) error {
+	return errors.New("injected lost original")
 }
 
 type unavailableCaptureBatch struct {

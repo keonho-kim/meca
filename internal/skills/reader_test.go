@@ -18,7 +18,7 @@ import (
 func skillFixture(t *testing.T) (*Reader, string, string) {
 	t.Helper()
 	project, home := t.TempDir(), t.TempDir()
-	return New(project, home, Options{Redact: func(s string) string { return strings.ReplaceAll(s, "secret-value", "[redacted]") }, Check: func(string) error { return nil }}), project, home
+	return New(project, home, Options{Version: func() int { return 1 }, Redact: func(s string) string { return strings.ReplaceAll(s, "secret-value", "[redacted]") }, Check: func(string) error { return nil }}), project, home
 }
 
 func writeSkill(t *testing.T, root, name, description, body string) string {
@@ -188,7 +188,7 @@ func TestModelCatalogPrioritizesProjectMetadataAndRefreshes(t *testing.T) {
 	writeSkill(t, root, "review", "Inspect secret-value", "body-only-marker")
 	writeSkill(t, filepath.Join(home, ".meca/skills"), "review", "Global review", "other body")
 	preview := r.ModelCatalog(t.Context())
-	first, second := strings.Index(preview, "project:review"), strings.Index(preview, "meca:review")
+	first, second := strings.Index(preview, `tools.skill({action:"load",id:"project:review"})`), strings.Index(preview, `tools.skill({action:"load",id:"meca:review"})`)
 	if first < 0 || second <= first || !strings.Contains(preview, "Inspect [redacted]") ||
 		strings.Contains(preview, "secret-value") || strings.Contains(preview, "body-only-marker") || strings.Contains(preview, "private") || strings.Contains(preview, "project:manual") {
 		t.Fatal(preview)
@@ -206,47 +206,45 @@ func TestModelCatalogPrioritizesProjectMetadataAndRefreshes(t *testing.T) {
 	}
 }
 
-func TestTopicChoosesOneAuthorizedGuideOrReturnsCandidates(t *testing.T) {
-	reader, project, home := skillFixture(t)
-	base := filepath.Join(home, ".meca", "skills")
-	skill := writeSkill(t, base, "backend", "Engineering", "Guide")
-	for name, body := range map[string]string{
-		"architecture/scripts/terms.txt": "delivery deliveries\n",
-		"backend/references/queue.md":    "# Queue delivery\n<!-- uses: work -->\n\nsecret-value",
-		"backend/references/mail.md":     "# Mail delivery\n\nExample",
-	} {
-		path := filepath.Join(base, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	load := func(id string) instruction.Document {
-		doc, err := reader.Load(t.Context(), instruction.Selector{ID: id}, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return doc
-	}
-	doc := load("meca:backend")
-	single := reader.ForTopic(t.Context(), doc, "queue deliveries")
-	if single.Reference == nil || single.Reference.Path != "references/queue.md" || single.Reference.Revision == "" || single.Reference.Text != "# Queue delivery\n\n[redacted]" {
-		t.Fatalf("unexpected attachment: %+v", single.Reference)
-	}
-	both := reader.ForTopic(t.Context(), doc, "delivery")
-	if both.Reference != nil || len(both.Candidates) != 2 {
-		t.Fatal("ambiguous topic must stay selectable", both)
-	}
-	if err := os.WriteFile(filepath.Join(skill, "references/queue.md"), []byte("# Queue delivery\n"+strings.Repeat("x", 9000)), 0600); err != nil {
+func TestSearchReadsCurrentAuthorizedGuides(t *testing.T) {
+	r, project, home := skillFixture(t)
+	base := filepath.Join(project, ".agents/skills")
+	dir := writeSkill(t, base, "guide", "Deployment", "Project instructions")
+	writeSkill(t, filepath.Join(home, ".agents/skills"), "other", "Shared", "C# service")
+	private := writeSkill(t, base, "manual", "Private", "C++ service")
+	if err := os.WriteFile(filepath.Join(private, "SKILL.md"), []byte("---\nname: manual\ndescription: Private\ndisable-model-invocation: true\n---\nC++ service"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if large := reader.ForTopic(t.Context(), doc, "queue"); large.Reference != nil || len(large.Candidates) != 1 {
-		t.Fatal("partial guide attached", large.Candidates)
+	if err := os.Mkdir(filepath.Join(dir, "references"), 0700); err != nil {
+		t.Fatal(err)
 	}
-	writeSkill(t, filepath.Join(project, ".agents", "skills"), "backend", "Project", "Custom")
-	if selection := reader.ForTopic(t.Context(), load("backend"), "mail"); selection.Reference != nil || len(selection.Candidates) != 0 {
-		t.Fatal("project skill crossed sources")
+	path := "references/build.md"
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("# C++ service\nsecret-value build")
+	hits, err := r.Search(t.Context(), "", "c++ services")
+	if err != nil || len(hits) != 1 || hits[0].ID != "project:guide" || hits[0].Path != path || strings.Contains(hits[0].Excerpt, "secret-value") {
+		t.Fatal(hits, err)
+	}
+	page, err := r.ReadFile(t.Context(), hits[0].ID, hits[0].Path, 0, 1024, "")
+	if err != nil || !strings.Contains(page.Text, "[redacted]") {
+		t.Fatal(page, err)
+	}
+	write("# Retry windowing")
+	writeSkill(t, base, "later", "Installed while running", "배포 점검")
+	if hits, err := r.Search(t.Context(), "", "배포 점검"); err != nil || len(hits) != 1 || hits[0].ID != "project:later" {
+		t.Fatal(hits, err)
+	}
+	if got, err := r.Search(t.Context(), "", "C++"); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+	for _, q := range []string{"retries", "INDOW"} {
+		if got, err := r.Search(t.Context(), "", q); err != nil || len(got) != 1 || got[0].Path != path {
+			t.Fatal(q, got, err)
+		}
 	}
 }

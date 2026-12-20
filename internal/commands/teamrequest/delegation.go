@@ -20,9 +20,9 @@ func (c *coordinator) definition() tool.Definition {
 	free := c.free()
 	fields := []tool.Parameter{
 		{Name: "scope", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Exclusive relative working directory under root. Created automatically. Omit for shared work."},
-		{Name: "objective", Description: "Use the user's language. Include deliverable, constraints and acceptance check.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
+		{Name: "objective", Description: "Use the user's language. Include the deliverable, exact user-specified names and values, constraints and observable outcome. The child does not see the parent chat.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
 		{Name: "mode", Description: "Defaults to single for new work or the original mode on this board.", Kind: tool.Text, Values: []string{"single", "team"}, MaxBytes: 6},
-		{Name: "session", Description: "To resume, copy a returned session ID and keep its mode.", Kind: tool.SingleLineText, Max: 34},
+		{Name: "session", Description: "Resume only: copy a session ID and keep its mode. Omit from.", Kind: tool.SingleLineText, Max: 34},
 	}
 	if len(c.jobs) > 0 {
 		fields = append(fields, tool.Parameter{Name: "from", Kind: tool.Integer, Min: 1, Max: len(c.jobs), Description: "Finished board assignment number for a handoff. Omit session."})
@@ -30,13 +30,13 @@ func (c *coordinator) definition() tool.Definition {
 	if free > 1 {
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "Start independent tasks together. Returns immediately with assignment numbers. Give each writer a separate scope. Use codemode for shared files and wait for results."
+	description := "Only for requested work requiring action or inspection. Start independent tasks together. Returns immediately with assignment numbers. Give each writer a separate scope. Use codemode for shared files and wait for results."
 	if c.Submitted() {
-		description = "Assign only missing deliverables or proven defects. Prefer the existing owner for fixes. Reuse checks. Integrate shared files yourself."
+		description = "For new work omit session and from. Resume with session OR hand off with from. Assign only missing deliverables or proven defects. Prefer the existing owner for fixes. Reuse checks. Integrate shared files yourself."
 	}
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,
-		ResultType:  "{task:number,session:string, mode:string, status:string, report:string, changed_files?:string[], failure?:object, issues?:object, warning?:string}[]",
+		ResultType:  "{task:number,session?:string, mode:string, status:string, report?:string, changed_files?:string[], failure?:object, issues?:object, warning?:string}[]",
 		Parameters:  []tool.Parameter{{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Relative directory name for a new project, e.g. my-project. Omit for current workspace. Never pass the absolute path."}, {Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
 }
 
@@ -112,7 +112,7 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	if commands, ok := c.base.Tools.(tool.CommandExecutor); ok && commands.HasCommands() {
 		return nil, fault.New(diag.FailedPrecondition, diag.SwarmCommandsActive)
 	}
-	if c.free() <= 0 || c.budget.Load() < 1 {
+	if c.free() <= 0 {
 		return nil, fault.New(diag.FailedPrecondition, diag.SwarmBusy)
 	}
 	values, err := tool.ValidateRelated(c.definition(), call.Arguments, c.checkTasks)
@@ -135,6 +135,12 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 			t.Mode = c.defaultMode(t.Session)
 		}
 
+	}
+	if err := op.planDirectories(values, tasks); err != nil {
+		return nil, err
+	}
+	for i := range op.Tasks {
+		t := &op.Tasks[i]
 		add := func(field, expected, actual string) {
 			issues.Add(tool.ItemField("tasks", i)+"."+field, expected, actual)
 		}
@@ -143,7 +149,7 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		for j := 0; j < i; j++ {
 			other := &op.Tasks[j]
 			switch {
-			case t.key == other.key:
+			case t.matches(other.key, other.Directory):
 				add("objective", "distinct work", fmt.Sprintf("same as task %d", j+1))
 			case t.Session != "" && t.Session == other.Session:
 				add("session", "one use per batch", fmt.Sprintf("also used by task %d", j+1))
@@ -156,9 +162,6 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		}
 	}
 	if err := issues.Err(); err != nil {
-		return nil, err
-	}
-	if err := op.planDirectories(values, tasks); err != nil {
 		return nil, err
 	}
 	return op, ctx.Err()
@@ -178,7 +181,7 @@ func (c *coordinator) defaultMode(session string) string {
 func (c *coordinator) resolveSlot(t *assignment, add func(string, string, string)) {
 	for j := range c.jobs {
 		old := &c.jobs[j]
-		same := old.key == t.key
+		same := t.matches(old.key, old.directory)
 		if t.Session != "" && old.session == t.Session {
 			switch {
 			case old.mode != t.Mode:
@@ -197,9 +200,6 @@ func (c *coordinator) resolveSlot(t *assignment, add func(string, string, string
 			}
 			t.slot = j
 		}
-	}
-	if t.slot >= 0 && c.jobs[t.slot].attempts >= maxAttempts {
-		add("session", "a task with retries left", "attempt limit reached")
 	}
 }
 

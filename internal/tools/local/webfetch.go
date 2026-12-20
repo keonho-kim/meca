@@ -19,7 +19,7 @@ type webFetchOperation struct {
 
 func (op *webFetchOperation) prepare() error {
 	input := op.input
-	request, err := op.executor.browser.PrepareDocument(webfetch.Input{URL: input.URL, ResultID: input.ResultID, Revision: input.Revision, Offset: input.Offset, Limit: input.Limit})
+	request, err := op.executor.browser.PrepareDocument(webfetch.Input{URL: input.URL, Cursor: input.Cursor})
 	if err != nil {
 		return err
 	}

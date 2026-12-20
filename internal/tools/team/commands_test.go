@@ -26,7 +26,7 @@ func TestCommandLeaseAdmissionIsObservableAndShutdownReleasesTargets(t *testing.
 	}
 	defer first.Release()
 	var r process.Registry
-	r.Begin(ctx, time.Now().Add(time.Minute))
+	r.Begin(ctx)
 	defer r.End()
 	entered := make(chan struct{})
 	id, err := r.StartAdmitted(ctx, process.Command{Directory: t.TempDir(), Text: "printf done", Env: os.Environ()}, process.CallIdentity{CallID: "call"}, func(ctx context.Context) (func(), error) {
@@ -63,7 +63,7 @@ func TestCommandLeaseCancellationDoesNotReleaseAnotherCommand(t *testing.T) {
 	first, _ := w.ReserveCommand(ctx, []string{path}, nil, nil)
 	defer first.Release()
 	var r process.Registry
-	r.Begin(ctx, time.Now().Add(time.Minute))
+	r.Begin(ctx)
 	entered := make(chan struct{})
 	_, err := r.StartAdmitted(ctx, process.Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, process.CallIdentity{CallID: "call"}, func(ctx context.Context) (func(), error) {
 		held, err := w.ReserveCommand(ctx, []string{path}, nil, func() error { close(entered); return nil })

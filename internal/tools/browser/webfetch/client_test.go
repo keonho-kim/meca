@@ -96,7 +96,7 @@ func TestPrivateFetch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !page.Untrusted || page.Title != "내부 문서" || page.URL != server.URL+"/article" || page.NextOffset != 0 {
+	if !page.Untrusted || page.Title != "내부 문서" || page.URL != server.URL+"/article" || page.NextCursor != "" {
 		t.Fatalf("first page = %+v", page)
 	}
 	for _, want := range []string{"# Guide", "[the manual](" + server.URL + "/docs)", "| Name | Count |", "| Files | 7 |", "- First item", "```go\nfmt.Println"} {

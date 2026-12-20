@@ -18,37 +18,38 @@ func buildDefinitions() []toolapi.Definition {
 	text := func(name, description string, required bool) toolapi.Parameter {
 		return toolapi.Parameter{Name: name, Description: description, Kind: toolapi.Text, Required: required, MaxBytes: 64 * 1024 * 1024}
 	}
+	cursor := []toolapi.Parameter{{Name: "cursor", Kind: toolapi.Text, MaxBytes: 64, Description: "Pass next_cursor from the same action to continue."}}
 	reply := toolapi.Parameter{Name: "reply_to", Description: "Optional public sequence to reply to or follow up, including your earlier note. Links context, not permission or assignment.", Kind: toolapi.Integer, Min: 1, Max: 1<<53 - 1}
 	domain := toolapi.Parameter{Name: "domain", Description: "Stable shared key for the independent work domain, such as api-compatibility. Reuse the same key for the same work.", Kind: toolapi.SingleLineText, Required: true, Max: source.MaxWorkDomainCharacters}
-	workRef := toolapi.Parameter{Name: "work_ref", Description: "Optional sequence of the public proposal from tools.discuss for this exact work. Reuse it across invitations and declarations even if the labels differ.", Kind: toolapi.Integer, Min: 1, Max: source.MaxWorkRef}
+	workRef := toolapi.Parameter{Name: "work_ref", Description: "Optional sequence of the public proposal from tools.team({action:\"discuss\", message}) for this exact work. Reuse it across invitations and declarations even if the labels differ.", Kind: toolapi.Integer, Min: 1, Max: source.MaxWorkRef}
 	return []toolapi.Definition{
 		{
 			Name: "add_team_member",
-			Description: "Invite one teammate for required work that can start independently now and has no owner or pending invitation. " +
+			Description: "Invite one peer for uncovered work; omit work_ref unless copying a tools.team({action:\"discuss\", message}) proposal number. " +
 				"Review active teammates' current work, command progress and blockers in the team overview and public conversation. Include your own workload. " +
-				"Offer the work to an active teammate who can start without delaying their other work. If a likely candidate's availability is unclear, ask them with tools.discuss and mentions and wait for their reply before inviting. " +
+				"Offer the work to an active teammate who can start without delaying their other work. If a likely candidate's availability is unclear, ask them with tools.team({action:\"discuss\", message}) and mentions and wait for their reply before inviting. " +
 				"Invite when no active teammate can take it now and your work can continue in parallel. " +
 				"Omit member_name for a new named session or name an inactive teammate to restore their history. An active name returns status without assigning work or waking that peer. " +
 				"Reuse an existing domain key or public work_ref. If the work is already owned, an invitation is pending, or resources are unavailable, continue useful work within the active team.",
 			Parameters: []toolapi.Parameter{
 				domain, workRef,
 				text("message", "Expected result, exact paths or inspection area, boundaries, ready prerequisites, relevant interfaces and why no active teammate can take it now.", true),
-				text("member_name", "Optional inactive member's exact name from tools.list_team_members.", false),
+				text("member_name", "Optional inactive member's exact name from tools.team({action:\"members\"}).", false),
 			},
 		},
 		{Name: "leave_team", Description: "Optional early handoff after settling commands. Use a plain answer for normal completion. If last, answer the user directly. Must be the final call.", Parameters: []toolapi.Parameter{text("message", "Your contribution, observed checks and remaining concerns.", true)}},
-		{Name: "list_team_members", Description: "Page active and closed peers, work, paths and agreements omitted from the overview. Use a closed name with tools.add_team_member to resume.", Parameters: []toolapi.Parameter{text("after_member", "Last member name from a preceding page; omit for the first page.", false)}},
-		{Name: "read_team_messages", Description: "Page older public notes by sequence. Current updates arrive automatically. Continue from the last sequence.", Parameters: []toolapi.Parameter{{Name: "after", Description: "Last known public sequence; omit or use zero for the beginning.", Kind: toolapi.Integer, Max: 1<<53 - 1}}},
+		{Name: "list_team_members", Description: "Page active and closed peers, work, paths and agreements omitted from the overview. Use a closed name with tools.team({action:\"invite\", domain, message}) to resume.", Parameters: cursor},
+		{Name: "read_team_messages", Description: "Read public notes in order. Current updates arrive automatically.", Parameters: cursor},
 		{
 			Name: "set_work",
-			Description: "Claim only your paths, omit work_ref without a discuss proposal, and on conflict keep your scope or agree a handoff with the owner. " +
-				"Unfinished dependencies pause this decision.",
+			Description: "Claim with summary and paths; omit work_ref unless copying a tools.team({action:\"discuss\", message}) proposal number; return conflicts instead of throwing. " +
+				"Keep your previous scope or agree on a handoff. Unfinished dependencies pause this decision.",
 			Parameters: []toolapi.Parameter{
 				text("summary", "Your agreed responsibility or current result in the user's language, related to peers' actual work.", true),
 				{Name: "paths", Description: "Exact file or directory paths. Use project-relative or absolute paths. Empty releases paths. No globs or whole project root.", Kind: toolapi.TextList, Required: true, AllowEmpty: true, Max: 64, MaxBytes: 4096},
 				{Name: "domains", Description: "All work domains you currently own, including read-only work. Omit to retain current domains. An empty list releases them. Report completion separately.", Kind: toolapi.ObjectList, AllowEmpty: true, Max: source.MaxWorkDomains, Fields: []toolapi.Parameter{domain, workRef}},
 				text("contract", "Optional shared interfaces, behavior and relevant agreed Spec reference.", false),
-				{Name: "depends_on", Kind: toolapi.IntegerList, AllowEmpty: true, Max: 16, Description: "Other peers' current work sequence numbers required before starting."},
+				{Name: "depends_on", Kind: toolapi.IntegerList, AllowEmpty: true, Max: 16, Description: "Only blocking inputs. Copy another peer’s current work # from the overview. Omit for independent work."},
 				reply,
 			},
 		},

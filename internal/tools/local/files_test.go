@@ -139,6 +139,25 @@ func TestPreparedEditRejectsChangedOriginal(t *testing.T) {
 	}
 }
 
+func TestPreparedCreationDoesNotOverwriteAnotherWriter(t *testing.T) {
+	e, project := testExecutor(t)
+	op, err := e.Prepare(t.Context(), policy.Directory, call("write_file", `{"path":"new","content":"ours"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer toolapi.Release(op)
+	path := filepath.Join(project, "new")
+	if err := os.WriteFile(path, []byte("theirs"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := op.Execute(t.Context()); err == nil {
+		t.Fatal("accepted a concurrent creation")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "theirs" {
+		t.Fatal("lost concurrent creation", err)
+	}
+}
+
 func TestFileToolsRejectEscapesSecretsAndInvalidArguments(t *testing.T) {
 	executor, project := testExecutor(t)
 	outside := filepath.Join(t.TempDir(), "secret")

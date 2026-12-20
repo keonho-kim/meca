@@ -22,10 +22,15 @@ func (s *Store) contextRecord(ctx context.Context, record storedRecord, fields m
 		}
 	}
 	localContent := s.room == nil && (fields == nil || fields["content"])
-	if len(shared) > 0 || localContent && len(record.refs) > 2 {
+	if len(record.refs) > 2 && (fields == nil || len(shared) > 0 || localContent) {
 		var refs map[string]string
 		if err := json.Unmarshal(record.refs, &refs); err != nil {
 			return modelapi.Message{}, 0, err
+		}
+		if fields == nil {
+			if message, ok, err := s.contextFields(ctx, record, refs, shared); ok || err != nil {
+				return message, record.size, err
+			}
 		}
 		if len(refs) == 1 {
 			reference := refs[`["content"]`]

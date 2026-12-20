@@ -21,16 +21,8 @@ func Base(request modelapi.Request, system string, thinking any, effort string, 
 		body.OutputConfig = map[string]string{"effort": effort}
 	}
 	body.System, body.Tools = system, tools
-	if len(tools) > 0 {
-		if request.RequireTool && (request.Thinking == nil || !*request.Thinking) {
-			body.ToolChoice = map[string]any{"type": "any"}
-		}
-		if native.HasCodeMode(request.Tools) {
-			if body.ToolChoice == nil {
-				body.ToolChoice = map[string]any{"type": "auto"}
-			}
-			body.ToolChoice["disable_parallel_tool_use"] = true
-		}
+	if native.SingleDecision(request.Tools) {
+		body.ToolChoice = map[string]any{"type": "auto", "disable_parallel_tool_use": true}
 	}
 	return body, NewPrefix(system, tools)
 }

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"sync"
 
-	json "github.com/goccy/go-json"
 	"github.com/keonho-kim/meca/internal/storage/content"
 )
 
@@ -46,19 +45,12 @@ func (p *journalEncoder) objectivePayload(run, text string) (string, error) {
 			return "", err
 		}
 	}
-	raw, err := json.Marshal(text)
+	slot, _, err := p.textPayload(text, false)
 	if err != nil {
 		return "", err
 	}
-	quote := json.Valid([]byte(text))
-	if quote {
-		raw = []byte(text)
-	}
-	if _, err := p.payload(raw, false); err != nil {
-		return "", err
-	}
 	id = p.referenced[len(p.referenced)-1].id
-	if quote {
+	if _, quoted := content.Reference(slot); quoted {
 		id = content.StringReference(id)
 	}
 	cache.mu.Lock()

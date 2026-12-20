@@ -6,8 +6,8 @@ package channel
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/agent/media"
 
+	"github.com/keonho-kim/meca/internal/agent/media"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 )
 
@@ -30,22 +30,23 @@ func (p PageBudget) Fits(entries, used, cost int) bool {
 }
 
 type Message struct {
-	Presentation string                    `json:"presentation,omitempty"`
-	Images       []media.Image             `json:"images,omitempty"`
-	Session      string                    `json:"-"`
-	Prefix       *string                   `json:"-"`
-	Note         *runrecord.TeamNote       `json:"note,omitempty"`
-	Reference    *runrecord.EventReference `json:"-"`
-	Discussion   bool                      `json:"-"`
-	Passive      bool                      `json:"passive,omitempty"`
-	Declaration  bool                      `json:"-"`
-	Observation  bool                      `json:"observation,omitempty"`
-	ChangedPaths []string                  `json:"-"`
-	FromStream   bool                      `json:"-"`
-	Final        bool                      `json:"final,omitempty"`
-	Sequence     int64                     `json:"sequence"`
-	From         string                    `json:"from"`
-	Text         string                    `json:"text"`
+	MessageRef   runrecord.MessageReference `json:"-"`
+	Presentation string                     `json:"presentation,omitempty"`
+	Images       []media.Image              `json:"images,omitempty"`
+	Session      string                     `json:"-"`
+	Prefix       *string                    `json:"-"`
+	Note         *runrecord.TeamNote        `json:"note,omitempty"`
+	Reference    *runrecord.EventReference  `json:"-"`
+	Discussion   bool                       `json:"-"`
+	Passive      bool                       `json:"passive,omitempty"`
+	Declaration  bool                       `json:"-"`
+	Observation  bool                       `json:"observation,omitempty"`
+	ChangedPaths []string                   `json:"-"`
+	FromStream   bool                       `json:"-"`
+	Final        bool                       `json:"final,omitempty"`
+	Sequence     int64                      `json:"sequence"`
+	From         string                     `json:"from"`
+	Text         string                     `json:"text"`
 }
 
 // ContextBytes conservatively sizes attribution and all metadata without formatting.

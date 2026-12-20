@@ -1,6 +1,6 @@
 // Purpose: Own one bounded model reply and preserve interrupted output without exposing argument drafts.
 // Pattern: Model I/O boundary.
-// Usage: The main decision loop receives replies under the request call and time budget.
+// Usage: The main decision loop receives replies while the request is active.
 // Related: internal/agent/run/context.go, internal/agent/run/run.go, internal/agent/model/model.go.
 package run
 
@@ -21,13 +21,9 @@ import (
 )
 
 func (s *execution) askResponse(ctx context.Context, request modelapi.Request, send modelapi.Stream, draft *replyDraft) (modelapi.Response, error) {
-	if err := s.checkTimeBudget(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return modelapi.Response{}, err
 	}
-	if err := s.modelCall(ctx); err != nil {
-		return modelapi.Response{}, err
-	}
-	s.checkpoint.ModelCalls = s.usage.ModelCalls
 	draft.truncatedText = false
 	s.presentation = draft.presentation
 	hideThinking := s.runner.HideThinking
@@ -67,10 +63,6 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 		return output
 	}
 	capture := func(output replyOutput, final bool) error {
-		// Swarm must delegate before answering. Its reasoning can stream immediately.
-		if request.RequireTool {
-			output.text = ""
-		}
 		previous, next := draft.output.visible(hideThinking), output.visible(hideThinking)
 		if output == (replyOutput{}) || !replay.accepts(previous, next) || !final && previous == next {
 			return nil
@@ -232,9 +224,6 @@ func (s *execution) checkReply(text string, continuation []byte, calls []toolapi
 	}
 	if err := redaction.CheckProtected(continuation, s.runner.Redact); err != nil {
 		return err
-	}
-	if len(calls) == 0 && s.runner.Delegation != nil {
-		return s.runner.Delegation.CheckAnswer()
 	}
 	ids := map[string]bool{}
 	for _, call := range calls {

@@ -32,11 +32,14 @@ func codeOutput(body, tool string) json.RawMessage {
 	var result struct {
 		Result       json.RawMessage   `json:"result"`
 		Observations []codeObservation `json:"observations"`
+		Fallback     struct {
+			Outputs []codeObservation `json:"outputs"`
+		} `json:"fallback"`
 	}
 	if err := json.Unmarshal([]byte(body), &result); err != nil {
 		panic(err)
 	}
-	for _, observation := range result.Observations {
+	for _, observation := range append(result.Observations, result.Fallback.Outputs...) {
 		if observation.Tool == tool {
 			return observation.Value
 		}
@@ -47,7 +50,7 @@ func codeOutput(body, tool string) json.RawMessage {
 func innerOutcomes(j *journal) []runrecord.Event {
 	var outcomes []runrecord.Event
 	for _, event := range j.events {
-		if event.Call != nil && event.Call.ParentExecutionID != "" && (event.Kind == "tool_succeeded" || event.Kind == "tool_failed" || event.Kind == "tool_skipped") {
+		if event.Call != nil && event.Call.ParentExecutionID != "" && (event.Kind == "tool_succeeded" || event.Kind == "tool_failed" || event.Kind == "tool_interrupted" || event.Kind == "tool_skipped") {
 			outcomes = append(outcomes, event)
 		}
 	}

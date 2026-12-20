@@ -6,12 +6,11 @@ package tool
 
 import (
 	"context"
-	"encoding/json"
-	"time"
+	"io"
 )
 
 // CommandManagementHint guides subsequent native calls for an existing running command.
-const CommandManagementHint = "Use tools.wait_command with this command_id to wait or inspect output (wait_seconds=0 checks immediately), tools.cancel_command with this command_id to stop it, or tools.list_command_runs({}) to list session commands and recover their IDs. Waiting does not stop the command. Do not execute the same command again just to check progress."
+const CommandManagementHint = `Use tools.command({action:"stop", id}) for temporary work, "wait" for finite work, "status" to inspect, "keep" only on user request, or tools.command({action:"list"}) to recover IDs. Do not restart.`
 
 // CommandActive includes a queued command that has not acquired its mutation targets.
 func CommandActive(status string) bool {
@@ -19,6 +18,7 @@ func CommandActive(status string) bool {
 }
 
 type CommandRun struct {
+	Kept             bool   `json:"kept,omitempty"`
 	ExecutionID      string `json:"-"`
 	BatchID          string `json:"-"`
 	CallID           string "json:\"-\""
@@ -37,13 +37,13 @@ type CommandCompletion struct {
 }
 
 type CommandExecutor interface {
-	BeginCommands(context.Context, time.Time)
+	BeginCommands(context.Context)
 	StopCommands()
 	HasCommands() bool
 	// Subscribe before collecting. A single signal may cover several completions.
 	CommandUpdates() <-chan struct{}
 	CommandActivity() []CommandRun
 	CollectCommands() ([]CommandCompletion, error)
-	CommandCapture(context.Context, string) (json.RawMessage, error)
+	CommandCapture(context.Context, string, io.Writer) error
 	AcknowledgeCommand(string) error
 }

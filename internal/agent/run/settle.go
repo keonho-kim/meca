@@ -1,7 +1,7 @@
 // Purpose: Settle every run exit into typed outcomes and observed effects before releasing request resources.
 // Pattern: Terminal state transition.
 // Usage: Runner.Run defers settle after establishing its checkpoint.
-// Related: internal/agent/run/report.go, internal/agent/session/request.go.
+// Related: internal/agent/run/run.go, internal/agent/session/request.go.
 package run
 
 import (
@@ -34,8 +34,6 @@ func (s *execution) finishState(runErr error) {
 		switch {
 		case class == diagcatalog.PersistenceFailed || class == diagcatalog.IntegrityFailed || class == diagcatalog.CompletionNotSaved:
 			end.Status = work.Failed
-		case class == diagcatalog.ResourceExhausted && errors.Is(runErr, errModelBudget), class == diagcatalog.DeadlineExceeded && errors.Is(runErr, errTimeBudget):
-			end.Status = work.Exhausted
 		case diagcatalog.Semantic(faults.Code(runErr)) == diagcatalog.Canceled, diagcatalog.Semantic(faults.Code(runErr)) == diagcatalog.DeadlineExceeded:
 			end.Status = work.Interrupted
 			s.checkpoint.Status = runrecord.Interrupted
@@ -56,9 +54,4 @@ func (s *execution) finishState(runErr error) {
 	if runErr != nil {
 		s.result.Text = "작업을 중단했습니다.\n" + s.result.Facts.Describe() + "- 종료 사유: " + s.checkpoint.End.Reason
 	}
-}
-
-func (s *execution) stopBudget(ctx context.Context, reason string) error {
-	s.checkpoint.End = &work.End{Status: work.Exhausted, Reason: reason}
-	return s.stopReport(ctx, reason)
 }

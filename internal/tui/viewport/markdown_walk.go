@@ -52,7 +52,7 @@ func (b *Block) indexMarkdownWalk(width int) (first, last int) {
 	}
 	valid := true
 	if b.layout.plan != nil {
-		b.layout.plan.Walk(0, visit)
+		b.layout.plan.WalkText(visit)
 	} else {
 		valid = markdown.Walk(b.layout.source, width, visit)
 	}

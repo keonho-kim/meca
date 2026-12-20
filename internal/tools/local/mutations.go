@@ -5,7 +5,9 @@
 package local
 
 import (
+	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 
@@ -14,12 +16,15 @@ import (
 	resultfmt "github.com/keonho-kim/meca/internal/tools/result"
 )
 
-func (op *fileOperation) mutate() (toolapi.Result, error) {
+func (op *fileOperation) mutate(ctx context.Context) (toolapi.Result, error) {
 	mode := os.FileMode(0o644)
 	if op.original.exists {
 		mode = op.original.info.Mode().Perm()
 	}
-	if err := fileops.Write(op.source.root, op.source.relative, op.replacement, mode); err != nil {
+	if err := fileops.Write(op.source.root, op.source.relative, op.replacement, mode, op.original.exists, func() error { return op.validatePublication(ctx) }); err != nil {
+		if !op.original.exists && errors.Is(err, os.ErrExist) {
+			return toolapi.Result{}, staleFile()
+		}
 		return toolapi.Result{}, err
 	}
 	action := "Updated file"
@@ -41,6 +46,7 @@ func (op *fileOperation) mutate() (toolapi.Result, error) {
 	change := toolapi.FileChange{Action: op.spec.Name, Path: op.source.absolute, Lines: op.editSpans}
 	change.BeforeDigest = versionValue(op.original)
 	change.AfterDigest = fmt.Sprintf("%x", sha256.Sum256(op.replacement))
+	op.executor.observed.remember(op.source, "", change.AfterDigest)
 	result.Versions = map[string]string{change.Path: change.AfterDigest}
 	result.Changes = []toolapi.FileChange{change}
 	return result, nil

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 )
 
-func Write(root *os.Root, path string, content []byte, mode os.FileMode) (err error) {
+func Write(root *os.Root, path string, content []byte, mode os.FileMode, replace bool, validate func() error) (err error) {
 	parent := filepath.Dir(path)
 	if err := root.MkdirAll(parent, 0o755); err != nil {
 		return err
@@ -32,6 +32,13 @@ func Write(root *os.Root, path string, content []byte, mode os.FileMode) (err er
 	}
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return err
+	}
+	if err := validate(); err != nil {
+		return err
+	}
+	if !replace {
+		// A racing creator must win over this new file without being overwritten.
+		return root.Link(temporary, path)
 	}
 	return root.Rename(temporary, path)
 }

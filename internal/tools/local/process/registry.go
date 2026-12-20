@@ -12,12 +12,13 @@ import (
 
 const (
 	// MaxActive bounds waiting, running and finalizing commands owned by one agent.
-	MaxActive   = 16
-	InitialWait = 30 * time.Second
-	DefaultWait = 180 * time.Second
+	MaxActive                 = 16
+	InitialWait               = 30 * time.Second
+	DefaultWait time.Duration = -1 // Wait for an explicit completion or cancellation.
 )
 
 type Registry struct {
+	Services         *Services
 	CaptureDirectory string
 	mu               sync.Mutex
 	projection       *ProjectionBudget
@@ -36,7 +37,8 @@ type job struct {
 	done           chan struct{}
 	launched       chan struct{}
 	cancel         context.CancelFunc
-	stdout, stderr cappedOutput
+	stdout, stderr *cappedOutput
+	keep           chan handoff
 }
 
 // One worker waits, then projects output under the request-shared byte budget.
@@ -45,10 +47,10 @@ type startedCommand struct {
 	output func(error) (Output, error)
 }
 
-func (r *Registry) Begin(ctx context.Context, deadline time.Time) {
+func (r *Registry) Begin(ctx context.Context) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.owner, r.stop = context.WithDeadline(ctx, deadline)
+	r.owner, r.stop = context.WithCancel(ctx)
 	if shared, ok := ctx.Value(projectionKey{}).(*ProjectionBudget); ok {
 		r.projection = shared
 	}

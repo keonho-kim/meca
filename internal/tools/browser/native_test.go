@@ -62,21 +62,21 @@ func TestNativeBrowser(t *testing.T) {
 		t.Fatal(snapshot.Text)
 	}
 	unchanged := invoke(Request{View: "snapshot", Depth: 5})
-	if !unchanged.Unchanged || unchanged.ResultID != snapshot.ResultID || unchanged.Text != "" {
+	if !unchanged.Unchanged || unchanged.id != snapshot.id || unchanged.Text != "" {
 		t.Fatal("unchanged native snapshot was replayed", unchanged)
 	}
 	invoke(Request{Action: "fill", Target: "#entry", Value: "Second status"})
 	invoke(Request{Action: "click", Target: "button"})
 	changed := invoke(Request{View: "snapshot"})
-	if changed.Unchanged || !strings.Contains(changed.Text, "Second status") || changed.ResultID == snapshot.ResultID {
+	if changed.Unchanged || !strings.Contains(changed.Text, "Second status") || changed.id == snapshot.id {
 		t.Fatal("native snapshot failed to reflect changed state", changed)
 	}
 	large := invoke(Request{View: "text", Selector: "main"})
-	if len(large.Text) > 8192 || large.NextOffset == 0 {
+	if len(large.Text) > 8192 || large.NextCursor == "" {
 		t.Fatal("unbounded or missing next page", large)
 	}
-	page := invoke(Request{ResultID: large.ResultID, Revision: large.Revision, Offset: large.NextOffset})
-	if page.Offset != large.NextOffset || page.Revision != large.Revision {
+	page := invoke(Request{Cursor: large.NextCursor})
+	if page.Text == "" || page.NextCursor == large.NextCursor {
 		t.Fatal(page)
 	}
 	image := invoke(Request{View: "screenshot"})
@@ -110,7 +110,7 @@ func TestNativeBrowser(t *testing.T) {
 			t.Fatal("retained browser resources", path, err)
 		}
 	}
-	if _, err := session.Run(testCtx, Request{ResultID: large.ResultID, Revision: large.Revision}, ""); err == nil {
+	if _, err := session.Run(testCtx, Request{Cursor: large.NextCursor}, ""); err == nil {
 		t.Fatal("closed result remained readable")
 	}
 	invoke(Request{Action: "open", URL: server.URL})

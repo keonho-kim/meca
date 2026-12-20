@@ -36,7 +36,7 @@ func commandTool(t *testing.T, e *Executor, name string, args any) toolapi.Resul
 
 func TestCommandScratchBelongsToRun(t *testing.T) {
 	e, _ := testExecutor(t)
-	e.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	e.BeginCommands(t.Context())
 	defer e.StopCommands()
 	result := commandTool(t, e, "execute_command", map[string]any{"command": `test -n "$MECA_SCRATCH" && touch "$MECA_SCRATCH/file"`})
 	file := filepath.Join(e.artifacts, "scratch", "file")
@@ -54,7 +54,7 @@ func TestCommandScratchBelongsToRun(t *testing.T) {
 func TestOwnedCommandWaitAndCollect(t *testing.T) {
 	e, root := testExecutor(t)
 	e.commandWait = time.Millisecond
-	e.BeginCommands(context.Background(), time.Now().Add(time.Minute))
+	e.BeginCommands(context.Background())
 	defer e.StopCommands()
 	result := commandTool(t, e, "execute_command", map[string]any{"command": "printf begin; while [ ! -f release ]; do sleep 0.02; done; printf finished"})
 	if result.Failed || result.Process == nil || !toolapi.CommandActive(result.Process.Status) {
@@ -89,10 +89,37 @@ func TestOwnedCommandWaitAndCollect(t *testing.T) {
 	}
 }
 
+func TestSessionOwnsKeptCommandsAcrossRequests(t *testing.T) {
+	owner, _ := testExecutor(t)
+	worker, _ := testExecutor(t)
+	worker.commands.Services = owner.Services()
+	ctx, cancel := context.WithCancel(t.Context())
+	worker.BeginCommands(ctx)
+	started := commandTool(t, worker, "execute_command", map[string]any{"command": "while :; do sleep 1; done", "wait_seconds": 0})
+	id := started.Process.CommandID
+	commandTool(t, worker, "keep_command", map[string]any{"command_id": id})
+	cancel()
+	worker.StopCommands()
+	if worker.HasCommands() || !owner.HasKeptCommands() {
+		t.Fatal("command ownership was not transferred")
+	}
+	owner.BeginCommands(t.Context())
+	defer owner.StopCommands()
+	var list struct{ Runs []toolapi.CommandRun }
+	body := commandTool(t, owner, "list_command_runs", map[string]any{}).Content
+	if err := json.Unmarshal(body, &list); err != nil || len(list.Runs) != 1 || !list.Runs[0].Kept || list.Runs[0].ID != id {
+		t.Fatal(string(body), err)
+	}
+	commandTool(t, owner, "cancel_command", map[string]any{"command_id": id})
+	if owner.HasKeptCommands() {
+		t.Fatal("kept command outlived explicit cancellation")
+	}
+}
+
 func TestOwnedCommandCancelAndUnknownIDs(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.commandWait = time.Millisecond
-	e.BeginCommands(context.Background(), time.Now().Add(time.Minute))
+	e.BeginCommands(context.Background())
 	defer e.StopCommands()
 	started := commandTool(t, e, "execute_command", map[string]any{"command": "sleep 60"})
 	id := started.Process.CommandID
@@ -119,7 +146,7 @@ func TestOwnedCommandCancelAndUnknownIDs(t *testing.T) {
 func TestOwnedCommandSilentOutputIsUnknown(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.commandWait = time.Millisecond
-	e.BeginCommands(context.Background(), time.Now().Add(time.Minute))
+	e.BeginCommands(context.Background())
 	defer e.StopCommands()
 	result := commandTool(t, e, "execute_command", map[string]any{"command": "sleep 60"})
 	var fields map[string]json.RawMessage
@@ -140,7 +167,7 @@ func TestOwnedCommandInitialWaitAndEarlyCompletion(t *testing.T) {
 	if e.commandWait != 30*time.Second {
 		t.Fatalf("initial execute_command wait = %s; want 30 seconds", e.commandWait)
 	}
-	e.BeginCommands(context.Background(), time.Now().Add(5*time.Second))
+	e.BeginCommands(context.Background())
 	defer e.StopCommands()
 	result := commandTool(t, e, "execute_command", map[string]any{"command": "printf finished"})
 	if result.Failed || result.Process == nil || result.Process.Status != "exited" || result.Process.ExitCode != 0 {
@@ -151,7 +178,7 @@ func TestOwnedCommandInitialWaitAndEarlyCompletion(t *testing.T) {
 func TestOwnedCommandRunningResultExplainsManagementTools(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.commandWait = time.Millisecond
-	e.BeginCommands(context.Background(), time.Now().Add(time.Minute))
+	e.BeginCommands(context.Background())
 	defer e.StopCommands()
 	started := commandTool(t, e, "execute_command", map[string]any{"command": "sleep 60"})
 	if started.Process == nil || !toolapi.CommandActive(started.Process.Status) {
@@ -170,7 +197,7 @@ func TestOwnedCommandRunningResultExplainsManagementTools(t *testing.T) {
 		if result.Failed || body.CommandID != id || !toolapi.CommandActive(body.Status) {
 			t.Fatalf("running observation changed command lifetime: %s", result.Content)
 		}
-		for _, name := range []string{"wait_command", "cancel_command", "list_command_runs", "command_id"} {
+		for _, name := range []string{"tools.command(", "wait", "stop", "list", "keep"} {
 			if !strings.Contains(body.Next, name) {
 				t.Fatalf("actual model response lacks %s guidance: %s", name, result.Content)
 			}

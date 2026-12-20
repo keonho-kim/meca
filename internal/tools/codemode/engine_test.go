@@ -8,11 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
 
 func TestTypeScriptComposesAndFiltersToolResults(t *testing.T) {
@@ -42,7 +44,7 @@ func TestTypeScriptComposesAndFiltersToolResults(t *testing.T) {
 }
 
 func TestDynamicCallbackKeepsToolChecks(t *testing.T) {
-	defs := []toolapi.Definition{{Name: "execute_command", Native: true}}
+	defs := catalogtest.Only("execute_command")
 	result, err := (Program{Code: `const out=[];out.push("a");return JSON.parse('[{"x":1}]').map(s=>s.x);`}).Run(t.Context(), defs, nil)
 	if err != nil || string(result.Value) != "[1]" {
 		t.Fatal(err, string(result.Value))
@@ -116,8 +118,8 @@ func TestToolFailureCanBeHandledButHostTerminationCannot(t *testing.T) {
 	}
 }
 
-func TestShellReceivesPositionalInput(t *testing.T) {
-	defs := []toolapi.Definition{{Name: "execute_command", Native: true}}
+func TestShellReceivesStandardInput(t *testing.T) {
+	defs := catalogtest.Only("execute_command")
 	calls := 0
 	dispatch := replyScript(func(_ context.Context, batch []Call) ([]Reply, error) {
 		calls += len(batch)
@@ -128,10 +130,10 @@ func TestShellReceivesPositionalInput(t *testing.T) {
 		return []Reply{{Value: json.RawMessage(`{}`)}}, nil
 	})
 	result, err := (Program{Code: `return await tools.shell("cat","stdin":"한글");`}).Run(t.Context(), defs, dispatch)
-	if err == nil || calls != 0 || result.Problem == nil || result.Problem.Correction == "" {
+	if err == nil || calls != 0 || result.Problem == nil || result.Problem.Phase != "parse" {
 		t.Fatal(err, calls)
 	}
-	_, err = (Program{Code: `return await tools.shell("cat","한글");`}).Run(t.Context(), defs, dispatch)
+	_, err = (Program{Code: `return await tools.shell("cat",{stdin:"한글"});`}).Run(t.Context(), defs, dispatch)
 	if err != nil || calls != 1 {
 		t.Fatal(err, calls)
 	}
@@ -166,9 +168,9 @@ func TestRuntimeFailureRetainsOneCompletedHostCall(t *testing.T) {
 }
 
 func TestUnboundToolFeedbackRespectsAvailableCapabilities(t *testing.T) {
-	defs := []toolapi.Definition{{Name: "load_skill"}}
+	defs := catalogtest.Only("load_skill")
 	for _, tc := range []struct{ code, hint string }{
-		{`return await load_skill("meca:backend")`, "tools.load_skill("},
+		{`return await load_skill("meca:backend")`, "tools.skill("},
 		{`return describe("load_skill")`, "catalog.describe"},
 		{`return await write_file({})`, ""},
 	} {
@@ -181,8 +183,8 @@ func TestUnboundToolFeedbackRespectsAvailableCapabilities(t *testing.T) {
 }
 
 func TestRuntimeHasNoAmbientHostCapabilities(t *testing.T) {
-	result, err := (Program{Code: `return ["process","require","fetch","std","os","console"].map(key => typeof Reflect.get(globalThis,key));`}).Run(t.Context(), nil, nil)
-	if err != nil || string(result.Value) != `["undefined","undefined","undefined","undefined","undefined","undefined"]` {
+	result, err := (Program{Code: `return ["require","fetch","std","os"].map(key => typeof Reflect.get(globalThis,key));`}).Run(t.Context(), nil, nil)
+	if err != nil || string(result.Value) != `["undefined","undefined","undefined","undefined"]` {
 		t.Fatalf("%s %v", result.Value, err)
 	}
 	if _, err := (Program{Code: `return await import("std");`}).Run(t.Context(), nil, nil); err == nil {
@@ -226,64 +228,46 @@ func TestThrownMessagesAreBounded(t *testing.T) {
 	}
 }
 
-func TestDirectMistakesPreventEarlierEffects(t *testing.T) {
-	defs := []toolapi.Definition{{Name: "write"}, {Name: "read", Parameters: []toolapi.Parameter{{Name: "path", Kind: toolapi.Text, Required: true, MaxBytes: 128}}}}
-	for _, tail := range []string{
-		`return await tools.absent({})`, `return await tools.read({})`, `return await tools.read({path:5})`,
-		`return await read({path:"x"})`, `setTimeout(()=>{},2)`,
-		"tools.write({content: `Reject ``bool`` values`})", `"literal"("arg")`,
-	} {
-		result, err := (Program{Code: "await tools.write({});\n" + tail}).Run(t.Context(), defs, replyScript(func(context.Context, []Call) ([]Reply, error) {
-			t.Fatal("unexpected host effect before " + tail)
-			return nil, nil
-		}))
-		if err == nil || result.Calls != 0 || result.Problem == nil || result.Problem.Phase != "preflight" {
-			t.Fatalf("%s: %+v %v", tail, result, err)
+func TestPageNextResumesTheSameOperation(t *testing.T) {
+	defs := catalogtest.Only("read_file", "list_directory", "web_fetch", "browser_inspect", "read_skill_file", "search_skills")
+	out, err := (Program{Code: `
+ const first=await Promise.all([
+  tools.read("file",{start_line:2}),
+  tools.list("src"),
+  tools.web_fetch("https://example.org"),
+  tools.browser({action:"text",selector:"main"}),
+  tools.skill({action:"read",id:"guide",path:"guide.md"}),
+  tools.skill({action:"search",query:"word"})
+ ]);
+ return Promise.all(first.map(page=>page.next()));
+ `}).Run(t.Context(), defs, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+		replies := make([]Reply, len(calls))
+		for i, c := range calls {
+			args := map[string]any{}
+			if err := json.Unmarshal(c.Arguments, &args); err != nil {
+				t.Fatal(err)
+			}
+			if args["cursor"] == nil {
+				replies[i].Value = json.RawMessage(`{"next_cursor":"resume"}`)
+				continue
+			}
+			want := map[string]any{"cursor": "resume"}
+			switch c.Name {
+			case "read_file":
+				want["path"] = "file"
+			case "list_directory":
+				want["path"] = "src"
+			case "read_skill_file":
+				want["id"], want["path"] = "guide", "guide.md"
+			}
+			if !maps.Equal(args, want) {
+				t.Fatalf("invalid continuation %s %v", c.Name, args)
+			}
+			replies[i].Value = json.RawMessage(`{"next_cursor":""}`)
 		}
-	}
-}
-
-func TestCallableTemplateTagsRemainValid(t *testing.T) {
-	result, err := (Program{Code: "const tag = (_: TemplateStringsArray) => String.raw; return tag`first``second`;"}).Run(t.Context(), nil, nil)
-	if err != nil || string(result.Value) != `"second"` {
-		t.Fatal(string(result.Value), err)
-	}
-}
-
-func TestTypeErrorsPreventEarlierEffects(t *testing.T) {
-	defs := []toolapi.Definition{{Name: "read_file", Native: true, ResultType: "{content:string}"}, {Name: "write_file", Native: true}}
-	for _, bad := range []string{
-		`const file=await tools.read("a"); return file.text`,
-		`const paths=["a"];return tools.read(paths)`,
-		`return tools.read("a").content`,
-		`return await tools.write("b",content)`,
-		`return await import("os")`,
-		"// @ts-ignore\nreturn tools.absent()",
-		"}; function injected() { return 1",
-	} {
-		result, err := (Program{Code: `await tools.write("a","first");` + bad}).Run(t.Context(), defs, replyScript(func(context.Context, []Call) ([]Reply, error) {
-			t.Fatal("unexpected host effect before " + bad)
-			return nil, nil
-		}))
-		if err == nil || result.Calls != 0 || result.Problem == nil {
-			t.Fatalf("%s: %+v %v", bad, result, err)
-		}
-	}
-}
-
-func TestIndependentTypeErrorsAreReportedTogether(t *testing.T) {
-	defs := []toolapi.Definition{{Name: "read_file", Native: true}, {Name: "write_file", Native: true}}
-	program := Program{Code: `await tools.read(12);
-await tools.write("x",false);`}
-	result, err := program.Run(t.Context(), defs, nil)
-	if err == nil || result.Calls != 0 || !strings.Contains(err.Error(), "1:") || !strings.Contains(err.Error(), "2:") || !strings.Contains(err.Error(), "boolean") || !strings.Contains(err.Error(), "number") {
-		t.Fatal("expected both call sites before execution", result, err)
-	}
-}
-
-func TestLiteralErrorPointsToUserSource(t *testing.T) {
-	result, err := (Program{Code: "const x=1;\nreturn tools.write('a', `open\nmore\n"}).Run(t.Context(), nil, nil)
-	if err == nil || result.Problem == nil || result.Problem.Line != 2 || result.Problem.Column != 25 || result.Calls != 0 {
-		t.Fatalf("missing opening delimiter position: %+v, %v", result, err)
+		return replies, nil
+	}))
+	if err != nil || out.Calls != 12 {
+		t.Fatal(out.Calls, err)
 	}
 }

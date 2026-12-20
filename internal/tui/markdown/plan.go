@@ -14,10 +14,12 @@ import (
 
 // Plan owns only derived display resources. Borrowed code text stays with its immutable source owner.
 type Plan struct {
+	width          int
 	blocks         []planBlock
 	rows, retained int
 }
 type planBlock struct {
+	source      string
 	start, rows int
 	packed      *Packed
 	code        *codeRows
@@ -28,6 +30,9 @@ type planBlock struct {
 func RenderResumable(text string, width, budget int) (*Packed, *Plan) {
 	if width < 1 || budget < 1 || len(text) > MaxParseBytes {
 		return nil, nil
+	}
+	if plan := segmentPlan(text, width, budget); plan != nil {
+		return nil, plan
 	}
 	source := []byte(text)
 	document := documentParser.Parse(source)
@@ -106,10 +111,39 @@ func (p *Plan) RetainedBytes() int { return p.retained }
 
 // Walk resumes at a logical rendered row and stops immediately when visit returns false.
 func (p *Plan) Walk(start int, visit func(Line) bool) {
+	p.walk(start, true, visit)
+}
+
+// WalkText avoids reconstructing styles while counting wrapped rows.
+func (p *Plan) WalkText(visit func(Line) bool) { p.walk(0, false, visit) }
+
+func (p *Plan) walk(start int, styled bool, visit func(Line) bool) {
 	start = max(0, start)
 	first := sort.Search(len(p.blocks), func(index int) bool { return p.blocks[index].start+p.blocks[index].rows > start })
 	for _, block := range p.blocks[first:] {
 		offset := max(0, start-block.start)
+		if block.source != "" {
+			stopped := false
+			ok := Walk(block.source, p.width, func(line Line) bool {
+				if offset > 0 {
+					offset--
+					return true
+				}
+				stopped = !visit(line)
+				return !stopped
+			})
+			if stopped {
+				return
+			}
+			if !ok {
+				for _, line := range literal(block.source)[offset:] {
+					if !visit(line) {
+						return
+					}
+				}
+			}
+			continue
+		}
 		if block.code != nil {
 			if !block.code.walk(offset, visit) {
 				return
@@ -119,7 +153,11 @@ func (p *Plan) Walk(start int, visit func(Line) bool) {
 		for row := offset; row < block.rows; row++ {
 			value := Line{}
 			if block.packed != nil {
-				value = packedLogicalLine(block.packed, row)
+				if styled {
+					value = packedLogicalLine(block.packed, row)
+				} else {
+					value.Text = block.packed.Text(row)
+				}
 			}
 			if !visit(value) {
 				return

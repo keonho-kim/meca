@@ -27,10 +27,6 @@ func (s *execution) rejectInvalidCall(ctx context.Context, reply modelapi.Respon
 	if s.repeated(signature) >= repeatLimit {
 		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.RunRepeatedInvalidCall, s.runner.Redact(detail))
 	}
-	if s.usage.ModelCalls >= s.limits.MaxModelCalls {
-		// The decision loop owns budget termination. There is no retry to announce.
-		return nil
-	}
 	return s.emit(runrecord.Event{Kind: "retry", Text: diagcatalog.Text(diagcatalog.RunRetryInvalidToolCall)})
 }
 

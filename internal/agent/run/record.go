@@ -17,6 +17,10 @@ func (s *execution) record(ctx context.Context, event runrecord.Event) error {
 }
 
 func (s *execution) recordEvents(ctx context.Context, events []runrecord.Event) error {
+	return s.commitEvents(ctx, events, nil)
+}
+
+func (s *execution) commitEvents(ctx context.Context, events []runrecord.Event, receipt *runrecord.EventReference) error {
 	records := make([]runrecord.Entry, len(events))
 	for i := range events {
 		events[i] = s.present(events[i])
@@ -25,6 +29,9 @@ func (s *execution) recordEvents(ctx context.Context, events []runrecord.Event) 
 			events[i].OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)
 		}
 		records[i].Event = &events[i]
+	}
+	if len(records) > 0 {
+		records[0].Receipt = receipt
 	}
 	if err := s.runner.Journal.Commit(ctx, s.runner.Session, records); err != nil {
 		return errors.Join(errRuntimeRecord, err)

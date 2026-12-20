@@ -1,6 +1,6 @@
 // Purpose: Preserve existing EOF and newline conventions before a change candidate is frozen.
-// Pattern: Pure byte transformation with explicit literal override.
-// Usage: File writes and exact-text edits call Preserve to keep newline and EOF conventions.
+// Pattern: Local newline handling for an exact edit.
+// Usage: Exact-text edits call Preserve to keep newline and EOF conventions.
 // Related: internal/tools/local/candidate.go, internal/tools/local/textedit/edit.go.
 package textformat
 
@@ -27,13 +27,7 @@ func LineEndings(body []byte) string {
 }
 
 // Preserve only appends a missing terminator; it never trims blanks or normalizes a whole file.
-func Preserve(before, after []byte, policy string) ([]byte, error) {
-	if policy == "literal" {
-		return after, nil
-	}
-	if policy != "" && policy != "preserve" {
-		return nil, faults.Errorf(diagcatalog.TextformatUnknownFormatPolicy)
-	}
+func Preserve(before, after []byte) ([]byte, error) {
 	if len(before) == 0 || len(after) == 0 {
 		return after, nil
 	}

@@ -82,7 +82,7 @@ func (s *Service) replaceConversation(change sessionChange, next *Conversation) 
 	}
 	if change.conversation != nil {
 		s.mu.Lock()
-		busy := s.sessionRequest(change.conversation.Runtime.Session.ID) != nil
+		busy := s.sessionRequest(change.conversation.Runtime.Session.ID) != nil || hasKeptCommands(change.conversation)
 		if busy {
 			if s.conversations.jobs == nil {
 				s.conversations.jobs = make(map[string]*Conversation)

@@ -27,7 +27,8 @@ class ProcessTests(unittest.TestCase):
             ready, released = root / "ready", root / "released"
             code = (
                 "import os,pathlib,signal,time\n"
-                + ("signal.signal(signal.SIGINT, signal.SIG_IGN)\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore else "")
+                + ("signal.signal(signal.SIGINT, signal.SIG_IGN)\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore else
+                   "signal.signal(signal.SIGINT, signal.default_int_handler)\n")
                 + "try:\n pathlib.Path(" + repr(str(ready)) + ").write_text('ready')\n"
                 " while True: time.sleep(0.01)\n"
                 "finally:\n pathlib.Path(" + repr(str(released)) + ").write_text('closed')\n"

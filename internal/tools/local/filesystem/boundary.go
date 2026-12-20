@@ -12,17 +12,18 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/policy"
 )
 
 type Boundary struct {
-	project, home string
-	projectInfo   os.FileInfo
-	protected     []string
+	project, home, original string
+	projectInfo             os.FileInfo
+	protected               []string
 }
 
 func New(project, home, private string) (*Boundary, error) {
-	var err error
-	project, err = Canonical(project)
+	original := filepath.Clean(project)
+	project, err := Canonical(project)
 	if err != nil {
 		return nil, err
 	}
@@ -30,6 +31,7 @@ func New(project, home, private string) (*Boundary, error) {
 	if err != nil {
 		return nil, err
 	}
+	privatePath := filepath.Clean(private)
 	private, err = Canonical(private)
 	if err != nil {
 		return nil, err
@@ -41,9 +43,13 @@ func New(project, home, private string) (*Boundary, error) {
 	if !info.IsDir() {
 		return nil, faults.Errorf(diagcatalog.FilesystemProjectRootMustBeADirectory)
 	}
-	b := &Boundary{project: project, home: home, projectInfo: info, protected: []string{private}}
+	b := &Boundary{project: project, original: original, home: home, projectInfo: info, protected: []string{private}}
 	for _, name := range []string{statefs.DirectoryName, ".v", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".colima", ".orbstack", ".config/gcloud", ".config/gh", ".config/op", ".netrc", "Library/Keychains"} {
-		path, err := Canonical(filepath.Join(home, name))
+		target := filepath.Join(home, name)
+		if target == privatePath {
+			continue
+		}
+		path, err := Canonical(target)
 		if err != nil {
 			return nil, err
 		}
@@ -56,6 +62,16 @@ func New(project, home, private string) (*Boundary, error) {
 
 func (b *Boundary) Project() string { return b.project }
 func (b *Boundary) Home() string    { return b.home }
+
+// ProjectPath accepts the configured root alias without resolving links inside a preview.
+func (b *Boundary) ProjectPath(path string) (string, error) {
+	root := b.project
+	if b.original != root && filepath.IsAbs(path) && Within(b.original, path) {
+		root = b.original
+	}
+	_, relative, err := policy.Resolve(root, b.home, policy.Directory, path)
+	return relative, err
+}
 
 func (b *Boundary) Check() error {
 	path, err := Canonical(b.project)

@@ -17,7 +17,9 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/skills/search"
+	"github.com/keonho-kim/meca/internal/redaction"
+	"github.com/keonho-kim/meca/internal/skills"
+	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
 
 func Run(ctx context.Context, home string, args []string, stdout io.Writer) (err error) {
@@ -26,8 +28,12 @@ func Run(ctx context.Context, home string, args []string, stdout io.Writer) (err
 	}
 	scope := ""
 	if len(args) >= 2 && args[0] == "--skill" {
-		scope = strings.TrimPrefix(args[1], "meca:")
-		if !search.Supports(scope) {
+		scope = args[1]
+		if !strings.Contains(scope, ":") {
+			scope = "meca:" + scope
+		}
+		source, name, _ := strings.Cut(scope, ":")
+		if source != "project" && source != "shared" && source != "meca" || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\:") {
 			return fault.Errorf(diag.DevelopUsage)
 		}
 		args = args[2:]
@@ -49,10 +55,20 @@ func Run(ctx context.Context, home string, args []string, stdout io.Writer) (err
 	if err := install.CheckReady(home); err != nil {
 		return err
 	}
-	matches, err := search.Find(ctx, home, scope, query)
-	if errors.Is(err, os.ErrNotExist) {
+	if _, err := root.Stat(".meca/skills"); err != nil {
 		return fault.Errorf(diag.DevelopSearchUnavailable, filepath.Join(home, ".meca/skills"), err)
 	}
+	project, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	boundary, err := filesystem.New(project, home, filepath.Join(home, ".meca"))
+	if err != nil {
+		return err
+	}
+	var mask redaction.Registry
+	reader := skills.New(project, home, skills.Options{Redact: mask.Redact, Check: boundary.SkillTarget})
+	matches, err := reader.Search(ctx, scope, query)
 	if err != nil {
 		return fault.Errorf(diag.DevelopSearchFailed, err)
 	}
@@ -68,7 +84,7 @@ func Run(ctx context.Context, home string, args []string, stdout io.Writer) (err
 		if m.Excerpt != "" {
 			suffix = " — " + m.Excerpt
 		}
-		if _, err := fmt.Fprintf(stdout, "meca:%s %s:%d: %s [%d/%d terms]%s\n", m.Skill, m.Path, m.Line, m.Heading, m.Terms, m.Total, suffix); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%s %s: %s%s\n", m.ID, m.Path, m.Title, suffix); err != nil {
 			return err
 		}
 	}

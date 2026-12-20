@@ -8,14 +8,13 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
 func TestCommandActivityMaskTracksVaultRevision(t *testing.T) {
 	e, _ := testExecutor(t)
-	e.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	e.BeginCommands(t.Context())
 	defer e.StopCommands()
 	id, err := e.commands.Start(t.Context(), process.Command{Directory: e.project, Text: "sleep 60 # private", Env: os.Environ()}, process.CallIdentity{CallID: "call"})
 	if err != nil {

@@ -5,12 +5,11 @@
 package local
 
 import (
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"context"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 type fileOperation struct {
@@ -28,16 +27,32 @@ func (op *fileOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 	if err := op.mutable(); err != nil {
 		return toolapi.Result{}, err
 	}
+	if _, err := op.currentTarget(op.source); err != nil {
+		return toolapi.Result{}, err
+	}
+	return op.mutate(ctx)
+}
+
+func (op *fileOperation) validatePublication(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	current, err := op.currentTarget(op.source)
 	if err != nil {
-		return toolapi.Result{}, err
+		return err
 	}
-	version, err := snapshot(current)
-	if err != nil {
-		return toolapi.Result{}, err
+	if op.original.exists {
+		now, err := snapshot(current)
+		if err != nil {
+			return err
+		}
+		if !sameVersion(op.original, now) {
+			return staleFile()
+		}
 	}
-	if !sameVersion(op.original, version) {
-		return toolapi.Result{}, &faults.Failure{Code: diagcatalog.StaleTarget, Detail: diagcatalog.Text(diagcatalog.LocalFileChangedAfterPreparation), Next: diagcatalog.Text(diagcatalog.LocalReadTheLatestFileAndSubmitA)}
-	}
-	return op.mutate()
+	return ctx.Err()
+}
+
+func staleFile() error {
+	return &faults.Failure{Code: diagcatalog.StaleTarget, Detail: diagcatalog.Text(diagcatalog.StaleReadRevision), Next: diagcatalog.Text(diagcatalog.LocalReadTheLatestFileAndSubmitA)}
 }

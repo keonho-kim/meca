@@ -1,4 +1,4 @@
-// Purpose: Verify the four installed engineering skills, reference reads and customized resources.
+// Purpose: Verify the installed engineering skills, reference reads and customized resources.
 // Pattern: Installed skill contract tests through the real reader.
 // Usage: The concurrent bootstrap test checks the published bundle once.
 // Related: internal/config/bootstrap/skills.go, internal/config/bootstrap/defaults, internal/skills/reader.go, internal/skills/resources.go.
@@ -24,7 +24,7 @@ func readDevelopmentSkills(t *testing.T, home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"architecture", "backend", "frontend", "design"} {
+	for _, name := range []string{"architecture", "backend", "frontend", "design", "engineering"} {
 		id := "meca:" + name
 		found := false
 		for _, item := range page.Items {

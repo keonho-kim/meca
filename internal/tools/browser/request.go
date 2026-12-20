@@ -6,6 +6,7 @@ package browser
 
 import (
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -14,9 +15,11 @@ import (
 )
 
 type Request struct {
-	Action, URL, Target, Value, Direction       string
-	View, Selector, ResultID, Revision          string
-	Width, Height, Pixels, Depth, Offset, Limit int
+	Path                                  string
+	Project                               *os.Root
+	Action, URL, Target, Value, Direction string
+	View, Selector, Cursor                string
+	Width, Height, Pixels, Depth, Limit   int
 }
 
 func invalidInput(reason diag.Message) error {
@@ -38,20 +41,14 @@ func (r Request) Validate() error {
 	if r.Action != "fill" && strings.HasPrefix(r.Value, "-") {
 		return invalidInput(diag.BrowserInvalidValue)
 	}
-	if r.Offset < 0 || r.Limit < 0 || r.Limit > 16384 || r.Limit > 0 && r.Limit < 4 {
+	if r.Limit < 0 || r.Limit > 16384 || r.Limit > 0 && r.Limit < 4 {
 		return invalidInput(diag.BrowserInvalidBounds)
 	}
-	if r.ResultID != "" {
-		if r.Offset == 0 || r.Revision == "" {
-			return invalidInput(diag.BrowserInvalidCursor)
-		}
-		if len(r.ResultID) > 64 || len(r.Revision) > 64 || r != (Request{ResultID: r.ResultID, Revision: r.Revision, Offset: r.Offset, Limit: r.Limit}) {
+	if r.Cursor != "" {
+		if len(r.Cursor) > 64 || r != (Request{Cursor: r.Cursor, Limit: r.Limit}) {
 			return invalidInput(diag.BrowserInvalidResultRead)
 		}
 		return nil
-	}
-	if r.Offset != 0 || r.Revision != "" {
-		return invalidInput(diag.BrowserMissingResult)
 	}
 	if r.View != "" {
 		return r.validateView()
@@ -70,7 +67,9 @@ func (r Request) validateView() error {
 		allowed.Selector = r.Selector
 	case "text":
 		allowed.Selector = r.Selector
-	case "screenshot", "errors":
+	case "screenshot":
+		allowed.Limit = 0
+	case "errors":
 	default:
 		return invalidInput(diag.BrowserUnknownView)
 	}
@@ -86,6 +85,8 @@ func (r Request) validateView() error {
 func (r Request) validateAction() error {
 	allowed := Request{Action: r.Action, URL: r.URL}
 	switch r.Action {
+	case "open":
+		allowed.Path, allowed.Project = r.Path, r.Project
 	case "click", "hover", "check", "uncheck", "wait":
 		allowed.Target = r.Target
 	case "fill", "select":
@@ -102,6 +103,12 @@ func (r Request) validateAction() error {
 	}
 	switch r.Action {
 	case "open":
+		if r.Path != "" || r.Project != nil {
+			if r.URL != "" || r.Project == nil || !previewHTML(r.Path) {
+				return invalidInput(diag.BrowserInvalidURL)
+			}
+			return nil
+		}
 		u, err := url.Parse(r.URL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || len(r.URL) > 8192 {
 			return invalidInput(diag.BrowserInvalidURL)

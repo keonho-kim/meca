@@ -33,16 +33,17 @@ func New(base *local.Executor, registry *host.Registry, context host.Context) (*
 	}
 	definitions := remote.Definitions()
 	for _, d := range definitions {
-		if teamcatalog.IsTool(d.Name) {
+		if teamcatalog.IsTool(d.Name) || d.Name == "team" || d.Name == "work" {
 			return nil, fault.New(diag.Conflict, diag.HostInvalid, "reserved agent tool name")
 		}
 	}
 	e := &Executor{Executor: base, External: remote, Only: context.ExternalOnly}
 	for _, d := range base.Definitions() {
-		if remote.Owns(d.Name) || !e.Only && slices.ContainsFunc(definitions, func(app tool.Definition) bool { return codemode.Exposes(d, app.Name) }) {
+		include := !e.Only || codemode.Exposes(d, "skill")
+		if remote.Owns(d.Name) || include && slices.ContainsFunc(definitions, func(app tool.Definition) bool { return codemode.Exposes(d, app.Name) }) {
 			return nil, fault.New(diag.Conflict, diag.HostInvalid, "duplicate tool name")
 		}
-		if !e.Only || d.Name == "list_skills" || d.Name == "load_skill" || d.Name == "read_skill_file" {
+		if include {
 			e.definitions = append(e.definitions, d)
 		}
 	}

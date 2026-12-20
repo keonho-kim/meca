@@ -72,7 +72,7 @@ func TestSkillFailedCommitDoesNotPublishRead(t *testing.T) {
 }
 
 func TestSkillCatalogStaysOutOfHistoryAndRefreshesBetweenRequests(t *testing.T) {
-	tools, project := skillDeliveryTools(t)
+	tools, project, _ := skillDeliveryTools(t)
 	j := &journal{}
 	g := &generator{replies: []string{codeCall("return 7"), "done", "done"}}
 	r := fixture(g, &executor{}, j)

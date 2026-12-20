@@ -55,12 +55,15 @@ Run diagnostics without a task prompt to check the configured connection. [Troub
 
 ## Development reference search
 
-Search installed engineering references in English or Korean without a model connection. Use `--skill` to restrict the search to `architecture`, `backend`, `frontend` or `design`.
+Search project, installed and shared skill guides without a model connection. Use English keywords for the bundled guides. A bare `--skill` name selects a MECA skill. Use a qualified ID for other locations.
 
 ```sh
 meca develop "circuit breaker"
-meca develop --skill frontend "무한스크롤"
+meca develop --skill frontend "infinite scroll"
+meca develop --skill project:review "database"
 ```
+
+If a bundled executable fails integrity checks, stop MECA and inspect `~/.meca/runtime/`. Move the affected runtime directory out of that folder. MECA restores it from the installed binary on next use. If the executable itself is suspect, reinstall from a verified release.
 
 [Using and writing skills](skills.md)
 

@@ -39,7 +39,7 @@ func (s *execution) observeRepetition(v validatedCall, content []byte, failure *
 		default:
 			return
 		}
-	case "list_skills", "load_skill", "read_skill_file", "web_fetch":
+	case "search_skills", "load_skill", "read_skill_file", "web_fetch":
 	default:
 		if failure == nil {
 			return

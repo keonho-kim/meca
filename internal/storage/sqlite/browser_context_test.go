@@ -30,7 +30,7 @@ func TestBrowserObservationRetiresBeforeRestoration(t *testing.T) {
 	entries := make([]runrecord.Entry, 0, 2*pages)
 	for index := range pages {
 		call := toolapi.Call{ID: fmt.Sprintf("call_%d", index), Name: toolapi.BrowserInspect, Arguments: json.RawMessage(`{"view":"text"}`)}
-		body := fmt.Sprintf(`{"result_id":"result_%d","text":"%s"}`, index, strings.Repeat("x", (16<<10)-128))
+		body := fmt.Sprintf(`{"next_cursor":"result_%d","text":"%s"}`, index, strings.Repeat("x", (16<<10)-128))
 		entries = append(entries,
 			runrecord.Entry{Message: &model.Message{Role: "assistant", Calls: []toolapi.Call{call}}},
 			runrecord.Entry{Message: &model.Message{Role: "tool", ToolCallID: call.ID, ToolName: call.Name, Content: body, TransientObservation: true}})
@@ -110,11 +110,12 @@ func TestRejectedCallsKeepObservationAndCommitIndividualReceipts(t *testing.T) {
 	edit := toolapi.Call{ID: "edit", Name: "edit_file", Arguments: json.RawMessage(`{"path":"note.txt"}`)}
 	write := toolapi.Call{ID: "write", Name: "write_file", Arguments: json.RawMessage(`{"path":"other.txt","reason":"Save the result","content":"text"}`)}
 	const evidence = "Exact content needed for the corrected edit"
+	const receipt = `{"read":true,"saved_outputs":["history.read('7').content"]}`
 	var editRef, writeRef runrecord.EventReference
 	if err := store.Commit(ctx, id, []runrecord.Entry{
 		{Message: &model.Message{Role: "user", Content: "Apply the observed changes."}},
 		{Message: &model.Message{Role: "assistant", Calls: []toolapi.Call{inspect}}},
-		{Message: &model.Message{Role: "tool", ToolCallID: inspect.ID, ToolName: inspect.Name, Content: evidence, TransientObservation: true}},
+		{Message: &model.Message{Role: "tool", ToolCallID: inspect.ID, ToolName: inspect.Name, Content: evidence, TransientObservation: true, ObservationReceipt: receipt}},
 		{Message: &model.Message{Role: "assistant", Calls: []toolapi.Call{edit, write}, PreserveObservations: true}},
 		{Message: &model.Message{Role: "tool", ToolCallID: edit.ID, ToolName: edit.Name, Content: "missing reason"}},
 		{Event: &runrecord.Event{Kind: "tool_failed", CallID: edit.ID, Call: &edit}, Receipt: &editRef},
@@ -143,7 +144,7 @@ func TestRejectedCallsKeepObservationAndCommitIndividualReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	messages, err = store.ContextMessages(ctx, id, 0, 1<<20, true, nil)
-	if err != nil || len(messages) != 7 || messages[2].Content != toolapi.ObservationRead || messages[2].TransientObservation {
+	if err != nil || len(messages) != 7 || messages[2].Content != receipt || messages[2].TransientObservation {
 		t.Fatalf("validated decision did not release prior input: %+v %v", messages, err)
 	}
 }
@@ -155,7 +156,7 @@ func TestBrowserObservationMessageAndEventShareMediumBody(t *testing.T) {
 	}
 	defer store.Close()
 	ctx, id := t.Context(), store.Session().ID
-	result, err := json.Marshal(map[string]string{"result_id": "result_test", "text": strings.Repeat("<á😀>\n", 600)})
+	result, err := json.Marshal(map[string]string{"next_cursor": "result_test", "text": strings.Repeat("<á😀>\n", 600)})
 	if err != nil {
 		t.Fatal(err)
 	}

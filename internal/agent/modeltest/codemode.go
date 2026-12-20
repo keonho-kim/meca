@@ -10,7 +10,14 @@ import (
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
+
+// Observe exercises the automatic result fallback when the script returns nothing.
+func Observe(call tool.Call) tool.Call {
+	body, _ := json.Marshal(map[string]string{"code": "await " + expression(call) + ";"})
+	return tool.Call{ID: call.ID, Name: codemode.Name, Arguments: body}
+}
 
 func Calls(calls []tool.Call) []tool.Call {
 	if len(calls) == 0 {
@@ -42,15 +49,44 @@ func expression(call tool.Call) string {
 	case "edit_file":
 		name, fields = "edit", []string{"path", "old_text", "new_text"}
 	case "execute_command":
-		name, fields = "shell", []string{"command", "stdin"}
-	case "load_skill":
-		name, fields = call.Name, []string{"skill", "topic"}
-	case "read_skill_file":
-		name, fields = call.Name, []string{"id", "path"}
+		name, fields = "shell", []string{"command"}
+	case tool.WebFetch:
+		var web struct{ URL, Cursor string }
+		if err := json.Unmarshal(call.Arguments, &web); err != nil {
+			panic(err)
+		}
+		if web.Cursor != "" {
+			return fmt.Sprintf("tools.web_fetch({cursor:%q})", web.Cursor)
+		}
+		return fmt.Sprintf("tools.web_fetch(%q)", web.URL)
 	case "create_directory":
-		name, fields = "create_directory", []string{"path"}
+		name, fields = "mkdir", []string{"path"}
 	default:
-		return fmt.Sprintf("tools[%q](%s)", call.Name, call.Arguments)
+		route := codemode.NativeAction(call.Name)
+		if route.Group == "" {
+			return fmt.Sprintf("tools[%q](%s)", call.Name, call.Arguments)
+		}
+		args := map[string]json.RawMessage{}
+		if err := json.Unmarshal(call.Arguments, &args); err != nil {
+			panic(err)
+		}
+		if route.Verb != "" {
+			args["action"], _ = json.Marshal(route.Verb)
+		}
+		if route.IDField != "" {
+			args["id"] = args[route.IDField]
+			delete(args, route.IDField)
+		}
+		if call.Name == tool.BrowserInspect {
+			if v, ok := args["view"]; ok {
+				args["action"] = v
+				delete(args, "view")
+			} else {
+				args["action"] = json.RawMessage(`"more"`)
+			}
+		}
+		body, _ := json.Marshal(args)
+		return fmt.Sprintf("tools.%s(%s)", route.Group, body)
 	}
 	var args map[string]json.RawMessage
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {
@@ -64,6 +100,10 @@ func expression(call tool.Call) string {
 		}
 		values = append(values, v)
 		delete(args, key)
+	}
+	if name == "shell" && string(args["wait_seconds"]) == "0" {
+		delete(args, "wait_seconds")
+		args["background"] = json.RawMessage("true")
 	}
 	if len(args) > 0 {
 		options, _ := json.Marshal(args)

@@ -221,8 +221,11 @@ export class HostClient {
   }
 }
 function lifetimeSignal(signal: AbortSignal, deadline?: string) {
-  const remaining = deadline ? Date.parse(deadline) - Date.now() : 60000;
+  if (!deadline) return signal;
+  const remaining = Date.parse(deadline) - Date.now();
   if (!Number.isFinite(remaining) || remaining <= 0)
     return AbortSignal.abort(new DOMException("Host deadline exceeded", "TimeoutError"));
-  return AbortSignal.any([signal, AbortSignal.timeout(Math.min(remaining, 86400000))]);
+  // Beyond a signed 32-bit timer, rely on the engine’s cancellation event.
+  if (remaining > 0x7fffffff) return signal;
+  return AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
 }

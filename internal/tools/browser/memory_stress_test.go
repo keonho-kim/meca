@@ -26,7 +26,7 @@ func TestBrowserUnchangedObservationRetainsIdentity(t *testing.T) {
 	}
 	for range 3 {
 		page, err := s.store(raw, 0)
-		if err != nil || !page.Unchanged || page.ResultID != first.ResultID || page.Text != "" {
+		if err != nil || !page.Unchanged || page.id != first.id || page.Text != "" {
 			t.Fatal(page, err)
 		}
 	}
@@ -42,11 +42,11 @@ func TestBrowserObservationRetentionBoundaries(t *testing.T) {
 			s.work = t.TempDir()
 			raw := json.RawMessage(`{"text":"` + strings.Repeat("x", size) + `"}`)
 			first, err := s.store(raw, 1024)
-			if err != nil || first.NextOffset == 0 {
+			if err != nil || first.NextCursor == "" {
 				t.Fatal(first, err)
 			}
 			// Reach the first eviction exactly: the next receipt crosses either budget.
-			capacity := min(maxResults, maxRetainedBytes/(size-first.NextOffset))
+			capacity := min(maxResults, maxRetainedBytes/(size-len(first.Text)))
 			latest := first
 			for index := 1; index <= capacity; index++ {
 				s.setAddress(fmt.Sprintf("http://fixture/%d", index))
@@ -55,15 +55,15 @@ func TestBrowserObservationRetentionBoundaries(t *testing.T) {
 					t.Fatal(err)
 				}
 				if index < capacity {
-					if _, err := os.Stat(filepath.Join(s.work, first.ResultID)); err != nil {
+					if _, err := os.Stat(filepath.Join(s.work, first.id)); err != nil {
 						t.Fatal("observation evicted before either budget was reached", err)
 					}
 				}
 			}
-			if _, err := s.page(Request{ResultID: first.ResultID, Revision: first.Revision, Offset: first.NextOffset}); err == nil {
+			if _, err := s.page(Request{Cursor: first.NextCursor}); err == nil {
 				t.Fatal("evicted receipt remained readable")
 			}
-			if _, err := os.Stat(filepath.Join(s.work, first.ResultID)); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(s.work, first.id)); !os.IsNotExist(err) {
 				t.Fatal("evicted observation retained disk artifacts", err)
 			}
 			var retained int64
@@ -80,7 +80,7 @@ func TestBrowserObservationRetentionBoundaries(t *testing.T) {
 			if err != nil || len(s.results) > maxResults || retained > maxRetainedBytes {
 				t.Fatal("retention budget exceeded", len(s.results), retained, err)
 			}
-			page, err := s.page(Request{ResultID: latest.ResultID, Revision: latest.Revision, Offset: latest.NextOffset, Limit: 32})
+			page, err := s.page(Request{Cursor: latest.NextCursor, Limit: 32})
 			if err != nil || page.Text != strings.Repeat("x", 32) {
 				t.Fatal("newest retained receipt became unreadable", page, err)
 			}

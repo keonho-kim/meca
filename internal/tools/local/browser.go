@@ -27,22 +27,28 @@ func (op *browserOperation) prepareBrowser() error {
 		return fault.Errorf(diag.BrowserScope)
 	}
 	in := op.input
-	op.request = browser.Request{Action: in.Action, URL: in.URL, Target: in.Target, Value: in.Value, Direction: in.Direction, View: in.View, Selector: in.Selector, ResultID: in.ResultID, Revision: in.Revision, Width: in.Width, Height: in.Height, Pixels: in.Pixels, Depth: in.Depth}
-	if in.Offset != nil {
-		op.request.Offset = *in.Offset
-	}
-	if in.Limit != nil {
-		op.request.Limit = *in.Limit
-	}
-	if op.spec.Name == "browser_inspect" && in.Action != "" || op.spec.Name == "browser_action" && (in.View != "" || in.ResultID != "") {
+	op.request = browser.Request{Action: in.Action, URL: in.URL, Target: in.Target, Value: in.Value, Direction: in.Direction, View: in.View, Selector: in.Selector, Cursor: in.Cursor, Width: in.Width, Height: in.Height, Pixels: in.Pixels, Depth: in.Depth}
+	if op.spec.Name == "browser_inspect" && in.Action != "" || op.spec.Name == "browser_action" && (in.View != "" || in.Cursor != "") {
 		return fault.Errorf(diag.BrowserInput, diag.Text(diag.BrowserWrongTool))
+	}
+	if in.Path != "" {
+		if op.executor.redact(in.Path) != in.Path {
+			return fault.Errorf(diag.LocalToolArgumentsContainAProtectedCredential)
+		}
+		relative, err := op.executor.boundary.ProjectPath(in.Path)
+		if err != nil {
+			return err
+		}
+		op.request.Path, op.request.Project = relative, op.executor.projectRoot
 	}
 	if err := op.request.Validate(); err != nil {
 		return err
 	}
 	op.address = op.executor.browser.Current()
 	op.preparation.Target = op.executor.redact(op.address)
-	if in.Action == "open" {
+	if in.Path != "" {
+		op.preparation.Target = op.request.Path
+	} else if in.Action == "open" {
 		op.preparation.Target = op.executor.redact(in.URL)
 	}
 	if err := op.checkInteractionPage(); err != nil {
@@ -77,6 +83,11 @@ func (op *browserOperation) Execute(ctx context.Context) (tool.Result, error) {
 	if op.request.View == "screenshot" && !op.executor.skillImageInput.Load() {
 		return tool.Result{}, fault.Errorf(diag.BrowserImage)
 	}
+	if op.request.Path != "" {
+		if _, err := op.executor.resolve(policy.Directory, op.request.Path); err != nil {
+			return tool.Result{}, err
+		}
+	}
 	page, err := op.executor.browser.Run(ctx, op.request, op.address)
 	if err != nil {
 		return tool.Result{}, err
@@ -90,6 +101,6 @@ func (op *browserOperation) Execute(ctx context.Context) (tool.Result, error) {
 		}
 		result.Images = append(result.Images, image)
 	}
-	result.Content, err = page.ToolContent()
+	result.Content, err = json.Marshal(page)
 	return result, err
 }

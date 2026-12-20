@@ -1,13 +1,12 @@
 // Purpose: Keep bounded browser observations on disk and return revision-bound UTF-8 pages.
 // Pattern: Session-owned artifact window with exact page receipts.
-// Usage: Browser inspection stores one redacted observation; subsequent calls use result_id and revision.
+// Usage: Browser inspection stores one redacted observation; subsequent calls use the current cursor.
 // Related: internal/tools/browser/session.go, internal/tools/browser/capture.go.
 package browser
 
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -28,28 +27,15 @@ const (
 )
 
 type Page struct {
-	Reused     bool   `json:"reused,omitempty"`
+	Reused     bool   `json:"-"`
 	Unchanged  bool   `json:"unchanged,omitempty"`
 	URL        string `json:"url,omitempty"`
-	Text       string `json:"text,omitempty"`
-	ResultID   string `json:"result_id,omitempty"`
-	Revision   string `json:"revision,omitempty"`
-	Offset     int    `json:"offset,omitempty"`
-	NextOffset int    `json:"next_offset,omitempty"`
-	TotalBytes int    `json:"total_bytes,omitempty"`
+	Text       string `json:"content,omitempty"`
+	id         string
+	NextCursor string `json:"next_cursor"`
 	Untrusted  bool   `json:"untrusted,omitempty"`
 	Image      []byte `json:"-"`
 	memory     *processmemory.PayloadLease
-}
-
-// ToolContent keeps a correlation ID on complete observations. Only receipts
-// with an unread suffix carry the revision needed to advance its cursor.
-func (p Page) ToolContent() ([]byte, error) {
-	if p.NextOffset == 0 {
-		p.Revision = ""
-		p.TotalBytes = 0
-	}
-	return json.Marshal(p)
 }
 
 // Close releases the image handoff reservation after the caller consumes it.
@@ -62,10 +48,10 @@ func (p *Page) Close() {
 }
 
 type storedResult struct {
-	rawDigest         [32]byte
-	id, revision, url string
-	body              observation.Body
-	mask              int
+	rawDigest, revision [32]byte
+	id, url             string
+	body                observation.Body
+	mask                int
 }
 
 func (s *Session) store(raw json.RawMessage, limit int) (Page, error) {
@@ -107,6 +93,9 @@ func (s *Session) store(raw json.RawMessage, limit int) (Page, error) {
 }
 
 func (s *Session) storeText(text, address string, mask int, rawDigest [32]byte, limit int) (Page, error) {
+	if p := s.preview; p != nil {
+		text = strings.ReplaceAll(text, p.prefix, s.visibleURL(p.prefix))
+	}
 	text = s.redact(text)
 	if mask != s.maskVersion() {
 		return Page{}, fault.Errorf(diag.BrowserResult)
@@ -120,7 +109,8 @@ func (s *Session) storeText(text, address string, mask int, rawDigest [32]byte, 
 	if _, err := io.CopyBuffer(hash, readerOnly{reader}, chunk[:]); err != nil {
 		return Page{}, err
 	}
-	revision := hex.EncodeToString(hash.Sum(nil))
+	var revision [32]byte
+	hash.Sum(revision[:0])
 	for i, old := range s.results {
 		if old.revision == revision && old.url == address && old.mask == mask {
 			if mask != s.maskVersion() {
@@ -161,7 +151,7 @@ func (s *Session) storeText(text, address string, mask int, rawDigest [32]byte, 
 	if end < len(text) {
 		text = strings.Clone(text[:end])
 	}
-	return result.receipt(0, text), nil
+	return result.receipt(text), nil
 }
 
 type readerOnly struct{ io.Reader }

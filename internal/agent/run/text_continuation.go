@@ -31,7 +31,7 @@ func (c *textContinuation) prepare(s *execution, r *modelapi.Request) error {
 	if size > int64(s.limits.MaxContextBytes) {
 		return c.cause
 	}
-	return s.reserveContext(size)
+	return nil
 }
 
 func (c *textContinuation) fits(b modelapi.InputBudget, revision uint64) bool {

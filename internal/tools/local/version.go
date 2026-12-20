@@ -47,6 +47,9 @@ func capture(path target, keepContent bool) (captured version, content []byte, e
 		return captured, nil, faults.Errorf(diagcatalog.LocalFileExceedsModificationSizeLimit)
 	}
 	file, err := path.root.Open(path.relative)
+	if errors.Is(err, os.ErrNotExist) {
+		return captured, nil, staleFile()
+	}
 	if err != nil {
 		return captured, nil, err
 	}
@@ -69,18 +72,21 @@ func capture(path target, keepContent bool) (captured version, content []byte, e
 		hash.Sum(captured.digest[:0])
 	}
 	if read != info.Size() {
-		return captured, nil, faults.Errorf(diagcatalog.LocalFileChangedWhileReadingItsVersion)
+		return captured, nil, staleFile()
 	}
 	after, err := file.Stat()
 	if err != nil {
 		return captured, nil, err
 	}
 	current, err := path.root.Stat(path.relative)
+	if errors.Is(err, os.ErrNotExist) {
+		return captured, nil, staleFile()
+	}
 	if err != nil {
 		return captured, nil, err
 	}
 	if !os.SameFile(info, after) || !os.SameFile(after, current) || info.Size() != after.Size() || after.Size() != current.Size() || !info.ModTime().Equal(after.ModTime()) || !after.ModTime().Equal(current.ModTime()) {
-		return captured, nil, faults.Errorf(diagcatalog.LocalFileChangedWhileCheckingItsVersion)
+		return captured, nil, staleFile()
 	}
 	return captured, content, nil
 }
@@ -92,7 +98,7 @@ func sameVersion(left, right version) bool {
 	if !left.exists {
 		return true
 	}
-	return os.SameFile(left.info, right.info) && left.info.Size() == right.info.Size() && left.info.ModTime().Equal(right.info.ModTime()) && left.digest == right.digest
+	return os.SameFile(left.info, right.info) && left.info.Mode() == right.info.Mode() && left.info.Size() == right.info.Size() && left.info.ModTime().Equal(right.info.ModTime()) && left.digest == right.digest
 }
 
 func versionValue(v version) string {

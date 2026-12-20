@@ -30,7 +30,7 @@ func (d *codeDispatcher) admit(inputs []codemode.Call) error {
 	tasks := make([]*codeTask, len(inputs))
 	problems := make([]error, len(inputs))
 	invalid := false
-	s.usage.recordTools(len(inputs))
+	s.checkpoint.Iteration += len(inputs)
 	for i, input := range inputs {
 		call := toolapi.Call{ID: "inner_" + rand.Text(), Name: input.Name, Arguments: input.Arguments, ParentExecutionID: s.code.call.ExecutionID}
 		if err := redaction.CheckProtected(call.Arguments, s.runner.Redact); err != nil {

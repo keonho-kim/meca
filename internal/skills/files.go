@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"unicode/utf8"
 
@@ -87,6 +88,14 @@ func (r *Reader) document(ctx context.Context, path, scope string, metadataOnly 
 	return doc, actual, err
 }
 
+// The invocation policy is read even on a cache hit. Only a verified, bounded
+// document is shared, and the caller receives its own mutable metadata.
+type recentSkill struct {
+	path, actual, scope, revision string
+	manual                        bool
+	doc                           instruction.Document
+}
+
 func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, actual string, metadataOnly bool) (doc instruction.Document, err error) {
 	file, err := openRegular(root, "SKILL.md", MaxDocumentBytes)
 	if err != nil {
@@ -96,6 +105,36 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 	before, err := file.Stat()
 	if err != nil {
 		return doc, err
+	}
+	version := r.version()
+	reuse := r.reuse && before.Size() <= MaxMetadataBytes
+	var revision string
+	if reuse {
+		revision = resourceRevision(before, version)
+		prev := r.lastSkill.Load()
+		if prev != nil && prev.path == path && prev.actual == actual && prev.scope == scope && prev.revision == revision {
+			md := prev.doc.Metadata
+			md.ManualOnly = prev.manual
+			if err := readInvocationPolicy(root, &md); err != nil {
+				return doc, err
+			}
+			after, err := root.Stat("SKILL.md")
+			if err != nil {
+				return doc, err
+			}
+			if resourceRevision(after, r.version()) != revision {
+				return doc, faults.Errorf(diagcatalog.SkillsSKILLMdChangedDuringRead, ErrInvalid)
+			}
+			if md.ManualOnly == prev.doc.ManualOnly {
+				doc = prev.doc
+				doc.Warnings = slices.Clone(doc.Warnings)
+				if metadataOnly {
+					doc.Body = ""
+					doc.Revision = ""
+				}
+				return doc, ctx.Err()
+			}
+		}
 	}
 	var body []byte
 	if metadataOnly {
@@ -130,6 +169,7 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 	if r.clean(doc.ID) != doc.ID || r.clean(doc.Name) != doc.Name {
 		return doc, faults.Errorf(diagcatalog.SkillsProtectedCredentialInSkillIdentity, ErrInvalid)
 	}
+	manual := doc.ManualOnly
 	if err = readInvocationPolicy(root, &doc.Metadata); err != nil {
 		return doc, err
 	}
@@ -152,6 +192,11 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 		doc.Revision = fmt.Sprintf("%x", digest.Sum(nil))
 		if len(doc.Body) > MaxDocumentBytes {
 			return doc, ErrLimit
+		}
+		if reuse && revision == resourceRevision(after, r.version()) {
+			cached := doc
+			cached.Warnings = slices.Clone(doc.Warnings)
+			r.lastSkill.Store(&recentSkill{path, actual, scope, revision, manual, cached})
 		}
 	}
 	return doc, ctx.Err()

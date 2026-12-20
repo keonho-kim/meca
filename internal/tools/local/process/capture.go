@@ -18,6 +18,7 @@ func (output *cappedOutput) lastOutput() time.Time {
 func (output *cappedOutput) release() error {
 	output.mu.Lock()
 	defer output.mu.Unlock()
+	output.discard = true
 	output.head = bytes.Buffer{}
 	output.tail = nil
 	output.tailStart = 0

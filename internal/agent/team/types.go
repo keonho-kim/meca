@@ -37,8 +37,8 @@ type MemberStatus struct {
 	Work    *contribution.Scope `json:"work,omitempty"`
 }
 type MemberPage struct {
-	Members []MemberStatus `json:"members"`
-	Next    string         `json:"next,omitempty"`
+	Members []MemberStatus `json:"items"`
+	Next    string         `json:"next_cursor"`
 }
 
 type Repository interface {
@@ -62,11 +62,10 @@ type Options struct {
 	PollSteering   func() []string
 	SteeringReady  <-chan struct{}
 	Redact         func(string) string
-	MaxModelCalls  int
-	MaxSeconds     int
 	ProjectRoot    string
 }
 type Result struct {
+	MessageRef  runrecord.MessageReference `json:"-"`
 	End         work.End
 	Text, Agent string
 	Status      runrecord.Status

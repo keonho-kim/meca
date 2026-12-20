@@ -7,9 +7,7 @@ package run
 import (
 	"context"
 	"errors"
-	"time"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -22,13 +20,7 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 	var err error
 	var draft replyDraft
 	if d := s.runner.Delegation; d != nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(ctx, s.usage.deadline)
-		var release func()
-		ctx, release = d.BindParent(ctx)
-		defer release()
 		defer d.Close()
-		defer cancel()
 	}
 	defer s.releaseModel()
 	defer func() {
@@ -47,7 +39,7 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 		if _, err = s.admitInstructions(ctx); err != nil {
 			return err
 		}
-		if d := s.runner.Delegation; d != nil && d.Pending() && (d.Ready() || !d.ReserveDecision()) {
+		if d := s.runner.Delegation; d != nil && d.Ready() {
 			if err := s.awaitChildren(ctx); err != nil {
 				return err
 			}
@@ -59,70 +51,28 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			draft.continuation, draft.truncatedText = nil, false
 			retry.corrected = false
 		}
-		if finished, decisionErr := s.prepareDecision(ctx, draft.output.bytes() != 0); finished || decisionErr != nil {
-			return decisionErr
+		if s.result.Departed {
+			s.checkpoint.Status = "answered"
+			return nil
 		}
-		s.checkpoint.Iteration = s.usage.ToolCalls
-		s.checkpoint.ModelCalls = s.usage.ModelCalls
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		s.checkpoint.Phase = "decision"
 		s.checkpoint.Tool = ""
 		if err = s.persist(ctx); err != nil {
 			return err
 		}
-		// Finish journal writes before occupying a generation slot. Keep the
-		// full prompt and encoded body out of the queue.
-		if err = s.acquireModel(ctx); err != nil {
+		var decision decisionRequest
+		reply, again, err := s.nextDecision(ctx, &decision, &draft, &retry)
+		if err != nil {
 			return err
 		}
-		started := time.Now()
-		decision, askErr := s.prepareAgentRequest(ctx, draft.continuation)
-		s.statistics.AddTiming(0, time.Since(started))
-		var reply modelapi.Response
-		if askErr == nil {
-			if current, err := s.preparedCurrent(ctx, decision); err != nil {
-				return err
-			} else if !current {
-				continue
-			}
-			if s.dropOptionalCatalog(decision.prepared.Budget) {
-				continue
-			}
-			if !retry.compacted {
-				err := s.compactMemory(ctx, decision.prepared.Budget, nil, func() {
-					retry.compacted = true
-					decision = decisionRequest{}
-					s.releaseModel()
-				})
-				if err != nil {
-					return err
-				}
-				if retry.compacted {
-					// Re-admit changes and measure the committed compacted context.
-					continue
-				}
-			}
-			if tail := draft.continuation; tail != nil {
-				if !tail.fits(decision.prepared.Budget, s.instructionRevision) {
-					return tail.cause
-				}
-				if err := s.emit(runrecord.Event{Kind: "retry", Text: diagcatalog.Text(diagcatalog.RunContinueAnswer)}); err != nil {
-					return err
-				}
-			}
-			reply, askErr = s.askResponse(ctx, decision.request, decision.prepared.Send, &draft)
-			decision.prepared.Send = nil
-			decision.request.Messages = nil
-			retry.compacted = false
-		}
-		s.releaseModel()
-		if askErr != nil {
-			if err := s.recoverDecision(ctx, &decision, &draft, &retry, askErr); err != nil {
-				return err
-			}
+		if again {
 			continue
 		}
-		retry = decisionRecovery{}
 		if len(reply.Calls) > 0 {
+			s.commandReview = ""
 			if err = s.checkInstructions(ctx, decision.instructionRevision); err != nil {
 				var failure *faults.Failure
 				if errors.As(err, &failure) && failure.Code == diagcatalog.InstructionChanged {
@@ -188,11 +138,12 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			}
 			s.context.projection.ReleaseObservations()
 			decision = decisionRequest{}
-			again, err := s.runner.OnAnswer(ctx, s.result.Text)
+			again, err = s.runner.OnAnswer(ctx, s.result.Text)
 			if err != nil || !again {
 				return err
 			}
 			s.result.Text = ""
+			s.result.MessageRef = runrecord.MessageReference{}
 			s.checkpoint.Status = "running"
 		}
 	}

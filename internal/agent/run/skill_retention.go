@@ -5,7 +5,6 @@
 package run
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -44,11 +43,10 @@ type retainedSkills struct {
 type retainedPosition struct {
 	at       int
 	revision string
-	complete bool
 }
 
-func (g *retainedSkills) afterReplacement(key, discard string, m modelapi.Message) int {
-	size := g.bytes + m.ContextBytes()
+func (g *retainedSkills) afterReplacement(key, discard string, bytes int) int {
+	size := g.bytes + bytes
 	if discard == "" {
 		if old, ok := g.index[key]; ok {
 			size -= g.messages[old.at].ContextBytes()
@@ -63,15 +61,15 @@ func (g *retainedSkills) afterReplacement(key, discard string, m modelapi.Messag
 	return size
 }
 
-func (s *execution) checkInstruction(key, discard string, m modelapi.Message) error {
-	if s.context.guidance.afterReplacement(key, discard, m) > maxSkillReadBytes {
+func (s *execution) checkInstruction(key, discard string, bytes int) error {
+	if s.context.guidance.afterReplacement(key, discard, bytes) > maxSkillReadBytes {
 		return faults.New(diagcatalog.ResourceExhausted, diagcatalog.SkillsInstructionBudget)
 	}
 	return nil
 }
 
 // Check all inputs for this decision before publishing any new result.
-// A repeated skill can share a retained revision but still costs wire bytes.
+// A requested reference must remain usable in the script on repeated calls.
 func (s *execution) checkModelInput(call toolapi.Call, result *toolapi.Result) error {
 	if s.code != nil && len(result.Images) > 0 {
 		if err := media.CheckInput(append(s.code.images, result.Images...)); err != nil {
@@ -86,37 +84,27 @@ func (s *execution) checkModelInput(call toolapi.Call, result *toolapi.Result) e
 		remaining -= s.code.skillBytes
 	}
 	g := &s.context.guidance
-	m := modelapi.Message{Content: s.runner.Redact(string(result.Content)), ToolCallID: call.ID, ToolName: call.Name}
-	if doc := result.Skill; doc != nil {
-		if ref := result.SkillFile; ref != nil {
-			old := g.index[referenceKey(*ref)+"0"]
-			if old.complete && old.revision == ref.Revision || g.bytes+2*m.ContextBytes() > maxSkillReadBytes || len(m.Content) > remaining {
-				body, err := json.Marshal(doc)
-				if err != nil {
-					return err
-				}
-				result.Content, result.SkillFile = body, nil
-				m.Content = s.runner.Redact(string(body))
-			}
-		}
-	}
-	if len(m.Content) > remaining {
+	// Reserve against the original JSON size. The retained projection checks
+	// the exact masked size again at commit.
+	size := len(result.Content) + len(call.ID) + len(call.Name)
+
+	if len(result.Content) > remaining {
 		return faults.New(diagcatalog.ResourceExhausted, diagcatalog.SkillsInstructionBudget)
 	}
 	if result.Skill != nil {
-		return s.checkInstruction("skill:"+result.Skill.ID, "", m)
+		return s.checkInstruction("skill:"+result.Skill.ID, "", size)
 	}
 	read := result.SkillFile
 	base, discard := referenceKey(*read), ""
 	if old := g.files[base]; old != "" && old != read.Revision {
 		discard = base
 	}
-	return s.checkInstruction(base+strconv.FormatInt(read.Offset, 10), discard, m)
+	return s.checkInstruction(base+strconv.FormatInt(read.Offset, 10), discard, size)
 }
 
 func (s *execution) retainInstruction(key, revision string, m modelapi.Message) error {
 	g := &s.context.guidance
-	size := g.afterReplacement(key, "", m)
+	size := g.afterReplacement(key, "", m.ContextBytes())
 	if size > maxSkillReadBytes {
 		return faults.New(diagcatalog.ResourceExhausted, diagcatalog.SkillsInstructionBudget)
 	}
@@ -151,13 +139,7 @@ func (s *execution) retainSkillReference(read instruction.ReferenceRead, m model
 	}
 	g.files[base] = read.Revision
 	key := base + strconv.FormatInt(read.Offset, 10)
-	if err := s.retainInstruction(key, read.Revision, m); err != nil {
-		return err
-	}
-	pos := g.index[key]
-	pos.complete = read.Complete
-	g.index[key] = pos
-	return nil
+	return s.retainInstruction(key, read.Revision, m)
 }
 
 func (g *retainedSkills) forget(prefix string) {

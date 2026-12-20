@@ -88,7 +88,7 @@ func testOwnActiveCommandAdmission(t *testing.T, name string) {
 		cancel()
 		return run.Result{}, ctx.Err()
 	}
-	room.Run(ctx, room.Options{Store: store, Execute: execute, MaxModelCalls: 10, MaxSeconds: 5, ProjectRoot: root, Emit: func(e record.Event) error {
+	room.Run(ctx, room.Options{Store: store, Execute: execute, ProjectRoot: root, Emit: func(e record.Event) error {
 		if e.Kind == "tool_waiting" {
 			waited.Store(true)
 			cancel()

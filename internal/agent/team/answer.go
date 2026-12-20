@@ -72,6 +72,9 @@ func (p *Peer) complete(ctx context.Context, text string, answer bool) (again bo
 	if last {
 		r.mu.Lock()
 		r.result.Text, r.result.Agent, r.finished = text, p.ID, true
+		if saved.Text == text {
+			r.result.MessageRef = saved.MessageRef
+		}
 		r.mu.Unlock()
 		r.notify()
 		return false, nil

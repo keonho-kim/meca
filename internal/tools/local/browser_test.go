@@ -5,6 +5,7 @@
 package local
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestBrowserToolsOmittedWithoutInstallation(t *testing.T) {
 }
 
 func TestBrowserPreparation(t *testing.T) {
-	e, _ := testExecutor(t)
+	e, project := testExecutor(t)
 	settings := policy.System
 	open := call("browser_action", `{"action":"open","url":"http://127.0.0.1:3000"}`)
 	if _, err := e.Prepare(t.Context(), policy.Directory, open); err == nil {
@@ -44,6 +45,14 @@ func TestBrowserPreparation(t *testing.T) {
 	}
 	if _, err := e.Prepare(t.Context(), settings, open); err != nil {
 		t.Fatal(err)
+	}
+	for _, path := range []string{"site/index.html", filepath.Join(project, "site/index.html"), filepath.Join(e.project, "site/index.html")} {
+		args, _ := json.Marshal(map[string]string{"action": "open", "path": path})
+		preview, err := e.Prepare(t.Context(), settings, call("browser_action", string(args)))
+		if err != nil || preview.Preparation().Target != "site/index.html" {
+			t.Fatalf("preview: %v", err)
+		}
+		toolapi.Release(preview)
 	}
 	remote, err := e.Prepare(t.Context(), settings, call("browser_action", `{"action":"open","url":"https://example.com/docs?q=browser#intro"}`))
 	if err != nil {
@@ -61,11 +70,15 @@ func TestBrowserPreparation(t *testing.T) {
 	}
 	for _, args := range []string{
 		`{"action":"open","url":"https://example.com/?key=provider-secret"}`,
+		`{"action":"open","path":"../outside.html"}`,
+		`{"action":"open","path":"/outside.html"}`,
+		`{"action":"open","path":".hidden/index.html"}`,
+		`{"action":"open","path":"site/index.html","url":"https://example.com"}`,
 		`{"action":"open","url":"https://user:password@example.com"}`,
 		`{"action":"fill","target":"#entry","value":"provider-secret"}`,
 	} {
 		if _, err := e.Prepare(t.Context(), settings, call("browser_action", args)); err == nil {
-			t.Fatal("credential passed to browser")
+			t.Fatal("invalid browser input was accepted")
 		}
 	}
 	screenshot, err := e.Prepare(t.Context(), settings, call("browser_inspect", `{"view":"screenshot"}`))

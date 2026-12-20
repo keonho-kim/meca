@@ -34,7 +34,7 @@ func (b *Block) ensureMarkdown(width int) bool {
 	if l.parsed != nil || l.packed != nil || l.sparse {
 		return false
 	}
-	dense := len(l.source) >= 128*1024 && strings.Count(l.source, "\n") > 32*1024
+	dense := len(l.source) >= 128*1024 && (strings.Count(l.source, "\n") >= 32*1024 || strings.HasPrefix(l.source, "- "))
 	if b.live && !dense {
 		l.parsed = b.stream.Render(l.source, width)
 	} else {

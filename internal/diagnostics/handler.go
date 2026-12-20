@@ -56,7 +56,7 @@ func allowed(key string) bool {
 		return true
 	case "outcome", "exit_code", "phase", "line", "column", "generated_line", "generated_column", "completed_calls":
 		return true
-	case "listen", "persistence", "limit", "workspace_id", "invitation_id":
+	case "listen", "persistence", "limit", "workspace_id", "invitation_id", "lease_id", "owner_id":
 		return true
 	}
 	return false

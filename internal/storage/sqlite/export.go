@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
 	"io"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -50,11 +49,18 @@ func (s *Store) Export(ctx context.Context, session string, output io.Writer) (r
 				return err
 			}
 			if stored.kind == "event" {
-				var event runrecord.Event
-				if err := json.Unmarshal(body, &event); err != nil {
+				// Inspect only the small stored envelope before decoding a special event.
+				var header struct {
+					Kind string `json:"kind"`
+				}
+				if err := json.Unmarshal(stored.body, &header); err != nil {
 					return err
 				}
-				if event.Kind == "team_reference" {
+				if header.Kind == "team_reference" {
+					var event runrecord.Event
+					if err := json.Unmarshal(body, &event); err != nil {
+						return err
+					}
 					pageTeam.index = i
 					event, err = pageTeam.resolve(ctx, event, false)
 					if err != nil {
@@ -65,7 +71,14 @@ func (s *Store) Export(ctx context.Context, session string, output io.Writer) (r
 						return err
 					}
 				}
-				if event.Kind == "run_checkpoint" && event.Checkpoint != nil {
+				if header.Kind == "run_checkpoint" {
+					var event runrecord.Event
+					if err := json.Unmarshal(body, &event); err != nil {
+						return err
+					}
+					if event.Checkpoint == nil {
+						return faults.Errorf(diagcatalog.SqliteInvalidSessionExportRecord)
+					}
 					full, err := s.runState(ctx, session, event.Checkpoint.ID)
 					if err != nil {
 						return err

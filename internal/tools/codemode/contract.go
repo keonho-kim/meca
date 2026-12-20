@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 const (
@@ -26,7 +28,10 @@ const (
 
 // Program is a single TypeScript async function body.
 type Program struct {
-	Code string `json:"code"`
+	Code      string              `json:"code"`
+	Redact    func(string) string `json:"-"`
+	History   History             `json:"-"`
+	Directory string              `json:"-"`
 }
 
 type Call struct {
@@ -49,6 +54,8 @@ type Deliver func(int, Reply) ([]Call, error)
 type Dispatch func(context.Context, []Call, Deliver) error
 
 type Result struct {
+	History      tool.HistoryUsage
+	Console      json.RawMessage
 	Problem      *Problem
 	Value        json.RawMessage
 	Calls        int

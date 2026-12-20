@@ -176,7 +176,7 @@ func (b *workBase) renderRoster() overviewPart {
 		if out.shortened {
 			break
 		}
-		fmt.Fprintf(&out, "%s: current work #%d, revision %d", scope.Member, scope.Sequence, scope.Revision)
+		fmt.Fprintf(&out, "%s: current work #%d", scope.Member, scope.Sequence)
 		for _, domain := range scope.Domains {
 			if out.shortened {
 				break

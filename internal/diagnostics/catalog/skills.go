@@ -8,6 +8,6 @@ const (
 	SkillsMetadataUnavailable      Message = "SKILL.md or invocation metadata is missing or inaccessible"
 	SkillsExtensionIgnored         Message = "Execution extension %s is not interpreted; MECA reads Markdown instructions and keeps its own tool policy."
 	SkillsResourceRevisionRequired Message = "%w: continuation requires the resource revision returned by its first page"
-	SkillsResourceRevisionChanged  Message = "%w: skill reference changed; restart from offset zero"
+	SkillsResourceRevisionChanged  Message = "%w: skill reference changed; read it again from the beginning"
 	SkillsInstructionBudget        Message = "current-request skill instructions exceed their retained byte budget"
 )

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
 
 func replyScript(reply func(context.Context, []Call) ([]Reply, error)) Dispatch {
@@ -71,5 +72,109 @@ func TestPendingLimitIncludesAlreadyDispatchedCalls(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("dispatched calls escaped the pending limit")
+	}
+}
+
+func TestMixedParallelResults(t *testing.T) {
+	defs := catalogtest.Only("read_file", "execute_command")
+	const program = `const rows = await Promise.all([tools.read("a"), tools.read("b"), tools.shell("pwd")]);`
+	code := program + `
+        const [a, b] = rows;
+        const files = [a,b].map(({path, content}) => path + content);
+        const outputs = [];
+        for (const row of rows) {
+            if ("stdout" in row) outputs.push(row.stdout.trim());
+        }
+        return {files, outputs, statuses: rows.map(row => row.status)};`
+	runs := 0
+	result, err := (Program{Code: code}).Run(t.Context(), defs, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+		runs++
+		if len(calls) != 3 {
+			t.Fatal("expected one parallel batch", calls)
+		}
+		return []Reply{
+			{Value: json.RawMessage(`{"path":"a","status":"ok","content":"1","size":1}`)},
+			{Value: json.RawMessage(`{"path":"b","status":"ok","content":"2","size":1}`)},
+			{Value: json.RawMessage(`{"status":"exited","exit_code":0,"stdout":"/dir\n"}`)},
+		}, nil
+	}))
+	if err != nil || runs != 1 || string(result.Value) != `{"files":["a1","b2"],"outputs":["/dir"],"statuses":["ok","ok","exited"]}` {
+		t.Fatal(runs, string(result.Value), err)
+	}
+	for _, unsafe := range []string{
+		`return rows.map(x => x.status ?? x.missing)`,
+		`return rows.slice(1,3).map(x=>x.content.trim())`,
+		`return rows.map(x=>x.stdout!==undefined ? x.content.trim() : "")`,
+		`return rows[0].stdout ?? "missing"`,
+		`return rows[3]`,
+		`rows.reverse();return rows.slice(0,2).map(x=>x.content.trim())`,
+	} {
+		result, err := (Program{Code: program + unsafe}).Run(t.Context(), defs, nil)
+		if err == nil || result.Calls != 0 || result.Problem == nil {
+			t.Fatal(unsafe, result, err)
+		}
+	}
+}
+
+func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
+	defs := catalogtest.Only("read_file", "edit_file", "write_file", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "browser_action", "browser_inspect")
+	for _, code := range []string{`await tools.read(["a","b"])`, `await tools.write("a","x",{})`, `await tools.write(["a","b"],"x")`, `await tools.edit(["a","b"],"x","y")`, `await tools.command({action:"stop",id:["x","y"]})`} {
+		result, err := (Program{Code: code}).Run(t.Context(), defs, nil)
+		if err == nil || result.Problem == nil || result.Calls != 0 {
+			t.Fatal("invalid batch reached dispatch", code, err)
+		}
+	}
+	result, err := (Program{Code: `
+ const [first,second]=await Promise.all([tools.read("a"),tools.read("b")]);
+ const job=await tools.shell("run",{background:true});
+ const kept=await tools.command({action:"keep",id:job.id});
+ const [row]=(await tools.command({action:"list"})).items;
+ if (row.id!==kept.id) throw Error("inconsistent process ID");
+ await tools.command({action:"status",id:row.id});
+ await tools.command({action:"stop",id:row.id});
+ await tools.browser({action:"open",path:"a.html"});
+ const page=await tools.browser({action:"snapshot"});
+ return [first.content,second.content,page.content];`}).Run(t.Context(), defs, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+		replies := make([]Reply, len(calls))
+		for i, c := range calls {
+			var args map[string]any
+			if err := json.Unmarshal(c.Arguments, &args); err != nil {
+				t.Fatal(err)
+			}
+			switch c.Name {
+			case "read_file":
+				replies[i].Value, _ = json.Marshal(map[string]any{"content": args["path"]})
+			case "execute_command":
+				if args["wait_seconds"] != float64(0) {
+					t.Fatal("service did not return immediately")
+				}
+				replies[i].Value = json.RawMessage(`{"id":"job","status":"running"}`)
+			case "list_command_runs":
+				replies[i].Value = json.RawMessage(`{"items":[{"id":"job"}]}`)
+			case "keep_command", "wait_command", "cancel_command":
+				if c.Name == "wait_command" && args["wait_seconds"] != float64(0) {
+					t.Fatal("status must poll")
+				}
+				if args["command_id"] != "job" || args["action"] != nil {
+					t.Fatal("bad process arguments", c.Name, args)
+				}
+				replies[i].Value = json.RawMessage(`{"id":"job","status":"running","kept":true}`)
+			case "browser_action":
+				if args["action"] != "open" || args["path"] != "a.html" {
+					t.Fatal(args)
+				}
+			case "browser_inspect":
+				if args["view"] != "snapshot" || args["action"] != nil {
+					t.Fatal(args)
+				}
+				replies[i].Value = json.RawMessage(`{"content":"page"}`)
+			default:
+				t.Fatal(c.Name)
+			}
+		}
+		return replies, nil
+	}))
+	if err != nil || string(result.Value) != `["a","b","page"]` || result.Calls != 9 {
+		t.Fatal(string(result.Value), result.Calls, err)
 	}
 }

@@ -46,11 +46,12 @@ type Message struct {
 
 	// TransientObservation supplies detailed evidence for the next completed model decision.
 	TransientObservation bool `json:"transient_observation,omitempty"`
+	// ObservationReceipt replaces consumed content without hydrating the original.
+	ObservationReceipt string `json:"observation_receipt,omitempty"`
 }
 
 type Request struct {
 	Tools           []toolapi.Definition
-	RequireTool     bool
 	Temperature     *float64
 	IdleTimeout     time.Duration
 	ReasoningEffort string

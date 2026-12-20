@@ -26,7 +26,7 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 		if scope == "" && root == "" {
 			for j := range b.owner.jobs {
 				old := &b.owner.jobs[j]
-				if t.slot == j || t.Session != "" && old.session == t.Session {
+				if t.Session != "" && old.session == t.Session || t.Session == "" && old.session == "" && old.key == t.key {
 					t.Directory = old.directory
 					break
 				}
@@ -53,6 +53,11 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 		}
 	}
 	return nil
+}
+
+// Identical instructions in disjoint workspaces are independent.
+func (t *assignment) matches(key [32]byte, directory string) bool {
+	return t.key == key && (t.Directory == "" || directory == "" || contribution.Overlaps(t.Directory, directory))
 }
 
 // Overlap is temporary. Let the normal completion queue wake the next

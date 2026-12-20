@@ -11,13 +11,14 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
 
 type pageTools struct{ *executor }
 
 func (e pageTools) Definitions() []toolapi.Definition {
-	return append(e.executor.Definitions(), toolapi.Definition{Name: "browser_inspect", Effect: policy.Command, Description: "Read a page", Parameters: []toolapi.Parameter{{Name: "offset", Kind: toolapi.Integer, Max: 16384}}})
+	return append(e.executor.Definitions(), catalogtest.Only(toolapi.BrowserInspect, toolapi.BrowserAction)...)
+
 }
 func containsPage(messages []modelapi.Message, text string) bool {
 	for _, m := range messages {
@@ -28,9 +29,9 @@ func containsPage(messages []modelapi.Message, text string) bool {
 	return false
 }
 func TestBrowserPageDeliveredOnce(t *testing.T) {
-	page1 := `{"result_id":"result_A","revision":"r","next_offset":2048,"text":"first body"}`
-	page2 := `{"result_id":"result_A","revision":"r","offset":2048,"text":"second body"}`
-	g := &generator{replies: []string{nativeCall("browser_inspect", map[string]any{}), nativeCall("browser_inspect", map[string]any{"offset": 2048}), "done"}}
+	page1 := `{"next_cursor":"page2","text":"first body"}`
+	page2 := `{"text":"second body"}`
+	g := &generator{replies: []string{codeCall(`await tools.browser({action:"text"})`), codeCall(`await tools.browser({action:"more",cursor:"page2"})`), "done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: []byte(page1)}, {Content: []byte(page2)}}}
 	j := &journal{}
 	r := fixture(g, e, j)
@@ -57,7 +58,7 @@ func TestBrowserPageDeliveredOnce(t *testing.T) {
 
 func TestBrowserPageUnacknowledgedOnIncompleteReply(t *testing.T) {
 	s := &execution{context: contextState{messages: []modelapi.Message{
-		{Role: "tool", ToolName: toolapi.BrowserInspect, Content: `{"result_id":"id","text":"pending page"}`, TransientObservation: true},
+		{Role: "tool", ToolName: toolapi.BrowserInspect, Content: `{"next_cursor":"id","text":"pending page"}`, TransientObservation: true},
 		{Role: "assistant", Incomplete: true, Content: "partial"},
 	}}}
 	s.restoreObservationReads()
@@ -68,16 +69,38 @@ func TestBrowserPageUnacknowledgedOnIncompleteReply(t *testing.T) {
 
 func TestBrowserScreenshotDeliveredOnce(t *testing.T) {
 	images := []media.Image{{Data: []byte("pixels")}}
+	shot := modelapi.Message{Role: "tool", ToolName: "codemode", Content: "screenshot", Images: images}
+	run := codeExecution{paged: true, sources: []int64{7}}
+	run.projectResult(&shot, nil, "needs_model", nil)
 	s := &execution{context: contextState{messages: []modelapi.Message{
 		{Role: "user", Images: images},
 		{Role: "tool", ToolName: "view_image", Images: images},
-		{Role: "tool", ToolName: toolapi.BrowserInspect, Content: "screenshot", Images: images, TransientObservation: true},
+		shot,
 	}}}
 	s.acknowledgeObservations(len(s.context.messages))
-	if m := s.context.messages[2]; len(m.Images) != 0 || m.TransientObservation || m.Content != toolapi.ObservationRead {
+	if m := s.context.messages[2]; len(m.Images) != 0 || m.TransientObservation || m.Content != `{"read":true,"saved_outputs":["history.read('7').content"]}` {
 		t.Fatal("delivered browser screenshot still occupies model context")
 	}
 	if len(s.context.messages[0].Images) != 1 || len(s.context.messages[1].Images) != 1 {
 		t.Fatal("browser acknowledgement affected other vision inputs")
+	}
+}
+
+func TestSelectedFindingsSurviveFollowupCalls(t *testing.T) {
+	g := &generator{replies: []string{
+		codeCall(`const page=await tools.browser({action:"text"}); return page.content?.split(" ")[0]`),
+		codeCall(`const page=await tools.browser({action:"text"}); console.log(page.content)`),
+		codeCall(`await tools.browser({action:"close"})`),
+		"done",
+	}}
+	e := &executor{outcomes: []toolapi.Result{{Content: []byte(`{"content":"north ignored"}`)}, {Content: []byte(`{"content":"south"}`)}, {Content: []byte(`{}`)}}}
+	r := fixture(g, e, &journal{})
+	r.Tools = pageTools{e}
+	if _, err := r.Run(t.Context(), "compare", emit); err != nil {
+		t.Fatal(err)
+	}
+	last := g.requests[len(g.requests)-1].Messages
+	if !containsPage(last, "north") || !containsPage(last, "south") || containsPage(last, "ignored") {
+		t.Fatal("lost selected evidence or repeated raw content")
 	}
 }

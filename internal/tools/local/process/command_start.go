@@ -12,11 +12,13 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/tools/searchbin"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
 // Command holds launch inputs. Only the command text and directory enter job state.
 type Command struct {
+	Search                 bool
 	Directory, Text, Stdin string
 	Env                    []string
 }
@@ -60,7 +62,11 @@ func (r *Registry) register(ctx context.Context, command Command, identity CallI
 	if waitStart {
 		j.launched = make(chan struct{})
 	}
-	j.stdout.directory, j.stderr.directory = r.CaptureDirectory, r.CaptureDirectory
+	j.stdout = &cappedOutput{directory: r.CaptureDirectory}
+	j.stderr = &cappedOutput{directory: r.CaptureDirectory}
+	if r.Services != nil {
+		j.keep = make(chan handoff)
+	}
 	if r.jobs == nil {
 		r.jobs = make(map[string]*job)
 	}
@@ -89,11 +95,21 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 		close(j.done)
 		r.notify()
 	}()
-	workspaceRelease, workspaceErr := workspacegate.Acquire(ctx)
-	if workspaceErr == nil {
-		defer workspaceRelease()
+	var err error
+	if command.Search {
+		var releaseSearch func()
+		releaseSearch, err = searchbin.Acquire(ctx)
+		if err == nil {
+			defer releaseSearch()
+		}
 	}
-	var err error = workspaceErr
+	if err == nil {
+		var workspaceRelease func()
+		workspaceRelease, err = workspacegate.Acquire(ctx)
+		if err == nil {
+			defer workspaceRelease()
+		}
+	}
 	if err == nil && admit != nil {
 		err = faults.Guard(func() error {
 			var cause error
@@ -105,8 +121,19 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 		err = ctx.Err()
 	}
 	var pending startedCommand
+	var service *service
+	commandCtx := ctx
 	if err == nil {
-		pending, err = start(ctx, command, &j.stdout, &j.stderr)
+		if j.keep != nil {
+			commandCtx, service = newService(ctx)
+		}
+		if err = ctx.Err(); err == nil {
+			pending, err = start(commandCtx, command, j.stdout, j.stderr)
+		}
+		if err != nil && service != nil {
+			service.unlink()
+			service.cancel(err)
+		}
 	}
 	if err != nil {
 		output := Output{Status: diagcatalog.ExecutionFailed, ExitCode: -1}
@@ -135,6 +162,12 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 	j.state.Status = "running"
 	j.mu.Unlock()
 	launched()
+	if service != nil {
+		if r.transfer(ctx, commandCtx, j, service, pending.wait) {
+			return
+		}
+		pending.wait = func() error { return service.err }
+	}
 	r.finish(ctx, id, j, pending, save)
 }
 

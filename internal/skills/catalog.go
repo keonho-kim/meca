@@ -1,6 +1,6 @@
 // Purpose: Discover bounded skill metadata in deterministic source-priority order.
 // Pattern: Bounded discovery with snapshot-bound pagination.
-// Usage: Model previews, list_skills, !skills and name lookup use this reader.
+// Usage: Model previews, search_skills, !skills and name lookup use this reader.
 // Related: internal/skills/reader.go, internal/skills/files.go.
 package skills
 

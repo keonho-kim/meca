@@ -6,6 +6,7 @@ package textedit
 
 import (
 	"bytes"
+	"github.com/keonho-kim/meca/internal/redaction"
 	"strings"
 	"unicode/utf8"
 
@@ -15,7 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/local/textformat"
 )
 
-func Replace(path string, current []byte, oldText, newText string) ([]byte, []tool.LineChange, error) {
+func Replace(path string, current []byte, oldText, newText string, mask func(string, int, int) (string, error)) ([]byte, []tool.LineChange, error) {
 	if oldText == "" || !utf8.ValidString(oldText) || !utf8.ValidString(newText) {
 		return nil, nil, faults.Errorf(diagcatalog.TexteditOldTextMustBeNonemptyAndBoth)
 	}
@@ -26,7 +27,7 @@ func Replace(path string, current []byte, oldText, newText string) ([]byte, []to
 		if line, _, ok := strings.Cut(oldText, "\n"); ok && len(line) > 0 {
 			anchor := []byte(line + "\n")
 			if i := bytes.Index(current, anchor); i >= 0 && (i == 0 || current[i-1] == '\n') && !bytes.Contains(current[i+len(anchor):], anchor) {
-				next = diagcatalog.Text(diagcatalog.EditFirstLine, 1+bytes.Count(current[:i], []byte("\n"))) + " " + next
+				next = diagcatalog.Text(diagcatalog.EditFirstLine, 1+bytes.Count(current[:i], []byte("\n"))) + " " + next + contextAt(current, i, mask)
 			}
 		}
 		return nil, nil, &faults.Failure{Code: diagcatalog.TextNotFound, Detail: diagcatalog.Text(diagcatalog.EditFailure, path, diagcatalog.Text(diagcatalog.TexteditOldTextDoesNotOccurInThe)), Next: next}
@@ -36,7 +37,7 @@ func Replace(path string, current []byte, oldText, newText string) ([]byte, []to
 		second := start + 1 + next
 		firstLine := 1 + bytes.Count(current[:start], []byte("\n"))
 		secondLine := firstLine + bytes.Count(current[start:second], []byte("\n"))
-		return nil, nil, &faults.Failure{Code: diagcatalog.AmbiguousText, Detail: diagcatalog.Text(diagcatalog.EditFailure, path, diagcatalog.Text(diagcatalog.TexteditOldTextOccursMoreThanOnce, firstLine, secondLine)), Next: diagcatalog.Text(diagcatalog.TexteditIncludeEnoughUnchangedSurroundingSourceToIdentify)}
+		return nil, nil, &faults.Failure{Code: diagcatalog.AmbiguousText, Detail: diagcatalog.Text(diagcatalog.EditFailure, path, diagcatalog.Text(diagcatalog.TexteditOldTextOccursMoreThanOnce, firstLine, secondLine)), Next: diagcatalog.Text(diagcatalog.TexteditIncludeEnoughUnchangedSurroundingSourceToIdentify) + contextAt(current, start, mask) + contextAt(current, second, mask)}
 	}
 	text := newText
 
@@ -56,7 +57,7 @@ func Replace(path string, current []byte, oldText, newText string) ([]byte, []to
 	out = append(out, current[:start]...)
 	out = append(out, text...)
 	out = append(out, current[end:]...)
-	after, err := textformat.Preserve(current, out, "preserve")
+	after, err := textformat.Preserve(current, out)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -74,4 +75,25 @@ func Replace(path string, current []byte, oldText, newText string) ([]byte, []to
 		span.NewStartLine, span.NewEndLine = 0, 0
 	}
 	return after, []tool.LineChange{span}, nil
+}
+
+// Keep a bounded lookaround so a secret spanning either excerpt edge is masked.
+func contextAt(source []byte, at int, mask func(string, int, int) (string, error)) string {
+	if mask == nil {
+		return ""
+	}
+	start, end := max(0, at-80), min(len(source), at+80)
+	for start < at && !utf8.RuneStart(source[start]) {
+		start++
+	}
+	for end < len(source) && !utf8.RuneStart(source[end]) {
+		end++
+	}
+	base := max(0, start-redaction.MaxCredentialBytes)
+	window := source[base:min(len(source), end+redaction.MaxCredentialBytes)]
+	excerpt, err := mask(string(window), start-base, end-base)
+	if err != nil || !utf8.ValidString(excerpt) {
+		return ""
+	}
+	return "\n" + diagcatalog.Text(diagcatalog.EditContext, excerpt)
 }

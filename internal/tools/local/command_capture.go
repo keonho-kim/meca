@@ -10,7 +10,6 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
-
 	"io"
 	"os"
 	"syscall"
@@ -19,51 +18,51 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 
-	// CommandCapture does not create another full-output file beside the readable logs.
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func (e *Executor) CommandCapture(ctx context.Context, id string) (json.RawMessage, error) {
+// CommandCapture streams existing logs to the journal before acknowledgement.
+func (e *Executor) CommandCapture(ctx context.Context, id string, dst io.Writer) error {
 	if _, err := e.commands.Done(id); err != nil {
-		return nil, nil
+		return nil
 	}
 	result, err := e.readCommandResult(id)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var output process.Output
 	if err = json.Unmarshal(result.Content, &output); err != nil {
-		return nil, err
+		return err
 	}
 	if output.StdoutPath == "" && output.StderrPath == "" {
-		return nil, nil
+		return nil
 	}
 	if output.StdoutCapturedBytes < 0 || output.StderrCapturedBytes < 0 || output.StdoutCapturedBytes > maxArtifactBytes || output.StderrCapturedBytes > maxArtifactBytes {
-		return nil, faults.Errorf(diagcatalog.LocalInvalidCapturedLogSize)
+		return faults.Errorf(diagcatalog.LocalInvalidCapturedLogSize)
 	}
 	size := int64(output.StdoutCapturedBytes) + int64(output.StderrCapturedBytes)
 	release, err := e.commands.ProjectionBudget().Acquire(ctx, size)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	c := e.liveOutputs.command(id)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.captureRelease != nil {
 		release()
-		return nil, faults.Errorf(diagcatalog.LocalCommandOutputIsAlreadyBorrowedForCommit)
+		return faults.Errorf(diagcatalog.LocalCommandOutputIsAlreadyBorrowedForCommit)
 	}
-	body, err := captureJSON(ctx, output)
+	err = captureJSON(ctx, output, dst)
 	if err != nil {
 		release()
-		return nil, err
+		return err
 	}
 	c.captureRelease = release
-	return body, nil
+	return nil
 }
 
 // Encode directly into the journal value. Neither channel needs a full intermediate string.
-func captureJSON(ctx context.Context, out process.Output) ([]byte, error) {
+func captureJSON(ctx context.Context, out process.Output, dst io.Writer) error {
 	paths := [2]string{out.StdoutPath, out.StderrPath}
 	out.StdoutPath, out.StderrPath = "", ""
 	texts := [2]string{out.Stdout, out.Stderr}
@@ -74,59 +73,66 @@ func captureJSON(ctx context.Context, out process.Output) ([]byte, error) {
 		Stderr string `json:"Stderr,omitempty"`
 	}{Output: out})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	size := out.StdoutCapturedBytes + out.StderrCapturedBytes
-	b := make([]byte, 0, len(meta)+size+size/16+64)
-	b = append(b, meta[:len(meta)-1]...)
+	if _, err = dst.Write(meta[:len(meta)-1]); err != nil {
+		return err
+	}
 	for i, key := range []string{`,"Stdout":`, `,"Stderr":`} {
-		b = append(b, key...)
+		if _, err = io.WriteString(dst, key); err != nil {
+			return err
+		}
 		if paths[i] == "" {
-			b, _ = jsontext.AppendQuote(b, texts[i])
+			part, _ := jsontext.AppendQuote(nil, texts[i])
+			if _, err = dst.Write(part); err != nil {
+				return err
+			}
 			continue
 		}
 		expected := out.StdoutCapturedBytes
 		if i == 1 {
 			expected = out.StderrCapturedBytes
 		}
-		b, err = appendCapture(ctx, b, paths[i], expected)
-		if err != nil {
-			return nil, err
+		if err = appendCapture(ctx, dst, paths[i], expected); err != nil {
+			return err
 		}
 	}
-	return append(b, '}'), nil
+	_, err = io.WriteString(dst, "}")
+	return err
 }
 
-func appendCapture(ctx context.Context, b []byte, path string, expected int) (result []byte, err error) {
+func appendCapture(ctx context.Context, dst io.Writer, path string, expected int) (err error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	if expected < 0 || expected > maxArtifactBytes {
-		return nil, faults.Errorf(diagcatalog.LocalInvalidCapturedLogSize)
+		return faults.Errorf(diagcatalog.LocalInvalidCapturedLogSize)
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !info.Mode().IsRegular() || info.Size() != int64(expected) {
-		return nil, faults.Errorf(diagcatalog.LocalCapturedLogChangedBeforeItsDurableRecord)
+		return faults.Errorf(diagcatalog.LocalCapturedLogChangedBeforeItsDurableRecord)
 	}
-	b = append(b, '"')
+	if _, err = dst.Write([]byte{'"'}); err != nil {
+		return err
+	}
 	buffer := make([]byte, 64<<10)
 	var quoted []byte
 	left, carry := expected, 0
 	for left > 0 {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
 		n, err := io.ReadFull(file, buffer[carry:carry+min(len(buffer)-carry, left)])
 		if err != nil {
-			return nil, errors.Join(err, faults.Errorf(diagcatalog.LocalCapturedLogChangedWhileReading))
+			return errors.Join(err, faults.Errorf(diagcatalog.LocalCapturedLogChangedWhileReading))
 		}
 		left -= n
 		total := carry + n
@@ -142,16 +148,20 @@ func appendCapture(ctx context.Context, b []byte, path string, expected int) (re
 		}
 		// AppendQuote preserves the existing replacement policy for malformed UTF-8.
 		quoted, _ = jsontext.AppendQuote(quoted[:0], buffer[:end])
-		b = append(b, quoted[1:len(quoted)-1]...)
+		if _, err = dst.Write(quoted[1 : len(quoted)-1]); err != nil {
+			return err
+		}
 		carry = copy(buffer, buffer[end:total])
 	}
 	after, err := os.Lstat(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !os.SameFile(info, after) || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
-		return nil, faults.Errorf(diagcatalog.LocalCapturedLogChangedWhileReading)
+		return faults.Errorf(diagcatalog.LocalCapturedLogChangedWhileReading)
 	}
-	b = append(b, '"')
-	return b, ctx.Err()
+	if _, err = dst.Write([]byte{'"'}); err != nil {
+		return err
+	}
+	return ctx.Err()
 }

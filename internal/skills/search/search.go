@@ -1,139 +1,66 @@
-// Purpose: Search current installed engineering references without executing installed code.
-// Pattern: Read-only filesystem traversal under a pinned skill root.
-// Usage: The develop command and optional load_skill topic lookup call Find.
-// Related: internal/skills/search/query.go, internal/skills/search/markdown.go, internal/skills/search/ranking.go.
+// Purpose: Rank current skill documents by the strongest matching field for each term.
+// Pattern: Streaming top-five selection with stable tie breaking.
+// Usage: Readers add one guide at a time and discard Query after Results.
+// Related: internal/skills/search/query.go, internal/skills/search/markdown.go.
 package search
 
 import (
-	"context"
-	"errors"
-	"io/fs"
-	"os"
+	"cmp"
 	"slices"
 	"strings"
-	"syscall"
 )
 
-var names = []string{"architecture", "backend", "frontend", "design"}
-
-func Supports(skill string) bool { return slices.Contains(names, skill) }
-
-// Find reads the installed dictionary and current files on every invocation.
-func Find(ctx context.Context, home, skill, keywords string) ([]Match, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if skill != "" && !Supports(skill) {
-		return nil, fs.ErrInvalid
-	}
-	account, err := os.OpenRoot(home)
-	if err != nil {
-		return nil, err
-	}
-	defer account.Close()
-	root, err := subdir(account, ".meca/skills")
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	scripts, err := subdir(root, "architecture/scripts")
-	if err != nil {
-		return nil, err
-	}
-	defer scripts.Close()
-	dict, err := regular(scripts, "terms.txt")
-	if err != nil {
-		return nil, err
-	}
-	q, err := parse(dict, keywords)
-	if err = errors.Join(err, dict.Close()); err != nil {
-		return nil, err
-	}
-	if len(q.terms) == 0 {
-		return nil, nil
-	}
-	var best results
-	buf := make([]byte, 16<<10)
-	found := false
-	for _, name := range names {
-		if skill != "" && skill != name {
-			continue
-		}
-		refs, err := subdir(root, name+"/references")
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		found = true
-		err = fs.WalkDir(refs.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if err = ctx.Err(); err != nil {
-				return err
-			}
-			if !entry.Type().IsRegular() || !strings.HasSuffix(path, ".md") || strings.ContainsAny(path, "\n\r\t") {
-				return nil
-			}
-			f, err := regular(refs, path)
-			if err != nil {
-				return err
-			}
-			match, err := q.scan(ctx, f, name, "references/"+path, buf)
-			if err = errors.Join(err, f.Close()); err != nil {
-				return &fs.PathError{Op: "scan", Path: path, Err: err}
-			}
-			best.add(match)
-			return nil
-		})
-		if err = errors.Join(err, refs.Close()); err != nil {
-			return nil, err
-		}
-	}
-	if !found {
-		return nil, fs.ErrNotExist
-	}
-	return best, ctx.Err()
+type Match struct {
+	ManualOnly bool   `json:"manual_only,omitempty"`
+	ID         string `json:"id"`
+	Path       string `json:"path"`
+	Title      string `json:"title"`
+	Excerpt    string `json:"excerpt"`
 }
 
-func subdir(root *os.Root, path string) (*os.Root, error) {
-	if !fs.ValidPath(path) {
-		return nil, fs.ErrInvalid
-	}
-	var item string
-	for part := range strings.SplitSeq(path, "/") {
-		if item != "" {
-			item += "/"
-		}
-		item += part
-		info, err := root.Lstat(item)
-		if err != nil {
-			return nil, err
-		}
-		if !info.IsDir() {
-			return nil, fs.ErrNotExist
-		}
-	}
-	return root.OpenRoot(path)
+const resultLimit = 5
+
+type candidate struct {
+	match Match
+	score int
 }
 
-func regular(root *os.Root, path string) (*os.File, error) {
-	before, err := root.Lstat(path)
-	if err != nil {
-		return nil, err
+type Query struct {
+	terms []term
+	hits  []field
+	best  []candidate
+}
+
+func (q *Query) Add(id, path, description, text string) {
+	clear(q.hits)
+	m := Match{ID: id, Path: path}
+	q.scan(&m, description, text)
+	score := 0
+	for _, f := range q.hits {
+		if f == missing {
+			return
+		}
+		score += int(f)
 	}
-	if !before.Mode().IsRegular() {
-		return nil, fs.ErrInvalid
+	c := candidate{m, score}
+	at, _ := slices.BinarySearchFunc(q.best, c, func(a, b candidate) int {
+		return cmp.Or(cmp.Compare(b.score, a.score), strings.Compare(a.match.ID, b.match.ID), strings.Compare(a.match.Path, b.match.Path))
+	})
+	if at >= resultLimit {
+		return
 	}
-	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
+	c.match.Title = strings.Clone(clipped(m.Title))
+	c.match.Excerpt = strings.Clone(clipped(m.Excerpt))
+	if len(q.best) == resultLimit {
+		q.best = q.best[:resultLimit-1]
 	}
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(before, actual) {
-		return nil, errors.Join(fs.ErrInvalid, err, f.Close())
+	q.best = slices.Insert(q.best, at, c)
+}
+
+func (q *Query) Results() []Match {
+	out := make([]Match, len(q.best))
+	for i, c := range q.best {
+		out[i] = c.match
 	}
-	return f, nil
+	return out
 }

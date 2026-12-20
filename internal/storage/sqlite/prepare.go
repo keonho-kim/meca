@@ -7,7 +7,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-
 	"unsafe"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -23,6 +22,7 @@ type payloadLookup interface {
 
 type preparedRecord struct {
 	source                 runrecord.Entry
+	streamText             bool
 	body, refs, display    []byte
 	referenceSlots         map[string]string
 	size, memoryBytes      int
@@ -33,12 +33,17 @@ type preparedRecord struct {
 }
 
 type journalEncoder struct {
-	store      *Store
-	ctx        context.Context
-	lookup     payloadLookup
-	payloads   map[string]*preparedPayload
-	referenced []*preparedPayload
-	retained   int
+	store       *Store
+	ctx         context.Context
+	lookup      payloadLookup
+	payloads    map[string]*preparedPayload
+	referenced  []*preparedPayload
+	retained    int
+	stage       *blockStage
+	lastText    string
+	lastPayload *preparedPayload
+	lastSize    int
+	lastQuoted  bool
 }
 
 func checkJournal(ctx context.Context, records []runrecord.Entry) error {
@@ -51,7 +56,7 @@ func checkJournal(ctx context.Context, records []runrecord.Entry) error {
 			if err := entry.Message.Check(); err != nil {
 				return err
 			}
-		case entry.Event != nil && entry.Message == nil:
+		case entry.Event != nil && entry.Message == nil && entry.MessageReceipt == nil:
 			if err := entry.Event.Check(); err != nil {
 				return err
 			}
@@ -62,8 +67,8 @@ func checkJournal(ctx context.Context, records []runrecord.Entry) error {
 	return ctx.Err()
 }
 
-func (s *Store) prepareJournal(ctx context.Context, records []runrecord.Entry) ([]preparedRecord, error) {
-	encoder := journalEncoder{store: s, ctx: ctx, lookup: s.db}
+func (s *Store) prepareJournal(ctx context.Context, records []runrecord.Entry, stage *blockStage) ([]preparedRecord, error) {
+	encoder := journalEncoder{store: s, ctx: ctx, lookup: s.db, stage: stage}
 	entryBytes := int(unsafe.Sizeof(preparedRecord{}))
 	prepared := make([]preparedRecord, 0, min(len(records), 32))
 	encoder.retained = cap(prepared) * entryBytes

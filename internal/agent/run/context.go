@@ -6,12 +6,14 @@ package run
 
 import (
 	"context"
+	"strings"
 	"unicode/utf8"
 
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 )
 
 func excerpt(text string, limit int) string {
@@ -36,18 +38,30 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	request := parameters.Apply(modelapi.Request{ModelID: s.runner.Model, Thinking: s.runner.Thinking, ReasoningEffort: s.runner.ReasoningEffort, Tools: []toolapi.Definition{s.context.codeDefinition}})
 	request = parameters.ApplyThinking(request, s.runner.ThinkingSupported)
 	if d := s.runner.Delegation; d != nil {
-		request.Tools = nil
-		if !d.Submitted() || d.Pending() || d.CanInvestigate() {
-			request.Tools = d.Definitions()
-			if d.CanInvestigate() {
-				request.Tools = append(request.Tools, s.context.codeDefinition)
-			}
+		request.Tools = d.Definitions()
+		if d.CanInvestigate() {
+			request.Tools = append(request.Tools, s.context.codeDefinition)
 		}
-		request.RequireTool = !d.Submitted()
 	}
 	observations := ""
 	if s.runner.ContextObservations != nil {
 		observations = s.runner.ContextObservations(s.context.messages)
+	}
+	if commands, ok := s.runner.Tools.(toolapi.CommandExecutor); ok && commands.HasCommands() {
+		var ids []string
+		for _, cmd := range commands.CommandActivity() {
+			if toolapi.CommandActive(cmd.Status) {
+				ids = append(ids, cmd.ID+" ("+cmd.Status+")")
+			}
+		}
+		if len(ids) > 0 {
+			active := strings.Join(ids, ", ")
+			if s.commandReview != "" {
+				observations += "\n" + diag.Text(diag.CommandReview, active, toolapi.CommandManagementHint)
+			} else {
+				observations += "\nOutstanding commands: " + active + ". Settle by ID before answering."
+			}
+		}
 	}
 	continuations, err := s.observationContinuations(ctx)
 	if err != nil {

@@ -6,6 +6,7 @@ package record
 
 import (
 	"encoding/json"
+	"io"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
@@ -16,9 +17,20 @@ import (
 
 const MaxChangePreviewBytes = 16 * 1024 * 1024
 
+// CodeStats belongs to the journal, independent of the selected model result.
+type CodeStats struct {
+	Status       string `json:"status"`
+	ReturnStatus string `json:"return_status,omitempty"`
+	Calls        int    `json:"tool_calls"`
+	Completed    int    `json:"completed_calls"`
+}
+
 type Event struct {
-	Activity     *ModelActivity `json:"-"`
-	Presentation string         `json:"presentation,omitempty"`
+	CodeStats       *CodeStats            `json:"code_stats,omitempty"`
+	History         *toolapi.HistoryUsage `json:"history,omitempty"`
+	PreparedCapture io.Closer             `json:"-"`
+	Activity        *ModelActivity        `json:"-"`
+	Presentation    string                `json:"presentation,omitempty"`
 	// HistorySequence is a committed public timeline receipt, never persisted again.
 	HistorySequence  int64                `json:"-"`
 	Skill            *SkillRead           `json:"skill,omitempty"`
@@ -63,7 +75,14 @@ type Entry struct {
 	Message *modelapi.Message
 	Event   *Event
 	// Receipt, when provided for an event, receives its reference after commit.
-	Receipt *EventReference
+	Receipt        *EventReference
+	MessageReceipt *MessageReference
+}
+
+// MessageReference identifies a committed text original by its immutable timeline position.
+type MessageReference struct {
+	Session  string
+	Sequence int64
 }
 
 // EventReference points to one committed original in the current or a private team session.

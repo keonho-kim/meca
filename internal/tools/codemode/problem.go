@@ -10,7 +10,6 @@ import (
 )
 
 type Problem struct {
-	Correction      string `json:"-"`
 	GeneratedLine   int    `json:"generated_line,omitempty"`
 	GeneratedColumn int    `json:"generated_column,omitempty"`
 	Phase           string `json:"phase"`

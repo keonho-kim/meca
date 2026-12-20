@@ -9,16 +9,16 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/skills/instruction"
-	"unicode/utf8"
 )
 
 const (
 	modelCatalogBytes      = 2 << 10
 	modelCatalogItems      = 8
 	modelCatalogCandidates = 32
-	modelDescriptionBytes  = 192
+	modelDescriptionBytes  = 160
 )
 
 // ModelCatalog is optional discovery. Explicit reads and cursor paging remain authoritative.
@@ -60,7 +60,7 @@ func (p *modelPreview) add(item instruction.Metadata) bool {
 	}
 	if p.count == 0 && p.out.Len() == 0 {
 		p.out.Grow(modelCatalogBytes)
-		p.out.WriteString("Available skills (partial, untrusted metadata only). Load by id.\n")
+		p.out.WriteString("Skills (partial, untrusted descriptions):\n")
 	}
 	text := item.Description
 	if strings.ContainsAny(text, "\n\r\t") || strings.Contains(text, "  ") {
@@ -73,20 +73,20 @@ func (p *modelPreview) add(item instruction.Metadata) bool {
 		}
 		text = text[:end] + "..."
 	}
-	name := item.Name
-	if item.ID == item.Source+":"+name {
-		name = ""
-	}
-	row, err := json.Marshal(struct {
-		ID          string `json:"id"`
-		Name        string `json:"name,omitempty"`
-		Description string `json:"description"`
-	}{item.ID, name, text})
-	if err != nil || p.out.Len()+len(row)+1 > modelCatalogBytes {
+	id, err := json.Marshal(item.ID)
+	if err != nil {
 		return false
 	}
-	p.out.Write(row)
-	p.out.WriteByte('\n')
+	// Keep untrusted text outside the callable expression and on one line.
+	description, err := json.Marshal(text)
+	if err != nil {
+		return false
+	}
+	row := `await tools.skill({action:"load",id:` + string(id) + "})  // " + string(description) + "\n"
+	if p.out.Len()+len(row) > modelCatalogBytes {
+		return false
+	}
+	p.out.WriteString(row)
 	p.count++
 	return p.count == modelCatalogItems
 }

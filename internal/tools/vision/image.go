@@ -14,6 +14,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 	"github.com/keonho-kim/meca/internal/skills"
+	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
 func Skill(ctx context.Context, gate chan struct{}, file *skills.ResourceFile, path string) (toolapi.Result, error) {
@@ -31,10 +32,7 @@ func Skill(ctx context.Context, gate chan struct{}, file *skills.ResourceFile, p
 	if err != nil {
 		return toolapi.Result{}, err
 	}
-	metadata, err := json.Marshal(struct {
-		MIME          string `json:"media_type"`
-		Width, Height int
-	}{image.MIME, image.Width, image.Height})
+	metadata, err := json.Marshal(instruction.ReferencePage{MediaType: image.MIME, Width: image.Width, Height: image.Height, Binary: true})
 	return toolapi.Result{Images: []media.Image{image}, Content: metadata, Summary: "Skill image read"}, err
 }
 

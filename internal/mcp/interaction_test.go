@@ -5,9 +5,12 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -45,4 +48,30 @@ func TestElicitCorrectedInput(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestProgressKeepsActiveToolAlive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := New("", "", nil)
+		ctx, stop := context.WithCancelCause(t.Context())
+		defer stop(context.Canceled)
+		c := &connection{}
+		r.live["test"] = c
+		r.mu.Lock()
+		clock := r.startClock(ctx, stop, c, true)
+		r.mu.Unlock()
+		for i := range 12 {
+			time.Sleep(time.Minute)
+			r.record("test", "progress", &sdk.ProgressNotificationParams{ProgressToken: clock.token, Progress: float64(i)})
+		}
+		if ctx.Err() != nil {
+			t.Fatal("active operation stopped", ctx.Err())
+		}
+		time.Sleep(time.Minute)
+		r.record("test", "progress", &sdk.ProgressNotificationParams{ProgressToken: "unrelated", Progress: 13})
+		time.Sleep(time.Minute)
+		if context.Cause(ctx) != context.DeadlineExceeded {
+			t.Fatal("silent operation still running")
+		}
+	})
 }

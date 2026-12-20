@@ -1,38 +1,32 @@
 # MECA — The Coding Agent
 
-The project lives at [keonho-kim/meca](https://github.com/keonho-kim/meca). The `meca` command and `~/.meca` state directory stay the same. For an existing HTTPS checkout, use `git remote set-url origin https://github.com/keonho-kim/meca.git`.
+MECA can recover earlier tool results after a conversation is compacted, keep a development server running while work continues, and search project and installed skills on demand.
 
-Swarm starts ready assignments while the parent is still generating a response. The parent can work on shared files, report partial results and assign follow-up work as children finish.
+## Upgrade
 
-## Installation
+Run `meca upgrade` to update the executable, bundled tools and configuration. Back up custom prompts and skills before upgrading. For a first installation, download and [verify the archive](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) for macOS ARM64 or Linux ARM64/AMD64 and run `./meca install`.
 
-**Existing users must reinstall MECA from the new archive.** Stop MECA and back up `~/.meca`, including any custom prompts and skills. Download and [verify](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) the archive for macOS ARM64 or Linux ARM64/AMD64. Extract it and run the following command from the extracted directory.
+- Requests no longer have a total elapsed-time or model-call limit. Provider charges can continue until completion or cancellation. Model inactivity detection, context budgets and operation safeguards still apply.
+- TypeScript, ripgrep and ast-grep ship in the executable. First use requires write and execute access under `~/.meca/runtime/`.
+- Review custom prompts and scripts for the [Code Mode calling conventions](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#calling-tools).
 
-```sh
-./meca install --migrate-sessions
-```
+## Reuse earlier results
 
-Keep at least 1 GiB free on the state filesystem. Installation refreshes bundled prompts and skills and migrates supported sessions. Use `meca upgrade` for subsequent releases.
+- Find prior operations in `history.list().items` and call `entry.read()` in the same script. Large results support paging. Compaction and previews can provide a direct lookup for an exact version.
+- Stored results remain local to the session and use the current credential mask. Check the live source for current state.
+- Search project, installed and shared Markdown guides with `meca develop`. Use keywords in the document language. The new engineering guide covers implementation, testing and performance.
 
-Each platform has one executable with the terminal, CLI, API and WebUI. Microsoft TypeScript 7 and QuickJS are included. First use requires write and execute access under `~/.meca/runtime/`.
+## Run and coordinate work
 
-## Coordinate Swarm work
+- Swarm can answer questions from existing context and delegate work that needs fresh inspection. Ready assignments start independently of parent inference. The parent can hand off completed assignments and continue work outside reserved directories.
+- Team peers coordinate shared checks and path ownership. Only Team reads report pending peer handoffs.
+- MCP progress renews the operation inactivity timer. Closing a client leaves accepted server tasks running.
+- Large transcripts and command output use bounded previews and on-demand restoration. Current memory reporting includes active TypeScript compiler processes.
 
-- Customize the parent in `~/.meca/prompts/swarm/system.md`. Each child uses its own Single or Team profile.
-- Give `delegate` a relative project `root` and a separate `scope` for each writer. MECA creates those directories. Child paths are relative to the assigned scope. Independent Single sessions can write in parallel. Overlapping directories wait for their current owner.
-- Use `after` for dependencies within a batch and `from` to hand off a finished assignment. New assignments default to Single. Objectives and reports have no separate Swarm length limit. Shared request and resource limits still apply.
-- The parent can edit common files outside reserved scopes. If a child has no scope, the parent waits for it before using Code Mode. Parent shell commands and external tools wait until all children settle.
+## Update custom scripts
 
-## Follow progress in the terminal and WebUI
+- Use `tools.read(path)`, `tools.list(path)`, `tools.write(path, content)` and `tools.edit(path, oldText, newText)`. Use one path per call and group independent operations with `Promise.all`. File changes return `{path, changed}`.
+- Use `tools.shell(command, {stdin, background})` with either option or just pass the command. Check a running process with `tools.command({action:"status", id})`. Stop temporary services and keep a service only on user request. Use `$MECA_SCRATCH` for temporary shell files.
+- Pass a URL string to `tools.web_fetch(url)`. Continue text results with `page.next()`. Use `tools.skill({action:"search", query})` for guidance and `catalog.describe("runtime")` for script APIs.
 
-- Each assignment has one activity row that updates in place. The parent and children show their own streamed response sizes when available. A quiet stream is flagged after 30 seconds.
-- Turn off **Fold thinking** with **Ctrl+G** to see the parent's reasoning as it arrives. Press **F2** to focus the board or return to chat.
-- Terminal `!config` and WebUI execution details separate model-slot wait time from request preparation. These intervals can overlap across calls. API clients can read `receivedBytes`, `modelWaitMillis` and `preparationMillis` in request statistics.
-
-## Update custom Code Mode calls
-
-- Use `tools.shell(command, stdin)` with an optional second string. Replace calls that pass an options object. Remove `reason` from shell and file operations. Use `"$MECA_SCRATCH"` for temporary shell files. MECA creates it on demand and removes it at the end of the run.
-- TypeScript reports related errors together before any tool runs. Inline callbacks on dynamic values such as `JSON.parse(text).map(item => item.name)` can omit parameter annotations. Tool arguments remain checked.
-- Successful large file changes can appear in model context as short receipts. The journal retains the original script. Check completed effects before retrying a runtime failure.
-
-[Swarm mode](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#swarm-mode) · [Code Mode](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md) · [Upgrade and recovery](https://github.com/keonho-kim/meca/blob/main/docs/cli.md#upgrade)
+[Usage](https://github.com/keonho-kim/meca/blob/main/docs/usage.md) · [Skills](https://github.com/keonho-kim/meca/blob/main/docs/skills.md) · [Upgrade and recovery](https://github.com/keonho-kim/meca/blob/main/docs/cli.md#upgrade)

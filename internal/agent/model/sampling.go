@@ -1,4 +1,4 @@
-// Purpose: Bind a tool's nested text generation to its active dispatcher and model budget.
+// Purpose: Bind a tool's nested text generation to its active dispatcher and model slot.
 // Pattern: Request-scoped channel rendezvous.
 // Usage: The MCP adapter requests samples only during an opted-in agent operation.
 // Related: internal/agent/run/code_dispatch.go, internal/mcp/sampling.go.

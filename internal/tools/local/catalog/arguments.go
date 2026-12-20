@@ -25,20 +25,16 @@ type Arguments struct {
 	Direction          string          `json:"direction"`
 	View               string          `json:"view"`
 	Selector           string          `json:"selector"`
-	ResultID           string          `json:"result_id"`
 	Width              int             `json:"width"`
 	Height             int             `json:"height"`
 	Pixels             int             `json:"pixels"`
 	Depth              int             `json:"depth"`
-	Revision           string          `json:"revision"`
 	SkillID            string          `json:"id"`
-	Topic              string          `json:"topic"`
+	Query              string          `json:"query"`
 	Cursor             string          `json:"cursor"`
-	Offset             *int            `json:"offset,omitempty"`
 	Limit              *int            `json:"limit,omitempty"`
 	CommandID          string          `json:"command_id"`
 	WaitSeconds        *int            `json:"wait_seconds,omitempty"`
-	FormatPolicy       string          `json:"format_policy,omitempty"`
 
 	Path    string `json:"path"`
 	Content string `json:"content"`
@@ -102,8 +98,6 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.View = value.(string)
 		case "selector":
 			input.Selector = value.(string)
-		case "result_id":
-			input.ResultID = value.(string)
 		case "width":
 			input.Width = value.(int)
 		case "height":
@@ -112,8 +106,6 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.Pixels = value.(int)
 		case "depth":
 			input.Depth = value.(int)
-		case "revision":
-			input.Revision = value.(string)
 		case "skill":
 			selector := value.(string)
 			if isSkillPath(selector) {
@@ -123,13 +115,10 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			}
 		case "id":
 			input.SkillID = value.(string)
-		case "topic":
-			input.Topic = value.(string)
+		case "query":
+			input.Query = value.(string)
 		case "cursor":
 			input.Cursor = value.(string)
-		case "offset":
-			n := value.(int)
-			input.Offset = &n
 		case "limit":
 			n := value.(int)
 			input.Limit = &n
@@ -138,8 +127,6 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 		case "wait_seconds":
 			n := value.(int)
 			input.WaitSeconds = &n
-		case "format_policy":
-			input.FormatPolicy = value.(string)
 		case "path":
 			input.Path = value.(string)
 		case "content":
@@ -180,18 +167,19 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 		}
 	}
 	switch name {
+	case "search_skills":
+		if v["query"] != nil {
+			omit("cursor", "only for catalog pages")
+		}
 	case "read_file":
 		start, _ := v["start_line"].(int)
 		end, _ := v["end_line"].(int)
-		if v["offset"] != nil {
-			omit("start_line", "omit when using offset")
+		if v["cursor"] != nil {
+			omit("start_line", "omit when continuing a page")
+			omit("end_line", "omit when continuing a page")
 		}
 		if end > 0 && end < start {
 			issues.Add("end_line", "at or after start_line", "before start_line")
-		}
-	case "load_skill":
-		if skill, ok := v["skill"].(string); ok && isSkillPath(skill) {
-			omit("topic", "omit when loading a path")
 		}
 	case "mcp":
 		if v["action"] == "list" {
@@ -204,9 +192,16 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 			}
 		}
 	case toolapi.BrowserAction:
+		if v["action"] != "open" {
+			omit("path", "only for open")
+		}
 		switch v["action"] {
 		case "open":
-			require("url", "an HTTP(S) URL")
+			if _, local := v["path"]; local {
+				omit("url", "choose path or url")
+			} else {
+				require("url", "an HTTP(S) URL or a project HTML file via path")
+			}
 		case "press":
 			require("value", "a keyboard key")
 		case "scroll":
@@ -221,19 +216,15 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 			require("height", "a viewport height")
 		}
 	case toolapi.WebFetch, toolapi.BrowserInspect:
-		_, hasID := v["result_id"]
-		_, hasOffset := v["offset"]
-		_, hasRevision := v["revision"]
-		if hasID || hasOffset || hasRevision {
-			omit("url", "omit on continuation")
-			omit("view", "omit on continuation")
-			require("result_id", "the page result ID")
-			require("revision", "the page revision")
-			require("offset", "the returned next_offset")
+		if v["cursor"] != nil {
+			omit("url", "omit when continuing a page")
+			omit("view", "omit when continuing a page")
+			omit("selector", "omit when continuing a page")
+			omit("depth", "omit when continuing a page")
 		} else if name == toolapi.WebFetch {
-			require("url", "a URL or a continuation with result_id")
+			require("url", "a URL or a cursor")
 		} else {
-			require("view", "an inspection view or a continuation with result_id")
+			require("view", "an inspection view or a cursor")
 		}
 	}
 	return issues

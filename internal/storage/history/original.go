@@ -28,6 +28,10 @@ type OriginalSource struct {
 
 // Close returns the original's read lease. Stream callbacks remain provisional until success.
 type Original struct {
+	// ReadAt verifies each requested block against Index. A caller must first
+	// verify the complete stream with this same index before selecting ranges.
+	Index  [32]byte
+	ReadAt func(context.Context, []byte, int64) (int, error)
 	JSON   bool
 	Stream func(context.Context, func([]byte) error) error
 	Close  func() error

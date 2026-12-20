@@ -6,7 +6,6 @@ package run
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
@@ -27,12 +26,17 @@ func contextMessageBytes(messages []modelapi.Message) int64 {
 }
 
 func (s *execution) reserveContext(bytes int64) error {
+	return s.reserveCopies(bytes, 2)
+}
+
+// History restoration also needs decode scratch. The decision owns its wire reservation.
+func (s *execution) reserveCopies(bytes, copies int64) error {
 	if s.context.contextMemory == nil {
 		return nil
 	}
-	// Account source values, sanitized projections and request serialization.
+	// Account source values and sanitized projections.
 	// This logical bound complements input/result budgets; it is not an OS quota.
-	size := 3 * (bytes + s.contextBaseBytes() + s.context.catalogBytes)
+	size := copies * (bytes + s.contextBaseBytes() + s.context.catalogBytes)
 	if size == s.context.reservedBytes {
 		return nil
 	}
@@ -41,7 +45,7 @@ func (s *execution) reserveContext(bytes int64) error {
 			return err
 		}
 		s.context.skillCatalog = ""
-		return s.reserveContext(bytes)
+		return s.reserveCopies(bytes, copies)
 	}
 	s.context.reservedBytes = size
 	return nil
@@ -72,7 +76,7 @@ func (s *execution) loadContext(ctx context.Context, through int64) error {
 	if err := s.reserveContext(0); err != nil {
 		return err
 	}
-	reserve := func(bytes int) error { return s.reserveContext(int64(bytes)) }
+	reserve := func(bytes int) error { return s.reserveCopies(int64(bytes), 3) }
 	messages, err := s.runner.Journal.ContextMessages(ctx, s.runner.Session, through, s.limits.MaxContextBytes, s.runner.ImageInput, reserve)
 	if err != nil {
 		return errors.Join(err, s.reserveContext(0))
@@ -105,20 +109,15 @@ func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
 // Drop only exact duplicates at the compaction boundary. Preserve both native
 // call/result pairs and the most recent full copy in the current model context.
 func (s *execution) dropDuplicateObservations() bool {
-	seen := make(map[[32]byte]int)
+	seen := make(map[string]struct{})
 	changed := false
 	for i := len(s.context.messages) - 1; i >= 0; i-- {
 		m := &s.context.messages[i]
-		if m.Role != "tool" || m.ToolName != "codemode" || len(m.Content) < 32<<10 || len(m.Images) != 0 || m.TransientObservation || !m.AcknowledgesInput {
+		if m.Role != "tool" || m.ToolName != "codemode" || len(m.Content) < inlineOutputBytes || len(m.Images) != 0 || m.TransientObservation || !m.AcknowledgesInput {
 			continue
 		}
-		digest := sha256.Sum256([]byte(m.Content))
-		later, found := seen[digest]
-		if !found {
-			seen[digest] = i
-			continue
-		}
-		if m.Content != s.context.messages[later].Content {
+		if _, found := seen[m.Content]; !found {
+			seen[m.Content] = struct{}{}
 			continue
 		}
 		s.context.historyBytes -= int64(m.ContextBytes())

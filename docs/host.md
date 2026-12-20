@@ -75,6 +75,8 @@ The following example requires a separate app catalog that provides a canvas too
 
 ## Private calls and payloads
 
+A call includes `deadline` only when the caller supplies one. Without a deadline, keep the call active until completion or cancellation. Honor `cancel` even when a deadline is present.
+
 Payloads are UTF-8 JSON. The [registry](../internal/host/contracts.go), [model adapter](../internal/provider/external/) and [tool adapter](../internal/tools/external/) define their contents. Preserve the exact field names in each contract.
 
 | Kind | Input | Terminal result |

@@ -9,7 +9,6 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/identity"
-	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -23,36 +22,33 @@ func (r *Room) reserve(member identity.Member, ticket *invitationReservation) *p
 		live.invited = ticket.work
 		live.invitationID = ticket.id
 		live.inviteStarted = ticket.started
-		live.firstCallReserved = true
 	}
 	r.active[member.ID] = live
 	r.invalidateWorkLocked()
 	r.mu.Unlock()
 	return live
 }
-func (r *Room) launch(live *participant, firstItem int) error {
+func (r *Room) launch(live *participant) error {
 	member := live.member
 	if err := r.notice(member.ID, "joined"); err != nil {
 		r.mu.Lock()
 		delete(r.active, member.ID)
-		r.releaseFirstCallLocked(live)
 		r.invalidateWorkLocked()
 		r.mu.Unlock()
 		return err
 	}
 	r.workers.Add(1)
-	go r.worker(live, firstItem)
+	go r.worker(live)
 	return nil
 }
-func (r *Room) worker(live *participant, firstItem int) {
+func (r *Room) worker(live *participant) {
 	defer r.workers.Done()
-	peer := &Peer{ID: live.member.ID, room: r, FirstItem: firstItem}
+	peer := &Peer{ID: live.member.ID, room: r}
 	defer func() {
 		r.memberMu.Lock()
 		r.mu.Lock()
 		live.closed = true
 		r.settleLocked(live, "failed")
-		r.releaseFirstCallLocked(live)
 		r.work.Release(peer.ID)
 		r.invalidateWorkLocked()
 		if r.active[peer.ID] == live {
@@ -70,11 +66,6 @@ func (r *Room) worker(live *participant, firstItem int) {
 	input := r.input
 	r.mu.Unlock()
 	result, err := r.options.Execute(r.ctx, live.member, input, peer)
-	if result.End.Status == work.Exhausted {
-		r.mu.Lock()
-		r.budgetExhausted = true
-		r.mu.Unlock()
-	}
 	if err == nil && result.Status != "" && result.Status != "answered" {
 		err = faults.Errorf(diagcatalog.TeamPeerStopped, result.End.Reason)
 	}

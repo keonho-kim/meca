@@ -11,11 +11,13 @@ import (
 	"strings"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/searchbin"
 )
 
 type commandOperation struct {
 	operation
 	environment []string
+	search      bool
 	admit       func(context.Context) (func(), error)
 }
 
@@ -30,6 +32,11 @@ func (op *commandOperation) Execute(ctx context.Context) (toolapi.Result, error)
 		}
 		op.environment = append(op.environment, "MECA_SCRATCH="+dir)
 	}
+	env, search, err := searchbin.Shell(ctx, op.executor.home, op.input.Command, op.input.Stdin, op.environment)
+	if err != nil {
+		return toolapi.Result{}, err
+	}
+	op.environment, op.search = env, search
 	return op.command(ctx)
 }
 func (op *commandOperation) admitCommand(ctx context.Context) (func(), error) {

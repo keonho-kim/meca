@@ -9,6 +9,9 @@ import (
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/processmemory"
 )
 
 type requestPreparer interface {
@@ -16,43 +19,56 @@ type requestPreparer interface {
 }
 
 type decisionRequest struct {
+	wire                                 *processmemory.ContextLease
 	request                              modelapi.Request
 	prepared                             modelapi.PreparedGeneration
 	commandRevision, instructionRevision uint64
 	supplied                             int
 }
 
-func (s *execution) prepareAgentRequest(ctx context.Context, tail *textContinuation) (decisionRequest, error) {
+func (s *execution) prepareAgentRequest(ctx context.Context, tail *textContinuation, d *decisionRequest) error {
 	if err := s.restoreHistory(ctx); err != nil {
-		return decisionRequest{}, err
+		return err
 	}
 	if s.runner.BeforeDecision != nil {
 		s.runner.BeforeDecision()
 	}
+	return s.prepareProjection(ctx, tail, d)
+}
+
+func (s *execution) prepareProjection(ctx context.Context, tail *textContinuation, d *decisionRequest) error {
 	request, err := s.request(ctx)
 	if err != nil {
-		return decisionRequest{}, err
+		return err
 	}
 	if tail != nil {
 		if err := tail.prepare(s, &request); err != nil {
-			return decisionRequest{}, err
+			return err
 		}
 	}
 	request.IdleTimeout = s.modelIdleTimeout()
-	decision := decisionRequest{
+	*d = decisionRequest{
 		request: request, supplied: len(s.context.messages), commandRevision: s.commandRevision,
 		instructionRevision: s.instructionRevision,
 	}
+	d.wire = processmemory.NewContextLease()
+	if err = d.wire.Resize(contextMessageBytes(request.Messages) + s.context.catalogBytes); err != nil {
+		d.close()
+		if s.context.skillCatalog != "" {
+			s.context.skillCatalog = ""
+			return s.prepareProjection(ctx, tail, d)
+		}
+		return err
+	}
 	if provider, ok := s.runner.Generator.(requestPreparer); ok {
-		prepareCtx, cancel := context.WithDeadline(ctx, s.usage.deadline)
-		defer cancel()
-		err = s.observeModelIO(prepareCtx, func(ctx context.Context, _ func(modelapi.Event) error) error {
+
+		err = s.observeModelIO(ctx, func(ctx context.Context, _ func(modelapi.Event) error) error {
 			prepared, err := provider.Prepare(ctx, request)
-			decision.prepared = prepared
+			d.prepared = prepared
 			return err
 		}, nil)
 	}
-	return decision, err
+	return err
 }
 
 func (s *execution) modelIdleTimeout() time.Duration {
@@ -75,4 +91,53 @@ func (s *execution) preparedCurrent(ctx context.Context, decision decisionReques
 	return decision.commandRevision == s.commandRevision &&
 		decision.instructionRevision == s.instructionRevision &&
 		decision.supplied == len(s.context.messages), nil
+}
+
+// Leave only decision metadata used by recovery, steering and tool validation.
+func (d *decisionRequest) close() {
+	d.prepared.Send = nil
+	d.request.Messages = nil
+	if d.wire != nil {
+		d.wire.Close()
+		d.wire = nil
+	}
+}
+
+func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft *replyDraft, retry *decisionRecovery) (reply modelapi.Response, again bool, err error) {
+	if err = s.acquireModel(ctx); err != nil {
+		return
+	}
+	release := func() { d.close(); s.releaseModel() }
+	defer release()
+	started := time.Now()
+	err = s.prepareAgentRequest(ctx, draft.continuation, d)
+	s.statistics.AddTiming(0, time.Since(started))
+	if err == nil {
+		current, cause := s.preparedCurrent(ctx, *d)
+		if cause != nil || !current || s.dropOptionalCatalog(d.prepared.Budget) {
+			return reply, true, cause
+		}
+		if !retry.compacted {
+			err = s.compactMemory(ctx, d.prepared.Budget, nil, func() { retry.compacted = true; release() })
+			if err != nil || retry.compacted {
+				return reply, true, err
+			}
+		}
+		if tail := draft.continuation; tail != nil {
+			if !tail.fits(d.prepared.Budget, s.instructionRevision) {
+				return reply, false, tail.cause
+			}
+			if err = s.emit(runrecord.Event{Kind: "retry", Text: diagcatalog.Text(diagcatalog.RunContinueAnswer)}); err != nil {
+				return
+			}
+		}
+		reply, err = s.askResponse(ctx, d.request, d.prepared.Send, draft)
+		retry.compacted = false
+	}
+	if err != nil {
+		release()
+		return reply, true, s.recoverDecision(ctx, d, draft, retry, err)
+	}
+	*retry = decisionRecovery{}
+	return reply, false, nil
 }

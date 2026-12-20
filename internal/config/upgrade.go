@@ -1,4 +1,4 @@
-// Purpose: Remove the retired execution setting during explicit installation or upgrade.
+// Purpose: Remove retired execution settings during explicit installation or upgrade.
 // Pattern: Validated atomic configuration migration.
 // Usage: Install calls Upgrade while holding the exclusive application-state lease.
 // Related: internal/config/config.go, internal/commands/install/install.go.
@@ -42,10 +42,16 @@ func Upgrade(root *os.Root) (err error) {
 	if err := toml.Unmarshal(body, &fields); err != nil {
 		return fault.Errorf(diag.ConfigParseConfiguration, err)
 	}
-	if _, present := fields["permission"]; !present {
+	loop, _ := fields["loop"].(map[string]any)
+	_, oldPermission := fields["permission"]
+	_, seconds := loop["max_seconds"]
+	_, calls := loop["max_model_calls"]
+	if !oldPermission && !seconds && !calls {
 		return nil
 	}
 	delete(fields, "permission")
+	delete(loop, "max_model_calls")
+	delete(loop, "max_seconds")
 	candidate, err := toml.Marshal(fields)
 	if err != nil {
 		return err

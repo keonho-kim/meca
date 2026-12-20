@@ -1,7 +1,7 @@
 // Purpose: Embed profile-specific Markdown guidance and validate editable prompt files.
 // Pattern: Simple Module (prompt assets).
 // Usage: Startup publishes missing defaults, installation refreshes them and tasks load the selected ~/.meca/prompts profile.
-// Related: internal/agent/prompt/defaults/system.md, internal/agent/prompt/defaults/team.md, internal/agent/prompt/defaults/compaction.md, internal/config/prompts/prompts.go.
+// Related: internal/agent/prompt/defaults/, internal/config/prompts/prompts.go.
 package prompt
 
 import (
@@ -18,8 +18,11 @@ import (
 
 const MaxTemplateBytes = 16 * 1024 * 1024
 
+//go:embed defaults/common.md
+var common string
+
 //go:embed defaults/system.md
-var systemDefault string
+var worker string
 
 //go:embed defaults/compaction.md
 var compactionDefault string
@@ -28,9 +31,11 @@ var compactionDefault string
 var teamSupplement string
 
 //go:embed defaults/swarm.md
-var swarmDefault string
+var parent string
 
+var systemDefault = common + "\n" + worker
 var teamDefault = systemDefault + "\n" + teamSupplement
+var swarmDefault = common + "\n" + parent
 
 type Profile string
 

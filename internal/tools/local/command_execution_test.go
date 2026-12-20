@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
@@ -38,7 +37,7 @@ func TestHostCommandWritesToExplicitAbsolutePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	e.BeginCommands(t.Context())
 	op, err := e.Prepare(t.Context(), policy.System, call("execute_command", string(body)))
 	if err != nil {
 		t.Fatal(err)

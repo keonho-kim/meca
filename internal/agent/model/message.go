@@ -67,7 +67,7 @@ func (message Message) AcknowledgesObservations() bool {
 // ContextBytes measures retained model content without serializing native state
 // or base64 images. Image envelopes reserve the same allowance as model context.
 func (message Message) ContextBytes() int {
-	size := len(message.Content) + len(message.Reasoning) + len(message.ReasoningState) + len(message.ToolCallID) + len(message.ToolName)
+	size := len(message.ObservationReceipt) + len(message.Content) + len(message.Reasoning) + len(message.ReasoningState) + len(message.ToolCallID) + len(message.ToolName)
 	for _, image := range message.Images {
 		size += len(image.Data)*4/3 + 4096
 	}

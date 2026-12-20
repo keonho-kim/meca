@@ -36,13 +36,13 @@ func buildSpecifications() []Specification {
 		{"view_image", "Viewing image", "View the pixels of a local raster image with the current vision model. Supports PNG/APNG, JPEG/JPG, WebP, GIF, BMP and TIFF by file content. Animated images and multipage TIFF use a representative first frame/page, not the complete animation. Sends the snapshot to the next turn. Paths are absolute or relative to project_root; shell cd does not change the base. This tool does not modify files.", []toolapi.Parameter{filePath()}, policy.Read},
 
 		{"create_directory", "Creating", "Create one directory and missing parents. An existing directory succeeds without changes.", []toolapi.Parameter{filePath()}, policy.Change},
-		{"write_file", "Writing", "Create a UTF-8 file or replace its entire content; missing parents are created. Inspect an existing file before replacing it. Empty content creates or empties the file. Returns the applied change and file size. Use tools.edit for one replacement.", []toolapi.Parameter{filePath(), textField("content", "Complete UTF-8 file text.", true), fileRevision(), toolapi.Parameter{Name: "format_policy", Description: "Default preserve: retain existing EOF/newline format, adding a missing final terminator. literal permits intentional format changes and preserves supplied bytes. Empty/new files use supplied content.", Kind: toolapi.Text, MaxBytes: 8, Values: []string{"preserve", "literal"}}}, policy.Change},
+		{"write_file", "Writing", "Write one UTF-8 file exactly as supplied, creating missing parents. Read before replacing an existing file. If the file changed, read it again and reconcile the changes.", []toolapi.Parameter{filePath(), textField("content", "Complete UTF-8 text, including any final newline.", true)}, policy.Change},
 		editSpecification(),
-		{"execute_command", "Running", CommandDescription("Independent commands in the same tool batch may run together."), []toolapi.Parameter{textField("command", "Complete POSIX shell command. Quote literal paths. This call starts in project_root; a previous call's cd has no effect.", false), {Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."}}, policy.Command},
+		{"execute_command", "Running", commandDescription(), []toolapi.Parameter{textField("command", "Complete POSIX shell command. Quote literal paths. This call starts in project_root; a previous call's cd has no effect.", false), {Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."}, commandWait("Initial observation only. Zero returns immediately. Omit for the default window.")}, policy.Command},
 	}
+	specs = append(skillSpecifications(), specs...)
 	specs = append(specs, inspectionSpecifications()...)
 	specs = append(specs, commandSpecifications()...)
-	specs = append(specs, skillSpecifications()...)
 	specs = append(specs, mcpSpecification())
 	specs = append(specs, browserSpecifications()...)
 	return specs
@@ -68,11 +68,11 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 		case toolapi.BrowserInspect:
 			d.ArgumentType = browserViews
 		case toolapi.WebFetch:
-			d.ArgumentType = "{url:string;limit?:number}|" + nextPage
+			d.ArgumentType = "string | {cursor:string}"
 		case "mcp":
 			d.ArgumentType = modelArguments
 
-			d.Description = "Enabled MCP servers: " + servers + ". " + d.Description
+			d.Description = "Enabled MCP servers: " + servers + ". Use supplied names. Search only for missing details.\n" + d.Description
 		}
 		if d.ResultType == "CommandResult" {
 			d.ResultDeclaration = commandDeclaration
@@ -82,13 +82,10 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 	return out
 }
 
-// CommandDescription keeps the common shell contract separate from mode scheduling.
-func CommandDescription(scheduling string) string {
-	return "Run a POSIX shell command in project_root with the inherited host environment. Prefer tools.read and tools.list for inspection. Use this for builds, tests and other host operations. cd applies to this call only. " +
-		"Keep deliverables in project_root unless the user explicitly requests another destination. Pass scripts via stdin. For temporary shell files use \"$MECA_SCRATCH\" (private to this executor, removed automatically). " +
-		"All commands execute directly without user approval or a command-policy filter. The host operating system supplies filesystem access and privileges. Prefer file tools for precise edits and diff previews. " +
-		"Guard optional reads with if [ -f file ]; then cat file; fi. Redirecting stderr leaves the exit code unchanged. Chain required steps with &&. A pipeline reports its last command, so run tests directly. grep/rg exit 1 means no matches. " +
-		"Waits up to 30 seconds, returning early on completion. Pending work returns command_id, waiting/running/finalizing status and guidance for tools.wait_command, tools.list_command_runs or tools.cancel_command; observation expiry does not stop it. Live output can report output_pending while being prepared. " +
-		commandCapacityDescription + scheduling + " Await prerequisites and avoid overlapping effects. " + commandResultDescription +
-		"Failures or cancellation can leave partial effects; inspect current state before retrying."
+func commandDescription() string {
+	return "Run a POSIX shell in project_root with host privileges and no approval prompt. Prefer file tools for inspection and edits. " +
+		"Keep work in project_root unless the user requests another destination. Use $MECA_SCRATCH for temporary files and stdin for scripts. " +
+		"Group independent commands only. The default observation is 30 seconds. Use background:true to return immediately. " +
+		"Pending commands continue running. Use their id with tools.command. " + commandCapacityDescription + commandResultDescription +
+		"Inspect partial effects before retrying."
 }

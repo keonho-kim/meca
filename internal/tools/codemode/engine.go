@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -52,8 +51,13 @@ func (p Program) Run(ctx context.Context, definitions []toolapi.Definition, disp
 			<-stopped
 		}
 	}()
-	r := &runtime{ctx: ctx, vm: vm, remaining: MaxEvaluationTime}
+	r := &runtime{ctx: ctx, vm: vm, remaining: MaxEvaluationTime, directory: p.Directory}
+	r.output.redact = p.Redact
+	defer func() { result.Console = r.output.encode(MaxResultBytes - len(result.Value)) }()
 	defer r.close()
+	if err := vm.RegisterHostFunc("__mecaHistory", p.History.binding(ctx, &result.History)); err != nil {
+		return result, runtimeError(err)
+	}
 	if err := r.install(definitions); err != nil {
 		return result, err
 	}
@@ -125,14 +129,14 @@ func (p Program) Run(ctx context.Context, definitions []toolapi.Definition, disp
 	}
 	defer observer.Free()
 	advance := func() ([]Call, error) {
-		if err := r.step(func() error { _, err := vm.ExecutePendingJobs(); return err }); err != nil {
+		if err := r.drain(&rejected); err != nil {
 			return nil, err
 		}
 		if settled {
 			if len(r.active) != 0 && rejected == nil {
 				return nil, faults.New(diag.FailedPrecondition, diag.CodeUnawaited)
 			}
-			return nil, r.programError(rejected)
+			return nil, runtimeError(rejected)
 		}
 		if len(r.active) == 0 {
 			return nil, faults.New(diag.FailedPrecondition, diag.CodeUnresolved)
@@ -191,34 +195,6 @@ func (r *runtime) step(fn func() error) error {
 		return r.ctx.Err()
 	}
 	return runtimeError(err)
-}
-
-// Explain unbound identifiers only when the current program has that capability.
-// Never rewrite a program or repeat an operation that might have taken effect.
-func (r *runtime) programError(err error) error {
-	ex, ok := err.(*quickjs.Error)
-	if !ok || ex.Name != "ReferenceError" || len(ex.Error()) > MaxErrorBytes {
-		return runtimeError(err)
-	}
-	name, ok := strings.CutPrefix(ex.Message, "'")
-	if !ok {
-		return runtimeError(err)
-	}
-	name, ok = strings.CutSuffix(name, "' is not defined")
-	if !ok {
-		return runtimeError(err)
-	}
-	if hint := CallHint(r.defs, name); hint != "" && isIdentifier(name) {
-		return faults.New(diag.ExecutionFailed, diag.CodeToolReference, ex.Error(), hint)
-	}
-	switch name {
-	case "setTimeout", "setInterval", "sleep", "clearTimeout", "clearInterval":
-		return faults.New(diag.ExecutionFailed, diag.CodeTimerReference, ex.Error())
-	case "search", "describe", "browse":
-		return faults.New(diag.ExecutionFailed, diag.CodeLookupReference, ex.Error(), name)
-	default:
-		return runtimeError(err)
-	}
 }
 
 func runtimeError(err error) error {

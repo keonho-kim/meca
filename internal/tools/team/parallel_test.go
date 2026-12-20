@@ -129,7 +129,7 @@ func TestTeamCommandsOverlapAcrossPeersAndNativeBatch(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := room.Run(ctx, room.Options{Store: public, Execute: execute, ProjectRoot: root, MaxSeconds: 10, MaxModelCalls: 20,
+		_, err := room.Run(ctx, room.Options{Store: public, Execute: execute, ProjectRoot: root,
 			Emit: func(runrecord.Event) error { return nil }}, "Run independent inspections")
 		done <- err
 	}()

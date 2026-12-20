@@ -54,7 +54,7 @@ func TestRoutingCatalogAndSchemaOwnership(t *testing.T) {
 					d.Parameters[0].Values[0] = "changed"
 				}
 			}
-			for _, name := range []string{"canvas", "list_skills", "load_skill", "read_skill_file"} {
+			for _, name := range []string{"canvas", "search_skills", "load_skill", "read_skill_file"} {
 				if !slices.Contains(names, name) {
 					t.Fatal("required routed capability is missing", name, names)
 				}

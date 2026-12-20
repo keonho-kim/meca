@@ -25,7 +25,7 @@ func (c *coordinator) start(ctx context.Context) {
 	go c.runScheduler(ctx)
 }
 
-// The queue is bounded by the request's assignment allowance. Only the
+// Only outstanding assignments consume concurrent slots. Only the
 // parent consumes reports, and only at a native call or decision boundary.
 func (c *coordinator) schedule(ctx context.Context) {
 	c.completed, c.pressureWait = c.admit(ctx, c.completed)

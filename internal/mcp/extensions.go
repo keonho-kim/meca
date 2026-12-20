@@ -93,6 +93,13 @@ func (r *Runtime) record(rev, kind string, params any) {
 	if c == nil {
 		return
 	}
+	if p, ok := params.(*sdk.ProgressNotificationParams); ok && p != nil {
+		clock := c.active
+		if clock != nil && clock.waiting == 0 && clock.token != "" && p.ProgressToken == clock.token && (!clock.seen || p.Progress > clock.progress) {
+			clock.progress, clock.seen = p.Progress, true
+			clock.arm()
+		}
+	}
 	if kind == "tools/list_changed" {
 		c.toolsVersion.Add(1)
 	}

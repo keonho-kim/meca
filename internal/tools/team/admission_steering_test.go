@@ -72,7 +72,7 @@ func TestSteeringInterruptsWorkspacePreparationBeforeConflictingCommandEnds(t *t
 		cancel()
 		return run.Result{}, ctx.Err()
 	}
-	room.Run(ctx, room.Options{Store: store, Execute: execute, MaxModelCalls: 10, MaxSeconds: 5, ProjectRoot: root,
+	room.Run(ctx, room.Options{Store: store, Execute: execute, ProjectRoot: root,
 		SteeringReady: ready,
 		PollSteering: func() []string {
 			select {

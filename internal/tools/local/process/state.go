@@ -43,8 +43,10 @@ func (j *job) snapshot() State {
 	}
 	state.ElapsedMillis = ended.Sub(j.started).Milliseconds()
 	var out, err time.Time
-	out = j.stdout.lastOutput()
-	err = j.stderr.lastOutput()
+	if j.stdout != nil {
+		out = j.stdout.lastOutput()
+		err = j.stderr.lastOutput()
+	}
 	if err.After(out) {
 		out = err
 	}

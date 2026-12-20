@@ -95,6 +95,7 @@ func (s *Session) acceptSnapshot(body []byte, options snapshotOptions, mask, lim
 	if value.Origin == "" || value.Snapshot.Revision == 0 {
 		return Page{}, false, invalidResponse()
 	}
+	value.Origin = s.visibleURL(value.Origin)
 	s.setAddress(value.Origin)
 	address := s.redact(value.Origin)
 	if mask != s.maskVersion() {
@@ -119,7 +120,7 @@ func (s *Session) acceptSnapshot(body []byte, options snapshotOptions, mask, lim
 		if value.Snapshot.Tree != nil {
 			page, err := s.storeText(*value.Snapshot.Tree, address, mask, [32]byte{}, limit)
 			if err == nil {
-				s.snapshot = snapshotBaseline{options: options, address: address, result: page.ResultID, version: revision, mask: mask}
+				s.snapshot = snapshotBaseline{options: options, address: address, result: page.id, version: revision, mask: mask}
 			}
 			return page, false, err
 		}

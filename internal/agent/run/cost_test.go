@@ -76,8 +76,8 @@ func TestCostCompactionUsesSameAccounting(t *testing.T) {
 	r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		return emit(modelapi.Event{Done: true, Usage: &modelapi.TokenUsage{Input: 10, Output: 2, Cost: new(0.001)}})
 	})
-	s := execution{runner: r, limits: DefaultLimits(), usage: requestBudget{}, emit: emit, statistics: usage.New(time.Now())}
-	s.usage.begin(s.limits)
+	s := execution{runner: r, limits: DefaultLimits(), emit: emit, statistics: usage.New(time.Now())}
+
 	for _, role := range []inference.Role{inference.Agent, inference.Compaction} {
 		if err := s.generate(context.Background(), modelapi.Request{}, role, nil, func(modelapi.Event) error { return nil }); err != nil {
 			t.Fatal(err)

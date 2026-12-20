@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	aead.dev/minisign v0.4.0
 	connectrpc.com/connect/v2 v2.2.0
+	github.com/blevesearch/go-porterstemmer v1.0.3
 	github.com/bytedance/sonic v1.16.0
 	github.com/coder/websocket v1.8.16
 	github.com/creack/pty v1.1.24

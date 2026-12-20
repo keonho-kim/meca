@@ -7,7 +7,7 @@ Run commands from the repository root. See [architecture](../SYSTEM.md) for pack
 Use Go 1.27.5 or later. Building the embedded UI also requires Bun 1.4.4 or later.
 
 ```sh
-# Generate the mandatory embedded compiler before Go builds or tests.
+# Generate the embedded compiler and search executables before Go builds or tests.
 go -C devtools run ./cmd/tsbundle
 mkdir -p bin
 
@@ -17,13 +17,17 @@ go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 
 The [compiler builder](../devtools/cmd/tsbundle/main.go) verifies the pinned [Microsoft TypeScript compiler](https://github.com/microsoft/TypeScript/tree/release-7.0/tsc) module checksum and builds [MECA’s compiler entry point](../devtools/cmd/tsbundle/worker.go) in a disposable copy of the upstream Go module. The worker uses the product’s `golang.org/x/text` and `golang.org/x/sync` pins. Run the generator again after changing those pins, the worker, Go toolchain or TypeScript revision. Use `-all` for cross-platform builds. The generator writes ignored, target-specific assets into [tscompiler](../internal/tools/codemode/tscompiler/).
 
-The worker uses compiler internals. When updating the pin, verify the upstream license and notices, all target builds, diagnostic locations and tool signatures. The runtime uses a virtual filesystem and accepts no project configuration or plugins.
+The same command runs the [search bundler](../devtools/cmd/tsbundle/search.go). It verifies the pinned ripgrep and ast-grep release archives against SHA-256 digests and embeds only the executable for the selected platform. When updating these pins, verify the release assets, target architectures and license notices. The build cache is under the OS user cache directory in `meca-build`.
+
+The worker uses the TS7 scanner, type checker and diagnostic writer. Keep strict inference for evolving arrays and limit annotation exceptions to script locals. Derive tool hints from the active declarations and resolved symbols. When updating the pin, verify the upstream license and notices, all target builds, diagnostic locations and tool signatures. The runtime uses a virtual filesystem and accepts no project configuration or plugins.
 
 The `tui` and `server` build tags isolate adapters for development checks without frontend assets. Release builds use `godbus_no_tcp` and embed the WebUI.
 
 ## Change verification
 
-Use the smallest feature check that covers the behavior, then run the shared checks for changes that cross packages.
+Group checks by feature and extend the nearest useful case. Test public rules at unit level, boundary contracts with minimal integration fixtures and essential user journeys end to end. Keep each regression at the simplest level that catches it. Preserve concurrency, security and recovery checks. Avoid duplicating assertions across levels or testing incidental text and styling.
+
+Use the smallest feature check that covers the behavior, then run the shared checks for changes that cross packages. Reuse current evidence and keep live trials separate from the routine suite.
 
 | Command | Scope |
 | --- | --- |

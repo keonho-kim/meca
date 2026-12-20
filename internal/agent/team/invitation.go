@@ -91,28 +91,19 @@ func (p *Peer) reserveInvitation(ctx context.Context, member string, work source
 			return nil, map[string]any{"status": "invitation_pending", "domain": pending.work.Domain, "work_ref": pending.work.WorkRef, "invited_by": pending.inviter}, nil
 		}
 	}
-	count := r.countLocked()
-	// Preserve a next decision for current and pending peers before promising a first call.
-	if r.options.MaxModelCalls-r.modelCalls <= count+len(r.pendingInvitations) {
-		return nil, map[string]any{"status": "capacity_full", "reason": "model_budget", "active": count}, nil
-	}
 	r.nextInvitationID++
 	ticket := &invitationReservation{id: r.nextInvitationID, work: work, member: member, inviter: p.ID, started: started}
 	if r.pendingInvitations == nil {
 		r.pendingInvitations = make(map[*invitationReservation]struct{})
 	}
 	r.pendingInvitations[ticket] = struct{}{}
-	r.reservedModelCalls++
 	return ticket, nil, nil
 }
 
 func (r *Room) releaseInvitation(ticket *invitationReservation) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, pending := r.pendingInvitations[ticket]; pending {
-		delete(r.pendingInvitations, ticket)
-		r.returnModelCallLocked()
-	}
+	delete(r.pendingInvitations, ticket)
 }
 
 func (p *Peer) invitationStatusLocked(ctx context.Context, member string, work source.WorkDomain) (map[string]any, error) {
@@ -178,7 +169,7 @@ func (p *Peer) activateInvitation(ctx context.Context, ticket *invitationReserva
 		return nil, true, err
 	}
 	live := r.reserve(member, ticket)
-	if err := r.launch(live, 0); err != nil {
+	if err := r.launch(live); err != nil {
 		return nil, true, err
 	}
 	state := "created"

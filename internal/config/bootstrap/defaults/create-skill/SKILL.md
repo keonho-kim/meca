@@ -1,6 +1,6 @@
 ---
 name: create-skill
-description: Create or revise a reusable Agent Skill, including SKILL.md metadata, task guidance and supporting resources.
+description: Create, revise or validate an Agent Skill when a reusable workflow needs clear selection criteria and focused supporting files.
 ---
 
 # Create an Agent Skill
@@ -34,9 +34,6 @@ Report actionable defects with file locations, observed consequences and support
 - Use `references/` for focused guidance, `scripts/` for useful repeatable operations and `assets/` for deliverable inputs. These are roles, not required directories. Avoid empty folders, duplicate README files and unused scripts. Keep credentials and live state out of the skill.
 - Explain script inputs, dependencies, effects and cleanup. Reading a script does not execute it. Add functional checks only for meaningful gaps and inspect changed commands with disposable inputs.
 
-## Verify through MECA
+## Validate the skill
 
-- Use supplied IDs with `tools.load_skill`. Discover missing or changed skills with `tools.list_skills`. Metadata alone does not supply instructions.
-- Load the completed skill through `codemode` with `await tools.load_skill("./<skill-directory>")`. Use its returned ID with `tools.read_skill_file(id, path)` for skill-root-relative resources. Resolve links from the containing document. Review the returned instructions before dependent work.
-- Check metadata, description, source and needed links through the existing readers. If `skills-ref` is installed, its validator is optional. Exercise a representative request to confirm the guidance helps produce the intended result.
-- `!skills` previews skills; `#<name>` explicitly invokes one. These are MECA conventions. Run scripts only when the task needs their effects, using `tools.shell(command)`. Report paths, actual checks and remaining limitations.
+Check the frontmatter against the specification. Resolve links relative to their document and verify that referenced files travel with the skill. Try a representative request and an unrelated one. Confirm the instructions produce the intended outcome and stay out of unrelated work.

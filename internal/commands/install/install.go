@@ -16,6 +16,8 @@ import (
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/tools/codemode/tscompiler"
+	"github.com/keonho-kim/meca/internal/tools/searchbin"
 )
 
 type Options struct {
@@ -140,6 +142,8 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 			return result, err
 		}
 	}
+	tscompiler.Prune(state)
+	searchbin.Prune(state)
 	result = Installed{Binary: binary, RestartShell: restartShell}
 	if options.PrepareExtension != nil {
 		return result, options.PrepareExtension(ctx, state.Name())

@@ -1,4 +1,4 @@
-// Purpose: Retain complete committed outputs or the longest fitting UTF-8 excerpts for missing returns.
+// Purpose: Collect bounded fallback results and references when a script omits a return.
 // Pattern: Request-owned projection on the serial execution loop.
 // Usage: acceptCodeResult collects successful outputs; finishCode includes them for undefined returns and model input.
 // Related: internal/agent/run/code_result.go, internal/tools/codemode/contract.go.
@@ -8,13 +8,55 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 type codeFallback struct {
+	pending   []codeObservation
+	held      int
 	Outputs   []json.RawMessage `json:"outputs"`
 	Truncated bool              `json:"truncated,omitempty"`
 	bytes     int
+}
+
+// Keep small observations until the script chooses its own return. A large
+// committed result needs only the preview already available at this boundary.
+func (f *codeFallback) collect(output codeObservation, source int64) error {
+	if source > 0 && len(output.Value) > inlineOutputBytes {
+		output.Saved = tool.HistoryCall(source)
+		value, err := json.Marshal(struct {
+			Preview   string `json:"preview"`
+			Truncated bool   `json:"truncated"`
+		}{resultPreview(output.Value), true})
+		if err != nil {
+			return err
+		}
+		output.Value = value
+	}
+	if f.held+cap(output.Value) > codemode.MaxFallbackBytes || len(f.Outputs) > 0 || f.Truncated {
+		if err := f.flush(); err != nil {
+			return err
+		}
+		return f.retain(output)
+	}
+	f.held += cap(output.Value)
+	f.pending = append(f.pending, output)
+	return nil
+}
+func (f *codeFallback) flush() error {
+	for _, o := range f.pending {
+		if f.bytes+3 >= codemode.MaxFallbackBytes {
+			f.Truncated = true
+			break
+		}
+		if err := f.retain(o); err != nil {
+			return err
+		}
+	}
+	f.pending = nil
+	f.held = 0
+	return nil
 }
 
 func (f *codeFallback) retain(output codeObservation) error {
@@ -28,6 +70,19 @@ func (f *codeFallback) retain(output codeObservation) error {
 	}
 	original := output.Value
 	output.Value = nil
+	// Small, ordinary outputs fit as-is. Encode once, including metadata.
+	if len(original) <= remaining/6 {
+		output.Value = original
+		body, err := json.Marshal(output)
+		if err != nil {
+			return err
+		}
+		if len(body) <= remaining {
+			f.append(body)
+			return nil
+		}
+		output.Value = nil
+	}
 	metadata, err := json.Marshal(output)
 	if err != nil {
 		return err
@@ -54,12 +109,16 @@ func (f *codeFallback) retain(output codeObservation) error {
 	if err != nil {
 		return err
 	}
+	f.append(body)
+	return nil
+}
+
+func (f *codeFallback) append(body json.RawMessage) {
 	if len(f.Outputs) > 0 {
 		f.bytes++
 	}
 	f.bytes += len(body)
 	f.Outputs = append(f.Outputs, body)
-	return nil
 }
 
 // Inputs are validated and redacted before admission. Count encoding/json's

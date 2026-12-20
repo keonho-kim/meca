@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -16,12 +17,19 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, cause error) error {
+func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, cause error, ref *record.EventReference) error {
 	content := outcome.Content
 	if len(content) == 0 {
 		content = json.RawMessage(`null`)
 	}
-	content, err := redaction.RedactJSON(content, s.runner.Redact)
+	var err error
+	if v.definition.Native && s.code != nil {
+		content, err = codemode.ModelOutput(v.call.Name, content)
+		if err != nil {
+			return err
+		}
+	}
+	content, err = redaction.RedactJSON(content, s.runner.Redact)
 	if err != nil {
 		return err
 	}
@@ -38,11 +46,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 				}
 			}
 		}
-		if toolapi.IsPagedObservation(v.call.Name) {
-			state.transient = true
-		} else {
-			state.stable = true
-		}
+		state.paged = state.paged || toolapi.IsPagedObservation(v.call.Name)
 		reply := codemode.Reply{Value: content}
 		if outcome.Failure != nil {
 			reply.Error = s.runner.Redact(outcome.Failure.Error())
@@ -98,25 +102,8 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			messageID = "skill_" + rand.Text()
 		}
 		message := modelapi.Message{ID: messageID, Role: "tool", Content: string(content), ToolCallID: v.call.ID, ToolName: v.call.Name, Source: outcome.Source}
-		skillMessage := message
-		if outcome.Skill != nil && outcome.SkillFile != nil {
-			// Both records point at one delivered tool message. Restore them
-			// independently after compaction or a reference revision change.
-			var bundle struct {
-				Reference json.RawMessage `json:"reference"`
-			}
-			if err := json.Unmarshal(content, &bundle); err != nil {
-				return err
-			}
-			body, err := json.Marshal(outcome.Skill)
-			if err != nil {
-				return err
-			}
-			skillMessage.Content = s.runner.Redact(string(body))
-			message.Content = string(bundle.Reference)
-		}
 		if outcome.Skill != nil {
-			if err := s.retainSkillRead(*outcome.Skill, skillMessage); err != nil {
+			if err := s.retainSkillRead(*outcome.Skill, message); err != nil {
 				return err
 			}
 		}
@@ -125,6 +112,12 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 				return err
 			}
 		}
+	}
+	var source int64
+	if state != nil && ref != nil && ref.Sequence > 0 {
+		source = ref.Sequence
+		state.sources = append(state.sources, source)
+		state.bulk = state.bulk || state.fallback.held+cap(content) > inlineOutputBytes
 	}
 	if state != nil && (outcome.Await != nil || outcome.Skill != nil || outcome.SkillFile != nil || len(outcome.Images) != 0 || outcome.Depart) {
 		if outcome.Await != nil {
@@ -137,7 +130,19 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		state.observations = append(state.observations, codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source})
 		state.images = append(state.images, outcome.Images...)
 	} else if state != nil {
-		return state.fallback.retain(codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source})
+		if p := outcome.Process; p != nil && (p.Status != "exited" || p.ExitCode != 0) {
+			receipt, err := json.Marshal(struct {
+				ID     string `json:"id"`
+				Status string `json:"status"`
+				Exit   int    `json:"exit_code,omitempty"`
+			}{p.CommandID, p.Status, p.ExitCode})
+			if err != nil {
+				return err
+			}
+			state.commandAlerts = append(state.commandAlerts, codeObservation{Tool: v.call.Name, Value: receipt})
+		}
+		o := codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source}
+		return state.fallback.collect(o, source)
 	}
 	return nil
 }

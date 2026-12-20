@@ -94,14 +94,14 @@ fetch("/data").then(r => r.json()).then(data => {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Title != "Rendered title" || !strings.Contains(first.Text, "생성됐습니다") || !strings.Contains(first.Text, "RTC blocked") || first.NextOffset <= 0 {
-		t.Fatalf("unexpected rendered document title=%q first_bytes=%d next=%d", first.Title, len(first.Text), first.NextOffset)
+	if first.Title != "Rendered title" || !strings.Contains(first.Text, "생성됐습니다") || !strings.Contains(first.Text, "RTC blocked") || first.NextCursor == "" {
+		t.Fatalf("unexpected rendered document title=%q first_bytes=%d next=%s", first.Title, len(first.Text), first.NextCursor)
 	}
 	live, err := session.Cursors(t.Context())
 	if err != nil || len(live) != 1 || live[0].Tool != toolapi.WebFetch {
 		t.Fatalf("browser session did not expose the document cursor: %+v %v", live, err)
 	}
-	next, err := session.PrepareDocument(webfetch.Input{ResultID: first.ResultID, Revision: first.Revision, Offset: &first.NextOffset})
+	next, err := session.PrepareDocument(webfetch.Input{Cursor: first.NextCursor})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -152,9 +152,13 @@ func (t *Transport) hostSSE(w http.ResponseWriter, r *http.Request) {
 func sendHostParts(e host.Envelope, send func(*v1.HostEvent) error) error {
 	const chunk = 512 << 10
 	parts := max(1, (len(e.Payload)+chunk-1)/chunk)
+	var deadline string
+	if !e.Deadline.IsZero() {
+		deadline = e.Deadline.UTC().Format(time.RFC3339Nano)
+	}
 	for i := 0; i < parts; i++ {
 		start, end := i*chunk, min((i+1)*chunk, len(e.Payload))
-		v := &v1.HostEvent{Cursor: e.Cursor, ConnectionId: e.Connection, CallId: e.Call, Kind: e.Kind, WorkspaceId: e.Scope.Workspace, SessionId: e.Scope.Session, TaskId: e.Scope.Task, Agent: e.Scope.Agent, Deadline: e.Deadline.UTC().Format(time.RFC3339Nano), Payload: e.Payload[start:end], Part: uint32(i), Parts: uint32(parts)}
+		v := &v1.HostEvent{Cursor: e.Cursor, ConnectionId: e.Connection, CallId: e.Call, Kind: e.Kind, WorkspaceId: e.Scope.Workspace, SessionId: e.Scope.Session, TaskId: e.Scope.Task, Agent: e.Scope.Agent, Deadline: deadline, Payload: e.Payload[start:end], Part: uint32(i), Parts: uint32(parts)}
 		if err := send(v); err != nil {
 			return err
 		}

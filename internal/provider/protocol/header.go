@@ -26,7 +26,7 @@ func (e *Encoder) header(kind connection.ProviderKind, baseURL string, info *con
 	if err != nil {
 		return "", requestHeader{}, err
 	}
-	choice, parallel := toolPolicy(kind, request)
+	choice, parallel := toolPolicy(request)
 	request.Tools = nil
 	if connection.UsesResponses(kind) {
 		base := responseHeader(kind, request, controls)

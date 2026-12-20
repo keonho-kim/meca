@@ -123,3 +123,20 @@ test('code parents and execution counts survive stream and history validation', 
   expect(() => parseEvent({ ...event, tool: { ...event.tool, parentExecutionId: 1 } })).toThrow();
   expect(() => parseSnapshot({ execution: { statistics: { codeExecutions: '-1' } } })).toThrow();
 });
+
+test('Swarm accepts later batches and retries without losing handoff identity', () => {
+  const rows = Array.from({ length: 64 }, (_, i) => ({
+    id: String(i + 1),
+    time: '10:20:30',
+    title: 'Review',
+    status: 'completed',
+    revision: 8,
+    attempt: 4,
+    mode: 'single',
+  }));
+  const event = { kind: 'swarm_changed', assignmentUpdate: { replace: true, rows } };
+  expect(parseEvent(event)).toEqual(event);
+  const next = { ...rows[63], sourceTask: 62, revision: 9 };
+  const update = { kind: 'swarm_changed', assignmentUpdate: { replace: false, rows: [next] } };
+  expect(parseEvent(update)).toEqual(update);
+});

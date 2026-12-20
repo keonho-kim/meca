@@ -17,7 +17,7 @@ func MessageCode(message Message) string {
 	case BrowserUnsupported, BrowserRuntime, BrowserLibraryMissing, BrowserProcessFailed:
 		return Unavailable
 
-	case SkillsInvalidSkillRequest, SessionInvalidOrExpiredSessionPageCursorRefresh:
+	case SkillsInvalidSkillRequest, SessionInvalidOrExpiredSessionPageCursorRefresh, TeamWorkReferenceMustIdentifyPublicProposal:
 		return InvalidArgument
 	case SkillsSkillNotFound, ServerHistoryRecordWasNotFound, SessionSessionWasNotFound, ServerRequestWasNotFound:
 		return NotFound
@@ -33,10 +33,6 @@ func MessageCode(message Message) string {
 		return FailedPrecondition
 	case LocalKeysInvalidKey, LocalKeysConflict, LocalKeysVerificationFailed:
 		return IntegrityFailed
-	case RunModelCallBudgetExhausted:
-		return ResourceExhausted
-	case RunExecutionTimeBudgetExhaustedBeforeTheNext:
-		return DeadlineExceeded
 	default:
 		return ""
 	}

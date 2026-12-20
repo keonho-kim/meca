@@ -56,7 +56,7 @@ func (r *Room) storePublic(message channel.Message) (channel.Message, error) {
 	}
 	ctx := r.ctx
 	if message.Reference != nil {
-		// An already committed private result must remain reachable after Esc or a deadline.
+		// An already committed private result must remain reachable after cancellation.
 		flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		ctx = flush

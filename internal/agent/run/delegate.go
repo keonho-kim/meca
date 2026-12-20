@@ -16,7 +16,7 @@ import (
 )
 
 func (s *execution) delegate(ctx context.Context, calls []validatedCall) error {
-	s.usage.recordTools(1)
+	s.checkpoint.Iteration++
 	ready, err := s.prepareWave(ctx, nil, calls, 1)
 	if err != nil || len(ready) == 0 {
 		return err

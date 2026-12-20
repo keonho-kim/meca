@@ -67,7 +67,7 @@ func (m Message) ContextPrefix() string {
 			}
 		}
 		if work := m.Note.Work; work != nil {
-			fmt.Fprintf(&text, "\nSelf-reported work v%d; paths: ", work.Revision)
+			text.WriteString("\nDeclared paths: ")
 			for i, path := range work.Paths {
 				if i > 0 {
 					text.WriteString(", ")

@@ -128,7 +128,7 @@ func TestTeamCatalogRespectsPeerCapabilities(t *testing.T) {
 	shared := new(SharedCatalog)
 	for _, peer := range []struct{ browser, images bool }{{true, true}, {false, true}, {true, false}, {true, true}} {
 		desc := captureCatalog(t, shared, peer.browser, peer.images).Tools[0].Description
-		for name, allowed := range map[string]bool{"view_image": peer.images, tool.BrowserAction: peer.browser, tool.BrowserInspect: peer.browser, "load_skill": true} {
+		for name, allowed := range map[string]bool{"view_image": peer.images, "browser": peer.browser, "skill": true} {
 			if strings.Contains(desc, "tools."+name+"(") != allowed {
 				t.Fatalf("%s available=%v for peer %+v", name, !allowed, peer)
 			}

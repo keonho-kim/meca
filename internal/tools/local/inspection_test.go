@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/redaction"
 )
@@ -22,7 +24,7 @@ func TestNativeInspection(t *testing.T) {
 	if err := v.Remember("private-value"); err != nil {
 		t.Fatal(err)
 	}
-	e, err := NewExecutor(project, home, filepath.Join(home, ".meca"), v.Redact, Options{RedactRange: v.RedactRange})
+	e, err := NewExecutor(project, home, filepath.Join(home, ".meca"), v.Redact, Options{RedactRange: v.RedactRange, RedactionVersion: v.RedactionVersion})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +49,7 @@ func TestNativeInspection(t *testing.T) {
 		}
 	}
 	write("one\n둘 private-value\nthree")
-	for _, args := range []string{`{"path":"inventory","paths":["README.md"]}`, `{"path":"file","start_line":0}`, `{"path":"file","start_line":2,"offset":1}`} {
+	for _, args := range []string{`{"path":"inventory","paths":["README.md"]}`, `{"path":"file","start_line":0}`, `{"path":"file","start_line":2,"cursor":"other"}`} {
 		if _, err := e.Prepare(t.Context(), policy.System, tool.Call{ID: "ambiguous", Name: "read_file", Arguments: json.RawMessage(args)}); err == nil {
 			t.Fatalf("accepted ambiguous read: %s", args)
 		}
@@ -63,16 +65,61 @@ func TestNativeInspection(t *testing.T) {
 	}
 	write(strings.Repeat("a", (128<<10)-4) + "private-value" + "끝")
 	var page filePage
-	if err := json.Unmarshal([]byte(call("read_file", `{"path":"file"}`)), &page); err != nil || page.Next == 0 || !strings.HasSuffix(page.Content, "[redacted]") {
+	if err := json.Unmarshal([]byte(call("read_file", `{"path":"file"}`)), &page); err != nil || page.Next == "" || !strings.HasSuffix(page.Content, "[redacted]") {
 		t.Fatal("unsafe page", err)
 	}
-	next, _ := json.Marshal(map[string]any{"path": "file", "offset": page.Next, "revision": page.Revision})
+	next, _ := json.Marshal(map[string]any{"path": "file", "cursor": page.Next})
 	if s := call("read_file", string(next)); strings.Contains(s, "value") || !strings.Contains(s, "끝") {
 		t.Fatal(s)
 	}
 	write("updated")
-	edit, _ := json.Marshal(map[string]any{"path": "file", "revision": page.Revision, "content": "bad"})
-	if _, err := e.Prepare(t.Context(), policy.System, tool.Call{ID: "stale", Name: "write_file", Arguments: edit}); err == nil {
-		t.Fatal("accepted stale edit")
+	if got := call("read_file", string(next)); !strings.Contains(got, `"status":"changed"`) {
+		t.Fatal("stale continuation", got)
+	}
+	edit, _ := json.Marshal(map[string]any{"path": "./file", "content": "bad"})
+	if _, err := e.Prepare(t.Context(), policy.System, tool.Call{ID: "stale", Name: "write_file", Arguments: edit}); err == nil || fault.FailureOf(err).Code != diag.StaleTarget {
+		t.Fatal("expected a stale write", err)
+	}
+	call("read_file", `{"path":"file"}`)
+	if err := v.Remember("updated"); err != nil {
+		t.Fatal(err)
+	}
+	if got := call("read_file", `{"path":"file"}`); strings.Contains(got, "updated") {
+		t.Fatal("returned an earlier credential projection")
+	}
+	call("write_file", `{"path":"file","content":"fresh"}`)
+	if got := call("read_file", `{"path":"file"}`); !strings.Contains(got, "fresh") {
+		t.Fatal("lost the new file version")
+	}
+	if err := os.WriteFile(filepath.Join(project, "absent"), []byte("created elsewhere"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Prepare(t.Context(), policy.System, tool.Call{ID: "create", Name: "write_file", Arguments: json.RawMessage(`{"path":"absent","content":"stale"}`)}); err == nil || fault.FailureOf(err).Code != diag.StaleTarget {
+		t.Fatal("file appeared after read", err)
+	}
+
+	// A line can span pages, but the selected range still ends on that line.
+	long := strings.Repeat("x", 128<<10+5) + "\n"
+	write("before\n" + long + "after\n")
+	var first, last filePage
+	if err := json.Unmarshal([]byte(call("read_file", `{"path":"file","start_line":2,"end_line":2}`)), &first); err != nil || first.Next == "" {
+		t.Fatal("missing continuation", err)
+	}
+	if err := json.Unmarshal([]byte(call("read_file", `{"path":"file","cursor":"`+first.Next+`"}`)), &last); err != nil || last.Next != "" || first.Content+last.Content != long {
+		t.Fatal("range changed on continuation", err)
+	}
+	var listing struct {
+		Next string `json:"next_cursor"`
+	}
+	if err := json.Unmarshal([]byte(call("list_directory", `{"limit":1}`)), &listing); err != nil || listing.Next == "" {
+		t.Fatal("missing directory continuation", err)
+	}
+	more := `{"cursor":"` + listing.Next + `"}`
+	if got := call("list_directory", more); !strings.Contains(got, `"name":"file"`) {
+		t.Fatal("missing directory entry", got)
+	}
+	call("write_file", `{"path":"added","content":""}`)
+	if got := call("list_directory", more); !strings.Contains(got, `"status":"changed"`) {
+		t.Fatal("stale directory continuation", got)
 	}
 }

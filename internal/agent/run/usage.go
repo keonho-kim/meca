@@ -1,4 +1,4 @@
-// Purpose: Record measured usage per attempt and apply retry budgets before restarting generation.
+// Purpose: Record measured usage per attempt and account for provider retries.
 // Pattern: Model I/O boundary.
 // Usage: Agent and compaction share execution.generate accounting.
 // Related: internal/agent/run/generate.go, internal/agent/run/memory.go, internal/agent/usage/request.go, internal/storage/sqlite/usage.go.
@@ -21,14 +21,14 @@ import (
 )
 
 func (s *execution) generate(ctx context.Context, request modelapi.Request, role inference.Role, send modelapi.Stream, consume func(modelapi.Event) error) error {
-	if err := s.checkTimeBudget(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := s.acquireModel(ctx); err != nil {
 		return err
 	}
 	defer s.releaseModel()
-	if err := s.checkTimeBudget(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if s.order == nil {
@@ -62,6 +62,7 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 	var metrics attemptMetrics
 	var lastUpdate time.Time
 	startAttempt := func() error {
+		s.checkpoint.ModelCalls++
 		attempt = s.statistics.Begin()
 		lastUpdate = time.Time{}
 		metrics = attemptMetrics{activity: runrecord.ModelActivity{Started: started, Role: role}}
@@ -130,7 +131,7 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 			if completed {
 				return faults.Errorf(diagcatalog.RunProviderRetryAfterCompletion, reason)
 			}
-			if err := s.checkTimeBudget(ctx); err != nil {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
 			s.releaseModel()
@@ -223,10 +224,6 @@ func (s *execution) recordUsage(ctx context.Context, usage *modelapi.TokenUsage,
 }
 
 func (s *execution) retryGeneration(ctx context.Context, reason string, attempt, maximum int) error {
-	if err := s.modelCall(ctx); err != nil {
-		return faults.Errorf(diagcatalog.RunBeforeProviderRetry, err, reason)
-	}
-	s.checkpoint.ModelCalls = s.usage.ModelCalls
 	message := fmt.Sprintf("Provider retry %d/%d: %s", attempt, maximum, reason)
 	if err := s.emit(runrecord.Event{Kind: "retry", Text: message, ErrorCode: diagcatalog.Text(diagcatalog.RunProviderRetry)}); err != nil {
 		return err

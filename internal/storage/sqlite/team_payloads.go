@@ -31,18 +31,6 @@ func (p *journalEncoder) packMessage(message modelapi.Message) ([]byte, map[stri
 	// References have fixed envelope/index overhead; short text is smaller inline.
 	if !shared || s.room == nil || message.Role == "tool" || len(message.Content) < 256 {
 		nested := message.Role == "tool" && message.ToolName == codemode.Name
-		if nested && len(message.Content) > recordcontent.Threshold && message.Content[0] == '{' {
-			if raw := []byte(message.Content); json.Valid(raw) {
-				return p.packCodeResult(message, raw)
-			}
-		}
-		body, err := json.MarshalWithOption(message, json.DisableHTMLEscape())
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		if len(body) > recordcontent.MaxBytes {
-			return nil, nil, 0, faults.Errorf(diagcatalog.ModelMessageExceedsSizeLimits)
-		}
 		sharedField := ""
 		if len(message.Reasoning) >= recordcontent.SharedThreshold {
 			sharedField = "reasoning"
@@ -50,8 +38,7 @@ func (p *journalEncoder) packMessage(message modelapi.Message) ([]byte, map[stri
 		if message.TransientObservation {
 			sharedField = "content"
 		}
-		packed, refs, err := p.pack(body, sharedField, nested)
-		return packed, refs, len(body), err
+		return p.packPrivateMessage(message, sharedField, nested)
 	}
 	if message.Source.Session != "" && message.Source.Session != s.room.session.ID {
 		return nil, nil, 0, faults.Errorf(diagcatalog.SqlitePublicMessageBelongsToADifferentRoom)
@@ -79,35 +66,6 @@ func messageEnvelope(message modelapi.Message) ([]byte, error) {
 		metadata
 		Content any `json:"content"`
 	}{metadata: metadata(message)}, json.DisableHTMLEscape())
-}
-
-func (p *journalEncoder) packCodeResult(message modelapi.Message, raw []byte) ([]byte, map[string]string, int, error) {
-	body, err := messageEnvelope(message)
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	// The reader's admission limit still includes the escaped string form.
-	quoted, err := json.MarshalWithOption(message.Content, json.DisableHTMLEscape())
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	size := len(body) - len("null") + len(quoted)
-	if size > recordcontent.MaxBytes {
-		return nil, nil, 0, faults.Errorf(diagcatalog.ModelMessageExceedsSizeLimits)
-	}
-	packed, refs, err := p.pack(body, "", true)
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	slot, err := p.payload(raw, true)
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	if refs == nil {
-		refs = map[string]string{}
-	}
-	refs[`["content"]`] = recordcontent.StringReference(slot)
-	return packed, refs, size, nil
 }
 
 func (s *Store) roomPayload(ctx context.Context, id string, size int, body []byte) (json.RawMessage, error) {

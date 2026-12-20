@@ -68,6 +68,11 @@ func TestTeamActivityAndRecovery(t *testing.T) {
 		t.Fatal(row)
 	}
 
+	live.observe(record.Event{Kind: "tool_started", Agent: "B", Call: &toolapi.Call{Name: "wait_command"}})
+	c.checkSilence(time.Now().Add(time.Minute))
+	if row := s.Assignments()[0]; row.Phase != "tool" || row.Tool != "wait_command" {
+		t.Fatal(row)
+	}
 	r := report{Status: "completed"}
 	for _, exit := range []int{1, 0} {
 		r.observe(record.Event{Kind: "tool_succeeded", Call: &toolapi.Call{Name: "execute_command"}, Operation: &toolapi.Operation{Process: &toolapi.ProcessOutcome{Status: "exited", ExitCode: exit}}}, c)

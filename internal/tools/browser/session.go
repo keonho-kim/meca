@@ -6,7 +6,6 @@ package browser
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
@@ -23,6 +22,7 @@ import (
 )
 
 type Session struct {
+	preview                                  *localPreview
 	recent                                   documentView
 	pending                                  string
 	engine                                   *Engine
@@ -59,65 +59,6 @@ func (s *Session) AvailableTools() (interactive, fetch bool) {
 func (s *Session) Current() string         { s.mu.Lock(); defer s.mu.Unlock(); return s.address }
 func (s *Session) setAddress(value string) { s.mu.Lock(); s.address = value; s.mu.Unlock() }
 
-func (s *Session) start(ctx context.Context) (err error) {
-	if s.work != "" {
-		return nil
-	}
-	// Register before provisioning so shutdown cannot miss a starting helper.
-	if !s.engine.used(s) {
-		return fault.Errorf(diag.BrowserClosed)
-	}
-	defer func() {
-		if err != nil {
-			s.engine.forget(s)
-		}
-	}()
-	if err := s.engine.evictIdleRenderer(); err != nil {
-		return err
-	}
-	release, err := acquireBrowser()
-	if err != nil {
-		return err
-	}
-	started := false
-	defer func() {
-		if !started {
-			release()
-		}
-	}()
-	paths, err := s.prepare(ctx, s.state)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if !started {
-			err = errors.Join(err, paths.Close())
-		}
-	}()
-	work, err := os.MkdirTemp(s.base, "browser-")
-	if err != nil {
-		return err
-	}
-	// Unix socket names must stay short even when macOS TMPDIR has a long prefix.
-	sockets, err := os.MkdirTemp("/tmp", "meca-b-")
-	if err != nil {
-		os.RemoveAll(work)
-		return err
-	}
-	config := filepath.Join(work, "config.json")
-	if err := os.WriteFile(config, []byte(`{"json":true,"colorScheme":"light","screenshotFormat":"png"}`), 0600); err != nil {
-		os.RemoveAll(work)
-		os.RemoveAll(sockets)
-		return err
-	}
-	s.paths, s.work, s.sockets, s.config, s.name = paths, work, sockets, config, "meca-"+rand.Text()
-	s.helperStarted = false
-	s.stopped = false
-	s.releaseBrowser = release
-	started = true
-	return nil
-}
-
 func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out Page, err error) {
 	if err := r.Validate(); err != nil {
 		return out, err
@@ -145,13 +86,13 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	}()
 	fresh := s.work == ""
 	defer func() {
-		if (ctx.Err() != nil || fresh && err != nil) && s.work != "" {
+		if (ctx.Err() != nil || (fresh || r.Path != "") && err != nil) && s.work != "" {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 			defer cancel()
 			err = errors.Join(err, s.closeLocked(cleanup))
 		}
 	}()
-	if r.ResultID != "" {
+	if r.Cursor != "" {
 		return s.page(r)
 	}
 	if r.Action == "close" {
@@ -176,6 +117,14 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	if err := s.start(ctx); err != nil {
 		return out, err
 	}
+	if r.Path != "" {
+		r.URL, err = s.previewURL(r.Project, r.Path)
+		if err != nil {
+			return out, err
+		}
+	} else if r.Action == "open" && s.preview != nil && !strings.HasPrefix(r.URL, s.preview.prefix) {
+		s.stopPreview()
+	}
 	if r.View != "" {
 		return s.inspect(ctx, r)
 	}
@@ -189,12 +138,12 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 		}
 	}
 	// An open of the current live location should not reset forms or scroll.
-	if r.Action == "open" && pageLocation(s.Current()) == pageLocation(r.URL) {
+	if r.Action == "open" && pageLocation(s.Current()) == pageLocation(s.visibleURL(r.URL)) {
 		current, err := s.url(ctx)
 		if err != nil {
 			return out, err
 		}
-		if pageLocation(current) == pageLocation(r.URL) {
+		if pageLocation(current) == pageLocation(s.visibleURL(r.URL)) {
 			return Page{URL: s.redact(current), Text: diag.Text(diag.BrowserActionCompleted)}, nil
 		}
 	}
@@ -220,6 +169,7 @@ func (s *Session) url(ctx context.Context) (string, error) {
 	defer data.Close()
 	address, err := responseURL(data.data)
 	if err == nil {
+		address = s.visibleURL(address)
 		s.setAddress(address)
 	}
 	return address, err
@@ -239,6 +189,7 @@ func (s *Session) Close(ctx context.Context) error {
 	return errors.Join(documentsErr, s.closeLocked(ctx))
 }
 func (s *Session) closeLocked(ctx context.Context) error {
+	s.stopPreview()
 	s.recent = documentView{}
 	if s.pending != "" {
 		s.pending = ""

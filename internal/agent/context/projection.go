@@ -63,7 +63,7 @@ func (p *Projection) build(input Input) (modelapi.Request, error) {
 	return modelapi.Request{}, faults.Errorf(diagcatalog.ContextProtectedCredentialsChangedWhileAssemblingContextRebuild)
 }
 
-func (p *Projection) appendHistory(input Input, messages []modelapi.Message, presentReads map[string]bool) ([]modelapi.Message, int, error) {
+func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]modelapi.Message, int, error) {
 	previous := p.entries
 	common := 0
 	for common < min(len(previous), len(input.Messages)) && sameMessage(previous[common].source, input.Messages[common]) {
@@ -73,9 +73,6 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message, pre
 	p.entries = slices.Grow(p.entries[:0], len(input.Messages))[:len(input.Messages)]
 	total, remaining := 0, 0
 	for i, message := range input.Messages {
-		if _, ok := presentReads[message.ID]; ok {
-			presentReads[message.ID] = true
-		}
 		paired := false
 		if i < from {
 			paired = previous[i].paired

@@ -55,6 +55,12 @@ func (f *ResourceFile) ReadPage(ctx context.Context, offset int64, limit int, re
 	if revision != "" && revision != f.Revision {
 		return value, faults.Errorf(diagcatalog.SkillsResourceRevisionChanged, ErrInvalid)
 	}
+	reuse := f.reader.reuse && offset == 0 && info.Size() <= int64(limit)
+	if reuse {
+		if prev := f.reader.lastResource.Load(); prev != nil && prev.Revision == f.Revision {
+			return *prev, nil
+		}
+	}
 	value.Revision = f.Revision
 	value.TotalBytes, value.Offset = info.Size(), offset
 	if offset > info.Size() {
@@ -112,6 +118,10 @@ func (f *ResourceFile) ReadPage(ctx context.Context, offset int64, limit int, re
 	}
 	if err := f.check(ctx); err != nil {
 		return Resource{}, err
+	}
+	if reuse && value.NextOffset == 0 {
+		cached := value
+		f.reader.lastResource.Store(&cached)
 	}
 	return value, nil
 }

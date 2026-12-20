@@ -17,6 +17,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
@@ -34,7 +35,7 @@ type inspectTools struct {
 }
 
 func (e inspectTools) Definitions() []toolapi.Definition {
-	return catalogtest.Only(toolapi.BrowserInspect, "list_skills")
+	return catalogtest.Only(toolapi.BrowserInspect, "search_skills")
 }
 
 func (e inspectTools) ObservationCursors(context.Context) ([]toolapi.ObservationCursor, error) {
@@ -45,7 +46,7 @@ func (e inspectTools) ObservationCursors(context.Context) ([]toolapi.Observation
 	if page == 0 || page > 2 {
 		return nil, nil
 	}
-	return []toolapi.ObservationCursor{{Tool: toolapi.BrowserInspect, ResultID: "result_test", Revision: "revision", NextOffset: page * 256}}, nil
+	return []toolapi.ObservationCursor{{Tool: toolapi.BrowserInspect, Cursor: fmt.Sprintf("page%d", page)}}, nil
 }
 
 func TestBrowserCompactionFlow(t *testing.T) {
@@ -74,10 +75,8 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 	// Simulate the wire exchange: inspect, continue, reject the second page, summarize, resume, finish.
 	step := 0
 	var pinned struct {
-		ResultID string `json:"result_id"`
-		Revision string `json:"revision"`
-		Next     int    `json:"next_offset"`
-		Text     string `json:"text"`
+		Next string `json:"next_cursor"`
+		Text string `json:"content"`
 	}
 	var pending string
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -120,24 +119,24 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 		}
 		call := func(name string, args map[string]any) {
 			b, _ := json.Marshal(args)
-			body, _ := json.Marshal(map[string]string{"code": "return await tools." + name + "(" + string(b) + ");"})
+			body := modeltest.Observe(toolapi.Call{Name: name, ID: "page", Arguments: b}).Arguments
 			fmt.Fprintf(w, `{"choices":[{"message":{"tool_calls":[{"id":"call_%d","type":"function","function":{"name":"codemode","arguments":%q}}]},"finish_reason":"tool_calls"}]}`, step, string(body))
 		}
 		next := func() {
-			call(toolapi.BrowserInspect, map[string]any{"result_id": pinned.ResultID, "revision": pinned.Revision, "offset": pinned.Next, "limit": 256})
+			call(toolapi.BrowserInspect, map[string]any{"cursor": pinned.Next})
 		}
 		if otherTool && step == 3 {
 			if !strings.Contains(toolResult, "PAGE_TWO_BODY") {
 				t.Error("missing observation before unrelated tool")
 			}
-			call("list_skills", map[string]any{})
+			call("search_skills", map[string]any{})
 			return
 		}
 		switch phase {
 		case 1:
-			call(toolapi.BrowserInspect, map[string]any{"view": "text", "selector": "#proof", "limit": 256})
+			call(toolapi.BrowserInspect, map[string]any{"view": "text", "selector": "#proof"})
 		case 2:
-			if err := json.Unmarshal(codeOutput(toolResult, toolapi.BrowserInspect), &pinned); err != nil || len(pinned.Text) != 256 || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next != 256 {
+			if err := json.Unmarshal(codeOutput(toolResult, toolapi.BrowserInspect), &pinned); err != nil || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next == "" {
 				t.Errorf("invalid first page: %v", err)
 			}
 			next()
@@ -162,14 +161,14 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 			if req.Max != 196608 || toolResult != pending {
 				t.Error("lost or changed the pending page or output policy")
 			}
-			if len(live) != 1 || live[0].NextOffset != 512 {
+			if len(live) != 1 || live[0].Tool != "browser" || live[0].Cursor == "" || live[0].Cursor == pinned.Next {
 				t.Errorf("lost live continuation cursor: %+v", live)
 			} else {
-				pinned.ResultID, pinned.Revision, pinned.Next = live[0].ResultID, live[0].Revision, live[0].NextOffset
+				pinned.Next = live[0].Cursor
 			}
 			if otherTool {
 				for _, m := range req.Messages {
-					if m.Role == "tool" && strings.Contains(m.Content, `"result_id"`) {
+					if m.Role == "tool" && strings.Contains(m.Content, `"next_cursor"`) {
 						t.Error("older browser result survived the compaction boundary")
 					}
 				}
@@ -209,9 +208,13 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 		if i == 2 && otherTool {
 			ex.outcomes = append(ex.outcomes, toolapi.Result{Content: json.RawMessage(`{"Content":"A separate fact."}`)})
 		}
-		text := marker + strings.Repeat("x", 256-len(marker))
+		pageSize := 8 << 10
+		if i == 0 {
+			pageSize = 2 << 10
+		}
+		text := marker + strings.Repeat("x", pageSize-len(marker))
 		body.WriteString(text)
-		result, _ := json.Marshal(map[string]any{"text": text, "result_id": "result_test", "revision": "revision", "offset": i * 256, "next_offset": (i + 1) * 256})
+		result, _ := json.Marshal(map[string]any{"content": text, "next_cursor": fmt.Sprintf("page%d", i+1)})
 		ex.outcomes = append(ex.outcomes, toolapi.Result{Content: result})
 	}
 	runner.Tools = inspectTools{executor: ex, otherTool: otherTool}

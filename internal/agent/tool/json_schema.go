@@ -58,16 +58,11 @@ func (p Parameter) jsonSchema() map[string]any {
 		value["items"] = map[string]any{"type": "integer", "minimum": 1, "maximum": int64(1<<53 - 1)}
 	case TextList:
 		value["type"], value["minItems"], value["maxItems"] = "array", p.MinimumItems(), p.Max
-		value["items"] = map[string]any{"type": "string", "minLength": 1, "maxLength": p.MaxBytes}
+		value["items"] = map[string]any{"type": "string", "minLength": 1}
 	default:
-		maxLength := p.MaxBytes
-		if p.Kind == SingleLineText {
-			maxLength = p.Max
-		}
-		// A field governed only by the shared request envelope has no
-		// separate character limit.
-		if maxLength != MaxArgumentsBytes {
-			value["maxLength"] = maxLength
+		// JSON Schema lengths count Unicode code points. Byte budgets belong to admission.
+		if p.Kind == SingleLineText && p.Max > 0 {
+			value["maxLength"] = p.Max
 		}
 		if !p.AllowEmpty {
 			value["minLength"] = 1

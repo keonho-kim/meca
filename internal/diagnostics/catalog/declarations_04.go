@@ -16,7 +16,7 @@ const (
 	LocalTargetChangedAfterPreparation                        Message = "target changed after preparation"
 	LocalTargetIsADirectory                                   Message = "target is a directory"
 	LocalToolArgumentsContainAProtectedCredential             Message = "tool arguments contain a protected credential"
-	LocalUnknownCommandIdInThisSession                        Message = "unknown command_id %q in this session"
+	LocalUnknownCommandIdInThisSession                        Message = "unknown command ID %q in this session"
 	LocalUnknownPreparedTool                                  Message = "unknown prepared tool"
 	LocalViewTheIntendedImageAgain                            Message = "View the intended image again."
 	MecaBootstrapConfiguration                                Message = "bootstrap configuration: %w"

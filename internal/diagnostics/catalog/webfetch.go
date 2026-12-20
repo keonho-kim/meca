@@ -19,7 +19,7 @@ const (
 	WebFetchBodyLimit      Message = "web_fetch document exceeds its byte or markup budget"
 	WebFetchEmpty          Message = "web_fetch found no readable document text"
 	WebFetchExtraction     Message = "web_fetch could not extract a supported text document"
-	WebFetchInput          Message = "provide url or result_id, revision and the current next_offset as offset"
+	WebFetchInput          Message = "provide a URL to start or a cursor to continue"
 	WebFetchCursor         Message = "web_fetch cursor is exhausted, stale or outside this request"
 	WebFetchPending        Message = "web_fetch has too many unread documents; finish an existing document first"
 	WebFetchContext        Message = "web_fetch has insufficient context for this page; use one page call at a time after context compaction"

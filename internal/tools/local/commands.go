@@ -8,19 +8,17 @@ import (
 	"context"
 	"errors"
 
-	"time"
-
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 	resultfmt "github.com/keonho-kim/meca/internal/tools/result"
 )
 
 func commandControl(name string) bool {
-	return name == "list_command_runs" || name == "wait_command" || name == "cancel_command"
+	return name == "keep_command" || name == "list_command_runs" || name == "wait_command" || name == "cancel_command"
 }
-func (e *Executor) BeginCommands(ctx context.Context, deadline time.Time) {
+func (e *Executor) BeginCommands(ctx context.Context) {
 	e.arguments.clear()
-	e.commands.Begin(ctx, deadline)
+	e.commands.Begin(ctx)
 	e.liveOutputs.clear()
 }
 func (e *Executor) StopCommands() {
@@ -73,6 +71,19 @@ func (e *Executor) CollectCommands() ([]toolapi.CommandCompletion, error) {
 	return completed, nil
 }
 
+type pendingResult struct {
+	CommandID        string "json:\"command_id\""
+	Status           string "json:\"Status\""
+	Stdout           string
+	Stderr           string
+	StdoutPath       string
+	StderrPath       string
+	ElapsedMillis    int64  "json:\"elapsed_millis\""
+	LastOutputMillis *int64 "json:\"last_output_millis\""
+	Next             string "json:\"next\""
+	OutputPending    bool   `json:"output_pending,omitempty"`
+}
+
 func (e *Executor) runningCommand(state process.State) (toolapi.Result, error) {
 	// A projection failure does not terminate the owned process. Preserve its
 	// identity so callers retain mutation leases and can wait or cancel it.
@@ -84,18 +95,7 @@ func (e *Executor) runningCommand(state process.State) (toolapi.Result, error) {
 	}
 	stdout, stdoutPath := captures[0].excerpt, captures[0].path
 	stderr, stderrPath := captures[1].excerpt, captures[1].path
-	body := struct {
-		CommandID        string "json:\"command_id\""
-		Status           string "json:\"Status\""
-		Stdout           string
-		Stderr           string
-		StdoutPath       string
-		StderrPath       string
-		ElapsedMillis    int64  "json:\"elapsed_millis\""
-		LastOutputMillis *int64 "json:\"last_output_millis\""
-		Next             string "json:\"next\""
-		OutputPending    bool   `json:"output_pending,omitempty"`
-	}{state.ID, state.Status, stdout, stderr, stdoutPath, stderrPath, state.ElapsedMillis, state.LastOutputMillis, toolapi.CommandManagementHint, pending}
+	body := pendingResult{state.ID, state.Status, stdout, stderr, stdoutPath, stderrPath, state.ElapsedMillis, state.LastOutputMillis, toolapi.CommandManagementHint, pending}
 	result, err := resultfmt.Encode(body, "Command "+state.Status+": "+state.ID)
 	result.Started, result.Process = metadata.Started, metadata.Process
 	return result, err

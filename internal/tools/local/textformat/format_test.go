@@ -13,23 +13,21 @@ import (
 
 func TestPreserve(t *testing.T) {
 	for _, tc := range []struct {
-		before, after, policy, want string
-		fail                        bool
+		before, after, want string
+		fail                bool
 	}{
-		{"old\n", "new", "", "new\n", false},
-		{"old\r\n", "new", "", "new\r\n", false},
-		{"old", "new", "", "new", false},
-		{"old", "new\n", "", "", true},
-		{"old\n", "new", "literal", "new", false},
-		{"old\n", "new\n\n", "", "new\n\n", false},
-		{"old\n", "", "", "", false},
-		{"", "new", "", "new", false},
-		{"old\r\n", "new\n", "", "", true},
-		{"old\r\n", "new\n", "literal", "new\n", false},
+		{"old\n", "new", "new\n", false},
+		{"old\r\n", "new", "new\r\n", false},
+		{"old", "new", "new", false},
+		{"old", "new\n", "", true},
+		{"old\n", "new\n\n", "new\n\n", false},
+		{"old\n", "", "", false},
+		{"", "new", "new", false},
+		{"old\r\n", "new\n", "", true},
 	} {
-		got, err := Preserve([]byte(tc.before), []byte(tc.after), tc.policy)
+		got, err := Preserve([]byte(tc.before), []byte(tc.after))
 		if (err != nil) != tc.fail || !tc.fail && string(got) != tc.want {
-			t.Fatalf("%q -> %q (%s): %q %v", tc.before, tc.after, tc.policy, got, err)
+			t.Fatalf("%q -> %q: %q %v", tc.before, tc.after, got, err)
 		}
 	}
 }

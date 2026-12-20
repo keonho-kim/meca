@@ -1,4 +1,4 @@
-// Purpose: Compact an idle conversation with the normal model budget and usage accounting.
+// Purpose: Compact an idle conversation with the shared model slots and usage accounting.
 // Pattern: Summary-only execution use case.
 // Usage: Session dispatch calls CompactNow for the explicit !compact command.
 // Related: internal/agent/run/memory.go, internal/agent/session/request.go, internal/agent/compact/controller.go.
@@ -31,8 +31,7 @@ func (r Runner) CompactNow(ctx context.Context, emit func(runrecord.Event) error
 	started := time.Now()
 	s := r.newExecution(ctx, limits, emit, started)
 	ctx = diagnostics.WithFields(ctx, "component", "agent", "session_id", r.Session, "run_id", s.checkpoint.ID)
-	ctx, cancel := context.WithDeadline(ctx, s.usage.deadline)
-	defer cancel()
+
 	diagnostics.Log(ctx, diag.RunStarted)
 	defer func() {
 		if recover() != nil {

@@ -5,14 +5,15 @@
 package local
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
@@ -35,7 +36,7 @@ func TestCompletedCommandDefersCaptureUntilCommit(t *testing.T) {
 	if len(e.CommandActivity()) != 1 {
 		t.Fatal("command was acknowledged before the runtime could commit it")
 	}
-	original, err := e.CommandCapture(t.Context(), id)
+	original, err := captureBytes(t, e, id)
 	if err != nil || len(original) < 4*1024*1024 || !json.Valid(original) {
 		t.Fatal("deferred original missing", err)
 	}
@@ -45,7 +46,7 @@ func TestCompletedCommandDefersCaptureUntilCommit(t *testing.T) {
 	if len(e.CommandActivity()) != 0 {
 		t.Fatal("committed command handle was retained")
 	}
-	if original, err = e.CommandCapture(t.Context(), id); err != nil || len(original) != 0 {
+	if original, err = captureBytes(t, e, id); err != nil || len(original) != 0 {
 		t.Fatal("acknowledged capture was retained", err)
 	}
 }
@@ -85,7 +86,7 @@ func TestIncrementalCaptureMasksCredentialAcrossDeltas(t *testing.T) {
 
 func TestCommandArchiveFailureBecomesAcknowledgedCompletion(t *testing.T) {
 	e, project := testExecutor(t)
-	e.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	e.BeginCommands(t.Context())
 	e.commands.Save = func(string, string, process.Output, error) error { return errors.New("injected archive failure") }
 	id, err := e.commands.Start(t.Context(), process.Command{Directory: project, Text: "printf harmless", Env: os.Environ()}, process.CallIdentity{CallID: "old", ExecutionID: "old_execution"})
 	if err != nil {
@@ -108,9 +109,37 @@ func TestCommandArchiveFailureBecomesAcknowledgedCompletion(t *testing.T) {
 	}
 	e.StopCommands()
 	e.commands.Save = e.archiveCommand
-	e.BeginCommands(t.Context(), time.Now().Add(time.Minute))
+	e.BeginCommands(t.Context())
 	defer e.StopCommands()
 	if results, err := e.CollectCommands(); err != nil || len(results) != 0 {
 		t.Fatalf("old failure poisoned the next request: %+v %v", results, err)
 	}
+}
+
+func TestBundledSearchInShell(t *testing.T) {
+	e, project := testExecutor(t)
+	t.Setenv("PATH", t.TempDir())
+	if err := os.WriteFile(project+"/app.ts", []byte("// fetch(fake)\nfetch(\n endpoint\n)\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]string{"command": `rg -i 'FETCH' app.ts && ast-grep run -l ts -p 'fetch($$$ARGS)' --json=stream app.ts`})
+	op, err := e.Prepare(t.Context(), policy.Directory, call("execute_command", string(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer toolapi.Release(op)
+	result, err := op.Execute(t.Context())
+	if err != nil || result.Process == nil || result.Process.ExitCode != 0 {
+		t.Fatal(err, string(result.Content))
+	}
+	var out struct{ Stdout string }
+	if err := json.Unmarshal(result.Content, &out); err != nil || strings.Count(out.Stdout, "fetch(fake)") != 1 || !strings.Contains(out.Stdout, "endpoint") {
+		t.Fatal(err, out.Stdout)
+	}
+}
+
+func captureBytes(t *testing.T, e *Executor, id string) ([]byte, error) {
+	var b bytes.Buffer
+	err := e.CommandCapture(t.Context(), id, &b)
+	return b.Bytes(), err
 }

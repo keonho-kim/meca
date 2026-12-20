@@ -6,17 +6,10 @@ package content
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"strconv"
 	"unicode/utf8"
 )
-
-func (c *Codec) EncodeBlocks(raw, digest []byte) (BlockIndex, [][]byte, error) {
-	var blocks [][]byte
-	index, err := c.WriteBlocks(context.Background(), bytes.NewReader(raw), len(raw), digest, func(_ int, body []byte) error { blocks = append(blocks, body); return nil })
-	return index, blocks, err
-}
 
 // JSONStringChunkEnd keeps escape, surrogate and UTF-8 pairs together in a validated string fragment.
 func JSONStringChunkEnd(body []byte, end int) int {

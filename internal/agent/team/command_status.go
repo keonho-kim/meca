@@ -33,6 +33,15 @@ func writeCommandStatuses(out *overviewBuffer, statuses []commandStatus) {
 
 // Called at the same room-state boundary as the durable public cursor.
 func (r *Room) updateCommandStatus(value channel.Message, process *toolapi.ProcessOutcome) {
+	// A previous successful check is no longer current after a shared edit.
+	if len(value.ChangedPaths) > 0 {
+		for _, peer := range r.active {
+			if peer.status.sequence != 0 {
+				peer.status = commandStatus{}
+				r.latestStatus = value.Sequence
+			}
+		}
+	}
 	live := r.active[value.From]
 	if live == nil || !value.Observation || process == nil && live.status.sequence == 0 {
 		return

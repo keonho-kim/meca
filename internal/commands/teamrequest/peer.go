@@ -7,7 +7,6 @@ package teamrequest
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -57,14 +56,6 @@ func (r *request) execute(ctx context.Context, member identity.Member, input str
 	own.LoadPrompts = func() (prompt.Templates, error) {
 		value := r.templates
 		value.System += "\n\nYour peer name is " + member.ID + ".\n"
-		if i := peer.FirstItem; i > 0 {
-			value.System += fmt.Sprintf("Follow user assignments and agreed handoffs. For an unassigned list of independent items, take only items %d, %d, ... in request order. Your peer covers the others.\n", i, i+2)
-			if i == 1 {
-				value.System += "Implementation plus tests: implement only. Hand off in plain text once ready. Leave all checks, including inline probes, to the test author unless asked to investigate.\n"
-			} else {
-				value.System += "Implementation plus tests: write tests only. Wait for the implementation handoff, then run the requested checks once. Take over fixes if the owner has finished.\n"
-			}
-		}
 		return value, nil
 	}
 	action := agentrequest.New(own)
@@ -81,16 +72,6 @@ func (r *request) execute(ctx context.Context, member identity.Member, input str
 	action.Runner.BeforeDecision, action.Runner.ContextObservations = peer.BeginDecision, peer.ContextObservations
 	action.Runner.Resume = true
 	action.Runner.HideThinking = true
-	action.Runner.AdmitModel, action.Runner.Deadline = peer.AdmitModel, peer.Deadline()
-	if own.AdmitModel != nil {
-		action.Runner.AdmitModel = func(ctx context.Context, yield func()) (bool, error) {
-			ok, err := peer.AdmitModel(ctx, yield)
-			if !ok || err != nil {
-				return ok, err
-			}
-			return own.AdmitModel(ctx, yield)
-		}
-	}
 	emit := func(event runrecord.Event) error {
 		if op := event.Operation; op != nil && op.Process != nil {
 			copy := *op

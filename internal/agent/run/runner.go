@@ -6,7 +6,6 @@ package run
 
 import (
 	"context"
-	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	"github.com/keonho-kim/meca/internal/agent/inference"
@@ -29,13 +28,11 @@ type Delegation interface {
 	Ready() bool
 	BindParent(context.Context) (context.Context, func())
 	CheckParent(toolapi.Call, toolapi.Preparation) error
-	ReserveDecision() bool
 	CanInvestigate() bool
 	Definitions() []toolapi.Definition
 	Await(context.Context) (string, error)
 	Close()
 	Prepare(context.Context, policy.Scope, toolapi.Call) (toolapi.Execution, error)
-	CheckAnswer() error
 	ForwardSkill(instruction.Document)
 }
 
@@ -59,8 +56,6 @@ type Runner struct {
 	Delegation               Delegation
 	OnAnswer                 func(context.Context, string) (bool, error)
 	AcquireModel             func(context.Context) (func(), error)
-	AdmitModel               func(context.Context, func()) (bool, error)
-	Deadline                 time.Time
 	Inference                *inference.Settings
 	PreviousRun              *runrecord.Checkpoint
 	ReasoningEffort          string
@@ -80,6 +75,7 @@ type Runner struct {
 	Redact            func(string) string
 	RedactionVersion  func() int
 	NewStreamMask     func() func(string, bool) string
+	NewChunkMask      func() func(string, bool) string
 }
 
 // SkillLoader is the request owner's instruction-read I/O boundary. The
@@ -88,6 +84,7 @@ type SkillLoader interface {
 	Load(context.Context, instruction.Selector, bool) (instruction.Document, error)
 }
 type Result struct {
+	MessageRef     runrecord.MessageReference `json:"-"`
 	Departed       bool
 	End            work.End
 	Facts          toolapi.Facts

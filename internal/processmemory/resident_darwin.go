@@ -5,6 +5,7 @@
 package processmemory
 
 import (
+	"golang.org/x/sys/unix"
 	"syscall"
 	"unsafe"
 
@@ -30,4 +31,18 @@ func residentBytes(pid int) (uint64, error) {
 		return 0, faults.Errorf(diagcatalog.ProcessmemoryIncompleteResidentMemorySnapshotOfBytes, n, size)
 	}
 	return info.Resident, nil
+}
+
+func searchBytes(group int, match func(string) bool) uint64 {
+	members, _ := unix.SysctlKinfoProcSlice("kern.proc.pgrp", group)
+	var total uint64
+	for i := range members {
+		proc := &members[i].Proc
+		name := unix.ByteSliceToString(proc.P_comm[:])
+		if match(name) {
+			n, _ := residentBytes(int(proc.P_pid))
+			total += n
+		}
+	}
+	return total
 }

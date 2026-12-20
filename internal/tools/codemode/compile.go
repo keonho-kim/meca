@@ -6,7 +6,6 @@ package codemode
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -20,14 +19,21 @@ import (
 // installed by the VM. Only trusted native types enter declarations as code.
 func declarations(defs []tool.Definition) string {
 	var out strings.Builder
+	out.WriteString(hostTypes)
+	out.WriteString(historyTypes)
 	writeResultTypes(&out, defs)
 	out.WriteString("\ntype MecaTools = {\n")
 	for _, d := range defs {
 		writeSignature(&out, d, primary(&d))
 	}
 	out.WriteString("};\ntype ToolPaths = {\n")
+	seen := map[string]bool{}
 	for _, d := range defs {
 		name := primary(&d).name
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
 		writeLiteral(&out, Reference(name))
 		out.WriteString(": MecaTools[")
 		writeLiteral(&out, name)
@@ -36,7 +42,9 @@ func declarations(defs []tool.Definition) string {
 	out.WriteString("} & Record<SearchKey, (...args: unknown[]) => Promise<unknown>>;\n")
 	out.WriteString("type SearchKey = `tools.${string}` | `tools[${string}]`;\n")
 	out.WriteString(`declare const catalog: {
- search(query?:string): SearchKey[];
+ search(): SearchKey[];
+ search(query?:string): (SearchKey | "history")[];
+ browse(path:"history"):Promise<string>;
  describe(path:string):string;
  browse():Promise<string[]>;
  browse(path:"tools", options?:{query?:string}):Promise<SearchKey[]>;
@@ -59,58 +67,21 @@ func compile(ctx context.Context, code string, defs []tool.Definition) (string, 
 	p := &Problem{Phase: "preflight", Kind: "TypeError", Line: r.Line, Column: r.Column}
 	message := r.Message
 	switch {
-	case r.Code >= 1000 && r.Code < 2000:
+	case r.Syntax:
 		p.Phase, p.Kind = "parse", "syntax"
-		if r.Code == 1005 && sourceRune(code, p.Line, p.Column) == ':' {
-			p.Correction = "Call tools.shell(command) with one string. Pass stdin as a second string only when needed."
-			message = "Use positional arguments. For shell use tools.shell(command) or tools.shell(command, script). " + message
-		} else if strings.ContainsRune(code, '`') && (r.Code == 1127 || r.Code == 1005 || r.Code == 1160 || r.Code == 1434) {
-			p.Correction = "Avoid templates. Join double-quoted lines or serialize a data object with JSON.stringify."
-			message = "Check nested backticks and interpolation. String.raw still ends at a backtick. Use quoted lines joined with '\\n' or JSON.stringify an object. " + message
-		}
-	case r.Code == 2304 || r.Code == 2552 || r.Code == 2591 || r.Code == 2584 || r.Code == 2593:
+	case r.Missing != "":
 		p.Kind = "ReferenceError"
-		if _, tail, ok := strings.Cut(message, "'"); ok {
-			name, _, _ := strings.Cut(tail, "'")
-			if hint := CallHint(defs, name); hint != "" {
-				message += " Use " + hint + "."
-			} else if name == "search" || name == "describe" || name == "browse" {
-				message += " Use catalog." + name + "."
-			}
+		if hint := CallHint(defs, r.Missing); hint != "" {
+			message += " Use " + hint + "."
 		}
-	case r.Code == 7006:
-		p.Kind = "TypeError"
-		p.Correction = "Use a typed collection or an explicitly typed loop instead of an untyped callback."
-		message += " Give the parsed collection an explicit element type or annotate the callback parameter."
-	case r.Code == 2345 || r.Code == 2554 || r.Code == 2353:
-		p.Kind = "invalid_argument"
-	}
-	if r.Code != 0 {
-		message = fmt.Sprintf("TS%d: %s", r.Code, message)
-	}
-	if p.Line > 0 {
-		message = fmt.Sprintf("%d:%d %s", p.Line, p.Column, message)
+	case r.Tool != "":
+		if hint := CallHint(defs, r.Tool); hint != "" {
+			p.Kind = "invalid_argument"
+			message += "\nExpected " + hint + "."
+		}
 	}
 	if len(message) > MaxErrorBytes {
 		message = strings.ToValidUTF8(message[:MaxErrorBytes], "")
 	}
 	return "", p, fault.New(diag.InvalidArgument, diag.CodePreflight, message)
-}
-
-// The bundled compiler reports one-based source coordinates in runes.
-func sourceRune(code string, line, column int) rune {
-	for row := range strings.SplitSeq(code, "\n") {
-		line--
-		if line != 0 {
-			continue
-		}
-		for _, r := range row {
-			column--
-			if column == 0 {
-				return r
-			}
-		}
-		break
-	}
-	return 0
 }

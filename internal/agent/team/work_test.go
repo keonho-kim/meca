@@ -70,7 +70,7 @@ func TestCommandFactsCoalesceStatesAndNeverCopyPrivateOutput(t *testing.T) {
 	if err := p.Emit(event); err != nil {
 		t.Fatal(err)
 	}
-	messages, err := (&Peer{ID: "Ren", room: r}).ReadMessages(r.ctx, 0)
+	messages, _, err := (&Peer{ID: "Ren", room: r}).ReadMessages(r.ctx, 0)
 	if err != nil || len(messages) != 2 {
 		t.Fatal("unchanged process status duplicated", len(messages), err)
 	}
@@ -94,7 +94,7 @@ func TestUnchangedWorkDoesNotWakePeersOrDuplicatePublicRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	messages, err := p.ReadMessages(r.ctx, 0)
+	messages, _, err := p.ReadMessages(r.ctx, 0)
 	if err != nil || len(messages) != 2 {
 		t.Fatal("unchanged work produced repeated conversation", len(messages), err)
 	}

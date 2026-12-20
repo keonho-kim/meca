@@ -27,7 +27,10 @@ func TestPreparedOverflowStillRollsBackTheEntireJournal(t *testing.T) {
 		entries[index].Message = &messages[index]
 	}
 	messages[len(messages)-1].Content = "reject"
-	prepared, err := s.prepareJournal(t.Context(), entries)
+	messages[0].Content = strings.Repeat("x", 1<<20)
+	var receipt record.MessageReference
+	entries[0].MessageReceipt = &receipt
+	prepared, err := s.prepareJournal(t.Context(), entries, testStage(t))
 	if err != nil || len(prepared) == 0 || len(prepared) >= len(entries) {
 		t.Fatal("fixture did not cross the preparation budget", len(prepared), err)
 	}
@@ -36,6 +39,9 @@ func TestPreparedOverflowStillRollsBackTheEntireJournal(t *testing.T) {
 	}
 	if err := s.Commit(t.Context(), s.Session().ID, entries); err == nil {
 		t.Fatal("rejected tail committed")
+	}
+	if receipt.Sequence != 0 {
+		t.Fatal("rolled-back message published a receipt")
 	}
 	var count int
 	if err := s.db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM messages").Scan(&count); err != nil || count != 0 {
@@ -62,7 +68,7 @@ func TestPreparedKnownPayloadIsRecheckedAtWriteTime(t *testing.T) {
 	if err := s.AppendMessage(t.Context(), s.Session().ID, message); err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := s.prepareJournal(t.Context(), []record.Entry{{Message: &message}})
+	prepared, err := s.prepareJournal(t.Context(), []record.Entry{{Message: &message}}, testStage(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,11 +99,11 @@ func TestPreparedConcurrentPayloadsDeduplicateAtCommit(t *testing.T) {
 	defer peer.Close()
 	message := model.Message{Role: "assistant", Content: strings.Repeat("shared", 10000)}
 	entries := []record.Entry{{Message: &message}}
-	first, err := s.prepareJournal(t.Context(), entries)
+	first, err := s.prepareJournal(t.Context(), entries, testStage(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := peer.prepareJournal(t.Context(), entries)
+	second, err := peer.prepareJournal(t.Context(), entries, testStage(t))
 	if err != nil {
 		t.Fatal(err)
 	}

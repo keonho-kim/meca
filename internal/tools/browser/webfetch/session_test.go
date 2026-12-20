@@ -35,7 +35,7 @@ func TestForwardOnlyDocument(t *testing.T) {
 	}
 	ctx := toolapi.WithWebFetchDecision(t.Context(), 1024, server.URL)
 	first, err := session.Read(ctx, input, staticHTML)
-	if err != nil || first.NextOffset <= 0 || !utf8.ValidString(first.Text) {
+	if err != nil || first.NextCursor == "" || !utf8.ValidString(first.Text) {
 		t.Fatalf("first = %+v, err = %v", first, err)
 	}
 	encoded, err := json.Marshal(first)
@@ -44,18 +44,18 @@ func TestForwardOnlyDocument(t *testing.T) {
 	}
 	var body strings.Builder
 	body.WriteString(first.Text)
-	next := first.NextOffset
-	dead := mustPrepare(t, session, Input{ResultID: first.ResultID, Revision: first.Revision, Offset: &next})
+	next := first.NextCursor
+	dead := mustPrepare(t, session, Input{Cursor: next})
 	if _, err := session.Read(toolapi.WithWebFetchDecision(t.Context(), 0, server.URL), dead, staticHTML); err == nil {
 		t.Fatal("consumed existing cursor without context budget")
 	}
-	for next != 0 {
-		request := mustPrepare(t, session, Input{ResultID: first.ResultID, Revision: first.Revision, Offset: &next, Limit: new(MaxPageBytes - 1)})
+	for next != "" {
+		request := mustPrepare(t, session, Input{Cursor: next})
 		page, err := session.Read(t.Context(), request, staticHTML)
-		if err != nil || !utf8.ValidString(page.Text) || page.Offset != next {
-			t.Fatalf("page at %d: %v", next, err)
+		if err != nil || !utf8.ValidString(page.Text) || page.NextCursor == next {
+			t.Fatalf("page at %s: %v", next, err)
 		}
-		next = page.NextOffset
+		next = page.NextCursor
 		body.WriteString(page.Text)
 	}
 	if body.String() != strings.TrimSpace(original) || requests.Load() != 1 {
@@ -69,7 +69,7 @@ func TestForwardOnlyDocument(t *testing.T) {
 		t.Fatalf("completed document left %d files: %v", len(files), err)
 	}
 	first, err = session.Read(ctx, input, staticHTML)
-	if err != nil || first.NextOffset <= 0 {
+	if err != nil || first.NextCursor == "" {
 		t.Fatal("fixture did not produce a pending document")
 	}
 	if err := session.Close(); err != nil {

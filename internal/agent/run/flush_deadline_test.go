@@ -6,10 +6,11 @@ package run
 
 import (
 	"context"
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"testing"
 	"time"
+
+	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 )
 
 type reviewThinkingGenerator struct{}
@@ -44,7 +45,9 @@ func TestThinkingFlushDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	decision, err := s.prepareAgentRequest(ctx, nil)
+	var decision decisionRequest
+	err = s.prepareAgentRequest(ctx, nil, &decision)
+	defer decision.close()
 	if err != nil {
 		t.Fatal(err)
 	}

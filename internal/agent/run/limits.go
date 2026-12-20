@@ -1,4 +1,4 @@
-// Purpose: Define and validate finite request execution budgets.
+// Purpose: Define and validate model inactivity and data size limits.
 // Pattern: Simple Module.
 // Usage: TOML settings and Runner use Limits.
 // Related: internal/agent/run/runner.go, internal/config/settings.go.
@@ -11,15 +11,13 @@ import (
 )
 
 type Limits struct {
-	MaxModelCalls    int `toml:"max_model_calls"`
-	MaxSeconds       int `toml:"max_seconds"`
 	MaxModelSeconds  int `toml:"max_model_seconds"`
 	MaxContextBytes  int `toml:"max_context_bytes"`
 	MaxArgumentBytes int `toml:"max_argument_bytes"`
 }
 
 func DefaultLimits() Limits {
-	return Limits{MaxModelCalls: 1024, MaxSeconds: 14400, MaxModelSeconds: 600, MaxContextBytes: 256 * 1024 * 1024, MaxArgumentBytes: toolapi.MaxArgumentsBytes}
+	return Limits{MaxModelSeconds: 600, MaxContextBytes: 256 * 1024 * 1024, MaxArgumentBytes: toolapi.MaxArgumentsBytes}
 }
 
 func (r Runner) checkedLimits() (Limits, error) {
@@ -31,7 +29,7 @@ func (r Runner) checkedLimits() (Limits, error) {
 }
 
 func (l Limits) Check() error {
-	if l.MaxModelCalls < 1 || l.MaxModelCalls > 16384 || l.MaxSeconds < 1 || l.MaxSeconds > 86400 || l.MaxModelSeconds < 1 || l.MaxModelSeconds > 3600 || l.MaxContextBytes < 8192 || l.MaxContextBytes > 256*1024*1024 || l.MaxArgumentBytes < 1024 || l.MaxArgumentBytes > toolapi.MaxArgumentsBytes {
+	if l.MaxModelSeconds < 1 || l.MaxModelSeconds > 3600 || l.MaxContextBytes < 8192 || l.MaxContextBytes > 256*1024*1024 || l.MaxArgumentBytes < 1024 || l.MaxArgumentBytes > toolapi.MaxArgumentsBytes {
 		return faults.Errorf(diagcatalog.RunInvalidExecutionLimits)
 	}
 	return nil

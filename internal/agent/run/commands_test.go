@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,7 +30,7 @@ type commandFixture struct {
 	updates   chan struct{}
 }
 
-func (e *commandFixture) BeginCommands(context.Context, time.Time) {
+func (e *commandFixture) BeginCommands(context.Context) {
 	e.mu.Lock()
 	e.updates = make(chan struct{}, 1)
 	e.active = true
@@ -75,8 +76,8 @@ func (e *commandFixture) AcknowledgeCommand(string) error {
 	return nil
 }
 
-func (e *commandFixture) CommandCapture(context.Context, string) (json.RawMessage, error) {
-	return nil, nil
+func (e *commandFixture) CommandCapture(context.Context, string, io.Writer) error {
+	return nil
 }
 
 func (e *commandFixture) CommandUpdates() <-chan struct{} { return e.updates }
@@ -88,28 +89,21 @@ func (e *commandFixture) complete() {
 	e.updates <- struct{}{}
 }
 
-func TestCommandLifecycleWaitsWithoutPollingModel(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		e := &commandFixture{executor: &executor{}}
-		r := fixture(&generator{}, e.executor, &journal{})
-		r.Tools = e
-		calls := 0
-		r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, send func(modelapi.Event) error) error {
-			calls++
-			if calls == 1 {
-				go func() { time.Sleep(5 * time.Second); e.complete() }()
-				return send(modelapi.Event{Delta: "premature", Done: true})
-			}
-			if e.HasCommands() {
-				t.Error("model invoked before command completion")
-			}
-			return send(modelapi.Event{Delta: "verified", Done: true})
-		})
-		result, err := r.Run(t.Context(), "wait", emit)
-		if err != nil || result.Text != "verified" || calls != 2 {
-			t.Fatalf("calls=%d result=%+v error=%v", calls, result, err)
+func TestCommandLifecycleReturnsUnsettledProcessForDecision(t *testing.T) {
+	e := &commandFixture{executor: &executor{}}
+	g := &generator{replies: []string{"premature", "still premature"}}
+	r := fixture(g, e.executor, &journal{})
+	r.Tools = e
+	result, err := r.Run(t.Context(), "run a service", emit)
+	if err == nil || result.Status == runrecord.Answered || !e.stopped || e.HasCommands() || len(g.requests) != 2 {
+		t.Fatalf("unresolved command: status=%s, decisions=%d, error=%v", result.Status, len(g.requests), err)
+	}
+	for _, m := range g.requests[1].Messages {
+		if strings.Contains(m.Content, "cmd_owned") && strings.Contains(m.Content, "tools.command(") && strings.Contains(m.Content, "keep") && strings.Contains(m.Content, "stop") && strings.Contains(m.Content, "wait") {
+			return
 		}
-	})
+	}
+	t.Fatal("no process decision with the owned ID")
 }
 
 func TestCommandLifecycleRechecksResultsBeforeFinalAnswer(t *testing.T) {

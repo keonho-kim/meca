@@ -23,20 +23,19 @@ import (
 )
 
 type participant struct {
-	waiting           []int64
-	workID            int64
-	member            identity.Member
-	invited           source.WorkDomain
-	invitationID      uint64
-	inviteStarted     time.Time
-	firstCallReserved bool
-	wake              chan struct{}
-	leaving, closed   bool
-	reviewed          int64
-	attention         int64
-	discussion        discussionPreview
-	status            commandStatus
-	statuses          map[string]commandStatus
+	waiting         []int64
+	workID          int64
+	member          identity.Member
+	invited         source.WorkDomain
+	invitationID    uint64
+	inviteStarted   time.Time
+	wake            chan struct{}
+	leaving, closed bool
+	reviewed        int64
+	attention       int64
+	discussion      discussionPreview
+	status          commandStatus
+	statuses        map[string]commandStatus
 }
 type Room struct {
 	workChanged                         chan struct{}
@@ -71,11 +70,7 @@ type Room struct {
 	workBase                            *workBase
 	latestUser                          int64
 	userChanged                         chan struct{}
-	deadline                            time.Time
 	modelCalls                          int
-	reservedModelCalls                  int
-	modelBudgetChanged                  chan struct{}
-	budgetExhausted                     bool
 	finished                            bool
 	progressFacts                       [64][32]byte
 	progressFactCount, progressFactNext int
@@ -86,8 +81,8 @@ type Room struct {
 
 func Run(ctx context.Context, options Options, text string) (Result, error) {
 	ctx, _ = presentation.Scope(ctx)
-	if options.Store == nil || options.Execute == nil || options.Emit == nil || options.MaxModelCalls < 1 || options.MaxSeconds < 1 {
-		return Result{}, faults.Errorf(diagcatalog.TeamTeamDependenciesAndRequestLimitsAreRequired)
+	if options.Store == nil || options.Execute == nil || options.Emit == nil {
+		return Result{}, faults.Errorf(diagcatalog.TeamDependenciesRequired)
 	}
 	if options.PollSteering != nil && options.SteeringReady == nil {
 		return Result{}, faults.Errorf(diagcatalog.TeamTeamSteeringRequiresAnInputNotificationChannel)
@@ -96,12 +91,9 @@ func Run(ctx context.Context, options Options, text string) (Result, error) {
 		text = options.Redact(text)
 	}
 	started := time.Now()
-	deadline := started.Add(time.Duration(options.MaxSeconds) * time.Second)
-	ctx, stop := context.WithDeadline(ctx, deadline)
-	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	r := &Room{options: options, ctx: ctx, cancel: cancel, changed: make(chan struct{}, 1), active: map[string]*participant{}, input: text, runID: "run_" + rand.Text()}
-	r.result.Started, r.deadline = started, deadline
+	r.result.Started = started
 	cause := r.wait()
 	return r.complete(cause)
 }
@@ -170,8 +162,8 @@ func (r *Room) initialize() error {
 	for _, member := range members {
 		initial = append(initial, r.reserve(member, nil))
 	}
-	for i, live := range initial {
-		if err := r.launch(live, i+1); err != nil {
+	for _, live := range initial {
+		if err := r.launch(live); err != nil {
 			return err
 		}
 	}
@@ -213,15 +205,11 @@ func (r *Room) complete(cause error) (Result, error) {
 	status, end := runrecord.Answered, work.Completed
 	if cause != nil {
 		status, end = runrecord.Stopped, work.Failed
-		if r.budgetExhausted && r.result.Text == "" {
-			end = work.Exhausted
-		}
+
 	}
 	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
 		status, end = runrecord.Interrupted, work.Interrupted
-		if errors.Is(cause, context.DeadlineExceeded) && !r.deadline.IsZero() && !time.Now().Before(r.deadline) {
-			status, end = runrecord.Stopped, work.Exhausted
-		}
+
 	}
 	r.result.Status = status
 	cp := runrecord.Checkpoint{ID: r.runID, Objective: r.input, Status: status, Phase: "finished", ModelCalls: r.modelCalls, End: &work.End{Status: end}}

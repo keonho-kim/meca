@@ -35,7 +35,7 @@ func (s *Store) decisionPage(ctx context.Context, completed, bound int64, tail b
 	const selectRecords = `SELECT t.sequence,t.kind,
  CASE WHEN t.sequence<? AND (` + transientObservationSQL + `) THEN
    json_object('role','tool','id',json_extract(m.body,'$.id'),
-     'tool_call_id',json_extract(m.body,'$.tool_call_id'),'tool_name',json_extract(m.body,'$.tool_name'),'content',?)
+     'tool_call_id',json_extract(m.body,'$.tool_call_id'),'tool_name',json_extract(m.body,'$.tool_name'),'content',coalesce(json_extract(m.body,'$.observation_receipt'),?))
  ELSE m.body END,
  m.refs,m.raw_bytes,` + transientObservationSQL + `
  FROM timeline t JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence`

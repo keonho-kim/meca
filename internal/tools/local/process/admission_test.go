@@ -14,7 +14,7 @@ import (
 
 func TestWaitingCommandReturnsWithinObservationWindowAndCancels(t *testing.T) {
 	var r Registry
-	r.Begin(t.Context(), time.Now().Add(time.Minute))
+	r.Begin(t.Context())
 	defer r.End()
 	entered := make(chan struct{})
 	id, err := r.StartAdmitted(t.Context(), Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) {
@@ -39,7 +39,7 @@ func TestWaitingCommandReturnsWithinObservationWindowAndCancels(t *testing.T) {
 func TestWaitingCommandInitialWindowIncludesAdmission(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var r Registry
-		r.Begin(t.Context(), time.Now().Add(time.Hour))
+		r.Begin(t.Context())
 		defer r.End()
 		id, err := r.StartAdmitted(t.Context(), Command{Directory: "/project", Text: "printf never", Env: nil}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) { <-ctx.Done(); return nil, ctx.Err() })
 		if err != nil {
@@ -58,7 +58,7 @@ func TestWaitingCommandInitialWindowIncludesAdmission(t *testing.T) {
 
 func TestWaitingCommandEndJoinsAdmissionCleanup(t *testing.T) {
 	var r Registry
-	r.Begin(t.Context(), time.Now().Add(time.Minute))
+	r.Begin(t.Context())
 	released := make(chan struct{})
 	_, err := r.StartAdmitted(t.Context(), Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) {
 		<-ctx.Done()

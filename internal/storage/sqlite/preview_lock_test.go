@@ -67,7 +67,7 @@ func TestPreviewAndTransactionLockOrder(t *testing.T) {
 	defer tx.Rollback()
 	writeDone := make(chan error, 1)
 	go func() {
-		encoder := journalEncoder{store: s, ctx: ctx, lookup: tx}
+		encoder := journalEncoder{store: s, ctx: ctx, lookup: tx, stage: testStage(t)}
 		_, err := encoder.prepare(record.Entry{Message: &modelapi.Message{Role: "assistant", Content: strings.Repeat("b", 1<<20)}})
 		_ = tx.Rollback()
 		writeDone <- err

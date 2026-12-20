@@ -11,7 +11,7 @@ import (
 )
 
 func TestSkillReferenceCompaction(t *testing.T) {
-	records, err := Compaction([]Record{{Sequence: 1, Kind: "message", Message: model.Message{Role: "tool", ToolCallID: "call_1", ToolName: "read_skill_file", Content: `{"text":"reference-instruction-canary","media_type":"text/plain","offset":0,"next_offset":0,"total_bytes":28}`}}})
+	records, err := Compaction([]Record{{Sequence: 1, Kind: "message", Message: model.Message{Role: "tool", ToolCallID: "call_1", ToolName: "read_skill_file", Content: `{"text":"reference-instruction-canary","media_type":"text/plain","total_bytes":28}`}}})
 	if err != nil {
 		t.Fatal(err)
 	}

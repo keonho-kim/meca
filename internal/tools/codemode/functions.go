@@ -4,30 +4,73 @@
 // Related: internal/tools/codemode/bridge.go, internal/tools/codemode/compile.go.
 package codemode
 
-import "github.com/keonho-kim/meca/internal/agent/tool"
+import (
+	"strings"
 
-// A workspace operation has one public path and one argument list.
+	"github.com/keonho-kim/meca/internal/agent/tool"
+)
+
+// Only public aliases and the positional boundary are specific to Code Mode.
+// The host schema supplies the names, types, optionality and option fields.
 type binding struct {
-	name, arguments, help string
-	keys                  []string
-}
-
-func (f binding) allowsOptions() bool {
-	return f.name == "list" || f.name == "read" || f.name == "write" || f.name == "read_skill_file"
+	name, help string
+	positional int
 }
 
 var workspace = map[string]binding{
-	"load_skill":       {"load_skill", "skill:string, topic?:string", "Use a supplied ID or ./path. An optional topic selects a reference for a bundled skill.", []string{"skill", "topic"}},
-	"read_skill_file":  {"read_skill_file", "id:string, path:string, options?:{offset?:number;revision?:string;limit?:number}", "Read a relative path using the loaded skill ID. Continue with next_offset and the file revision.", []string{"id", "path"}},
-	"read_file":        {"read", "path:string, options?:{start_line?:number;end_line?:number;offset?:number;revision?:string}", "Read UTF-8. Result.path keeps the input path. Lines start at 1. Continue with offset and revision.", []string{"path"}},
-	"list_directory":   {"list", "path?:string, options?:{offset?:number;limit?:number;revision?:string}", "Use tools.list() for the project root, tools.list(path) for a directory. Read result.entries.", []string{"path"}},
-	"write_file":       {"write", `path:string, content:string, options?:{revision?:string;format_policy?:"preserve"|"literal"}`, "Write a whole UTF-8 file. Inspect before overwriting.", []string{"path", "content"}},
-	"edit_file":        {"edit", "path:string, oldText:string, newText:string", "Take one unique oldText slice from (await tools.read(path)).content. Empty newText deletes it. Edit the same file sequentially.", []string{"path", "old_text", "new_text"}},
-	"create_directory": {"create_directory", "path:string", "Create one directory and any missing parents.", []string{"path"}},
-	"execute_command":  {"shell", "command:string, stdin?:string", "Run a POSIX command. Pass scripts as the second string, e.g. tools.shell('python3 -', script). Use $MECA_SCRATCH for temporary files. Check exit_code and stderr. Wait for pending commands with tools.wait_command.", []string{"command", "stdin"}},
+	"read_file":        {"read", "Missing files return status=\"missing\". Read content when status=\"ok\". Lines start at 1.", 1},
+	"list_directory":   {"list", "List one directory (default root, 100 entries). Missing directories return status=\"missing\".", 1},
+	"write_file":       {"write", "Write complete UTF-8 text as supplied, creating missing parents.", 2},
+	"edit_file":        {"edit", "Replace one exact match from (await tools.read(path)).content. Empty newText deletes it.", 3},
+	"create_directory": {"mkdir", "Create a directory and missing parents.", 1},
+	"execute_command":  {"shell", "POSIX shell. Use {background:true} for services. Check exit_code even on success.", 1},
+}
+
+func publicKey(key string) string {
+	if !strings.Contains(key, "_") {
+		return key
+	}
+	parts := strings.Split(key, "_")
+	for i := 1; i < len(parts); i++ {
+		if len(parts[i]) > 0 {
+			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+		}
+	}
+	return strings.Join(parts, "")
+}
+
+func (f binding) writeArgs(out catalogWriter, params []tool.Parameter) {
+	if f.name == "shell" {
+		out.WriteString("command:string, options?:{stdin?:string; background?:boolean}")
+		return
+	}
+	n := min(f.positional, len(params))
+	for i, p := range params[:n] {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString(publicKey(p.Name))
+		if !p.Required {
+			out.WriteByte('?')
+		}
+		out.WriteByte(':')
+		writeParameterType(out, p)
+	}
+	if n < len(params) {
+		out.WriteString(", options?:")
+		writeObjectType(out, params[n:])
+	}
+}
+
+// PublicName uses the same operation aliases as the script bindings.
+func PublicName(name string) string {
+	return primary(&tool.Definition{Name: name, Native: true}).name
 }
 
 func primary(d *tool.Definition) binding {
+	if a := route(d); a.Group != "" {
+		return binding{name: a.Group}
+	}
 	if d.Native {
 		if f, ok := workspace[d.Name]; ok {
 			return f
@@ -36,19 +79,25 @@ func primary(d *tool.Definition) binding {
 	return binding{name: d.Name}
 }
 
-func writeFunctionHelp(out catalogWriter, f binding) {
+func writeFunctionHelp(out catalogWriter, f binding, params []tool.Parameter) {
 	out.WriteString("/** await ")
 	out.WriteString(Reference(f.name))
-	out.WriteString("(...) — ")
+	out.WriteString("(")
+	for i, p := range params[:min(len(params), f.positional)] {
+		if i != 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString(publicKey(p.Name))
+		if !p.Required {
+			out.WriteString("?")
+		}
+	}
+	if len(params) > f.positional {
+		out.WriteString(", options?")
+	}
+	out.WriteString(") — ")
 	out.WriteString(f.help)
 	out.WriteString(" */\n")
-}
-
-func (f binding) signature() string {
-	if f.arguments != "" {
-		return Reference(f.name) + "(" + f.arguments + ")"
-	}
-	return Reference(f.name) + "({...})"
 }
 
 // CallHint corrects bare names and internal host names without making them callable.
@@ -56,7 +105,18 @@ func CallHint(defs []tool.Definition, name string) string {
 	for i := range defs {
 		f := primary(&defs[i])
 		if name == f.name || name == defs[i].Name {
-			return f.signature()
+			if a := route(&defs[i]); a.Group != "" {
+				if a.Group == name {
+					return Reference(name) + "({action: ...})"
+				}
+				return a.hint()
+			}
+			if f.positional == 0 {
+				return Reference(f.name) + "({...})"
+			}
+			var out strings.Builder
+			f.writeArgs(&out, defs[i].Parameters)
+			return Reference(f.name) + "(" + out.String() + ")"
 		}
 	}
 	return ""
@@ -64,18 +124,21 @@ func CallHint(defs []tool.Definition, name string) string {
 
 // DescribeArguments identifies the public function rather than the internal operation.
 func DescribeArguments(d *tool.Definition, invalid *tool.ArgumentError) {
-	prefix := Reference(primary(d).name) + "(...) "
+	f := primary(d)
+	a := route(d)
+	prefix := Reference(f.name) + "(...) "
+	if a.Group != "" {
+		prefix = a.hint() + " "
+	}
 	for i := range invalid.Issues {
 		issue := &invalid.Issues[i]
-		if d.Native && d.Name == "edit_file" {
-			switch issue.Field {
-			case "new_text":
-				issue.Field = "newText"
-			case "old_text":
-				issue.Field = "oldText"
+		for _, p := range d.Parameters[:min(len(d.Parameters), f.positional)] {
+			if issue.Field == p.Name {
+				issue.Field = publicKey(p.Name)
+				break
 			}
 		}
-		issue.Field = prefix + issue.Field
+		issue.Field = prefix + a.field(issue.Field)
 	}
 }
 

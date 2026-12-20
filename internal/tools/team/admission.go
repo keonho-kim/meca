@@ -19,7 +19,7 @@ func (e *Executor) reserve(ctx context.Context, call toolapi.Call) (*workspace.L
 		return nil, nil, err
 	}
 	switch call.Name {
-	case "read_file", "list_directory", "wait_command", "cancel_command", "list_command_runs", "list_skills", "load_skill", "read_skill_file":
+	case "read_file", "list_directory", "wait_command", "keep_command", "cancel_command", "list_command_runs", "search_skills", "load_skill", "read_skill_file":
 		return nil, nil, nil
 	}
 	if call.Name == "view_image" || toolapi.IsBrowserTool(call.Name) {

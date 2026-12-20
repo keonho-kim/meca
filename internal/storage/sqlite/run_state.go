@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 
 	json "github.com/goccy/go-json"
+
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -91,13 +92,8 @@ func (s *Store) runState(ctx context.Context, session, id string) (runrecord.Eve
 		if err := s.db.QueryRowContext(ctx, "SELECT codec,raw_bytes,body FROM payloads WHERE digest=?", digest).Scan(&codec, &size, &body); err != nil {
 			return wire.Event, err
 		}
-		raw, err := s.restorePayload(ctx, codec, size, digest, body)
+		wire.Checkpoint.Objective, err = s.restoreText(ctx, codec, size, digest, body, quote)
 		if err != nil {
-			return wire.Event, err
-		}
-		if quote {
-			wire.Checkpoint.Objective = string(raw)
-		} else if err := json.Unmarshal(raw, &wire.Checkpoint.Objective); err != nil {
 			return wire.Event, err
 		}
 	}

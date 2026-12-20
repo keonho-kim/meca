@@ -24,7 +24,7 @@ func TestFinalAnswerDuringDeparture(t *testing.T) {
 		published := make(chan runrecord.Event, 1)
 		done := make(chan error, 1)
 		go func() {
-			_, err := Run(ctx, Options{Store: &memoryRoom{}, MaxModelCalls: 10, MaxSeconds: 60,
+			_, err := Run(ctx, Options{Store: &memoryRoom{},
 				Emit: func(event runrecord.Event) error {
 					if event.Final {
 						published <- event
@@ -86,7 +86,7 @@ func TestDepartedPeerCleanupFailureAfterFinalAnswer(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var saved runrecord.Event
-	result, err := Run(ctx, Options{Store: &memoryRoom{}, MaxModelCalls: 10, MaxSeconds: 5,
+	result, err := Run(ctx, Options{Store: &memoryRoom{},
 		Emit: func(event runrecord.Event) error {
 			if event.Final {
 				close(published)

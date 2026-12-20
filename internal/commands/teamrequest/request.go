@@ -101,7 +101,6 @@ func (s *Service) run(ctx context.Context, options agentrequest.Options, emit fu
 	return team.Run(ctx, team.Options{Meter: options.Meter,
 		Images: options.Images, Store: s.Repository, Execute: current.execute, Emit: emit, Record: s.Record,
 		PollSteering: options.PollSteering, SteeringReady: options.SteeringReady, Redact: options.Vault.Redact,
-		MaxModelCalls: options.Config.Loop.MaxModelCalls, MaxSeconds: options.Config.Loop.MaxSeconds,
 		ProjectRoot: options.Session.ProjectRoot, MemoryPressure: processmemory.Pressure,
 	}, options.Text)
 }

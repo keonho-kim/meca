@@ -23,7 +23,7 @@ type TeamNote struct {
 type TeamWork struct {
 	Paths    []string            `json:"paths"`
 	Contract string              `json:"contract,omitempty"`
-	Revision uint64              `json:"revision"`
+	Revision uint64              `json:"revision,omitempty"`
 	Domains  []source.WorkDomain `json:"domains,omitzero"`
 }
 

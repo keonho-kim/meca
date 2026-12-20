@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -59,6 +60,24 @@ func TestCodeComposesToolsAndRetainsOriginalsOutsideModelContext(t *testing.T) {
 	}
 }
 
+func TestCodeExceptionPreservesReceiptAndDiscardsLocals(t *testing.T) {
+	g := &generator{replies: []string{
+		codeCall(`const previous = await tools.inspect_fixture({path:"a"}); throw Error("stopped");`),
+		codeCall(`await tools.write("b", String(previous));`),
+		"Stopped without writing.",
+	}}
+	e := &executor{outcomes: []toolapi.Result{{Summary: "Reserved by Hana (work #7)", Content: json.RawMessage(`{"private":"raw intermediate"}`)}}}
+	r := fixture(g, e, &journal{})
+	result, err := r.Run(t.Context(), "inspect", emit)
+	if err != nil || !result.HadToolFailure || e.executed != 1 || len(g.requests) != 3 {
+		t.Fatalf("result=%+v executed=%d err=%v", result, e.executed, err)
+	}
+	receipt := latestCodeOutput(g.requests[1])
+	if !strings.Contains(receipt, "work #7") || strings.Contains(receipt, "raw intermediate") || !strings.Contains(latestCodeOutput(g.requests[2]), "ReferenceError") {
+		t.Fatal("exception lost the receipt, exposed a raw value or leaked a variable")
+	}
+}
+
 func TestCodeStopsAfterUncertainResultCommit(t *testing.T) {
 	g := &generator{replies: []string{codeCall(`await tools.write("a","x"); await tools.write("b","y");`)}}
 	e, j := &executor{}, &journal{failKind: "tool_succeeded"}
@@ -70,22 +89,20 @@ func TestCodeStopsAfterUncertainResultCommit(t *testing.T) {
 }
 
 func TestCodeSyntaxFailureCanBeCorrectedWithoutEffects(t *testing.T) {
-	g := &generator{replies: []string{codeCall("const file = `code: String.raw`package main``;"), codeCall("const other = `example: String.raw`package api``;"), codeCall(`return await tools.inspect_fixture({path:"a"});`), "Done"}}
+	g := &generator{}
+	for i := range repeatLimit {
+		g.replies = append(g.replies, codeCall(fmt.Sprintf("await Promise.all([tools.inspect_fixture({path:`file%d`}));", i)))
+	}
+	g.replies = append(g.replies, codeCall(`return await tools.inspect_fixture({path:"a"});`), "Done")
 	e, j := &executor{}, &journal{}
 	r := fixture(g, e, j)
 	result, err := r.Run(t.Context(), "read", emit)
 	if err != nil || result.Status != runrecord.Answered || e.executed != 1 {
 		t.Fatalf("%+v effects=%d err=%v", result, e.executed, err)
 	}
-	if len(g.requests) < 3 {
-		t.Fatal("missing correction")
+	if len(g.requests) != len(g.replies) || !strings.Contains(latestCodeOutput(g.requests[1]), "TS1005") {
+		t.Fatal("distinct scripts with a shared syntax diagnostic did not reach recovery")
 	}
-	for _, message := range g.requests[2].Messages {
-		if message.Role == "tool" && strings.Contains(message.Content, "nested backticks") && strings.Contains(message.Content, "Repeated compiler error") {
-			return
-		}
-	}
-	t.Fatal("no quoting guidance after template syntax error")
 }
 
 func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T) {
@@ -111,7 +128,7 @@ func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T)
 
 func TestCodeDepartureCanResumeAfterNewTeamFeedback(t *testing.T) {
 	g, e := &generator{}, &executor{}
-	leave := codeCall(`return await tools.leave_team({message:"Finished"})`)
+	leave := codeCall(`return await tools.team({action:"leave",message:"Finished"})`)
 	// Peers can publish fresh feedback before each attempt to leave a busy team.
 	for range 8 {
 		g.replies = append(g.replies, leave)
@@ -120,7 +137,7 @@ func TestCodeDepartureCanResumeAfterNewTeamFeedback(t *testing.T) {
 	g.replies = append(g.replies, leave, "Reported")
 	r := fixture(g, e, &journal{})
 	message := toolapi.Parameter{Name: "message", Kind: toolapi.Text, Required: true, MaxBytes: 2048}
-	r.Tools = catalogTools{e, []toolapi.Definition{{Name: "leave_team", Parameters: []toolapi.Parameter{message}}}}
+	r.Tools = catalogTools{e, []toolapi.Definition{{Name: "leave_team", Native: true, ResultType: "unknown", Parameters: []toolapi.Parameter{message}}}}
 	result, err := r.Run(t.Context(), "Report the contribution", emit)
 	if err != nil || result.Status != runrecord.Answered || len(e.outcomes) != 0 {
 		t.Fatalf("feedback blocked the final report: %+v %v", result, err)
@@ -144,7 +161,7 @@ func TestCodeCannotPersistOrExecuteSynthesizedCredential(t *testing.T) {
 	if strings.Contains(string(body), "provider-secret") {
 		t.Fatal("synthesized credential reached the journal")
 	}
-	g.replies = []string{codeCall(`return {value:["provider","secret"].join("-")};`), "Done"}
+	g.replies = []string{codeCall(`console.error(["provider","secret"].join("-")); return {value:["provider","secret"].join("-")};`), "Done"}
 	g.requests = nil
 	if _, err := r.Run(t.Context(), "return", emit); err != nil {
 		t.Fatal(err)

@@ -19,6 +19,8 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/tools/searchbin"
 )
 
 func stopGroup(pid int) error {
@@ -52,9 +54,16 @@ func start(ctx context.Context, input Command, stdout, stderr *cappedOutput) (st
 	if err := command.Start(); err != nil {
 		return startedCommand{}, err
 	}
+	var untrack func()
+	if input.Search {
+		untrack = processmemory.TrackSearch(command.Process, searchbin.IsSearch)
+	}
 	var executionCause error
 	wait := func() error {
 		runErr := command.Wait()
+		if untrack != nil {
+			untrack()
+		}
 		if ctx.Err() != nil {
 			executionCause = context.Cause(ctx)
 		}

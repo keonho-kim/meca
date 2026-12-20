@@ -35,7 +35,7 @@ func WriteContext(out interface {
 	out.WriteString(value.Summary)
 	out.WriteByte('\n')
 	if value.Sequence > 0 {
-		fmt.Fprintf(out, "  Work #%d, revision %d\n", value.Sequence, value.Revision)
+		fmt.Fprintf(out, "  Work #%d\n", value.Sequence)
 	}
 	if value.Contract != "" {
 		out.WriteString("  Declared interface/behavior: ")
@@ -55,7 +55,7 @@ func WriteContext(out interface {
 		out.WriteByte('\n')
 	}
 	if count < len(value.Paths) {
-		fmt.Fprintf(out, "  %d more paths; tools.list_team_members has the full scope.\n", len(value.Paths)-count)
+		fmt.Fprintf(out, "  %d more paths; tools.team({action:\"members\"}) has the full scope.\n", len(value.Paths)-count)
 	}
 }
 

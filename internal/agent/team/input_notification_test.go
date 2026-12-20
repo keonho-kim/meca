@@ -27,7 +27,7 @@ func TestTeamInputNotificationDeliversWhileAllWorkersAreIdle(t *testing.T) {
 		pending := []string{}
 		joined, done := make(chan struct{}, 2), make(chan error, 1)
 		go func() {
-			_, err := Run(ctx, Options{Store: store, Emit: quiet, MaxModelCalls: 100, MaxSeconds: 60, SteeringReady: ready,
+			_, err := Run(ctx, Options{Store: store, Emit: quiet, SteeringReady: ready,
 				PollSteering: func() []string { polls.Add(1); out := pending; pending = nil; return out },
 				Execute: func(ctx context.Context, _ identity.Member, _ string, _ *Peer) (run.Result, error) {
 					joined <- struct{}{}

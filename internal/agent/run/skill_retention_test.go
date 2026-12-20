@@ -84,44 +84,6 @@ func TestSkillRetentionBudgetIsNotAPersistenceFailure(t *testing.T) {
 	}
 }
 
-func TestBundledReferenceRetiresOnlyTheSupersededGuide(t *testing.T) {
-	r := fixture(&generator{}, &executor{}, &journal{})
-	s, close, err := r.start(t.Context(), "Review", emit, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer close()
-	doc := instruction.Document{Metadata: instruction.Metadata{ID: "meca:backend", Name: "backend"}, Body: "primary marker", Revision: "a"}
-	meta := instruction.ReferenceRead{ID: doc.ID, Path: "references/a.md", Revision: "one", Complete: true}
-	raw, err := json.Marshal(skills.GuidedDocument{Document: doc, Reference: &skills.TopicReference{Path: meta.Path, Revision: "one", Text: "old marker"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := toolapi.Result{Content: raw, Skill: &doc, SkillFile: &meta}
-	call := toolapi.Call{ID: "guide", Name: "load_skill"}
-	if err := s.acceptCodeResult(validatedCall{call: call}, result, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.checkModelInput(call, &result); err != nil || result.SkillFile != nil {
-		t.Fatalf("repeated identical attachment: %v", err)
-	}
-	meta.Revision = "two"
-	if err := s.retainSkillReference(meta, modelapi.Message{ID: "new", Content: "replacement marker"}); err != nil {
-		t.Fatal(err)
-	}
-	request, err := s.request(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all strings.Builder
-	for _, m := range request.Messages {
-		all.WriteString(m.Content)
-	}
-	if strings.Contains(all.String(), "old marker") || strings.Count(all.String(), "primary marker") != 1 || strings.Count(all.String(), "replacement marker") != 1 {
-		t.Fatal(all.String())
-	}
-}
-
 func TestSkillRetentionAfterCompaction(t *testing.T) {
 	r := fixture(&generator{}, &executor{}, &journal{})
 	s, release, err := r.start(t.Context(), "Review", emit, time.Now())

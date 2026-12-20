@@ -40,3 +40,36 @@ func TestManualOnlyResourceRead(t *testing.T) {
 		t.Fatal("explicit unqualified preview rejected", err)
 	}
 }
+
+func TestReloadHonorsChangedPolicyAndResource(t *testing.T) {
+	r, project, _ := skillFixture(t)
+	dir := writeSkill(t, filepath.Join(project, ".agents/skills"), "book", "Guide", "Original instructions")
+	id := "project:book"
+	load := func() error { _, err := r.Load(t.Context(), instruction.Selector{ID: id}, false); return err }
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"first", "newer"} {
+		if err := os.WriteFile(filepath.Join(dir, "note.md"), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			page, err := r.ReadFile(t.Context(), id, "note.md", 0, MaxResourceBytes, "")
+			if err != nil || page.Text != value {
+				t.Fatal("stale reference", err)
+			}
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "agents"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agents/openai.yaml"), []byte("policy:\n  allow_implicit_invocation: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := load(); !errors.Is(err, ErrManual) {
+		t.Fatal("missed new manual-only policy", err)
+	}
+	if _, err := r.ReadFile(t.Context(), id, "note.md", 0, MaxResourceBytes, ""); !errors.Is(err, ErrManual) {
+		t.Fatal("reference bypassed policy", err)
+	}
+}

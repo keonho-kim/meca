@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	agentteam "github.com/keonho-kim/meca/internal/agent/team"
+	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/tools/team/catalog"
 
@@ -45,17 +46,30 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		}
 		return resultfmt.Encode(value, "Team invitation status")
 	case "list_team_members":
-		page, err := e.Peer.Members(ctx, op.input.AfterMember)
+		page, err := e.Peer.Members(ctx, op.input.Cursor)
 		if err != nil {
 			return toolapi.Result{}, err
 		}
 		return resultfmt.Encode(page, "Team members")
 	case "read_team_messages":
-		messages, err := e.Peer.ReadMessages(ctx, op.input.After)
+		messages, next, err := e.Peer.ReadMessages(ctx, op.input.After)
 		if err != nil {
 			return toolapi.Result{}, err
 		}
-		return resultfmt.Encode(messages, "Public conversation")
+		// Omit private versions without mutating shared history.
+		for i, m := range messages {
+			messages[i].Presentation, messages[i].Passive = "", false
+			if m.Note != nil && m.Note.Work != nil {
+				note, work := *m.Note, *m.Note.Work
+				work.Revision = 0
+				note.Work = &work
+				messages[i].Note = &note
+			}
+		}
+		return resultfmt.Encode(struct {
+			Items []channel.Message `json:"items"`
+			Next  string            `json:"next_cursor"`
+		}{messages, next}, "Public conversation")
 	case "discuss":
 		sequence, err := e.Peer.Discuss(ctx, op.input.Message, op.input.ReplyTo, op.input.Mentions)
 		if err != nil {
@@ -109,7 +123,7 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		work, err := e.Peer.SetWork(op.input.Summary, paths, op.input.Contract, op.input.ReplyTo, plan)
 		if err != nil {
 			if work.Member != "" {
-				return resultfmt.Encode(map[string]any{"status": "conflict", "next": "Do not write or retry these paths. Work on independent files or wait for the owner.", "owner": work.Member, "paths": work.Paths, "sequence": work.Sequence, "work_revision": work.Revision}, "Work already claimed by "+work.Member)
+				return resultfmt.Encode(map[string]any{"status": "conflict", "next": "Do not write or retry these paths. Work on independent files or wait for the owner.", "owner": work.Member, "paths": work.Paths, "sequence": work.Sequence}, diagcatalog.Text(diagcatalog.TeamClaimHeld, work.Member, work.Sequence))
 			}
 			return toolapi.Result{}, err
 		}
@@ -118,9 +132,8 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 			Member   string              `json:"member_name"`
 			Paths    []string            `json:"paths"`
 			Sequence int64               `json:"sequence"`
-			Revision uint64              `json:"work_revision"`
 			Domains  []source.WorkDomain `json:"domains,omitzero"`
-		}{"acquired", work.Member, work.Paths, work.Sequence, work.Revision, work.Domains}, "Team contribution updated")
+		}{"acquired", work.Member, work.Paths, work.Sequence, work.Domains}, "Team contribution updated")
 		if err == nil && len(plan.DependsOn) > 0 {
 			wait, waitErr := op.wait(plan.DependsOn, work.Sequence)
 			if waitErr != nil || wait.Await != nil || wait.Summary != "ready" {

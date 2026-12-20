@@ -7,7 +7,6 @@ package run
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -65,14 +64,14 @@ func (s *execution) saveSkillRead(ctx context.Context, doc instruction.Document)
 	if version := s.context.guidance.index["skill:"+doc.ID].revision; version == doc.Revision {
 		return nil
 	}
-	body, err := json.Marshal(doc)
+	body, err := doc.ModelContent()
 	if err != nil {
 		return err
 	}
 	content := "Explicitly requested skill instructions:\n" + string(body)
 	message := modelapi.Message{ID: "skill_" + rand.Text(), Role: "system", Content: content}
 	message.Content = s.runner.Redact(message.Content)
-	if err := s.checkInstruction("skill:"+doc.ID, "", message); err != nil {
+	if err := s.checkInstruction("skill:"+doc.ID, "", message.ContextBytes()); err != nil {
 		return err
 	}
 	event := runrecord.Event{Presentation: s.order.Next(), Kind: "skill_loaded", Skill: skillReadMetadata(doc), Text: "Read skill " + doc.Name}

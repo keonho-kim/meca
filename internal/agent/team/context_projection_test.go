@@ -82,7 +82,7 @@ func TestScopeBoundsRetainedTextAndComparesFullContent(t *testing.T) {
 	if err != nil || changed.Revision != first.Revision+1 {
 		t.Fatal("equal previews hid a full-content change", err)
 	}
-	notes, err := p.ReadMessages(r.ctx, 0)
+	notes, _, err := p.ReadMessages(r.ctx, 0)
 	if err != nil || notes[len(notes)-1].Note.Work.Contract != contract+"different tail" {
 		t.Fatal("full source was truncated", err)
 	}

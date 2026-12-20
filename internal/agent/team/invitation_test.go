@@ -34,7 +34,7 @@ func TestConcurrentInvitationsForOneDomainStartOnePeer(t *testing.T) {
 	workers.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.countLocked() != 3 || r.reservedModelCalls != 1 || len(r.options.Store.(*memoryRoom).members) != 3 {
+	if r.countLocked() != 3 || len(r.options.Store.(*memoryRoom).members) != 3 {
 		t.Fatal("duplicate domain admitted a distinct private session")
 	}
 }
@@ -57,12 +57,6 @@ func TestPeerExitBeforeFirstCallReleasesInvitation(t *testing.T) {
 	case <-wait.Done():
 		t.Fatal("failed peer did not release", wait.Err())
 	}
-	r.mu.Lock()
-	reserved := r.reservedModelCalls
-	r.mu.Unlock()
-	if reserved != 0 {
-		t.Fatalf("abandoned model reservations = %d", reserved)
-	}
 	if result, err = p.AddMember(r.ctx, invitation); err != nil || result["status"] != "created" {
 		t.Fatalf("domain was not released on exit: %v %v", result, err)
 	}
@@ -76,83 +70,12 @@ func TestMemoryPressureDefersInvitationBeforeCreatingSession(t *testing.T) {
 	invitation := Invitation{Domain: "api-review", Message: "Review the API"}
 	result, err := p.AddMember(r.ctx, invitation)
 	members, listErr := r.options.Store.TeamMembers(r.ctx, "", 10)
-	if err != nil || listErr != nil || result["reason"] != "memory_pressure" || len(members) != 2 || r.reservedModelCalls != 0 {
+	if err != nil || listErr != nil || result["reason"] != "memory_pressure" || len(members) != 2 {
 		t.Fatalf("pressured invite changed the room: result=%v err=%v members=%v", result, err, members)
 	}
 	pressured = false
 	if result, err = p.AddMember(r.ctx, invitation); err != nil || result["status"] != "created" {
 		t.Fatalf("capacity was not available after pressure cleared: %v %v", result, err)
-	}
-}
-
-func TestInvitationReservesFirstModelCallForNewPeer(t *testing.T) {
-	r := testRoom(t)
-	r.options.MaxModelCalls = 3
-	inviter := &Peer{ID: "Hana", room: r}
-	result, err := inviter.AddMember(r.ctx, Invitation{Domain: "api-review", Message: "Review the API"})
-	if err != nil || result["status"] != "created" {
-		t.Fatalf("invite failed: %v %v", result, err)
-	}
-	for range 2 {
-		if allowed, err := inviter.AdmitModel(t.Context(), nil); !allowed || err != nil {
-			t.Fatal("inviter lost an unreserved model call", err)
-		}
-	}
-	invitee := &Peer{ID: result["member_name"].(string), room: r}
-	if allowed, err := invitee.AdmitModel(t.Context(), nil); !allowed || err != nil {
-		t.Fatal("invitee could not use the reserved call", err)
-	}
-	if allowed, err := inviter.AdmitModel(t.Context(), nil); allowed || err != nil || !r.budgetExhausted || r.reservedModelCalls != 0 || r.modelCalls != 3 {
-		t.Fatal("invitee could not use exactly the reserved call")
-	}
-}
-
-func TestModelAdmissionResumesAfterPendingInvitationIsCancelled(t *testing.T) {
-	r := testRoom(t)
-	r.options.MaxModelCalls = 4
-	store := &slowRegistration{memoryRoom: r.options.Store.(*memoryRoom), entered: make(chan struct{}), release: make(chan struct{})}
-	r.options.Store = store
-	prepare, cancelPrepare := context.WithCancel(t.Context())
-	defer cancelPrepare()
-	invitation := make(chan error, 1)
-	go func() {
-		_, err := (&Peer{ID: "Hana", room: r}).AddMember(prepare, Invitation{Domain: "parallel", Message: "Inspect the files"})
-		invitation <- err
-	}()
-	<-store.entered
-	peer := &Peer{ID: "Ren", room: r}
-	for range 3 {
-		if allowed, err := peer.AdmitModel(t.Context(), nil); !allowed || err != nil {
-			t.Fatal("lost unreserved model capacity", err)
-		}
-	}
-	wait, cancelWait := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancelWait()
-	admission := make(chan error, 1)
-	yielded := make(chan struct{}, 1)
-	go func() {
-		allowed, err := peer.AdmitModel(wait, func() {
-			select {
-			case yielded <- struct{}{}:
-			default:
-			}
-		})
-		if err == nil && !allowed {
-			err = errors.New("temporarily reserved capacity was reported as exhausted")
-		}
-		admission <- err
-	}()
-	select {
-	case <-yielded:
-	case <-wait.Done():
-		t.Fatal("admission did not yield the model slot to the invited peer")
-	}
-	cancelPrepare()
-	if err := <-invitation; !errors.Is(err, context.Canceled) {
-		t.Fatal("invitation did not return cancellation", err)
-	}
-	if err := <-admission; err != nil {
-		t.Fatal("waiting agent did not receive the returned call", err)
 	}
 }
 
@@ -169,9 +92,6 @@ func TestNinthTeammateStartsAndPublishesAResult(t *testing.T) {
 		}
 		peer.BeginDecision()
 		_ = peer.ContextObservations(batch.Messages)
-		if allowed, err := peer.AdmitModel(ctx, nil); !allowed || err != nil {
-			return run.Result{}, fmt.Errorf("invited peer %s received no first model call: %v", member.ID, err)
-		}
 		if err := peer.Emit(runrecord.Event{Kind: "progress", Text: "Verified by " + member.ID}); err != nil {
 			return run.Result{}, err
 		}
@@ -195,7 +115,7 @@ func TestNinthTeammateStartsAndPublishesAResult(t *testing.T) {
 			t.Fatal("invited teammate did not publish", wait.Err())
 		}
 	}
-	messages, err := p.ReadMessages(r.ctx, 0)
+	messages, _, err := p.ReadMessages(r.ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +153,7 @@ func TestInstructionDuringSessionCreationPreventsLaunchAndDiscardsNewState(t *te
 		t.Fatal("obsolete invitation launched a peer")
 	}
 	members, err := store.TeamMembers(r.ctx, "", 100)
-	if err != nil || len(members) != 2 || r.countLocked() != 2 || r.reservedModelCalls != 0 {
+	if err != nil || len(members) != 2 || r.countLocked() != 2 {
 		t.Fatal("obsolete invitation retained unused session state", members, err)
 	}
 }

@@ -31,7 +31,7 @@ Each conversation has one mode. In the terminal, open `!mode` and select with Up
 
 ### Team mode
 
-Switching between Single and Team during a task affects the next request. Both peers have equal authority. Describe any desired split in your request. Otherwise peers alternate independent items or divide implementation and tests.
+Switching between Single and Team during a task affects the next request. Both peers have equal authority. Describe any desired split in your request. Peers coordinate around independent outcomes and share evidence. For one change, they agree on ownership and inspect related callers or risks. The last active peer reports the combined result.
 
 A peer can continue independent work or wait for another contribution. If both claim the same path, the current owner keeps it. Peers coordinate tests using shared command outcomes. The last peer reports the combined result and takes over unfinished checks. See [Team coordination](codemode.md#team-coordination).
 
@@ -39,9 +39,9 @@ A peer can continue independent work or wait for another contribution. If both c
 
 Choose Swarm while the conversation is idle. The parent leaves Team mode. Each child independently runs in Single or Team mode.
 
-- Each message delegates at least one task. Entering the mode and running local commands do not start children.
+- The parent can answer questions and report known status directly. It delegates work that needs fresh inspection or action. Entering the mode and running local commands do not start children.
 - The parent chooses Single or Team for each task. A child can use skills named with `#` in your request. A failed prerequisite blocks its dependents.
-- Running and queued assignments each occupy one slot. The [global limit](configuration.md#resource-limits) is 1–16, with a default of four. The parent can fill free slots while other children continue. The limit applies to new requests.
+- Running and queued assignments each occupy one slot. The [global limit](configuration.md#resource-limits) is 1–16, with a default of four. The parent can reuse slots as often as needed while other children continue. The limit applies to new requests.
 - When every active task has its own scope, the parent can work on common files outside those directories. It can share intermediate findings, stop a child or assign a follow-up. The scheduler releases completed assignments and starts ready work even while the parent is generating a response. Nearby completions can share an update. The parent waits for a model slot when all are busy. If every assignment fails, the parent can still explain the outcome.
 - A handoff starts a new session and shows the previous assignment number, such as `← #2`. Switching a task between Single and Team uses a handoff. A stopped child's changes remain in the workspace. If a child finishes before the stop arrives, the parent receives its pending result unchanged.
 - The board shows up to five assignments and five activity entries at a time. Scroll each list independently. The remaining space below the board shows the parent conversation. Completed assignments fold into a count. Select the count to show them. Select a row to read the parent's original assignment in Markdown. **Collapse** returns to the list.
@@ -62,7 +62,7 @@ In the WebUI, `!config` opens execution settings. Select Swarm to enable the min
 The terminal header and the WebUI composer show conversation totals. The completion line covers one request, including Team peers, Swarm children, retries and context compaction. Resuming a child counts only its new calls toward the current request.
 
 - **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal configuration and WebUI execution details sum these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time.
-- **Memory** shows the current RSS of the MECA process plus its TypeScript compiler when active at sampling time. Short compilations can finish between samples. Model servers, browsers and shell commands are excluded.
+- **Memory** shows the current RSS of MECA plus active TypeScript and detected native search workers. Short tasks can finish between samples. Model servers, browsers and unrelated shell processes are excluded. Shared pages may count toward more than one process.
 - Live **TPS** is the arithmetic mean of fresh per-call rates. **Throughput** sums those rates. A call with no recent reading is excluded from both.
 - Final TPS divides the request’s reported output tokens by the sum of the individual measured generation intervals. Final throughput divides them by the time at least one model call was active. Overlapping calls count once for throughput. Tool-only work, waiting for slots and retry backoff are excluded.
 - **Average** during an active request shows the measured rate of finished calls when there is no fresh sample. **Pending usage** means a provider has not yet sent complete counters. Some providers report token usage only at the end of a response. MECA does not substitute estimates or count tool results as generated tokens.

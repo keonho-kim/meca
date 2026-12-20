@@ -29,9 +29,9 @@ func TestBrowserFillRequiresExplicitValue(t *testing.T) {
 }
 
 func TestWebFetchContinuationFeedback(t *testing.T) {
-	call := tool.Call{ID: "page", Name: tool.WebFetch, Arguments: json.RawMessage(`{"result_id":"abc","offset":0,"limit":3}`)}
+	call := tool.Call{ID: "page", Name: tool.WebFetch, Arguments: json.RawMessage(`{"cursor":"abc","url":"https://example.com","limit":3}`)}
 	_, _, err := Parse(call)
-	if err == nil || !strings.Contains(err.Error(), "offset") || !strings.Contains(err.Error(), "revision") || !strings.Contains(err.Error(), "limit") {
+	if err == nil || !strings.Contains(err.Error(), "url") || !strings.Contains(err.Error(), "limit") {
 		t.Fatal("incomplete page correction", err)
 	}
 }

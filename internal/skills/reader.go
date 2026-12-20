@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -42,6 +43,9 @@ type Page struct {
 }
 
 type Reader struct {
+	reuse         bool
+	lastSkill     atomic.Pointer[recentSkill]
+	lastResource  atomic.Pointer[Resource]
 	project, home string
 	redact        func(string) string
 	check         func(string) error
@@ -69,10 +73,11 @@ func New(project, home string, options Options) *Reader {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
+	reuse := options.Version != nil
 	if options.Version == nil {
 		options.Version = func() int { return 0 }
 	}
-	return &Reader{project: project, home: home, redact: options.Redact, check: options.Check, rangeRedact: options.RedactRange, version: options.Version, now: options.Now, catalogGate: make(chan struct{}, 1)}
+	return &Reader{reuse: reuse, project: project, home: home, redact: options.Redact, check: options.Check, rangeRedact: options.RedactRange, version: options.Version, now: options.Now, catalogGate: make(chan struct{}, 1)}
 }
 
 type source struct{ name, path string }

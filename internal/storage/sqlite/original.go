@@ -118,6 +118,10 @@ func (s *Store) OpenOriginal(ctx context.Context, request history.OriginalSource
 	}
 	raw := jsonValue || quoted
 	original = history.Original{JSON: jsonValue, Close: page.close}
+	if jsonValue && !payload.index.String {
+		original.Index = payload.identity
+		original.ReadAt = func(ctx context.Context, b []byte, off int64) (int, error) { return payload.readAt(ctx, b, off, true) }
+	}
 	original.Stream = func(ctx context.Context, emit func([]byte) error) error {
 		return payload.stream(ctx, raw, emit)
 	}

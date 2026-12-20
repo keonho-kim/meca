@@ -32,7 +32,7 @@ func (s *execution) freezeWave(ctx context.Context, calls []validatedCall, count
 	}
 	for i, v := range calls {
 		s.checkpoint.Tool = v.call.Name
-		if err := s.checkTimeBudget(ctx); err != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, i, toolapi.Result{}, err
 		}
 		if count == 1 {

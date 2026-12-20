@@ -6,6 +6,7 @@ package local
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,17 +34,14 @@ func TestFormatLastLineIsPreservedBeforeExecution(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 }
-func TestFormatLiteralChangeRequiresExplicitArgument(t *testing.T) {
+func TestWritePublishesExactContent(t *testing.T) {
 	executor, root := testExecutor(t)
 	path := filepath.Join(root, "a")
 	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	settings := policy.Directory
-	if _, err := executor.Prepare(context.Background(), settings, call("write_file", `{"path":"a","content":"new\n"}`)); err == nil {
-		t.Fatal("implicit format change accepted")
-	}
-	op, err := executor.Prepare(context.Background(), settings, call("write_file", `{"path":"a","content":"new\n","format_policy":"literal"}`))
+	op, err := executor.Prepare(t.Context(), settings, call("write_file", `{"path":"a","content":"new\n"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,5 +54,18 @@ func TestFormatLiteralChangeRequiresExplicitArgument(t *testing.T) {
 	got, err := os.ReadFile(path)
 	if err != nil || string(got) != "new\n" {
 		t.Fatalf("%q %v", got, err)
+	}
+	for _, content := range []string{"no last newline", "one\r\ntwo\r\n", ""} {
+		body, _ := json.Marshal(map[string]string{"path": "a", "content": content})
+		op, err := executor.Prepare(t.Context(), settings, call("write_file", string(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = op.Execute(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != content {
+			t.Fatal(string(b), err)
+		}
 	}
 }

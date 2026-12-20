@@ -8,13 +8,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
+	"strings"
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func (s *execution) collectCommands(ctx context.Context) (bool, error) {
@@ -31,95 +33,124 @@ func (s *execution) collectCommands(ctx context.Context) (bool, error) {
 	}
 	var terminal error
 	for _, finished := range completed {
-		result := finished.Result
-		if !commandOutputUnavailable(result) {
-			result.Capture, err = commands.CommandCapture(ctx, finished.ID)
-			if err != nil {
-				result, err = s.failedCommandCapture(result, finished.ID, err)
-				if err != nil {
-					return false, errors.Join(errRuntimeRecord, err)
-				}
-			}
-		}
-		status := "tool_succeeded"
-		if result.Failed {
-			status = "tool_failed"
-		}
-		arguments, err := json.Marshal(struct {
-			Command string `json:"command"`
-		}{Command: finished.Command})
-		if err != nil {
-			return false, errors.Join(errRuntimeRecord, err)
-		}
-		call := toolapi.Call{ID: finished.CallID, ExecutionID: finished.ExecutionID, ParentExecutionID: finished.ParentExecutionID, BatchID: finished.BatchID, Name: "execute_command", Arguments: arguments}
-		op := toolapi.Operation{RunID: s.checkpoint.ID, CallID: finished.CallID, Name: "execute_command", Command: finished.Command, Started: result.Started, Status: status, Process: result.Process, Failure: result.Failure, Result: result.Summary, Revision: s.checkpoint.ChangeRevision}
-		s.checkpoint.Work.Observe(op)
-		s.checkpoint.Observation = result.Summary
-		s.result.HadToolFailure = s.result.HadToolFailure || result.Failed
-		event := runrecord.Event{Kind: "command_finished", CallID: call.ID, Call: &call, Operation: &op, Output: result.Content, Capture: result.Capture, Text: result.Summary}
-		checkpoint, err := s.checkpointEvent()
+		failure, err := s.commitCommand(ctx, commands, finished)
 		if err != nil {
 			return false, err
 		}
-		events := []runrecord.Event{event, checkpoint}
-		// Keep the original JSON identical to the outcome payload. Context
-		// projection supplies the observation label without duplicating storage.
-		message := modelapi.Message{Role: "system", Content: string(result.Content), ToolCallID: call.ID, ToolName: call.Name}
-		if err := s.save(ctx, message, events...); err != nil {
-			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-				return false, ctx.Err()
-			}
-			return false, err
-		}
-		if err := commands.AcknowledgeCommand(finished.ID); err != nil {
-			return false, errors.Join(errRuntimeRecord, err)
-		}
-		s.commandRevision++
-		event.Capture = nil
-		if err := s.emit(event); err != nil && !errors.Is(err, context.Canceled) && ctx.Err() == nil {
-			return false, err
-		}
-		if commandOutputUnavailable(result) {
-			terminal = errors.Join(terminal, errRuntimeRecord, result.Failure)
+		if failure != nil {
+			terminal = errors.Join(terminal, errRuntimeRecord, failure)
 		}
 	}
 	return len(completed) > 0, terminal
+}
+
+// The staged original is owned by this completion only, including failures.
+func (s *execution) commitCommand(ctx context.Context, commands toolapi.CommandExecutor, finished toolapi.CommandCompletion) (captureFailure, errorDuringCommit error) {
+	result := finished.Result
+	var capture runrecord.Event
+	if !commandOutputUnavailable(result) {
+		err := s.captureCommand(ctx, commands, finished.ID, &capture)
+		if capture.PreparedCapture != nil {
+			defer capture.PreparedCapture.Close()
+		}
+		if err != nil {
+			result, err = s.failedCommandCapture(result, finished.ID, err)
+			if err != nil {
+				return nil, errors.Join(errRuntimeRecord, err)
+			}
+		}
+	}
+	status := "tool_succeeded"
+	if result.Failed {
+		status = "tool_failed"
+	}
+	if interrupted(nil, result) {
+		status = "tool_interrupted"
+	}
+	arguments, err := json.Marshal(struct {
+		Command string `json:"command"`
+	}{Command: finished.Command})
+	if err != nil {
+		return nil, errors.Join(errRuntimeRecord, err)
+	}
+	call := toolapi.Call{ID: finished.CallID, ExecutionID: finished.ExecutionID, ParentExecutionID: finished.ParentExecutionID, BatchID: finished.BatchID, Name: "execute_command", Arguments: arguments}
+	op := toolapi.Operation{RunID: s.checkpoint.ID, CallID: finished.CallID, Name: "execute_command", Command: finished.Command, Started: result.Started, Status: status, Process: result.Process, Failure: result.Failure, Result: result.Summary, Revision: s.checkpoint.ChangeRevision}
+	s.checkpoint.Work.Observe(op)
+	s.checkpoint.Observation = result.Summary
+	s.result.HadToolFailure = s.result.HadToolFailure || status == "tool_failed"
+	event := runrecord.Event{Kind: "command_finished", CallID: call.ID, Call: &call, Operation: &op, Output: result.Content, Capture: capture.Capture, PreparedCapture: capture.PreparedCapture, Text: result.Summary}
+	checkpoint, err := s.checkpointEvent()
+	if err != nil {
+		return nil, err
+	}
+	events := []runrecord.Event{event, checkpoint}
+	visible, err := codemode.ModelOutput(call.Name, result.Content)
+	if err != nil {
+		return nil, errors.Join(errRuntimeRecord, err)
+	}
+	message := modelapi.Message{Role: "system", Content: string(visible), ToolCallID: call.ID, ToolName: call.Name}
+	if err := s.save(ctx, message, events...); err != nil {
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
+	if err := commands.AcknowledgeCommand(finished.ID); err != nil {
+		return nil, errors.Join(errRuntimeRecord, err)
+	}
+	s.commandRevision++
+	event.Capture, event.PreparedCapture = nil, nil
+	if err := s.emit(event); err != nil && !errors.Is(err, context.Canceled) && ctx.Err() == nil {
+		return nil, err
+	}
+	if commandOutputUnavailable(result) {
+		return result.Failure, nil
+	}
+	return nil, nil
 }
 
 func commandOutputUnavailable(result toolapi.Result) bool {
 	return result.Failure != nil && diag.Semantic(result.Failure.Code) == diag.PersistenceFailed
 }
 
+// Never infer a process lifetime from its command line or elapsed time.
+// A plain final reply is not an instruction to wait or to leave a process alive.
 func (s *execution) pendingCommands(ctx context.Context) (bool, error) {
 	commands, ok := s.runner.Tools.(toolapi.CommandExecutor)
 	if !ok || !commands.HasCommands() {
 		return false, ctx.Err()
 	}
-	// Subscribe before collecting so completion cannot race the start of the wait.
-	updates := commands.CommandUpdates()
-	wait, cancel := context.WithDeadline(ctx, s.usage.deadline)
-	defer cancel()
-	steering := s.runner.SteeringReady
-	for {
-		if changed, err := s.collectCommands(ctx); err != nil || changed {
-			return changed, err
-		}
-		if !commands.HasCommands() {
-			return false, nil
-		}
-		select {
-		case <-wait.Done():
-			return false, s.checkTimeBudget(ctx)
-		case <-updates:
-		case _, open := <-steering:
-			if !open {
-				steering = nil
-			}
-			if changed, err := s.admitInstructions(ctx); changed || err != nil {
-				return changed, err
-			}
+	if changed, err := s.collectCommands(ctx); changed || err != nil {
+		return changed, err
+	}
+	var pending []string
+	for _, cmd := range commands.CommandActivity() {
+		if cmd.Status == "running" || cmd.Status == "waiting" {
+			pending = append(pending, cmd.ID+" ("+cmd.Status+")")
 		}
 	}
+	if len(pending) > 0 {
+		ids := strings.Join(pending, ", ")
+		if ids == s.commandReview {
+			return false, fault.New(diag.FailedPrecondition, diag.CommandUnresolved, ids)
+		}
+		s.commandReview = ids
+		return true, nil
+	}
+	// Only output archival or a just-completed command remains. Subscribe before
+	// collecting so a completion cannot race the transition into the wait.
+	updates := commands.CommandUpdates()
+	for commands.HasCommands() {
+		if changed, err := s.collectCommands(ctx); changed || err != nil {
+			return changed, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-updates:
+		}
+	}
+	return false, nil
 }
 
 func (s *execution) stopCommands(ctx context.Context) error {

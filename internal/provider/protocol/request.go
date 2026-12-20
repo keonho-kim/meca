@@ -46,15 +46,11 @@ func Encode(kind modelconn.ProviderKind, baseURL string, info *modelconn.ModelIn
 	return endpoint, content, err
 }
 
-// Use required selection only for known dialects. The engine also checks the response.
-func toolPolicy(kind modelconn.ProviderKind, request modelapi.Request) (string, *bool) {
+func toolPolicy(request modelapi.Request) (string, *bool) {
 	if len(request.Tools) == 0 {
 		return "", nil
 	}
-	if request.RequireTool && (kind == modelconn.OpenAI || kind == modelconn.OpenRouter) {
-		return "required", new(false)
-	}
-	return "auto", new(!native.HasCodeMode(request.Tools))
+	return "auto", new(!native.SingleDecision(request.Tools))
 }
 
 func chatPayload(kind modelconn.ProviderKind, baseURL string, request modelapi.Request, controls Controls) (string, chat.Request[Message]) {
@@ -64,7 +60,7 @@ func chatPayload(kind modelconn.ProviderKind, baseURL string, request modelapi.R
 	} else {
 		body.Tools = native.Tools(request.Tools)
 	}
-	body.ToolChoice, body.ParallelCalls = toolPolicy(kind, request)
+	body.ToolChoice, body.ParallelCalls = toolPolicy(request)
 	body.StreamOptions = &chat.StreamOptions{IncludeUsage: true, ContinuousUsage: kind == modelconn.VLLM || kind == modelconn.SGLang}
 	return baseURL + "/chat/completions", body
 }
@@ -95,7 +91,7 @@ func responseHeader(kind modelconn.ProviderKind, request modelapi.Request, contr
 		temperature = nil
 	}
 	body := responses.Header(request.ModelID, request.MaxOutput, controls.ReasoningEffort, temperature, request.Tools)
-	body.ToolChoice, body.Parallel = toolPolicy(kind, request)
+	body.ToolChoice, body.Parallel = toolPolicy(request)
 	if kind == modelconn.OpenAI {
 		if !controls.OmitThinkingSummary {
 			if body.Reasoning == nil {

@@ -60,7 +60,7 @@ Leaving a saved secret blank preserves it. Clear or replace it before changing t
 
 ### Interactive input and apps
 
-Answer pending requests in the terminal or WebUI. Requests appear in arrival order. Invalid form responses stay open for correction. The 90-second operation timer pauses while awaiting input. The parent deadline and ten-minute overall limit still apply. Headless runs decline interactive input. API clients use [`pending` and `respond`](server.md#mcp-operations).
+Answer pending requests in the terminal or WebUI. Requests appear in arrival order. Invalid form responses stay open for correction. The 90-second inactivity timer pauses while awaiting input. Increasing progress on the active MCP tool call renews the timer. Cancellation remains available. Headless runs decline interactive input. API clients use [`pending` and `respond`](server.md#mcp-operations).
 
 The WebUI can open a self-contained MCP App from a `text/html;profile=mcp-app` resource. Its sandboxed frame can request tool calls and resource reads through the selected server. Open apps only from trusted servers.
 
@@ -81,10 +81,10 @@ The context includes both input and output. Zero selects automatic output sizing
 | Setting | Default | Controls |
 | --- | --- | --- |
 | `swarm_concurrency` | 4 | Maximum outstanding Swarm assignments across all delegations, from 1 to 16. Single and Team each use one slot. |
-| `loop.max_model_calls` | 1,024 | Model calls available to one request, shared by its Swarm children |
-| `loop.max_seconds` | 14,400 | Total request time in seconds |
 | `loop.max_model_seconds` | 600 | Model receive inactivity in seconds |
 | `loop.max_context_bytes` | 256 MiB | Byte budget for the working context |
+
+An agent request has no elapsed-time or model-call limit. Calls, including retries and child sessions, can incur provider charges until the task finishes or you stop it. Provider quotas, model inactivity detection and per-operation safeguards still apply. Run `meca upgrade` to migrate an existing configuration.
 
 All agent sessions in a MECA process share four slots for preparing and sending model requests. At most two can use local connections (LM Studio, Unsloth Studio, Ollama or a loopback endpoint). A session waiting for a model does not hold up independent tool work. When the OS reports memory pressure, Swarm lets active sessions finish and admits one at a time until pressure clears.
 

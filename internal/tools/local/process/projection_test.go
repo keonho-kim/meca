@@ -7,15 +7,14 @@ package process
 import (
 	"testing"
 	"testing/synctest"
-	"time"
 )
 
 func TestProjectionBudgetIsSharedAcrossRegistries(t *testing.T) {
 	ctx := WithProjectionBudget(t.Context())
 	var a, b Registry
-	a.Begin(ctx, time.Now().Add(time.Minute))
+	a.Begin(ctx)
 	defer a.End()
-	b.Begin(ctx, time.Now().Add(time.Minute))
+	b.Begin(ctx)
 	defer b.End()
 	if a.ProjectionBudget() != b.ProjectionBudget() {
 		t.Fatal("team registries did not share output admission")

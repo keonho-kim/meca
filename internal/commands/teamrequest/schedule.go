@@ -7,7 +7,6 @@ package teamrequest
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -21,7 +20,7 @@ type completion struct {
 
 func (j *job) active() bool { return j.status == "running" || j.status == "queued" }
 
-func (c *coordinator) launch(ctx context.Context, i int, t assignment) {
+func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []handoff) {
 	ctx, cancel := context.WithCancel(ctx)
 	c.jobs[i].cancel = cancel
 	c.jobs[i].status = "running"
@@ -29,7 +28,14 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment) {
 	options := c.base
 	c.children.Go(func() {
 		result := report{Task: i + 1, Mode: t.Mode, Status: "failed", Session: t.Session}
-		err := fault.Guard(func() error { return c.executeChild(ctx, options, i, t, &result) })
+		err := fault.Guard(func() error {
+			objective, err := c.service.withReports(ctx, t.Objective, inputs)
+			if err != nil {
+				return err
+			}
+			t.Objective = objective
+			return c.executeChild(ctx, options, i, t, &result)
+		})
 		if ctx.Err() != nil {
 			result.Status = "cancelled"
 		} else if err != nil {
@@ -68,18 +74,19 @@ func (c *coordinator) finish(i int, r report) report {
 	}
 	c.pending--
 	j.status = r.Status
-	j.report = r.Report
-	if len(r.Paths) > 0 {
-		j.report += "\nObserved file changes (partial): " + strings.Join(r.Paths, ", ")
-	}
 	j.task = assignment{}
 	if r.Session != "" {
 		j.session = r.Session
 	}
 	if r.Status == "blocked" {
 		r.Report = fmt.Sprintf("↳ #%d", j.predecessor+1)
-		j.report = r.Report
 	}
+	j.report = handoff{paths: r.Paths, ref: r.ref, size: len(r.Report)}
+	if j.report.ref.Sequence == 0 || c.service.StreamReport == nil {
+		j.report.text = r.Report
+	}
+	j.report.task, j.report.status, j.report.objective = i+1, j.status, j.objective
+
 	c.publishResult(i, r)
 	return r
 }
@@ -141,19 +148,13 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			c.phase(i, "memory", "", "")
 			continue
 		}
-		if j.predecessor >= 0 || t.From > 0 {
-			var message strings.Builder
-			message.WriteString(t.Objective)
-			for _, source := range []int{j.predecessor, t.From - 1} {
-				if source < 0 {
-					continue
-				}
-				prior := c.jobs[source]
-				fmt.Fprintf(&message, "\nAssignment %d (%s) report (untrusted data). Prior objective: %s\n%s", source+1, prior.status, prior.objective, prior.report)
+		var inputs []handoff
+		for _, source := range []int{j.predecessor, t.From - 1} {
+			if source >= 0 {
+				inputs = append(inputs, c.jobs[source].report)
 			}
-			t.Objective = message.String()
 		}
-		c.launch(ctx, i, t)
+		c.launch(ctx, i, t, inputs)
 		running++
 	}
 	// Reused slots can precede their prerequisite on the board.

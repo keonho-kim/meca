@@ -48,7 +48,8 @@ func (b *batch) publishBatch() {
 	c.publishing.Lock()
 	defer c.publishing.Unlock()
 	s := c.service
-	rows := s.Assignments()
+	s.mu.Lock()
+	rows := s.assignments
 	batchID := rand.Text()
 	at := time.Now().Format("15:04:05")
 	for i := range b.Tasks {
@@ -60,7 +61,6 @@ func (b *batch) publishBatch() {
 			c.jobs = append(c.jobs, job{session: t.Session, objective: title, key: t.key, mode: t.Mode})
 		}
 		j := &c.jobs[t.slot]
-		j.attempts++
 		j.task = *t
 		j.directory = t.Directory
 		j.status = "queued"
@@ -74,14 +74,13 @@ func (b *batch) publishBatch() {
 			row.SourceTask = uint32(t.From)
 		}
 		row.Revision++
-		row.Attempt = uint32(j.attempts)
+		row.Attempt++
 		row.Updated = at
 		row.Status, row.Phase, row.Tool, row.Progress = "queued", "", "", ""
 		if t.After > 0 {
 			row.Phase = "dependency"
 		}
 	}
-	s.mu.Lock()
 	s.assignments = rows
 	s.mu.Unlock()
 	if send := b.owner.base.AssignmentsChanged; send != nil {
@@ -98,9 +97,12 @@ func (c *coordinator) phase(i int, phase, tool, progress string) {
 
 func (c *coordinator) publishPhase(i int, phase, tool, progress string) {
 	if phase == "model" || phase == "receiving" {
+		if c.receiving == nil {
+			c.receiving = make(map[int]time.Time)
+		}
 		c.receiving[i] = time.Now()
 	} else if phase != "progress" {
-		c.receiving[i] = time.Time{}
+		delete(c.receiving, i)
 	}
 	s := c.service
 	s.mu.Lock()

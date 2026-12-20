@@ -19,17 +19,24 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/redaction"
+	"github.com/keonho-kim/meca/internal/tools/observation"
 	"github.com/keonho-kim/meca/internal/tools/result"
 )
 
 type inspection struct{ operation }
+
+// Reuse only complete masked files. The executor drops this slot at request end.
+type recentFile struct {
+	revision string
+	mask     int
+	page     filePage
+}
+
 type filePage struct {
-	Path     string `json:"path"`
-	Status   string `json:"status"`
-	Size     int64  `json:"size"`
-	Revision string `json:"revision,omitempty"`
-	Content  string `json:"content"`
-	Next     int64  `json:"next_offset,omitempty"`
+	Path    string `json:"path"`
+	Status  string `json:"status"`
+	Content string `json:"content"`
+	Next    string `json:"next_cursor"`
 }
 
 func (op *inspection) Execute(ctx context.Context) (tool.Result, error) {
@@ -37,19 +44,26 @@ func (op *inspection) Execute(ctx context.Context) (tool.Result, error) {
 		return tool.Result{}, err
 	}
 	in := op.input
+	cursor, err := observation.ParseFileCursor(in.Cursor)
+	if err != nil {
+		return tool.Result{}, err
+	}
 	if op.spec.Name == "list_directory" {
 		if in.Path == "" {
 			in.Path = "."
 		}
-		if in.Limit == nil || *in.Limit == 0 {
-			in.Limit = new(100)
+		limit := 100
+		if in.Limit != nil {
+			limit = *in.Limit
 		}
-		if in.Offset == nil {
-			in.Offset = new(0)
+		if cursor.Remaining != 0 {
+			return tool.Result{}, fault.New(diag.InvalidArgument, diag.InvalidFileOffset)
 		}
-		page, err := op.executor.Files.Directory(ctx, op.scope, in.Path, *in.Offset, *in.Limit, in.Revision)
+		page, err := op.executor.Files.Directory(ctx, op.scope, in.Path, int(cursor.Offset), limit, cursor.Revision)
 		status := "ok"
-		if errors.Is(err, os.ErrNotExist) {
+		if cursor.Revision != "" && (errors.Is(err, os.ErrNotExist) || fault.Code(err) == diag.Conflict) {
+			status = "changed"
+		} else if errors.Is(err, os.ErrNotExist) {
 			status = "missing"
 		} else if err != nil {
 			return tool.Result{}, err
@@ -60,20 +74,20 @@ func (op *inspection) Execute(ctx context.Context) (tool.Result, error) {
 		for i := range page.Entries {
 			page.Entries[i].Name = op.executor.redact(page.Entries[i].Name)
 		}
-		body := map[string]any{"status": status, "entries": page.Entries, "revision": page.Revision}
+		body := map[string]any{"status": status, "items": page.Entries, "next_cursor": ""}
 		if page.More {
-			body["next_offset"] = *in.Offset + *in.Limit
+			body["next_cursor"] = observation.FileCursor{Revision: page.Revision, Offset: cursor.Offset + int64(limit)}.Encode()
 		}
 		return result.Encode(body, "Directory "+status)
 	}
-	page, err := op.read(ctx, in.Path, 128<<10)
+	page, err := op.read(ctx, in.Path, cursor, 128<<10)
 	if err != nil {
 		return tool.Result{}, err
 	}
 	return result.Encode(page, "File "+page.Status)
 }
 
-func (op *inspection) read(ctx context.Context, path string, limit int) (page filePage, err error) {
+func (op *inspection) read(ctx context.Context, path string, cursor observation.FileCursor, limit int) (page filePage, err error) {
 	e := op.executor
 	page.Path = e.redact(path)
 	if err = ctx.Err(); err != nil {
@@ -85,6 +99,11 @@ func (op *inspection) read(ctx context.Context, path string, limit int) (page fi
 	}
 	f, err := target.root.OpenFile(target.relative, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrNotExist) {
+		if cursor.Revision != "" {
+			page.Status = "changed"
+			return page, nil
+		}
+		e.observed.remember(target, "", "")
 		page.Status = "missing"
 		return page, nil
 	}
@@ -100,63 +119,73 @@ func (op *inspection) read(ctx context.Context, path string, limit int) (page fi
 		page.Status = "not_file"
 		return page, nil
 	}
-	page.Revision = fileview.MetadataRevision(info)
-	page.Size = info.Size()
+	revision := fileview.MetadataRevision(info)
+	size := info.Size()
 	in := op.input
-	if in.Revision != "" && in.Revision != page.Revision {
+	if cursor.Revision != "" && cursor.Revision != revision {
 		page.Status = "changed"
 		return page, nil
 	}
-	var start int64
-	if in.Offset != nil {
-		start = int64(*in.Offset)
+	whole := e.redactionVersion != nil && in.StartLine == 0 && in.EndLine == 0 && in.Cursor == "" && size <= int64(limit)
+	mask := 0
+	if whole {
+		mask = e.redactionVersion()
+		if entry := e.lastRead.Load(); entry != nil && entry.revision == revision && entry.mask == mask {
+			same, err := op.confirm(path, target, info, revision)
+			if err != nil {
+				return page, err
+			}
+			if !same || mask != e.redactionVersion() {
+				page.Status = "changed"
+				return page, nil
+			}
+			page = entry.page
+			page.Path = e.redact(path)
+			e.observed.remember(target, revision, "")
+			return page, nil
+		}
 	}
-	if start > page.Size {
-		return page, fault.Errorf(diag.InvalidFileOffset)
+	start := cursor.Offset
+	if start > size {
+		return page, fault.New(diag.InvalidArgument, diag.InvalidFileOffset)
 	}
-	line := 1
-	if in.StartLine > 1 || (start > 0 && in.EndLine > 0) {
-		reader := bufio.NewReaderSize(f, 32<<10)
-		var pos int64
-		for pos < start || line < in.StartLine {
+	remaining := cursor.Remaining
+	if in.EndLine > 0 {
+		remaining = in.EndLine - max(in.StartLine, 1) + 1
+	}
+	if in.StartLine > 1 {
+		reader := bufio.NewReaderSize(io.LimitReader(f, size), 32<<10)
+		for line := 1; line < in.StartLine; {
 			if err := ctx.Err(); err != nil {
 				return page, err
 			}
 			part, readErr := reader.ReadSlice('\n')
-			if readErr != nil && readErr != bufio.ErrBufferFull && readErr != io.EOF {
-				return page, readErr
-			}
-			pos += int64(len(part))
-			if in.Offset != nil && pos > start {
+			start += int64(len(part))
+			if readErr == io.EOF {
 				break
 			}
 			if readErr == nil {
 				line++
+			} else if readErr != bufio.ErrBufferFull {
+				return page, readErr
 			}
-			if readErr == io.EOF {
-				break
-			}
-		}
-		if in.Offset == nil {
-			start = pos
 		}
 	}
 	const margin = redaction.MaxCredentialBytes
 	base := max(0, start-margin)
-	end := min(start+int64(limit), page.Size)
-	data := make([]byte, min(page.Size, end+margin)-base)
-	if _, err = f.ReadAt(data, base); err != nil {
+	end := min(start+int64(limit), size)
+	data := make([]byte, min(size, end+margin)-base)
+	if _, err = f.ReadAt(data, base); err == io.EOF {
+		page.Status = "changed"
+		return page, nil
+	} else if err != nil {
 		return page, err
 	}
-	current, err := e.resolve(op.scope, path)
+	same, err := op.confirm(path, target, info, revision)
 	if err != nil {
 		return page, err
 	}
-	now, err := current.root.Stat(current.relative)
-	if err != nil {
-		return page, err
-	}
-	if current.absolute != target.absolute || !os.SameFile(info, now) || fileview.MetadataRevision(now) != page.Revision {
+	if !same {
 		page.Status = "changed"
 		return page, nil
 	}
@@ -167,29 +196,29 @@ func (op *inspection) read(ctx context.Context, path string, limit int) (page fi
 		}
 	}
 	if lo < len(data) && !utf8.RuneStart(data[lo]) && start > 0 {
-		return page, fault.Errorf(diag.InvalidFileOffset)
+		return page, fault.New(diag.InvalidArgument, diag.InvalidFileOffset)
 	}
 	if hi == lo && end > start || !utf8.Valid(data[lo:hi]) || bytes.IndexByte(data[lo:hi], 0) >= 0 {
 		page.Status = "binary"
 		return page, nil
 	}
-	if in.EndLine > 0 {
-		pos := lo
-		for line <= in.EndLine && pos < hi {
-			i := bytes.IndexByte(data[pos:hi], '\n')
-			if i < 0 {
-				break
-			}
-			pos += i + 1
-			line++
+	page.Status = "ok"
+	more := base+int64(hi) < size
+	// Carry the remaining line count so resuming never scans the prefix again.
+	for pos := lo; remaining > 0 && pos < hi; {
+		i := bytes.IndexByte(data[pos:hi], '\n')
+		if i < 0 {
+			break
 		}
-		if line > in.EndLine {
+		pos += i + 1
+		remaining--
+		if remaining == 0 {
 			hi = pos
+			more = false
 		}
 	}
-	page.Status = "ok"
-	if base+int64(hi) < page.Size && (in.EndLine == 0 || line <= in.EndLine) {
-		page.Next = base + int64(hi)
+	if more {
+		page.Next = observation.FileCursor{Revision: revision, Offset: base + int64(hi), Remaining: remaining}.Encode()
 	}
 	text := string(data)
 	if e.redactRange != nil {
@@ -199,5 +228,29 @@ func (op *inspection) read(ctx context.Context, path string, limit int) (page fi
 	} else {
 		page.Content = e.redact(text[lo:hi])
 	}
+	if err == nil {
+		if whole && mask == e.redactionVersion() {
+			e.lastRead.Store(&recentFile{revision, mask, page})
+		}
+		e.observed.remember(target, revision, "")
+	}
 	return page, err
+}
+
+func (op *inspection) confirm(path string, target target, info os.FileInfo, revision string) (bool, error) {
+	current, err := op.executor.resolve(op.scope, path)
+	if err != nil {
+		return false, err
+	}
+	now, err := current.root.Stat(current.relative)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if current.absolute != target.absolute || !os.SameFile(info, now) || fileview.MetadataRevision(now) != revision {
+		return false, nil
+	}
+	return true, nil
 }

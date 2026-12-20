@@ -22,34 +22,38 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
+	"github.com/keonho-kim/meca/internal/tools/local/process"
 	"github.com/keonho-kim/meca/internal/tools/routing"
 	teamtools "github.com/keonho-kim/meca/internal/tools/team"
 )
 
-func teamService(root *sqlite.Store, home, state string, vault *credentials.Vault, web *browser.Engine, executionHost *host.Registry, connections *mcp.Runtime) *teamrequest.Service {
+func teamService(root *sqlite.Store, home, state string, vault *credentials.Vault, web *browser.Engine, executionHost *host.Registry, connections *mcp.Runtime, services *process.Services) *teamrequest.Service {
 	return &teamrequest.Service{
-		Repository: root,
-		Workspace:  func() (*filesystem.Boundary, error) { return filesystem.New(root.Session().ProjectRoot, home, state) },
-		LoadSwarm:  func() (prompt.Templates, error) { return prompts.LoadProfile(state, prompt.Swarm) },
+		Repository:   root,
+		StreamReport: root.StreamSwarmReport,
+		Workspace:    func() (*filesystem.Boundary, error) { return filesystem.New(root.Session().ProjectRoot, home, state) },
+		LoadSwarm:    func() (prompt.Templates, error) { return prompts.LoadProfile(state, prompt.Swarm) },
 		Spawn: func(ctx context.Context, id, mode string) (teamrequest.Worker, error) {
 			child, lease, generation, err := root.OpenSwarmChild(ctx, id, mode)
 			if err != nil {
 				return teamrequest.Worker{}, err
 			}
-			service := teamService(child, home, state, vault, web, executionHost, connections)
-			return teamrequest.Worker{Service: service, Store: child, Session: child.Session(), Finish: func(status string) error {
-				// A slow ledger read must not exhaust the separate deadline for publishing the outcome.
-				read, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				usage, readErr := child.TokenUsage(read, child.Session().ID)
-				cancel()
-				balance := &usage
-				if readErr != nil {
-					balance = nil
-				}
-				flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				defer cancel()
-				return errors.Join(readErr, root.FinishSwarmChild(flush, child.Session().ID, generation, status, balance), child.Close(), lease.Close())
-			}}, nil
+			service := teamService(child, home, state, vault, web, executionHost, connections, services)
+			return teamrequest.Worker{Service: service, Store: child, Session: child.Session(),
+
+				Finish: func(status string) error {
+					// A slow ledger read must not exhaust the separate deadline for publishing the outcome.
+					read, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+					usage, readErr := child.TokenUsage(read, child.Session().ID)
+					cancel()
+					balance := &usage
+					if readErr != nil {
+						balance = nil
+					}
+					flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+					defer cancel()
+					return errors.Join(readErr, root.FinishSwarmChild(flush, child.Session().ID, generation, status, balance), child.Close(), lease.Close())
+				}}, nil
 		},
 		Open: func(ctx context.Context, id string) (teamrequest.Child, error) {
 			store, err := root.OpenTeamAgent(ctx, id)
@@ -67,7 +71,7 @@ func teamService(root *sqlite.Store, home, state string, vault *credentials.Vaul
 			if options.Directory != "" {
 				project = options.Directory
 			}
-			executor, err := local.NewExecutor(project, home, state, vault.Redact, local.Options{Scoped: options.Directory != "", MCP: connections, Browser: web, Skills: options.Skills, Images: options.Images, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
+			executor, err := local.NewExecutor(project, home, state, vault.Redact, local.Options{Services: services, Scoped: options.Directory != "", MCP: connections, Browser: web, Skills: options.Skills, Images: options.Images, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
 			if err != nil {
 				return nil, err
 			}

@@ -12,7 +12,7 @@ import (
 const (
 	teamOverviewBytes  = 256 * 1024
 	teamOverviewTitle  = "Current team work (observed facts):\n"
-	teamOverviewNotice = "\nTeam overview shortened. Use tools.list_team_members for full work scopes and tools.read_team_messages for public details.\n"
+	teamOverviewNotice = "\nTeam overview shortened. Use tools.team({action:\"members\"}) for full work scopes and tools.team({action:\"messages\"}) for public details.\n"
 	overviewBodyBytes  = teamOverviewBytes - len(teamOverviewNotice)
 )
 

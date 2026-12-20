@@ -18,7 +18,7 @@ func tableFixture() string {
 	for i := range 64 {
 		rows = append(rows, fmt.Sprintf(`{"file_path":"src/파일_%d.go","status":"passed","duration_ms":1.00,"identifier":12345678901234567890123,"note":null}`, i))
 	}
-	return `{"status":"completed","return_status":"value","result":[` + strings.Join(rows, ",") + `],"tool_calls":1}`
+	return `{"result":[` + strings.Join(rows, ",") + `]}`
 }
 
 func TestJSONWhitespaceKeepsArrayShapeAndAllValues(t *testing.T) {
@@ -41,8 +41,8 @@ func TestJSONWhitespaceKeepsArrayShapeAndAllValues(t *testing.T) {
 
 func htmlFixture() string {
 	text := strings.Repeat("<Panel enabled={a && b}>\"한글\"</Panel>\r\n", 100) + "literal \\u003c\\path\n\n"
-	command, _ := json.Marshal(map[string]any{"Status": "exited", "ExitCode": 0, "Stdout": text, "Stderr": "", "Truncated": false})
-	return `{"status":"completed","return_status":"value","result":` + string(command) + `,"tool_calls":1}`
+	command, _ := json.Marshal(map[string]any{"id": "cmd", "status": "exited", "exit_code": 0, "stdout": text, "stderr": ""})
+	return `{"result":` + string(command) + `}`
 }
 
 func TestHTMLEscapesKeepStandardJSONAndExactStrings(t *testing.T) {
@@ -66,7 +66,7 @@ func TestUnsafeAndUnprofitableInputsPassThrough(t *testing.T) {
 	for _, original := range []string{
 		"source code\n\n" + strings.Repeat("func foo() {}\n", 150),
 		`{"status":"completed","result":{"id":1,"id":2,"text":"\u003c` + strings.Repeat("x", 1500) + `"}}`,
-		strings.Replace(htmlFixture(), `"completed"`, `"error"`, 1),
+		strings.Replace(htmlFixture(), `{"result"`, `{"status":"error","result"`, 1),
 		`{"status":"completed","result":"` + strings.Repeat(`code\n\n`, 200) + `"}`,
 		strings.Repeat(" ", maxBytes+1),
 		`{"status":"completed","result":{"id":1,"\u0069d":2,"text":"\u003c` + strings.Repeat("x", 1500) + `"}}`,

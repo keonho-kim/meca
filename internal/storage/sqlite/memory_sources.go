@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
@@ -20,25 +21,40 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 	if err := s.checkSession(session); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT t.sequence,t.kind,m.body,m.refs,e.memory_role,CASE WHEN e.memory_bytes>=? THEN '' ELSE e.memory_text END,COALESCE(m.content_bytes,e.memory_bytes,0),COALESCE(e.memory_source,0),t.source_sequence FROM timeline t LEFT JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence LEFT JOIN tool_events e ON t.kind='event' AND e.sequence=t.source_sequence WHERE t.sequence>? AND t.sequence<=? AND NOT ("+transientObservationSQL+") ORDER BY t.sequence LIMIT 64", largeObservationBytes, after, through)
+	const query = `SELECT t.sequence,t.kind,m.body,m.refs,e.memory_role,
+ CASE WHEN e.memory_bytes>=? THEN '' ELSE e.memory_text END,
+ COALESCE(m.content_bytes,e.memory_bytes,0),COALESCE(e.memory_source,0),t.source_sequence,
+ CASE WHEN ` + outputScope + ` THEN coalesce(json_extract(e.display_args,'$.path'),'') END,
+ json_extract(e.refs,'$."[\"output\"]"')
+ FROM timeline t
+ LEFT JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence
+ LEFT JOIN tool_events e ON t.kind='event' AND e.sequence=t.source_sequence
+ WHERE t.sequence>? AND t.sequence<=? AND NOT (` + transientObservationSQL + `)
+ ORDER BY t.sequence LIMIT 64`
+	rows, err := s.db.QueryContext(ctx, query, largeObservationBytes, after, through)
 	if err != nil {
 		return nil, after, err
 	}
 	type entry struct {
 		record     storedRecord
 		role, text string
+		outputPath *string
 		public     int64
 		source     int64
 		textBytes  int
 	}
 	var page []entry
+	// Within this page advertise only the newest reference to an identical
+	// stored result for the same path. Never merge the operations themselves.
+	type identity struct{ payload, path string }
+	var latest map[identity]int
 	bytes := 0
 	cursor = after
 	for rows.Next() {
 		var e entry
-		var role, text *string
+		var role, text, payload *string
 		var contentBytes int
-		if err = rows.Scan(&e.record.sequence, &e.record.kind, &e.record.body, &e.record.refs, &role, &text, &contentBytes, &e.public, &e.source); err != nil {
+		if err = rows.Scan(&e.record.sequence, &e.record.kind, &e.record.body, &e.record.refs, &role, &text, &contentBytes, &e.public, &e.source, &e.outputPath, &payload); err != nil {
 			break
 		}
 		if role != nil {
@@ -55,6 +71,16 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 
 		if bytes+contentBytes > 16*1024*1024 && cursor > after {
 			break
+		}
+		if payload != nil && e.outputPath != nil && e.public == 0 && e.role == "outcome" {
+			if latest == nil {
+				latest = make(map[identity]int)
+			}
+			key := identity{*payload, *e.outputPath}
+			if prev, ok := latest[key]; ok {
+				page[prev].outputPath = nil
+			}
+			latest[key] = len(page)
 		}
 		bytes += contentBytes
 		page = append(page, e)
@@ -131,6 +157,12 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 			}
 			records = append(records, compact.Record{Sequence: e.record.sequence, Role: "peer", Text: text})
 		} else if e.role != "" && e.text != "" {
+			if e.outputPath != nil {
+				e.text += "\nSaved output: " + tool.HistoryCall(e.source)
+				if *e.outputPath != "" {
+					e.text += " " + *e.outputPath
+				}
+			}
 			records = append(records, compact.Record{Sequence: e.record.sequence, Role: e.role, Text: e.text})
 		}
 	}

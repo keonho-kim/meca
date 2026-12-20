@@ -42,33 +42,57 @@ func (p *journalEncoder) event(value *preparedRecord) error {
 		copy.Work.Commands = nil
 		copy.Objective = ""
 	}
-	// Large captures already contain a validated complete JSON value. Keep the
-	// journal envelope small and send that value straight to the block codec.
-	capture := event.Capture
-	separate := len(capture) > recordcontent.Threshold && capture[0] == '{'
-	if separate {
+	var fields detachedFields
+	original := event
+	nested := event.Call != nil && event.Call.Name == codemode.Name
+	if c := event.PreparedCapture; c != nil {
+		if err := p.capture(c, &fields); err != nil {
+			return err
+		}
 		event.Capture = json.RawMessage("null")
 	}
-	// Code Mode returns the same JSON object as its tool message. Route
-	// both to the transaction's content-addressed payload before marshaling.
-	output := event.Output
-	nested := event.Call != nil && event.Call.Name == codemode.Name
-	separateOutput := nested && len(output) > recordcontent.Threshold && output[0] == '{' && json.Valid(output)
-	if separateOutput {
-		event.Output = json.RawMessage("null")
+	if event.Call != nil && len(event.Call.Arguments) > recordcontent.Threshold {
+		call := *event.Call
+		event.Call = &call
+		if err := fields.detach(p, `["call","arguments"]`, &call.Arguments, false); err != nil {
+			return err
+		}
 	}
-	body, err := json.Marshal(event)
-	event.Capture, event.Output = capture, output
+	if err := fields.detach(p, `["capture"]`, &event.Capture, false); err != nil {
+		return err
+	}
+	if err := fields.detach(p, `["output"]`, &event.Output, nested); err != nil {
+		return err
+	}
+	var body []byte
+	var err error
+	if len(event.Text) > recordcontent.Threshold || len(event.Thinking) > recordcontent.Threshold {
+		type metadata runrecord.Event
+		envelope := struct {
+			metadata
+			Text     any `json:"text"`
+			Thinking any `json:"thinking,omitempty"`
+		}{metadata: metadata(event)}
+		envelope.Text, err = fields.text(p, `["text"]`, event.Text, false)
+		if err != nil {
+			return err
+		}
+		if event.Thinking != "" {
+			thinking, e := fields.text(p, `["thinking"]`, event.Thinking, false)
+			if e != nil {
+				return e
+			}
+			envelope.Thinking = thinking
+		}
+		body, err = json.Marshal(envelope)
+	} else {
+		body, err = json.Marshal(event)
+	}
+	event = original
 	if err != nil {
 		return err
 	}
-	size := len(body)
-	if separate {
-		size += len(capture) - len("null")
-	}
-	if separateOutput {
-		size += len(output) - len("null")
-	}
+	size := len(body) + fields.extra
 	if size > recordcontent.MaxBytes {
 		return faults.Errorf(diagcatalog.SqliteEventExceedsLimit)
 	}
@@ -79,29 +103,9 @@ func (p *journalEncoder) event(value *preparedRecord) error {
 	if event.Kind == "tool_succeeded" && event.Call != nil && toolapi.IsPagedObservation(event.Call.Name) {
 		sharedField = "output"
 	}
-	packed, refs, err := p.pack(body, sharedField, nested)
+	packed, refs, err := fields.pack(p, body, sharedField, nested)
 	if err != nil {
 		return err
-	}
-	if separate {
-		id, err := p.payload(capture, false)
-		if err != nil {
-			return err
-		}
-		if refs == nil {
-			refs = map[string]string{}
-		}
-		refs[`["capture"]`] = id
-	}
-	if separateOutput {
-		slot, err := p.payload(output, true)
-		if err != nil {
-			return err
-		}
-		if refs == nil {
-			refs = map[string]string{}
-		}
-		refs[`["output"]`] = slot
 	}
 	role, text := "", ""
 	projected, err := history.Compaction([]history.Record{{Kind: "event", Event: event}})

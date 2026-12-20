@@ -10,7 +10,7 @@ import (
 )
 
 func TestCommandTimingDoesNotWaitForCaptureIO(t *testing.T) {
-	j := &job{started: time.Now(), done: make(chan struct{})}
+	j := &job{stdout: &cappedOutput{}, stderr: &cappedOutput{}, started: time.Now(), done: make(chan struct{})}
 	j.stdout.Write([]byte("observed"))
 	j.stdout.mu.Lock()
 	ready := make(chan State, 1)

@@ -76,7 +76,7 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 	if id == g.names[0] {
 		switch step {
 		case 0:
-			code := `await Promise.all([tools.load_skill("meca:backend","files"), tools.set_work({summary:"Implement shared.txt", paths:["shared.txt"]}), tools.list("."), tools.discuss({message:"I will implement shared.txt."})])`
+			code := `await Promise.all([tools.skill({action:"load",id:"meca:backend"}), tools.work({action:"claim",summary:"Implement shared.txt", paths:["shared.txt"]}), tools.list("."), tools.team({action:"discuss",message:"I will implement shared.txt."})])`
 			body, _ := json.Marshal(map[string]string{"code": code})
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{{Name: "codemode", ID: "setup", Arguments: body}}})
 		case 1:
@@ -95,10 +95,10 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 			}
 			// A conflict is a value. The same script can register independent
 			// work and wait for the owner's actual publication before resuming.
-			code := `const claim = await tools.set_work({summary:"Implement",paths:["shared.txt"]});
+			code := `const claim = await tools.work({action:"claim",summary:"Implement",paths:["shared.txt"]});
             if (claim.status !== "conflict" || !claim.owner) throw Error("no owner");
-            return await Promise.all([tools.set_work({summary:"Verify",paths:["checks.txt"],depends_on:[claim.sequence]}),
-                tools.load_skill("meca:backend","testing")]);`
+            return await Promise.all([tools.work({action:"claim",summary:"Verify",paths:["checks.txt"],depends_on:[claim.sequence]}),
+                tools.skill({action:"load",id:"meca:backend"})]);`
 			body, _ := json.Marshal(map[string]string{"code": code})
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{{Name: "codemode", ID: "claim", Arguments: body}}})
 		case 1:
@@ -132,7 +132,7 @@ func TestTeamRecoversFromDuplicateScopeAndSharesActualResult(t *testing.T) {
 	}
 	g := &workTeamModel{names: names, steps: map[string]int{}, claimed: make(chan struct{}), waiting: make(chan struct{})}
 	vault := &credentials.Vault{State: state}
-	service := teamService(store, home, state, vault, nil, nil, nil)
+	service := teamService(store, home, state, vault, nil, nil, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	writes, conflicts := 0, 0

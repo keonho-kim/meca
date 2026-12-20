@@ -37,6 +37,9 @@ func (s *execution) recordRejected(ctx context.Context, v validatedCall, outcome
 		return err
 	}
 	e := runrecord.Event{Kind: "tool_failed", CallID: call.ID, Call: &call, Text: s.runner.Redact(failure.Error()), Output: body}
+	if interrupted(cause, outcome) {
+		e.Kind = "tool_interrupted"
+	}
 	e.ErrorCode, e.OccurredAt = string(failure.Code), time.Now().UTC().Format(time.RFC3339Nano)
 	outcome.Failed, outcome.Failure = true, failure
 	if len(outcome.Content) == 0 {

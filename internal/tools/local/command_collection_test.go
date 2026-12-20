@@ -7,12 +7,11 @@ package local
 import (
 	"context"
 	"testing"
-	"time"
 )
 
 func TestCompletionCollectionSanitizesCommandOnce(t *testing.T) {
 	e, _ := testExecutor(t)
-	e.BeginCommands(context.Background(), time.Now().Add(time.Minute))
+	e.BeginCommands(context.Background())
 	defer e.StopCommands()
 	command := "printf checked"
 	result := commandTool(t, e, "execute_command", map[string]any{"command": command})

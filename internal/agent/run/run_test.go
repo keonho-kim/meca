@@ -1,4 +1,4 @@
-// Purpose: Verify native tool execution, model-call budgets and final reporting.
+// Purpose: Verify native tool execution, model calls and final reporting.
 // Pattern: Task behavior tests with scripted model replies.
 // Usage: go test ./internal/agent/run.
 // Related: internal/agent/run/run.go, internal/agent/run/codemode.go.
@@ -72,29 +72,14 @@ func TestLongRequestRetainsActionsAndHistory(t *testing.T) {
 		t.Fatalf("long run: %s %d %v", result.Status, e.executed, err)
 	}
 }
-func TestModelBudgetStopsWithoutReportingSuccess(t *testing.T) {
-	g := &generator{replies: []string{nativeCall("inspect_fixture", map[string]any{"path": "fixture"})}, repeat: true}
-	e, j := &executor{}, &journal{}
-	r := fixture(g, e, j)
-	r.Limits = DefaultLimits()
-	r.Limits.MaxModelCalls = 2
-	result, err := r.Run(context.Background(), "work", emit)
-	if err != nil || !strings.Contains(result.Text, "budget") || result.Status != runrecord.Stopped {
-		t.Fatalf("stop: %+v %v", result, err)
-	}
-	if len(g.requests) != 2 || e.prepared != 2 || e.executed != 2 || result.HadToolFailure {
-		t.Fatalf("model calls=%d tool preparations=%d executions=%d", len(g.requests), e.prepared, e.executed)
-	}
-}
-func TestRequestsHaveIndependentCallBudgets(t *testing.T) {
+func TestRequestsCountCallsIndependently(t *testing.T) {
 	g, e, j := &generator{replies: []string{"first", "second"}}, &executor{}, &journal{}
 	r := fixture(g, e, j)
 	r.Limits = DefaultLimits()
-	r.Limits.MaxModelCalls = 1
 	for _, input := range []string{"first request", "second request"} {
 		result, err := r.Run(context.Background(), input, emit)
 		if err != nil || result.Status != runrecord.Answered || recordedModelCalls(j) != 1 {
-			t.Fatalf("request inherited another budget: %+v %v", result, err)
+			t.Fatalf("request recorded the wrong call count: %+v %v", result, err)
 		}
 	}
 	if len(g.requests) != 2 {

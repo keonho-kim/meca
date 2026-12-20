@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 )
 
 func residentBytes(pid int) (uint64, error) {
@@ -30,4 +31,19 @@ func residentBytes(pid int) (uint64, error) {
 		return 0, err
 	}
 	return residentPages(snapshot[:n], uint64(os.Getpagesize()))
+}
+
+func searchBytes(shell int, match func(string) bool) uint64 {
+	id := strconv.Itoa(shell)
+	children, _ := os.ReadFile("/proc/" + id + "/task/" + id + "/children")
+	var total uint64
+	for _, pid := range strings.Fields(id + " " + string(children)) {
+		name, _ := os.ReadFile("/proc/" + pid + "/comm")
+		if match(strings.TrimSuffix(string(name), "\n")) {
+			n, _ := strconv.Atoi(pid)
+			size, _ := residentBytes(n)
+			total += size
+		}
+	}
+	return total
 }

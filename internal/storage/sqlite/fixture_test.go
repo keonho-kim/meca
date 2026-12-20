@@ -19,3 +19,9 @@ func newTestStore(t *testing.T) (*Store, error) {
 	project := t.TempDir()
 	return sessions.Create(context.Background(), project, project)
 }
+
+func testStage(t *testing.T) *blockStage {
+	stage := new(blockStage)
+	t.Cleanup(func() { stage.Close() })
+	return stage
+}

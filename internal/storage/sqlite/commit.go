@@ -7,12 +7,10 @@ package sqlite
 import (
 	"context"
 	"errors"
-
 	"time"
 
-	"github.com/keonho-kim/meca/internal/agent/team/channel"
-
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -64,7 +62,9 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 		return err
 	}
 	defer release()
-	prepared, err := s.prepareJournal(ctx, records)
+	var stage blockStage
+	defer stage.Close()
+	prepared, err := s.prepareJournal(ctx, records, &stage)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 	defer releaseWrite()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var firstUser *string
-	var eventSequences []int64
+	var sequences []int64
 	hasMessage := false
 	for index, record := range records {
 		var value preparedRecord
@@ -90,7 +90,7 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 			value = prepared[index]
 			prepared[index] = preparedRecord{}
 		} else {
-			encoder := journalEncoder{store: s, ctx: ctx, lookup: tx}
+			encoder := journalEncoder{store: s, ctx: ctx, lookup: tx, stage: &stage}
 			value, err = encoder.prepare(record)
 			if err != nil {
 				return errors.Join(err, tx.Rollback())
@@ -100,11 +100,18 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 		if err := value.write(ctx, s, tx, session, now, receipt); err != nil {
 			return errors.Join(err, tx.Rollback())
 		}
+		var seq int64
 		if record.Receipt != nil && receipt.event > previousEvent {
-			if eventSequences == nil {
-				eventSequences = make([]int64, len(records))
+			seq = receipt.event
+		}
+		if record.MessageReceipt != nil && value.streamText {
+			seq = receipt.timeline
+		}
+		if seq > 0 || record.MessageReceipt != nil {
+			if sequences == nil {
+				sequences = make([]int64, len(records))
 			}
-			eventSequences[index] = receipt.event
+			sequences[index] = seq
 		}
 		if record.Message != nil {
 			hasMessage = true
@@ -135,9 +142,16 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 	if err := tx.Commit(); err != nil {
 		return faults.New(diagcatalog.PersistenceFailed, diagcatalog.WrappedCause, err)
 	}
-	for i, sequence := range eventSequences {
-		if sequence > 0 {
-			*records[i].Receipt = runrecord.EventReference{Session: session, Sequence: sequence}
+	for i, seq := range sequences {
+		entry := records[i]
+		if entry.Receipt != nil && seq > 0 {
+			*entry.Receipt = runrecord.EventReference{Session: session, Sequence: seq}
+		}
+		if entry.MessageReceipt != nil {
+			*entry.MessageReceipt = runrecord.MessageReference{}
+			if seq > 0 {
+				*entry.MessageReceipt = runrecord.MessageReference{Session: session, Sequence: seq}
+			}
 		}
 	}
 	for old := s.latestEvent.Load(); receipt.event > old; old = s.latestEvent.Load() {

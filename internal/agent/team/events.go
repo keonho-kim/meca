@@ -15,6 +15,21 @@ func (p *Peer) Emit(event runrecord.Event) error {
 	r := p.room
 	if event.Kind == "generation_started" {
 		p.presentation = event.Presentation
+		r.mu.Lock()
+		live := r.active[p.ID]
+		if live != nil && live.invitationID != 0 {
+			id, started := live.invitationID, live.inviteStarted
+			live.invitationID = 0
+			r.mu.Unlock()
+			r.logInvitationPhase(r.ctx, id, "invite_first_model", started)
+		} else {
+			r.mu.Unlock()
+		}
+	}
+	if event.Kind == "usage" || event.Kind == "generation_finished" {
+		r.mu.Lock()
+		r.modelCalls++
+		r.mu.Unlock()
 	}
 	if event.Kind == "response" || event.Kind == "thinking" {
 		return nil

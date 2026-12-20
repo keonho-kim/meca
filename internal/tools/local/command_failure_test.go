@@ -53,7 +53,7 @@ func TestArchiveFailureKeepsProcessIdentity(t *testing.T) {
 func TestCommandOriginalUsesExistingLogsOnly(t *testing.T) {
 	e, _ := testExecutor(t)
 	result := commandTool(t, e, "execute_command", map[string]any{"command": "head -c 131072 /dev/zero"})
-	original, err := e.CommandCapture(t.Context(), result.Process.CommandID)
+	original, err := captureBytes(t, e, result.Process.CommandID)
 	if err != nil || len(original) < 131072 {
 		t.Fatal("original was lost", err)
 	}

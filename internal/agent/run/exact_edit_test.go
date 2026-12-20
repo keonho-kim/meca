@@ -15,7 +15,7 @@ import (
 )
 
 func TestExactEditDialogue(t *testing.T) {
-	r, _, project, _, _ := realBatchRunner(t, nil)
+	r, _, project, j, _ := realBatchRunner(t, nil)
 	if err := os.WriteFile(filepath.Join(project, "a"), []byte("first\nsecond\nlast\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,15 @@ func TestExactEditDialogue(t *testing.T) {
 	for _, message := range script.requests[len(script.requests)-1].Messages {
 		text.WriteString(message.Content)
 	}
-	if !strings.Contains(text.String(), "NewStartLine") || !strings.Contains(text.String(), "NewEndLine") {
-		t.Fatal("final line positions missing")
+	if !strings.Contains(text.String(), `"changed":true`) || strings.Contains(text.String(), "NewStartLine") {
+		t.Fatal("expected a compact edit receipt")
 	}
+	for _, e := range j.events {
+		if op := e.Operation; op != nil && op.Name == "edit_file" && len(op.Changes) == 1 {
+			if lines := op.Changes[0].Lines; len(lines) == 1 && lines[0].NewStartLine == 2 && lines[0].NewEndLine == 2 {
+				return
+			}
+		}
+	}
+	t.Fatal("edit location missing from journal")
 }

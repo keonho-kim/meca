@@ -28,6 +28,8 @@ type Executor struct {
 	mcp                     *mcp.Runtime
 	browser                 *browser.Session
 	arguments               argumentCache
+	observed                fileObservations
+	lastRead                atomic.Pointer[recentFile]
 	skills                  *skills.Reader
 	skillImageInput         atomic.Bool
 	retained                artifactRetention
@@ -38,6 +40,7 @@ type Executor struct {
 	liveOutputs             liveCaptures
 	Files                   *fileview.Reader
 	commands                process.Registry
+	ownedServices           process.Services
 	commandWait             time.Duration
 	project, home           string
 	artifacts               string
@@ -48,6 +51,7 @@ type Executor struct {
 }
 
 type Options struct {
+	Services         *process.Services
 	Scoped           bool
 	MCP              *mcp.Runtime
 	Browser          *browser.Engine
@@ -91,6 +95,10 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 		return fileview.Target{Absolute: target.absolute, Relative: target.relative, Root: target.root}, err
 	}, func(text string) string { return executor.redact(text) })
 	executor.commands.Save = executor.archiveCommand
+	executor.commands.Services = options.Services
+	if options.Services == nil {
+		executor.commands.Services = &executor.ownedServices
+	}
 	executor.artifacts, executor.artifactLease, err = newArtifacts()
 	if err != nil {
 		return nil, errors.Join(err, executor.Close())
@@ -100,7 +108,14 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 	return executor, nil
 }
 
+// HasKeptCommands prevents idle eviction while a session owns a service.
+func (executor *Executor) HasKeptCommands() bool { return executor.commands.Services.Active() }
+
+// Services is shared only with workers belonging to this conversation.
+func (executor *Executor) Services() *process.Services { return executor.commands.Services }
+
 func (executor *Executor) Close() error {
+	executor.ownedServices.Close()
 	cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	observationErr := executor.EndObservations(cleanup)

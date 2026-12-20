@@ -14,3 +14,5 @@ import (
 func residentBytes(int) (uint64, error) {
 	return 0, faults.Errorf(diagcatalog.ProcessmemoryResidentMemoryMeasurementIsUnavailableOnThis)
 }
+
+func searchBytes(int, func(string) bool) uint64 { return 0 }

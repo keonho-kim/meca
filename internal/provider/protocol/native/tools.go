@@ -25,10 +25,11 @@ func Tools(definitions []toolapi.Definition) []Tool {
 	return tools
 }
 
-// Code Mode schedules parallel operations inside one script.
-func HasCodeMode(definitions []toolapi.Definition) bool {
+// Code Mode batches operations in a script. Swarm batches assignments in delegate.
+func SingleDecision(definitions []toolapi.Definition) bool {
 	for i := range definitions {
-		if definitions[i].Name == "codemode" {
+		switch definitions[i].Name {
+		case "codemode", "delegate", "wait", "stop":
 			return true
 		}
 	}

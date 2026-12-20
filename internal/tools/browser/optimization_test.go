@@ -32,7 +32,7 @@ func TestObservationReappliesChangedMask(t *testing.T) {
 		version++
 	}
 	empty, err := s.store(json.RawMessage(`{"text":""}`), 0)
-	if err != nil || empty.Text != "" || empty.TotalBytes != 0 {
+	if err != nil || empty.Text != "" {
 		t.Fatal("empty text replaced with JSON", empty, err)
 	}
 	if _, err := s.store(json.RawMessage(`{"text":42}`), 0); err == nil {

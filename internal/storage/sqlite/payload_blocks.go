@@ -24,39 +24,12 @@ const payloadBlocksTableV29 = `CREATE TABLE payload_blocks (
  PRIMARY KEY(payload_id,ordinal)
 ) WITHOUT ROWID;`
 
-func (s *Store) encodePayloadValue(id string, raw, digest []byte) (storedValue, error) {
-	if len(raw) < content.BlockThreshold {
-		return s.encodeValue(id, raw)
-	}
-	index, blocks, err := s.codec.EncodeBlocks(raw, digest)
-	if err != nil {
-		return storedValue{}, err
-	}
-	return storedValue{id: id, size: len(raw), codec: blockedPayloadCodec, body: index.Marshal(), blocks: blocks}, nil
-}
-
-func writePayloadBlocks(ctx context.Context, tx *sql.Tx, id int64, blocks [][]byte) error {
-	if len(blocks) == 0 {
-		return nil
-	}
-	statement, err := tx.PrepareContext(ctx, "INSERT INTO payload_blocks(payload_id,ordinal,body) VALUES(?,?,?)")
-	if err != nil {
-		return err
-	}
-	defer statement.Close()
-	for i, block := range blocks {
-		if _, err := statement.ExecContext(ctx, id, i, block); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type blockPayload struct {
-	store  *Store
-	id     int64
-	index  content.BlockIndex
-	loaded [2]struct {
+	identity [32]byte
+	store    *Store
+	id       int64
+	index    content.BlockIndex
+	loaded   [2]struct {
 		ordinal int
 		body    []byte
 		packed  blockBuffer
@@ -73,7 +46,9 @@ func (s *Store) openBlocks(ctx context.Context, size int, digest, body []byte) (
 	if err := s.db.QueryRowContext(ctx, "SELECT id FROM payloads WHERE digest=? AND codec=? AND raw_bytes=? AND body=?", digest, blockedPayloadCodec, size, body).Scan(&id); err != nil {
 		return nil, err
 	}
-	return &blockPayload{store: s, id: id, index: index}, nil
+	p := &blockPayload{store: s, id: id, index: index}
+	copy(p.identity[:], body[len(body)-len(p.identity):])
+	return p, nil
 }
 
 func (p *blockPayload) load(ctx context.Context, ordinal int) ([]byte, error) {

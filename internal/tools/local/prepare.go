@@ -73,7 +73,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			}
 		}()
 	}
-	for _, text := range []string{input.Content, input.OldText, input.NewText, input.Command, input.Stdin, input.URL, input.Value, input.Target, input.Selector, string(input.Params)} {
+	for _, text := range []string{input.Content, input.OldText, input.NewText, input.Command, input.Stdin, input.Query, input.URL, input.Value, input.Target, input.Selector, string(input.Params)} {
 		if textformat.RedactSource(text, executor.redact) != text {
 			return nil, faults.Errorf(diagcatalog.LocalToolArgumentsContainAProtectedCredential)
 		}
@@ -98,7 +98,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			return nil, err
 		}
 		return op, nil
-	case "list_skills", "load_skill", "read_skill_file":
+	case "search_skills", "load_skill", "read_skill_file":
 		op := &skillOperation{}
 		initialize(&op.operation)
 		return op, nil
@@ -119,7 +119,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		initialize(&op.operation)
 		op.prepareCommand()
 		return op, nil
-	case "list_command_runs", "wait_command", "cancel_command":
+	case "list_command_runs", "wait_command", "keep_command", "cancel_command":
 		op := &commandControlOperation{}
 		initialize(&op.operation)
 		op.preparation.Target = input.CommandID

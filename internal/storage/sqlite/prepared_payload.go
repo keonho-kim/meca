@@ -9,10 +9,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-
 	"strconv"
 
 	json "github.com/goccy/go-json"
+
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/storage/content"
@@ -22,7 +22,7 @@ type storedValue struct {
 	id           string
 	codec, size  int
 	body         []byte
-	blocks       [][]byte
+	blocks       *stagedBlocks
 	dependencies []payloadDependency
 }
 type preparedPayload struct {
@@ -60,7 +60,7 @@ func (p *journalEncoder) payload(raw []byte, nested bool) (string, error) {
 			return "", err
 		}
 		value.digest = digest
-		err = p.lookup.QueryRowContext(p.ctx, "SELECT id FROM payloads WHERE digest=?", digest).Scan(&value.local)
+		err = p.lookup.QueryRowContext(p.ctx, "SELECT id,codec FROM payloads WHERE digest=?", digest).Scan(&value.local, &value.codec)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
@@ -74,7 +74,7 @@ func (p *journalEncoder) payload(raw []byte, nested bool) (string, error) {
 				encoded, composed, err = p.composeValue(id, raw)
 			}
 			if err == nil && !composed {
-				encoded, err = p.store.encodePayloadValue(id, raw, value.digest)
+				encoded, err = p.encodePayloadValue(id, raw, value.digest)
 			}
 			if err != nil {
 				return "", err
@@ -87,8 +87,8 @@ func (p *journalEncoder) payload(raw []byte, nested bool) (string, error) {
 		p.payloads[id] = value
 		// Include conservative allocation overhead for the value and its map slot.
 		p.retained += 256 + len(id) + len(value.body) + 64*len(value.dependencies)
-		for _, block := range value.blocks {
-			p.retained += len(block) + 24
+		if value.blocks != nil {
+			p.retained += value.blocks.memory
 		}
 	}
 	p.referenced = append(p.referenced, value)
@@ -123,7 +123,7 @@ func (p *preparedPayload) write(ctx context.Context, tx *sql.Tx) error {
 			if err != nil {
 				return err
 			}
-			if err := writePayloadBlocks(ctx, tx, p.local, p.blocks); err != nil {
+			if err := p.blocks.write(ctx, tx, p.local); err != nil {
 				return err
 			}
 		}
@@ -150,6 +150,9 @@ func (v *preparedRecord) localRefs() error {
 		if err != nil || index < 0 || index >= len(v.payloads) || v.payloads[index].local < 1 {
 			return faults.Errorf(diagcatalog.SqliteUnresolvedPreparedPayloadReference)
 		}
+		if v.source.MessageReceipt != nil && path == `["content"]` && v.payloads[index].codec == blockedPayloadCodec {
+			v.streamText = true
+		}
 		v.referenceSlots[path] = strconv.FormatInt(v.payloads[index].local, 10)
 		if quote {
 			v.referenceSlots[path] = content.StringReference(v.referenceSlots[path])
@@ -157,5 +160,6 @@ func (v *preparedRecord) localRefs() error {
 	}
 	body, err := json.Marshal(v.referenceSlots)
 	v.refs, v.referenceSlots = body, nil
+	v.streamText = v.streamText && len(v.body)+len(body) <= 1<<20
 	return err
 }

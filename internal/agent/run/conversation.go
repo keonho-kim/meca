@@ -17,7 +17,7 @@ import (
 func (s *execution) startConversation(ctx context.Context, input string) error {
 	r := s.runner
 	if commands, ok := r.Tools.(toolapi.CommandExecutor); ok {
-		commands.BeginCommands(ctx, s.usage.deadline)
+		commands.BeginCommands(ctx)
 	}
 	if previous := r.PreviousRun; previous != nil && (previous.Status == runrecord.Interrupted || previous.Status == runrecord.Stopped) {
 		note := "Previous request: " + previous.Objective + "\nLast observed outcome: " + previous.Observation

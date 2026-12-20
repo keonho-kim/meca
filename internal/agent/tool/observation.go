@@ -17,10 +17,8 @@ func IsPagedObservation(name string) bool { return name == BrowserInspect || nam
 func IsBrowserTool(name string) bool      { return name == BrowserAction || IsPagedObservation(name) }
 
 type ObservationCursor struct {
-	Tool       string `json:"tool"`
-	ResultID   string `json:"result_id"`
-	Revision   string `json:"revision"`
-	NextOffset int    `json:"next_offset"`
+	Tool   string `json:"tool"`
+	Cursor string `json:"cursor"`
 }
 
 type ObservationCursorSource interface {
