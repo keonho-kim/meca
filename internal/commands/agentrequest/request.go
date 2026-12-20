@@ -7,6 +7,7 @@ package agentrequest
 import (
 	"context"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
@@ -42,6 +43,7 @@ type Runtime struct {
 }
 
 type Options struct {
+	Board              *board.Client
 	WorkDirectory      string
 	Meter              *usage.Request
 	EncodingBudget     run.EncodingBudget
@@ -73,7 +75,7 @@ func New(options Options) agentsession.Request {
 		value := *selected.Thinking
 		thinking = &value
 	}
-	runner := run.Runner{Meter: options.Meter, EncodingBudget: options.EncodingBudget, AcquireModel: modelSlots.forConnection(selected.Connection, options.ModelWaiting),
+	runner := run.Runner{Board: options.Board, Meter: options.Meter, EncodingBudget: options.EncodingBudget, AcquireModel: modelSlots.forConnection(selected.Connection, options.ModelWaiting),
 		Images:     options.Images,
 		SkillReads: options.SkillReads,
 		Delegated:  options.Delegated,

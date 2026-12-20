@@ -74,7 +74,7 @@ func lookupName(value string) string {
 	return value
 }
 
-func lookup(defs []tool.Definition) func([]any) (any, error) {
+func lookup(defs []tool.Definition, shared bool) func([]any) (any, error) {
 	remaining := MaxCalls
 	var searchText, params []string
 	return func(args []any) (any, error) {
@@ -89,8 +89,8 @@ func lookup(defs []tool.Definition) func([]any) (any, error) {
 		if args[0] == "describe" && q == "runtime" {
 			return hostTypes, nil
 		}
-		if args[0] == "describe" && (q == "history" || q == "history.read" || q == "history.list") {
-			return historyHelp + "\n" + historyTypes, nil
+		if args[0] == "describe" && (q == "history" || q == "history.search" || q == "history.read" || q == "history.list") {
+			return historyHelp + "\n" + historyTypes(shared), nil
 		}
 		includeHistory := args[0] == "search" && strings.TrimSpace(q) != "" && !strings.HasPrefix(q, "tools.")
 		q = lookupName(q)
@@ -133,7 +133,7 @@ func lookup(defs []tool.Definition) func([]any) (any, error) {
 			query.Consider(f.name, f.name, searchText[i], params[i])
 		}
 		if includeHistory {
-			query.Consider("", "history", strings.ToLower(historyHelp), "history.list history.read saved_outputs")
+			query.Consider("", "history", strings.ToLower(historyHelp), "history.list history.search history.read saved_outputs")
 		}
 		unique := query.Matches[:0]
 		seen := map[string]bool{}

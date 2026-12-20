@@ -19,7 +19,7 @@ func resultType(name string) string {
 	case "finish_work":
 		return `{status:"ready"|"failed";changed:boolean;sequence:number}`
 	case "wait":
-		return `{status:"ready"|"failed";sequence:number} | {status:"unassigned"|"ambiguous"|"blocked";sequence?:number;candidates?:number[];next:string}`
+		return `{status:"ready"|"failed"|"notified";sequence:number} | {status:"unassigned"|"ambiguous"|"blocked";sequence?:number;candidates?:number[];next:string}`
 	case "discuss":
 		return "{sequence:number}"
 	case "leave_team":

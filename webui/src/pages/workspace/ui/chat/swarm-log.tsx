@@ -25,9 +25,14 @@ function stateLabel(row: Job, t: (key: CopyKey) => string) {
     : '—';
 }
 
+export function activityText(job: Job) {
+  const author = job.notify ? `${job.author ?? ''} → @${job.notify}` : job.author;
+  return [author, job.progress].filter(Boolean).join(' · ');
+}
+
 // Keep list labels small. The expanded reader gets the complete original.
 export function preview(job: Job, activity = false) {
-  const text = (activity ? job.progress : job.title) ?? '';
+  const text = (activity ? activityText(job) : job.title) ?? '';
   return text.trimStart().slice(0, 192).split(/\r?\n/, 1)[0] ?? '';
 }
 

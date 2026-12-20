@@ -1,14 +1,14 @@
 // Purpose: Page and update stable team identities and contribution summaries.
 // Pattern: SQLite repository adapter.
 // Usage: The team runtime reads only the initial pair, a requested identity or a bounded page.
-// Related: internal/storage/sqlite/team_registration.go, internal/agent/team/identity/member.go.
+// Related: internal/storage/sqlite/team_registration.go, internal/agent/identity/member.go.
 package sqlite
 
 import (
 	"context"
 	"database/sql"
 
-	teamidentity "github.com/keonho-kim/meca/internal/agent/team/identity"
+	teamidentity "github.com/keonho-kim/meca/internal/agent/identity"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"

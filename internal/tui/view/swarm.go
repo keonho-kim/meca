@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
-
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/tui/markdown"
 )
@@ -60,7 +59,7 @@ func NewSwarmHUD(rows []work.Assignment) SwarmHUD {
 	h.board.progress = make([][]markdown.Span, len(rows))
 	for i, row := range rows {
 		h.previews[i] = previewMarkdown(row.Title)
-		h.board.progress[i] = previewMarkdown(row.Progress)
+		h.board.progress[i] = previewMarkdown(row.ActivityText())
 		h.board.latest = i
 		h.count(row, 1)
 	}
@@ -80,7 +79,7 @@ func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
 		for _, row := range update.Rows[len(h.rows):] {
 			h.rows = append(h.rows, row)
 			h.previews = append(h.previews, previewMarkdown(row.Title))
-			h.board.progress = append(h.board.progress, previewMarkdown(row.Progress))
+			h.board.progress = append(h.board.progress, previewMarkdown(row.ActivityText()))
 			h.board.latest = len(h.rows) - 1
 			h.count(row, 1)
 		}
@@ -95,8 +94,8 @@ func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
 			row.Title = old.Title
 			h.count(old, -1)
 			h.rows[i] = row
-			if old.Progress != row.Progress {
-				h.board.progress[i] = previewMarkdown(row.Progress)
+			if old.Progress != row.Progress || old.Author != row.Author || old.Notify != row.Notify {
+				h.board.progress[i] = previewMarkdown(row.ActivityText())
 				if d := h.board.detail; d != nil && d.slot == i {
 					d.width = 0
 				}

@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	agentsession "github.com/keonho-kim/meca/internal/agent/session"
 	room "github.com/keonho-kim/meca/internal/agent/team"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"

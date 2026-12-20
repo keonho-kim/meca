@@ -30,6 +30,7 @@ func (p PageBudget) Fits(entries, used, cost int) bool {
 }
 
 type Message struct {
+	Task         int                        `json:"-"`
 	MessageRef   runrecord.MessageReference `json:"-"`
 	Presentation string                     `json:"presentation,omitempty"`
 	Images       []media.Image              `json:"images,omitempty"`

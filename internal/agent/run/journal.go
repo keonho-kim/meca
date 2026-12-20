@@ -49,7 +49,7 @@ func (s *execution) saveEntries(ctx context.Context, records []runrecord.Entry) 
 			}
 		}
 	}
-	if err := s.runner.Journal.Commit(ctx, s.runner.Session, records); err != nil {
+	if err := s.commitBoard(ctx, records); err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
 	for _, record := range records {
@@ -108,7 +108,7 @@ func (s *execution) persist(ctx context.Context, events ...runrecord.Event) erro
 		}
 		records[i].Event = &events[i]
 	}
-	if err := s.runner.Journal.Commit(ctx, s.runner.Session, records); err != nil {
+	if err := s.commitBoard(ctx, records); err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
 	if checkpoint.Statistics != nil {

@@ -37,7 +37,7 @@ func (c *coordinator) definition() tool.Definition {
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,
 		ResultType:  "{task:number,session?:string, mode:string, status:string, report?:string, changed_files?:string[], failure?:object, issues?:object, warning?:string}[]",
-		Parameters:  []tool.Parameter{{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Relative directory name for a new project, e.g. my-project. Omit for current workspace. Never pass the absolute path."}, {Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
+		Parameters:  []tool.Parameter{{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Only for a user-requested NEW project directory. Omit when assigning work in existing directories. Never repeat the workspace name."}, {Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
 }
 
 type assignment struct {

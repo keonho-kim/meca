@@ -6,11 +6,14 @@ package sqlite
 
 import (
 	"context"
+	"strconv"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
+	teamidentity "github.com/keonho-kim/meca/internal/agent/identity"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	teamchannel "github.com/keonho-kim/meca/internal/agent/team/channel"
-	teamidentity "github.com/keonho-kim/meca/internal/agent/team/identity"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -49,6 +52,30 @@ func (s *Store) AppendTeamMessage(ctx context.Context, message teamchannel.Messa
 		return message, err
 	}
 	message.Sequence = receipt.timeline
+	if message.Discussion || message.Final && message.From != "user" {
+		root := s
+		a := board.Actor{Task: message.Task, Name: message.From, Session: s.session.ID, Space: work.Team.String()}
+		if s.boardRoot != nil {
+			root = s.boardRoot
+			a.Branch = a.Session
+			a.Space = work.Swarm.String()
+		}
+		p := board.Post{Actor: a, Tool: "discussion", Title: board.Title(message.Text), Source: receipt.timeline, Key: a.Session + "/team/" + strconv.FormatInt(receipt.timeline, 10)}
+		if message.Final {
+			p.Tool = "report"
+		}
+		if message.Note != nil && message.Note.ReplyTo > 0 {
+			var parent int64
+			key := a.Session + "/team/" + strconv.FormatInt(message.Note.ReplyTo, 10)
+			if err := root.db.QueryRowContext(ctx, "SELECT coalesce((SELECT sequence FROM board_posts WHERE event_key=?),0)", key).Scan(&parent); err != nil {
+				return message, err
+			}
+			p.Parent = parent
+		}
+		if _, err := root.PublishPost(ctx, p); err != nil {
+			return message, err
+		}
+	}
 	return message, nil
 }
 

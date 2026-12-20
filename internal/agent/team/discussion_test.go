@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
+	"github.com/keonho-kim/meca/internal/agent/identity"
 )
 
 func TestDiscussionIsPublicAndDoesNotAssignWork(t *testing.T) {

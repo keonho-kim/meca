@@ -5,6 +5,7 @@
 package catalog
 
 const (
+	BoardInvalidPost     Message = "Provide a nonempty title and body and an optional recipient name."
 	HistoryUnavailable   Message = "No readable result for this session. Choose an entry from history.list().items and call entry.read()."
 	HistoryCursor        Message = "Resume the same history entry or list with its next_cursor, or start again without a cursor."
 	CompilerInstall      Message = "Cannot install the embedded TypeScript compiler: %w"

@@ -12,9 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	"github.com/keonho-kim/meca/internal/agent/team/channel"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 )
 
 func TestTeamInputNotificationDeliversWhileAllWorkersAreIdle(t *testing.T) {

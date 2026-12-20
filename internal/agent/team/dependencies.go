@@ -223,6 +223,8 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 				return "", ctx.Err()
 			case <-r.ctx.Done():
 				return "", r.ctx.Err()
+			case <-p.BoardReady:
+				return "notified", nil
 			case <-changed:
 				return "superseded", nil
 			case <-done:

@@ -20,8 +20,8 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
-const outputScope = `e.kind='tool_succeeded' AND json_type(e.body,'$.output') IS NOT NULL
- AND json_extract(e.body,'$.call.parent_execution_id') IS NOT NULL`
+const outputScope = `json_type(e.body,'$.output') IS NOT NULL AND (e.kind='command_finished' OR
+ (e.kind='tool_succeeded' AND json_extract(e.body,'$.call.parent_execution_id') IS NOT NULL))`
 
 // A failed native call owns its diagnosis. Its interrupted script is not a second failure.
 const readableHistory = `((` + outputScope + `) OR
@@ -84,8 +84,8 @@ func (s *Store) StreamToolOutput(ctx context.Context, session string, sequence i
 	var size, raw int
 	var status, detail, code, name string
 	err = s.db.QueryRowContext(ctx, `SELECT length(body)+length(refs),raw_bytes,
- CASE WHEN kind='tool_succeeded' THEN '' ELSE `+historyStatus+` END,
- CASE WHEN kind='tool_succeeded' THEN '' ELSE coalesce(json_extract(body,'$.text'),'') END,
+ CASE WHEN kind IN ('tool_succeeded','command_finished') THEN '' ELSE `+historyStatus+` END,
+ CASE WHEN kind IN ('tool_succeeded','command_finished') THEN '' ELSE coalesce(json_extract(body,'$.text'),'') END,
  coalesce(json_extract(body,'$.error_code'),''),json_extract(body,'$.call.name')
  FROM tool_events e WHERE sequence=? AND `+readableHistory, sequence).Scan(&size, &raw, &status, &detail, &code, &name)
 	if errors.Is(err, sql.ErrNoRows) {

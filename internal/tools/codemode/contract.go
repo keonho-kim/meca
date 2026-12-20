@@ -28,6 +28,8 @@ const (
 
 // Program is a single TypeScript async function body.
 type Program struct {
+	AgentName string              `json:"-"`
+	Publish   Publish             `json:"-"`
 	Code      string              `json:"code"`
 	Redact    func(string) string `json:"-"`
 	History   History             `json:"-"`

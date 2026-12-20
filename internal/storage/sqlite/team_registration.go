@@ -7,11 +7,10 @@ package sqlite
 import (
 	"context"
 	"errors"
-
 	"os"
 	"time"
 
-	teamidentity "github.com/keonho-kim/meca/internal/agent/team/identity"
+	teamidentity "github.com/keonho-kim/meca/internal/agent/identity"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -45,27 +44,15 @@ func (s *Store) CreateTeamAgent(ctx context.Context) (member teamidentity.Member
 	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(ordinal),-1)+1 FROM team_members").Scan(&ordinal); err != nil {
 		return member, err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT agent_id FROM team_members")
+	var name string
+	if s.boardRoot != nil {
+		name, err = s.boardRoot.AgentName(ctx, member.Session)
+	} else {
+		name, err = reserveAgent(ctx, tx, member.Session)
+	}
 	if err != nil {
 		return member, err
 	}
-	var used []string
-	for rows.Next() {
-		var name string
-		if err = rows.Scan(&name); err != nil {
-			break
-		}
-		used = append(used, name)
-	}
-	err = errors.Join(err, rows.Err(), rows.Close())
-	if err != nil {
-		return member, err
-	}
-	name, err := teamidentity.Choose(used)
-	if err != nil {
-		return member, err
-	}
-
 	member.ID = name
 	if _, err := tx.ExecContext(ctx, "INSERT INTO team_members(ordinal,agent_id,session_id) VALUES(?,?,?)", ordinal, member.ID, member.Session); err != nil {
 		return member, err

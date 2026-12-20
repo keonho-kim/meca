@@ -42,7 +42,7 @@ type teamModel struct {
 // The model receives its identity in the system message, including for new invitees.
 func scriptedPeerName(request modelapi.Request) (string, error) {
 	if len(request.Messages) > 0 {
-		_, tail, found := strings.Cut(request.Messages[0].Content, "Your peer name is ")
+		_, tail, found := strings.Cut(request.Messages[0].Content, "Your name here is ")
 		name, _, end := strings.Cut(tail, ".")
 		if found && end && name != "" {
 			return name, nil

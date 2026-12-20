@@ -33,7 +33,7 @@ func (s *execution) commitEvents(ctx context.Context, events []runrecord.Event, 
 	if len(records) > 0 {
 		records[0].Receipt = receipt
 	}
-	if err := s.runner.Journal.Commit(ctx, s.runner.Session, records); err != nil {
+	if err := s.commitBoard(ctx, records); err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
 	return nil

@@ -17,6 +17,8 @@ import (
 )
 
 type runtime struct {
+	agentName   string
+	shared      bool
 	tick        *quickjs.Value
 	output      output
 	directory   string
@@ -77,7 +79,7 @@ func (r *runtime) install(definitions []toolapi.Definition) error {
 	if err := r.vm.RegisterHostFunc("__mecaOutput", r.output.write); err != nil {
 		return runtimeError(err)
 	}
-	if err := r.vm.RegisterHostFunc("__mecaLookup", lookup(definitions)); err != nil {
+	if err := r.vm.RegisterHostFunc("__mecaLookup", lookup(definitions, r.shared)); err != nil {
 		return runtimeError(err)
 	}
 	if err := r.vm.RegisterHostFunc("__mecaCall", r.enqueue); err != nil {
@@ -93,7 +95,7 @@ func (r *runtime) install(definitions []toolapi.Definition) error {
 			return err
 		}
 		defer factory.Free()
-		controller, err := factory.CallValue(quickjs.UndefinedValue, string(encoded), skills, mcp, MaxResultBytes, MaxPending, maxConsoleBytes, goruntime.GOOS, goruntime.GOARCH, r.directory)
+		controller, err := factory.CallValue(quickjs.UndefinedValue, string(encoded), skills, mcp, MaxResultBytes, MaxPending, maxConsoleBytes, goruntime.GOOS, goruntime.GOARCH, r.directory, r.agentName)
 		if err != nil {
 			return err
 		}

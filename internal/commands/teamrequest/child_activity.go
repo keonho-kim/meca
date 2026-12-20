@@ -13,10 +13,11 @@ import (
 )
 
 type childActivity struct {
-	owner *coordinator
-	slot  int
-	mu    sync.Mutex
-	peers map[string]activityLabel
+	author string
+	owner  *coordinator
+	slot   int
+	mu     sync.Mutex
+	peers  map[string]activityLabel
 }
 type activityLabel struct{ phase, tool string }
 
@@ -87,11 +88,11 @@ func (a *childActivity) observe(e record.Event) {
 			a.update(e.Agent, "", "")
 		}
 		text := c.base.Vault.Redact(e.Text)
-		if text != "" && e.Agent != "" {
-			text = c.base.Vault.Redact(e.Agent) + " · " + text
+		if e.Agent == "" {
+			e.Agent = a.author
 		}
 		if text != "" {
-			c.phase(a.slot, "progress", "", text)
+			c.progress(a.slot, c.base.Vault.Redact(e.Agent), text, "")
 		}
 	}
 }
@@ -102,7 +103,7 @@ func (c *coordinator) checkSilence(now time.Time) {
 	defer c.publishing.Unlock()
 	for i, last := range c.receiving {
 		if !last.IsZero() && now.Sub(last) >= 30*time.Second {
-			c.publishPhase(i, "quiet", "", "")
+			c.publishPhase(i, "quiet", "", "", "", "")
 		}
 	}
 }

@@ -21,7 +21,7 @@ type SharedCatalog struct {
 }
 
 func (s *execution) refreshCodeDefinition() error {
-	catalog := codemode.Catalog{Tools: s.context.definitions}
+	catalog := codemode.Catalog{Shared: s.runner.Board.Shared(), Tools: s.context.definitions}
 	shared := s.runner.SharedCatalog
 	if shared != nil {
 		shared.mu.Lock()

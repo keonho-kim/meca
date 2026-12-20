@@ -47,6 +47,7 @@ func (r *Room) storePublic(message channel.Message) (channel.Message, error) {
 		_, order := presentation.Scope(r.ctx)
 		message.Presentation = order.Next()
 	}
+	message.Task = r.options.Task
 	message.Note = message.Note.Clone()
 	if r.options.Redact != nil {
 		message.Text = r.options.Redact(message.Text)

@@ -100,6 +100,17 @@ func (s *Store) commit(ctx context.Context, session string, records []runrecord.
 		if err := value.write(ctx, s, tx, session, now, receipt); err != nil {
 			return errors.Join(err, tx.Rollback())
 		}
+		if p := record.Board; p != nil {
+			p.Source = receipt.event
+			if record.Message != nil {
+				p.Source = receipt.timeline
+			}
+			if s.room == nil && s.boardRoot == nil {
+				if _, err := insertPost(ctx, tx, *p); err != nil {
+					return errors.Join(err, tx.Rollback())
+				}
+			}
+		}
 		var seq int64
 		if record.Receipt != nil && receipt.event > previousEvent {
 			seq = receipt.event

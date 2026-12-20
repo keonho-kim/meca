@@ -52,7 +52,7 @@ type codeExecution struct {
 	calls               int
 	instructionRevision uint64
 	paged               bool
-	sources             []int64
+	sources             []string
 	bulk                bool
 	history             *toolapi.HistoryUsage
 	observedThrough     int
@@ -99,9 +99,19 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	}
 	input.Directory = s.runner.ProjectRoot
 	input.History = s.history
+	if b := s.runner.Board; b != nil {
+		input.AgentName = b.Name
+		if b.Shared() {
+			input.Publish = s.publishNote
+		}
+	}
 	input.Redact = s.runner.Redact
 
-	result, err := input.Run(ctx, s.context.definitions, func(ctx context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
+	defs := s.context.definitions
+	if d := s.runner.Delegation; d != nil && !d.CanInvestigate() {
+		defs = nil
+	}
+	result, err := input.Run(ctx, defs, func(ctx context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
 		return s.dispatchCode(ctx, calls, deliver)
 	})
 	if state.await != nil && errors.Is(err, errCodeBoundary) && state.terminal == nil {

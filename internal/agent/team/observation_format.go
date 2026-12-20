@@ -7,6 +7,7 @@ package team
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -46,7 +47,7 @@ func operationObservation(member, projectRoot string, event runrecord.Event) cha
 		text.WriteString("\nMay have affected: " + path)
 	}
 	if process := op.Process; process != nil {
-		text.WriteString("\nCommand " + process.CommandID + ": " + process.Status)
+		text.WriteString("\nCommand " + process.Status)
 		if !toolapi.CommandActive(process.Status) {
 			fmt.Fprintf(&text, "; exit=%d", process.ExitCode)
 		}
@@ -60,8 +61,8 @@ func operationObservation(member, projectRoot string, event runrecord.Event) cha
 			text.WriteString("\n" + detail)
 		}
 	}
-	if event.Reference != nil {
-		fmt.Fprintf(&text, "\nOriginal record: %s/%d", event.Reference.Session, event.Reference.Sequence)
+	if event.Reference != nil && op.Process != nil && !toolapi.CommandActive(op.Process.Status) {
+		text.WriteString("\nShared result: history.list({author:" + strconv.Quote(member) + "}).items")
 	}
 	passive := len(paths) == 0 && op.Failure == nil && op.Status == "tool_succeeded"
 	if process := op.Process; process != nil && !toolapi.CommandActive(process.Status) && (process.Status != "exited" || process.ExitCode != 0) {

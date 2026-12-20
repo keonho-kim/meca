@@ -8,7 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-
 	"net/url"
 	"os"
 	"strconv"
@@ -23,6 +22,7 @@ import (
 )
 
 type Store struct {
+	boardRoot     *Store
 	closeOnce     sync.Once
 	closeErr      error
 	deletionLease *SessionLease

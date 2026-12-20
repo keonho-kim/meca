@@ -76,6 +76,7 @@ func (b *batch) publishBatch() {
 		row.Revision++
 		row.Attempt++
 		row.Updated = at
+		row.Author, row.Notify = "", ""
 		row.Status, row.Phase, row.Tool, row.Progress = "queued", "", "", ""
 		if t.After > 0 {
 			row.Phase = "dependency"
@@ -92,10 +93,16 @@ func (c *coordinator) phase(i int, phase, tool, progress string) {
 	// Serialize notices without holding the service lock across callbacks.
 	c.publishing.Lock()
 	defer c.publishing.Unlock()
-	c.publishPhase(i, phase, tool, progress)
+	c.publishPhase(i, phase, tool, progress, "", "")
 }
 
-func (c *coordinator) publishPhase(i int, phase, tool, progress string) {
+func (c *coordinator) progress(i int, author, title, notify string) {
+	c.publishing.Lock()
+	defer c.publishing.Unlock()
+	c.publishPhase(i, "progress", "", title, author, notify)
+}
+
+func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify string) {
 	if phase == "model" || phase == "receiving" {
 		if c.receiving == nil {
 			c.receiving = make(map[int]time.Time)
@@ -112,11 +119,12 @@ func (c *coordinator) publishPhase(i int, phase, tool, progress string) {
 	case "completed", "blocked", "failed", "cancelled", "running":
 		row.Status = phase
 		if progress != "" {
+			row.Notify = ""
 			row.Progress = progress
 		}
 		row.Phase, row.Tool = "", ""
 	case "progress":
-		row.Progress = progress
+		row.Author, row.Notify, row.Progress = author, notify, progress
 	default:
 		row.Phase, row.Tool = phase, tool
 	}

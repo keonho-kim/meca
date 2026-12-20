@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -29,6 +30,18 @@ import (
 
 // Execute chooses the request once, before creating any mode-specific runner.
 func Execute(ctx context.Context, s *Service, mode work.Mode, options agentrequest.Options, emit func(runrecord.Event) error) (run.Result, error) {
+	if store, ok := options.Store.(board.Store); ok && mode != work.Team && !options.CompactOnly {
+		root := board.Client{Store: store, Actor: board.Actor{Space: mode.String()}}
+		if mode == work.Swarm {
+			root.Group = &board.Group{}
+		}
+		client, err := root.Join(ctx, options.Session.ID, "")
+		if err != nil {
+			return run.Result{}, err
+		}
+		options.Board = client
+		defer client.Close()
+	}
 	switch mode {
 	case work.Single:
 		return session.Execute(ctx, agentrequest.New(options), emit)
@@ -92,13 +105,22 @@ func (s *Service) run(ctx context.Context, options agentrequest.Options, emit fu
 	if options.Meter == nil {
 		options.Meter = usage.New(time.Now())
 	}
+	if options.Board == nil {
+		if store, ok := s.Repository.(board.Store); ok {
+			options.Board = &board.Client{Store: store, Actor: board.Actor{Space: work.Team.String()}, Group: &board.Group{}}
+		}
+	}
 	current := &request{
 		service: s, track: track, options: options, templates: templates, access: workspace.New(),
 		images: make(chan struct{}, 1),
 	}
 	shareSkillPreview(ctx, &current.options)
 	ctx = process.WithProjectionBudget(ctx)
-	return team.Run(ctx, team.Options{Meter: options.Meter,
+	var task int
+	if options.Board != nil {
+		task = options.Board.Task
+	}
+	return team.Run(ctx, team.Options{Task: task, Meter: options.Meter,
 		Images: options.Images, Store: s.Repository, Execute: current.execute, Emit: emit, Record: s.Record,
 		PollSteering: options.PollSteering, SteeringReady: options.SteeringReady, Redact: options.Vault.Redact,
 		ProjectRoot: options.Session.ProjectRoot, MemoryPressure: processmemory.Pressure,

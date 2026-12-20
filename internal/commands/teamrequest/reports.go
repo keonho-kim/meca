@@ -54,6 +54,10 @@ func (c *coordinator) Await(ctx context.Context) (string, error) {
 func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error) {
 	var flush <-chan time.Time
 	steering := c.base.SteeringReady
+	var notes <-chan struct{}
+	if b := c.base.Board; b != nil && b.Inbox != nil && stop < 0 {
+		notes = b.Inbox.Ready
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return tool.Result{Started: true}, err
@@ -90,6 +94,7 @@ func (c *coordinator) collect(ctx context.Context, stop int) (tool.Result, error
 			if !open || stop >= 0 {
 				continue
 			}
+		case <-notes:
 		case <-flush:
 			flush = nil
 		}

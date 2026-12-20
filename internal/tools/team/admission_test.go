@@ -5,8 +5,6 @@
 package team
 
 import (
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,11 +12,12 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	record "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	room "github.com/keonho-kim/meca/internal/agent/team"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"

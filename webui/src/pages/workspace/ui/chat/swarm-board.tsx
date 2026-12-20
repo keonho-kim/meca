@@ -19,7 +19,13 @@ import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import type { Entry, Job } from '@/pages/workspace/model/swarm';
 import { activeTask } from '@/pages/workspace/model/task-state';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
-import { BoardPreview, BoardRow, preview, SwarmLog } from '@/pages/workspace/ui/chat/swarm-log';
+import {
+  activityText,
+  BoardPreview,
+  BoardRow,
+  preview,
+  SwarmLog,
+} from '@/pages/workspace/ui/chat/swarm-log';
 import { useLocale } from '@/shared/i18n';
 import { MarkdownText } from '@/shared/ui/markdown';
 
@@ -155,7 +161,9 @@ function Activity({ jobs, narrow }: { jobs: Job[]; narrow: boolean }) {
         >
           <VStack data-slot="swarm-detail" paddingInline={2} gap={1}>
             <MarkdownText text={detail.row.title ?? ''} />
-            {detail.row.progress && <MarkdownText text={detail.row.progress} />}
+            {(detail.row.author || detail.row.progress) && (
+              <MarkdownText text={activityText(detail.row)} />
+            )}
           </VStack>
         </ScrollableArea>
       ) : (

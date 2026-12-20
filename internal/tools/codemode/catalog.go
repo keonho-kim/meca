@@ -13,7 +13,8 @@ import (
 
 // Catalog describes the functions available to this model decision.
 type Catalog struct {
-	Tools []toolapi.Definition
+	Shared bool
+	Tools  []toolapi.Definition
 }
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -29,10 +30,11 @@ func (c Catalog) writeDefinition(description catalogWriter) {
 	tools := c.Tools
 	description.WriteString(`Send one async TypeScript body. Strict TS7 checks before effects. QuickJS runs ES2022 with the declared host APIs. No imports, wrappers, fences or type suppression.
 Await tools. Use one path per file call and Promise.all for independent work. Check status. Declare pages with let. If page.next_cursor, page = await page.next() advances without overlap. Return concise JSON with an explicit return or console.log. Variables are local to one script. Inspect partial effects before retrying.
-history.list().items (synchronous, newest first): ` + historyItem + `[].
-Use supplied recovery expressions directly. Otherwise select and extract in one script. For a known path: const text = history.list().items.find(e => e.target === path)?.read().content
-Use catalog.search(query), catalog.describe(path) or await catalog.browse(). Host APIs: catalog.describe("runtime").
+For earlier facts copy the supplied history.read(...).content expression. Use it for file versions. The board lists shell and web results and shared notes. history.list().items and history.search(text).items are newest first. Entries: {title,author,tool,status?,task?,read()}. Extract with entry?.read().content. Your name is agent.name.
 `)
+	if c.Shared {
+		description.WriteString("Share results via await history.post(title,body,notify?) or await entry.reply(body,notify?). Both return an entry. Filter lists by {author}. Notify a peer by name or a Swarm parent with 'parent'. Use entry.replies() for replies.\n")
+	}
 	description.WriteString(pageTypes)
 	writeResultTypes(description, tools)
 	description.WriteString("declare const tools: {\n")

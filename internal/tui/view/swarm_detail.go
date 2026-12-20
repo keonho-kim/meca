@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v3"
-
 	"github.com/keonho-kim/meca/internal/tui/markdown"
 )
 
@@ -132,7 +131,7 @@ func (h *SwarmHUD) drawDetail(screen tcell.Screen, width, height int, a Activity
 	if d.width != width {
 		d.width = width
 		d.lines = nil
-		for _, line := range markdown.Render(markdown.SafeText(job.Title+"\n\n"+job.Progress), width-2) {
+		for _, line := range markdown.Render(markdown.SafeText(job.Title+"\n\n"+job.ActivityText()), width-2) {
 			for part := range line.RowsFrom(width-2, 0, "") {
 				d.lines = append(d.lines, part)
 			}

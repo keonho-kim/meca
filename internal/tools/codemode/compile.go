@@ -17,10 +17,10 @@ import (
 
 // Include discoverable tools omitted from the prompt and the exact path aliases
 // installed by the VM. Only trusted native types enter declarations as code.
-func declarations(defs []tool.Definition) string {
+func declarations(defs []tool.Definition, shared bool) string {
 	var out strings.Builder
 	out.WriteString(hostTypes)
-	out.WriteString(historyTypes)
+	out.WriteString(historyTypes(shared))
 	writeResultTypes(&out, defs)
 	out.WriteString("\ntype MecaTools = {\n")
 	for _, d := range defs {
@@ -53,11 +53,11 @@ func declarations(defs []tool.Definition) string {
 	return out.String()
 }
 
-func compile(ctx context.Context, code string, defs []tool.Definition) (string, *Problem, error) {
+func compile(ctx context.Context, code string, defs []tool.Definition, shared bool) (string, *Problem, error) {
 	if len(code) > MaxCodeBytes || strings.TrimSpace(code) == "" || !utf8.ValidString(code) {
 		return "", nil, fault.New(diag.InvalidArgument, diag.CodeInvalidInput, MaxCodeBytes)
 	}
-	r, err := tscompiler.Compile(ctx, code, declarations(defs))
+	r, err := tscompiler.Compile(ctx, code, declarations(defs, shared))
 	if err != nil {
 		return "", nil, err
 	}

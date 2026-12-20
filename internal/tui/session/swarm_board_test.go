@@ -1,0 +1,99 @@
+// Purpose: Verify Swarm activity, attribution and assignment navigation.
+// Pattern: Virtual terminal behavior tests.
+// Usage: go test ./internal/tui/session -run TestSwarm.
+// Related: internal/tui/view/swarm.go, internal/tui/view/swarm_detail.go.
+package session
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v3"
+
+	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/tui/view"
+)
+
+func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
+	a := screenFixture(t)
+	a.language = locale.English
+	a.screen.SetSize(88, 30)
+	a.team.mode = work.Swarm
+	a.team.hud = view.NewSwarmHUD([]work.Assignment{{
+		ID: "one", Revision: 1, Mode: "single", Status: "running", Author: "Ren", Notify: "parent", Progress: "Ready", Title: "**Review**\n\n- Check routes",
+	}})
+	a.compose.editor.Set("next request")
+	a.render()
+	if text := strings.Join(screenRows(a, 9), "\n"); strings.Contains(text, "**") || strings.Count(text, "Review") != 1 || !strings.Contains(text, "Ren → @parent") {
+		t.Fatal(text)
+	}
+	click := func(label string) {
+		t.Helper()
+		for y, row := range screenRows(a, 30) {
+			if strings.Contains(row, label) {
+				a.mouse(tcell.NewEventMouse(3, y, tcell.Button1, 0))
+				a.mouse(tcell.NewEventMouse(3, y, tcell.ButtonNone, 0))
+				a.render()
+				return
+			}
+		}
+		t.Fatalf("missing %q on the Swarm board", label)
+	}
+	click("Review")
+	a.team.hud.Apply(work.AssignmentUpdate{Rows: []work.Assignment{{
+		ID: "one", Revision: 2, Mode: "single", Status: "completed",
+	}}})
+	a.render()
+	if text := strings.Join(screenRows(a, 9), "\n"); !strings.Contains(text, "Collapse") || !strings.Contains(text, "Check routes") || strings.Contains(text, "**") {
+		t.Fatal(text)
+	}
+	click("Collapse")
+	if text := strings.Join(screenRows(a, 9), "\n"); !strings.Contains(text, "Completed") || strings.Contains(text, "Collapse") {
+		t.Fatal(text)
+	}
+	click("Completed")
+	click("Review")
+	click("Check routes")
+	if !strings.Contains(strings.Join(screenRows(a, 9), "\n"), "Check routes") || a.compose.editor.String() != "next request" {
+		t.Fatal(screenRows(a, 9))
+	}
+}
+
+func TestSwarmScrollsAssignmentsAndActivityIndependently(t *testing.T) {
+	a := screenFixture(t)
+	a.language = locale.English
+	a.screen.SetSize(100, 35)
+	a.team.mode = work.Swarm
+	jobs := make([]work.Assignment, 8)
+	for i := range jobs {
+		id := fmt.Sprintf("Job-%d", i+1)
+		jobs[i] = work.Assignment{ID: id, Revision: 1, Status: "running", Mode: "single", Title: id, Progress: fmt.Sprintf("Step-%d", i+1)}
+	}
+	a.team.hud = view.NewSwarmHUD(jobs)
+	render := func() string {
+		a.render()
+		return strings.Join(screenRows(a, 35), "\n")
+	}
+	for n := 2; n <= 60; n++ {
+		row := jobs[7]
+		row.Revision = uint32(n)
+		row.Progress = fmt.Sprintf("Step-8 **%d**", n)
+		a.team.hud.Apply(work.AssignmentUpdate{Rows: []work.Assignment{row}})
+	}
+	shown := render()
+	if strings.Count(shown, "Job-") != 5 || strings.Count(shown, "Step-") != 5 || !strings.Contains(shown, "Step-8 60") || strings.Count(shown, "Step-8") != 1 {
+		t.Fatal(shown)
+	}
+	for range 3 {
+		a.mouse(tcell.NewEventMouse(4, 3, tcell.WheelDown, 0))
+	}
+	if shown = render(); !strings.Contains(shown, "Job-8") || !strings.Contains(shown, "Step-8 60") || strings.Count(shown, "Step-8") != 1 {
+		t.Fatal(shown)
+	}
+	a.mouse(tcell.NewEventMouse(4, 10, tcell.WheelUp, 0))
+	if shown = render(); !strings.Contains(shown, "Job-8") || strings.Contains(shown, "Step-8") {
+		t.Fatal(shown)
+	}
+}

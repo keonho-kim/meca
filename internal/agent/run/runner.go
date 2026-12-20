@@ -7,6 +7,7 @@ package run
 import (
 	"context"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -37,6 +38,7 @@ type Delegation interface {
 }
 
 type Runner struct {
+	Board                    *board.Client
 	Meter                    *usage.Request
 	EncodingBudget           EncodingBudget
 	Images                   []media.Image

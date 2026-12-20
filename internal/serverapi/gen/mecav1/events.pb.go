@@ -1003,6 +1003,8 @@ type SwarmAssignment struct {
 	Updated       string                 `protobuf:"bytes,10,opt,name=updated,proto3" json:"updated,omitempty"`
 	Attempt       uint32                 `protobuf:"varint,11,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	SourceTask    uint32                 `protobuf:"varint,12,opt,name=source_task,json=sourceTask,proto3" json:"source_task,omitempty"`
+	Author        string                 `protobuf:"bytes,13,opt,name=author,proto3" json:"author,omitempty"`
+	Notify        string                 `protobuf:"bytes,14,opt,name=notify,proto3" json:"notify,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1119,6 +1121,20 @@ func (x *SwarmAssignment) GetSourceTask() uint32 {
 		return x.SourceTask
 	}
 	return 0
+}
+
+func (x *SwarmAssignment) GetAuthor() string {
+	if x != nil {
+		return x.Author
+	}
+	return ""
+}
+
+func (x *SwarmAssignment) GetNotify() string {
+	if x != nil {
+		return x.Notify
+	}
+	return ""
 }
 
 type AssignmentUpdate struct {
@@ -1695,7 +1711,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"\x06FAILED\x10\x02\x12\x0f\n" +
 	"\vINTERRUPTED\x10\x03\x12\r\n" +
-	"\tEXHAUSTED\x10\x05\"\x04\b\x04\x10\x04\"\xae\x02\n" +
+	"\tEXHAUSTED\x10\x05\"\x04\b\x04\x10\x04\"\xde\x02\n" +
 	"\x0fSwarmAssignment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x12\x16\n" +
@@ -1710,7 +1726,9 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	" \x01(\tR\aupdated\x12\x18\n" +
 	"\aattempt\x18\v \x01(\rR\aattempt\x12\x1f\n" +
 	"\vsource_task\x18\f \x01(\rR\n" +
-	"sourceTask\"Z\n" +
+	"sourceTask\x12\x16\n" +
+	"\x06author\x18\r \x01(\tR\x06author\x12\x16\n" +
+	"\x06notify\x18\x0e \x01(\tR\x06notify\"Z\n" +
 	"\x10AssignmentUpdate\x12\x18\n" +
 	"\areplace\x18\x01 \x01(\bR\areplace\x12,\n" +
 	"\x04rows\x18\x02 \x03(\v2\x18.meca.v1.SwarmAssignmentR\x04rows\"m\n" +

@@ -53,6 +53,12 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 	if err != nil {
 		return nil, nil, err
 	}
+	if r.Board != nil {
+		system += "\n\nYou are MECA, The Coding Agent. Your name here is " + r.Board.Name + "."
+		if r.Board.Branch != "" {
+			system += " Share an early result or a blocker with the parent when it helps, using await history.post(title, body, 'parent')."
+		}
+	}
 	if support, ok := r.Generator.(interface{ ImageInputSupported() bool }); ok {
 		r.ImageInput = r.ImageInput && support.ImageInputSupported()
 	}

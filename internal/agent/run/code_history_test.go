@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/redaction"
@@ -79,8 +80,8 @@ func TestResultHistory(t *testing.T) {
 	if _, err = runner.Run(ctx, "measure", emit); err != nil {
 		t.Fatal(err)
 	}
-	if got := latestCodeOutput(g.requests[5]); strings.Contains(got, "saved_output") || !strings.Contains(got, `"result":15`) {
-		t.Fatal("expected only the selected measurement", got)
+	if got := latestCodeOutput(g.requests[5]); !strings.Contains(got, "history.read(") || !strings.Contains(got, `"result":15`) {
+		t.Fatal("expected a measurement and its direct recovery expression", got)
 	}
 	head, err := db.TimelineHead(ctx, runner.Session)
 	if err != nil {
@@ -154,7 +155,7 @@ func TestResultHistory(t *testing.T) {
 	var combined strings.Builder
 	cursor := ""
 	for {
-		body, e := s.history(ctx, ref, cursor, 1<<20)
+		body, e := s.history(ctx, ref, cursor, 1<<20, board.Query{})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -185,7 +186,7 @@ func TestResultHistory(t *testing.T) {
 	if err = registry.Remember("rotated-credential"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.history(ctx, ref, cursor, 1<<20); err == nil {
+	if _, err = s.history(ctx, ref, cursor, 1<<20, board.Query{}); err == nil {
 		t.Fatal("old mask cursor accepted")
 	}
 	if _, err = db.ListToolOutputs(ctx, "another-session", 0); err == nil {

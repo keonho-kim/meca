@@ -71,6 +71,7 @@ func (s *Store) OpenSwarmChild(ctx context.Context, id, mode string) (*Store, *S
 	if err != nil {
 		return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
 	}
+	child.boardRoot = s
 	return child, lease, gen, nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
@@ -72,6 +73,7 @@ type Generation struct {
 
 // Entry belongs to one durability boundary; exactly one payload must be set.
 type Entry struct {
+	Board   *board.Post
 	Message *modelapi.Message
 	Event   *Event
 	// Receipt, when provided for an event, receives its reference after commit.

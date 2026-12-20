@@ -136,7 +136,7 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 	if err := store.RecordEvent(t.Context(), id, record.Event{Kind: "tool_succeeded", Text: "visible result"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.ExecContext(t.Context(), "DROP TABLE visible_timeline; DELETE FROM schema_revisions WHERE revision='29.visible_timeline'"); err != nil {
+	if _, err := store.db.ExecContext(t.Context(), "DROP TABLE visible_timeline; DROP TABLE board_posts; DROP TABLE board_agents; DELETE FROM schema_revisions WHERE revision IN ('29.visible_timeline','29.agent_board')"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -164,6 +164,9 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
+	if name, err := reopened.AgentName(t.Context(), id); err != nil || name == "" {
+		t.Fatal("cannot register an agent after upgrade", err)
+	}
 	head, err := reopened.TimelineHead(t.Context(), id)
 	page, _, pageErr := reopened.TimelineSummaries(t.Context(), id, 0, 10, history.ReadBounds{})
 	if err != nil || pageErr != nil || len(page) != 2 || page[0].Message.Content != "visible request" || page[1].Event.Kind != "tool_succeeded" || head != page[1].Sequence {

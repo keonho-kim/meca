@@ -23,7 +23,7 @@ func (p Program) Run(ctx context.Context, definitions []toolapi.Definition, disp
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	compiled, problem, err := compile(ctx, p.Code, definitions)
+	compiled, problem, err := compile(ctx, p.Code, definitions, p.Publish != nil)
 	if err != nil {
 		return Result{Problem: problem}, err
 	}
@@ -51,12 +51,17 @@ func (p Program) Run(ctx context.Context, definitions []toolapi.Definition, disp
 			<-stopped
 		}
 	}()
-	r := &runtime{ctx: ctx, vm: vm, remaining: MaxEvaluationTime, directory: p.Directory}
+	r := &runtime{ctx: ctx, vm: vm, remaining: MaxEvaluationTime, directory: p.Directory, agentName: p.AgentName, shared: p.Publish != nil}
 	r.output.redact = p.Redact
 	defer func() { result.Console = r.output.encode(MaxResultBytes - len(result.Value)) }()
 	defer r.close()
 	if err := vm.RegisterHostFunc("__mecaHistory", p.History.binding(ctx, &result.History)); err != nil {
 		return result, runtimeError(err)
+	}
+	if p.Publish != nil {
+		if err := vm.RegisterHostFunc("__mecaPost", p.Publish.binding(ctx)); err != nil {
+			return result, runtimeError(err)
+		}
 	}
 	if err := r.install(definitions); err != nil {
 		return result, err

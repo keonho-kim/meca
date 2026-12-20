@@ -5,6 +5,7 @@
 package team
 
 type Peer struct {
+	BoardReady           <-chan struct{}
 	presentation         string
 	ID                   string
 	Cursor               int64

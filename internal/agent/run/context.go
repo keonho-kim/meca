@@ -14,6 +14,7 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func excerpt(text string, limit int) string {
@@ -41,6 +42,9 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 		request.Tools = d.Definitions()
 		if d.CanInvestigate() {
 			request.Tools = append(request.Tools, s.context.codeDefinition)
+		} else if d.Submitted() && s.runner.Board.Shared() {
+			catalog := codemode.Catalog{Shared: true}
+			request.Tools = append(request.Tools, catalog.SizedDefinition(catalog.DefinitionBytes()))
 		}
 	}
 	observations := ""

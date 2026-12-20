@@ -8,15 +8,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
-
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/redaction"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func task(value server.Task) *v1.Task {
@@ -29,7 +28,7 @@ func wireAssignments(rows []work.Assignment) []*v1.SwarmAssignment {
 	}
 	out := make([]*v1.SwarmAssignment, len(rows))
 	for i, a := range rows {
-		out[i] = &v1.SwarmAssignment{Id: a.ID, Revision: a.Revision, Mode: a.Mode, Status: a.Status, Time: a.Time, Title: a.Title, Phase: a.Phase, Tool: a.Tool, Progress: a.Progress, Updated: a.Updated, Attempt: a.Attempt, SourceTask: a.SourceTask}
+		out[i] = &v1.SwarmAssignment{Id: a.ID, Revision: a.Revision, Mode: a.Mode, Status: a.Status, Time: a.Time, Title: a.Title, Phase: a.Phase, Tool: a.Tool, Progress: a.Progress, Updated: a.Updated, Attempt: a.Attempt, SourceTask: a.SourceTask, Author: a.Author, Notify: a.Notify}
 	}
 	return out
 }

@@ -13,9 +13,25 @@ type Assignment struct {
 	// Title is the redacted parent objective. Incremental notices omit it.
 	Title                 string
 	Phase, Tool, Progress string
+	Author, Notify        string
 }
 
 type AssignmentUpdate struct {
 	Replace bool
 	Rows    []Assignment
+}
+
+// ActivityText keeps attribution attached to the current message across updates.
+func (a Assignment) ActivityText() string {
+	if a.Author == "" {
+		return a.Progress
+	}
+	label := a.Author
+	if a.Notify != "" {
+		label += " → @" + a.Notify
+	}
+	if a.Progress != "" {
+		label += " · " + a.Progress
+	}
+	return label
 }

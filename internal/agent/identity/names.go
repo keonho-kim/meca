@@ -1,12 +1,11 @@
-// Purpose: Assign unique readable team names from a catalog with numbered extensions.
+// Purpose: Assign unique readable agent names from a catalog with numbered extensions.
 // Pattern: Pure catalog with creation-time random selection.
 // Usage: SQLite registration chooses an unused name; identities and prompts reuse it.
-// Related: internal/agent/team/identity/member.go, internal/storage/sqlite/team_registration.go.
+// Related: internal/agent/identity/member.go, internal/storage/sqlite/team_registration.go.
 package identity
 
 import (
 	"crypto/rand"
-
 	"math/big"
 	"strconv"
 )
@@ -112,6 +111,18 @@ var names = [...]string{
 	"Vikram",
 	"Leela",
 	"Seungho",
+	// Japan
+	"Aiko", "Asuka", "Chika", "Emi", "Fumiko", "Haruka", "Hiroki", "Kaede", "Kazuki", "Mai", "Makoto", "Mizuki", "Natsuki", "Rina", "Ryota", "Shiori", "Tsubasa", "Yoko", "Yusuke", "Yuki",
+	// China
+	"Anran", "Bowen", "Chenxi", "Fangyu", "Guowei", "Hanyu", "Jianjun", "Junjie", "Kaiwen", "Lanxin", "Lihua", "Minghao", "Qianyu", "Qinghua", "Ruohan", "Shuyu", "Tianyu", "Wenjing", "Xiaoming", "Yiran",
+	// United States
+	"Avery", "Blake", "Brooke", "Caleb", "Carter", "Cassidy", "Chase", "Cody", "Dylan", "Hailey", "Harper", "Hunter", "Jordan", "Kayla", "Logan", "Madison", "Mason", "Riley", "Savannah", "Wyatt",
+	// Europe
+	"Alessio", "Astrid", "Bjorn", "Camille", "Celine", "Diego", "Elio", "Freya", "Greta", "Hugo", "Ines", "Lars", "Leon", "Lotte", "Matteo", "Nils", "Petra", "Rafael", "Signe", "Tobias",
+	// Korea
+	"Areum", "Chaewon", "Daehyun", "Eunsu", "Garam", "Hyunjin", "Jaemin", "Jihye", "Jimin", "Junseo", "Minseo", "Seulgi", "Sohee", "Sujin", "Taemin", "Woojin", "Yeji", "Yejun", "Yeonwoo", "Yujin",
+	// India
+	"Aditi", "Akash", "Ananya", "Deepak", "Ishita", "Kabir", "Lakshmi", "Manav", "Meera", "Naveen", "Pooja", "Rajesh", "Ravi", "Riya", "Roshni", "Sanjay", "Shreya", "Suraj", "Vijay", "Zoya",
 }
 
 func Name(index int) string {
@@ -130,11 +141,11 @@ func Choose(used []string) (string, error) {
 	for _, name := range used {
 		taken[name] = struct{}{}
 	}
-	var available [len(names)]uint8
+	var available [len(names)]int
 	count := 0
 	for i, name := range names {
 		if _, exists := taken[name]; !exists {
-			available[count] = uint8(i)
+			available[count] = i
 			count++
 		}
 	}
@@ -150,5 +161,5 @@ func Choose(used []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return Name(int(available[index.Int64()])), nil
+	return names[available[index.Int64()]], nil
 }

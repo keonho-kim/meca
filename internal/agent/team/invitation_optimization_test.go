@@ -9,13 +9,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"log/slog"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
+	"github.com/keonho-kim/meca/internal/agent/identity"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 )

@@ -27,7 +27,7 @@ func bridgeFactory(vm *quickjs.VM) (quickjs.Value, error) {
 	return vm.EvalBytecodeValue(*code)
 }
 
-const bridgeSource = `((encodedBindings, skills, mcp, limit, pendingLimit, consoleLimit, platform, arch, cwd) => {
+const bridgeSource = `((encodedBindings, skills, mcp, limit, pendingLimit, consoleLimit, platform, arch, cwd, agentName) => {
 	const call = globalThis.__mecaCall;
 	delete globalThis.__mecaCall;
 	const lookup = globalThis.__mecaLookup;

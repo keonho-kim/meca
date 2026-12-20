@@ -13,13 +13,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-func (s *execution) history(ctx context.Context, ref, cursor string, budget int) (string, error) {
+func (s *execution) history(ctx context.Context, ref, cursor string, budget int, q board.Query) (string, error) {
 	reader, ok := s.runner.Journal.(tool.HistoryReader)
 	if !ok || s.runner.NewChunkMask == nil || s.runner.Redact == nil {
 		return "", fault.Errorf(diag.HistoryUnavailable)
@@ -38,12 +39,19 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int)
 			}
 			before = n
 		}
-		page, err := reader.ListToolOutputs(ctx, s.runner.Session, before)
+		var page tool.HistoryPage
+		var err error
+		if c := s.runner.Board; c != nil {
+			page, err = c.Store.BoardPage(ctx, c.Actor, q, before)
+		} else {
+			page, err = reader.ListToolOutputs(ctx, s.runner.Session, before)
+		}
 		if err != nil {
 			return "", fault.Errorf(diag.HistoryUnavailable)
 		}
 		for i := range page.Items {
 			item := &page.Items[i]
+			item.Title = s.runner.Redact(item.Title)
 			item.Target = excerpt(s.runner.Redact(item.Target), 256)
 			item.Tool = s.runner.Redact(codemode.PublicName(item.Tool))
 		}
@@ -60,10 +68,11 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int)
 			if n == 0 {
 				return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 			}
-			page.Items, page.Next = page.Items[:n], page.Items[n-1].Ref
+			page.Items, page.Next = page.Items[:n], strings.TrimPrefix(page.Items[n-1].Ref, board.RefPrefix)
 		}
 	} else {
-		seq, err := strconv.ParseInt(ref, 10, 64)
+		key, shared := strings.CutPrefix(ref, board.RefPrefix)
+		seq, err := strconv.ParseInt(key, 10, 64)
 		if err != nil || seq <= 0 {
 			return "", fault.Errorf(diag.HistoryCursor)
 		}
@@ -85,7 +94,14 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int)
 			}
 		}
 		s.historyCursor, s.historyPosition = "", tool.HistoryPosition{}
-		if err := reader.StreamToolOutput(ctx, s.runner.Session, seq, &page, s.runner.NewChunkMask); err != nil {
+		if c := s.runner.Board; shared && c != nil {
+			err = c.Store.ReadPost(ctx, c.Actor, seq, &page, s.runner.NewChunkMask)
+		} else if shared {
+			return "", fault.Errorf(diag.HistoryUnavailable)
+		} else {
+			err = reader.StreamToolOutput(ctx, s.runner.Session, seq, &page, s.runner.NewChunkMask)
+		}
+		if err != nil {
 			if errors.Is(err, io.ErrShortBuffer) {
 				return "", fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 			}

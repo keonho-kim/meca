@@ -117,6 +117,8 @@ message SwarmAssignment {
   string updated = 10;
   uint32 attempt = 11;
   uint32 source_task = 12;
+  string author = 13;
+  string notify = 14;
 }
 message AssignmentUpdate {
   bool replace = 1;

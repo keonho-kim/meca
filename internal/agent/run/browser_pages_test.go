@@ -70,7 +70,7 @@ func TestBrowserPageUnacknowledgedOnIncompleteReply(t *testing.T) {
 func TestBrowserScreenshotDeliveredOnce(t *testing.T) {
 	images := []media.Image{{Data: []byte("pixels")}}
 	shot := modelapi.Message{Role: "tool", ToolName: "codemode", Content: "screenshot", Images: images}
-	run := codeExecution{paged: true, sources: []int64{7}}
+	run := codeExecution{paged: true, sources: []string{toolapi.HistoryCall(7)}}
 	run.projectResult(&shot, nil, "needs_model", nil)
 	s := &execution{context: contextState{messages: []modelapi.Message{
 		{Role: "user", Images: images},

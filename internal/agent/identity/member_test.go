@@ -1,7 +1,7 @@
 // Purpose: Verify readable name uniqueness, selection and stable stored identities.
 // Pattern: Pure catalog and allocation behavior tests.
 // Usage: Identity tests cover the base catalog and numbered extensions without model calls.
-// Related: internal/agent/team/identity/member.go, internal/agent/team/identity/names.go.
+// Related: internal/agent/identity/member.go, internal/agent/identity/names.go.
 package identity
 
 import (

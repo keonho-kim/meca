@@ -10,9 +10,9 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 	"github.com/keonho-kim/meca/internal/agent/work"
 )
 

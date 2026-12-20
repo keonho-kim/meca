@@ -75,9 +75,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		// receipt without restoring raw files or command output.
 		advice = "Last completed operation: " + excerpt(s.checkpoint.Observation, 512)
 	}
-	var refs []string
-	if cause != nil || state.lastFailure != nil || len(state.commandAlerts) > 0 || state.fallback.Truncated {
-		refs = state.lookups()
+	refs := state.sources
+	if fallback != nil && !fallback.Truncated {
+		refs = nil
 	}
 	stats := &runrecord.CodeStats{Status: status, ReturnStatus: state.returnStatus, Calls: state.calls, Completed: state.completed}
 	visibleStatus, completed := status, state.completed

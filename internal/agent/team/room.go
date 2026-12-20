@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/presentation"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"

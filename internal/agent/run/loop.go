@@ -39,6 +39,9 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 		if _, err = s.admitInstructions(ctx); err != nil {
 			return err
 		}
+		if _, err = s.admitBoard(ctx); err != nil {
+			return err
+		}
 		if d := s.runner.Delegation; d != nil && d.Ready() {
 			if err := s.awaitChildren(ctx); err != nil {
 				return err
@@ -100,6 +103,12 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 				return err
 			}
 		} else {
+			if s.runner.Board.Unread() {
+				if err = s.saveDecision(ctx, reply, decision.supplied); err != nil {
+					return err
+				}
+				continue
+			}
 			if changed, err := s.continueContext(ctx, reply, decision.supplied); err != nil {
 				return err
 			} else if changed {

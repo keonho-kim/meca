@@ -113,9 +113,9 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			}
 		}
 	}
-	var source int64
+	var source string
 	if state != nil && ref != nil && ref.Sequence > 0 {
-		source = ref.Sequence
+		source = toolapi.HistoryCall(ref.Sequence)
 		state.sources = append(state.sources, source)
 		state.bulk = state.bulk || state.fallback.held+cap(content) > inlineOutputBytes
 	}
@@ -141,8 +141,8 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			}
 			state.commandAlerts = append(state.commandAlerts, codeObservation{Tool: v.call.Name, Value: receipt})
 		}
-		o := codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source}
-		return state.fallback.collect(o, source)
+		o := codeObservation{Tool: v.call.Name, Value: content, Source: outcome.Source, Saved: source}
+		return state.fallback.collect(o)
 	}
 	return nil
 }

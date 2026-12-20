@@ -11,9 +11,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/team/channel"
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 )
 
 func TestOverviewStaysWithin256KiBAndPreservesRegisteredWork(t *testing.T) {

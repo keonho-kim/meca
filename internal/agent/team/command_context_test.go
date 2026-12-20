@@ -18,15 +18,18 @@ func TestContextIncludesEveryActiveCommand(t *testing.T) {
 	p := &Peer{ID: "Hana", room: r}
 	for i := range 16 {
 		id := fmt.Sprintf("cmd_%d", i)
-		op := &toolapi.Operation{Name: "execute_command", Status: "tool_succeeded", Process: &toolapi.ProcessOutcome{CommandID: id, Status: "running"}}
+		op := &toolapi.Operation{Name: "execute_command", Status: "tool_succeeded", Command: fmt.Sprintf("go test ./pkg%02d", i), Process: &toolapi.ProcessOutcome{CommandID: id, Status: "running"}}
 		if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	other := &Peer{ID: "Ren", room: r}
 	text := other.ContextObservations(nil)
+	if strings.Contains(text, "cmd_") {
+		t.Fatal("private command ID exposed to another peer")
+	}
 	for i := range 16 {
-		if !strings.Contains(text, fmt.Sprintf("cmd_%d", i)) {
+		if !strings.Contains(text, fmt.Sprintf("go test ./pkg%02d", i)) {
 			t.Fatalf("active sibling missing: %s", text)
 		}
 	}
@@ -36,7 +39,7 @@ func TestContextIncludesEveryActiveCommand(t *testing.T) {
 	}
 	text = other.ContextObservations(nil)
 	for i := 1; i < 16; i++ {
-		if !strings.Contains(text, fmt.Sprintf("cmd_%d", i)) {
+		if !strings.Contains(text, fmt.Sprintf("go test ./pkg%02d", i)) {
 			t.Fatalf("completed sibling erased another command: %s", text)
 		}
 	}

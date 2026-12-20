@@ -26,19 +26,37 @@ func stringMustMessages(messages []uiFixtureMessage) string {
 	return text.String()
 }
 
+func uiBoardCall(w http.ResponseWriter, id, code string) {
+	args, _ := json.Marshal(map[string]string{"code": code})
+	uiSwarmCall(w, id, "codemode", string(args))
+}
+
 // Let one child finish, then report progress while another survives reload.
 func uiSwarmReply(w http.ResponseWriter, first bool, messages []uiFixtureMessage) {
 	args := `{"tasks":[{"mode":"single","objective":"Inspect the API. Verify routes HOLD_FIXTURE\n\n` + strings.Repeat("가", 3000) + `\n\nEnd of assignment"},{"mode":"single","objective":"Review the tests"}]}`
 	name := "delegate"
 	if !first {
 		name, args = "wait", "{}"
+		context := stringMustMessages(messages)
+		if strings.Contains(context, "Routes ready") && !strings.Contains(context, "contract-revision-42") {
+			uiBoardCall(w, "read", `return history.search("Routes ready").items[0].read().content`)
+			return
+		}
+		if strings.Contains(context, "contract-revision-42") {
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Parent received the route contract."},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+			return
+		}
 		// Admission is not completion. Wait silently until the first actual report.
 		last := messages[len(messages)-1]
 		if (last.Role == "tool" || last.Role == "user") && strings.Contains(string(last.Content), "completed") {
 			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Tests checked. Other checks are running."}}]}`+"\n\n")
 		}
 	}
-	call := map[string]any{"index": 0, "id": "fixture-swarm-" + name, "type": "function", "function": map[string]string{"name": name, "arguments": args}}
+	uiSwarmCall(w, name, name, args)
+}
+
+func uiSwarmCall(w http.ResponseWriter, id, name, args string) {
+	call := map[string]any{"index": 0, "id": "fixture-swarm-" + id, "type": "function", "function": map[string]string{"name": name, "arguments": args}}
 	data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"tool_calls": []any{call}}, "finish_reason": "tool_calls"}}})
 	fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", data)
 }

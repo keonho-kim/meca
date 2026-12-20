@@ -114,19 +114,37 @@ The method stays in the script. To continue across scripts, pass the live cursor
 
 ## Reusing tool results
 
-Use the evidence already in context. To recover a missing detail, find the operation in `history.list().items` and read its saved result in the same script. For current state, check the live source.
+Use the evidence in context first. A `saved_outputs` or `saved_output` expression such as `history.read('7').content` reopens an exact local result. Copy the supplied expression to recover an earlier version, including a file read. Its key belongs to the journal. Look inside the result for user data. Check the live source for current state.
+
+`history.list().items` lists recent board entries. `history.search(query)` matches titles, authors and tool names. Entries include completed commands, fetched documents, shared findings and reports. Single can also index MCP calls and resource reads. File reads, edits, directory listings and skill calls stay off the board.
 
 ```typescript
-const prior = history.list().items.find(item => item.tool === "read" && item.target === "prices.json")
-if (!prior) return "No matching result on this page"
-return prior.read().content.slice(0, 400)
+const check = history.search("go test").items.find(entry => entry.tool === "shell")
+if (!check) return "No matching check on this page"
+const result = check.read()
+return { author: check.author, status: check.status, output: result.content }
 ```
 
-- Operations appear newest first. Each entry has a `tool`, an optional `target` such as a file path, and a `status` for failed, rejected or interrupted work. Separate reads of the same file can refer to different versions.
-- `entry.read()` is synchronous and loads only the selected result. The method stays in the script. A serialized list contains operation metadata. Saved text is in `content`. Complete objects retain their public fields. Nonzero exits preserve command output. Rejected calls have diagnostics and no effects.
-- Follow a list or text page with `page.next()` while `page.next_cursor` is nonempty. Across scripts, resume with `history.list(cursor)` or `entry.read(cursor)` on the same entry. Restart if the credential mask changes.
-- A preview, diagnostic or compacted message can supply a direct expression such as `history.read('7').content` in a recovery note, `saved_outputs` or `saved_output`. Use that expression to recover the exact version. The lookup key belongs to the session.
-- History applies the current credential mask and cannot resume live browser actions or recover image pixels. Use `tools.team({action:"messages"})` for shared discussions and child reports for delegated work.
+Lists and reads are synchronous. Each call loads only the requested page. Continue with `page.next()` while `next_cursor` is nonempty. Reuse a cursor only with its original query or result. Restart after a credential mask change. A serialized list contains metadata. Read an entry inside the script that selected it.
+
+### Sharing a result
+
+`agent.name` is the current agent's workspace name. In Team and Swarm, filter entries with `history.list({author: agent.name})` or `history.search(query, {author})`. Share only information intended for collaborators.
+
+```typescript
+// A child can notify the parent while it continues implementing the endpoint.
+await history.post("API contract", "GET /users returns an array of users.", "parent")
+```
+
+```typescript
+const post = history.search("API contract").items[0]
+if (!post) return "No contract yet"
+const text = post.read().content
+await post.reply("I will use this contract for the client.")
+return text
+```
+
+Both posting and replying return the committed entry. The last argument to `history.post` is an optional recipient name. Replies notify the original author by default. Read replies with `post.replies().items`. A notification is a request for attention. It never transfers file ownership. An inactive author can read the post later. The parent can inspect published child results. A child can see its branch and parent announcements. Private conversation, reasoning and private result lookups remain session-local.
 
 ## Reading files
 
@@ -153,7 +171,7 @@ return { work: claim.sequence, status: page.status };
 
 - `acquired` gives the work `sequence`. Return a `conflict` as a normal result. It identifies the owner and preserves the caller's previous scope. Choose independent work or arrange a handoff. Conflicting edits remain blocked.
 - Set `depends_on` to up to 16 peer work numbers for a dependent claim. Omit it for independent work. For a domain or invitation, omit `work_ref` unless you have the sequence returned by `tools.team({action:"discuss", message})` for that proposal.
-- Call `tools.work({action:"wait", path})` alone with exactly one of `path`, `member` or `work_ref`. Here `work_ref` is a work number. An immediate result may be `ready`, `failed`, `blocked`, `unassigned` or `ambiguous`. A path without an active owner is unassigned even when the file exists. Inspect candidates or resolve a cycle before trying again.
+- Call `tools.work({action:"wait", path})` alone with exactly one of `path`, `member` or `work_ref`. Here `work_ref` is a work number. A board notification can resume a suspended wait with `notified`. Check the prerequisite again when needed. An immediate result may be `ready`, `failed`, `blocked`, `unassigned` or `ambiguous`. A path without an active owner is unassigned even when the file exists. Inspect candidates or resolve a cycle before trying again.
 - Waiting on an unfinished prerequisite ends the script and releases the VM. The next decision receives `ready`, `failed` or `superseded` after user steering.
 - A plain answer releases the current claim and hands off the result. Use `tools.work({action:"finish", status: "ready"})` only to release early while continuing other work. It wakes dependents without forcing every peer to generate a new answer. Signal a blocked handoff with `status: "failed"`. An identical, reviewed handoff does not need a second review.
 - Use `tools.team({action:"members"})` and `tools.team({action:"messages"})` for details omitted from the overview. Continue with the same action and `cursor: page.next_cursor`. See `catalog.describe("team")` for the full signatures. Invite one available peer with `action:"invite"` only when work is uncovered.
@@ -190,9 +208,9 @@ Submit one native call per decision. For work requiring action, delegate first. 
 | Action | Behavior |
 | --- | --- |
 | `delegate` | Admit tasks and return immediately with assignment numbers. Use a relative project name for `root` and separate relative `scope` directories for independent writers. Use `after` for an earlier task in this call, counting from 1. Use `from` for a settled board assignment. A failed prerequisite blocks dependent work. |
-| `wait` | Wait for new results or a user instruction without holding a model slot. A text response while children remain also waits after publishing the text as progress. |
+| `wait` | Wait for new results, a directed board note or a user instruction without holding a model slot. A text response while children remain also waits after publishing the text as progress. |
 | `stop` | Pass `task` with a one-based board number. Cancel only that assignment and wait for its resources to be released. |
-| `codemode` | Read files and work on common files outside every reserved child directory. If any task omits `scope`, Code Mode becomes available after that task settles. Use shell and external tools after all children settle. Only children receive skill tools. |
+| `codemode` | Read files and work on common files outside every reserved child directory. While an unscoped child is active, only history and script runtime APIs are available in Code Mode. Use shell and external tools after all children settle. Only children receive skill tools. |
 
 - Each assignment returns `task`, `mode` and `status`. The `session` ID and `report` appear when available. A `failure` carries the session error and `tool_failures` count when available. The latest tool failure includes `last_failed_tool`, `last_tool_code` and `last_tool_error`. The separate `last_exit_code` records the most recent completed command. A `warning` describes cleanup or accounting issues separately.
 - For a handoff, omit `session` and set `from` to a settled board number. This starts a new session with the prior objective and report as untrusted data. Assignment text and reports have no separate Swarm length limit. Common request, memory, storage and transport limits still apply. The board shortens previews and keeps the original text for inspection. Include any specific constraints or outstanding checks in the new objective.

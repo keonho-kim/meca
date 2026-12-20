@@ -82,7 +82,7 @@ func TestCommandFailureAndCancellationStillWakeTeammates(t *testing.T) {
 		t.Run(terminal.name, func(t *testing.T) {
 			r := testRoom(t)
 			p := &Peer{ID: "Hana", room: r}
-			op := &toolapi.Operation{Name: "execute_command", Status: terminal.outcome,
+			op := &toolapi.Operation{Name: "execute_command", Status: terminal.outcome, Command: "run failed check",
 				Process: &toolapi.ProcessOutcome{CommandID: "one", Status: terminal.status, ExitCode: terminal.exit}}
 			if err := p.Emit(runrecord.Event{Kind: terminal.outcome, Operation: op}); err != nil {
 				t.Fatal(err)
@@ -92,7 +92,7 @@ func TestCommandFailureAndCancellationStillWakeTeammates(t *testing.T) {
 			}
 			other := &Peer{ID: "Ren", room: r}
 			batch, err := other.Inbox(r.ctx)
-			if err != nil || len(batch.Messages) == 0 || strings.Contains(other.ContextObservations(nil), "Command one") {
+			if err != nil || len(batch.Messages) == 0 || strings.Contains(other.ContextObservations(nil), "run failed check") {
 				t.Fatal("command failure should reach peers only through their inbox", err)
 			}
 		})

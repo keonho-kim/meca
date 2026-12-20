@@ -12,7 +12,9 @@ Run `meca upgrade` to update the executable, bundled tools and configuration. Ba
 
 ## Reuse earlier results
 
-- Find prior operations in `history.list().items` and call `entry.read()` in the same script. Large results support paging. Compaction and previews can provide a direct lookup for an exact version.
+- Reuse the exact expressions in `saved_outputs`. Search shared results with `history.search(query).items` and read a selected entry with `entry.read()`.
+- Agents see their own name in `agent.name`. Team and Swarm can post findings, reply and send directed notifications during a task. The dashboard shows who published a note and who it addresses.
+- Upgrade existing sessions to install the board revision. The board indexes new results. The original journal keeps previous work.
 - Stored results remain local to the session and use the current credential mask. Check the live source for current state.
 - Search project, installed and shared Markdown guides with `meca develop`. Use keywords in the document language. The new engineering guide covers implementation, testing and performance.
 

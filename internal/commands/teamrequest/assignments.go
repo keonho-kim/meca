@@ -8,6 +8,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	session "github.com/keonho-kim/meca/internal/agent/session"
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -110,6 +111,24 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	}
 	o.Images, o.PollSteering, o.SteeringReady = nil, nil, nil
 	live := childActivity{owner: c, slot: i}
+	if o.Board != nil {
+		client := *o.Board
+		client.Branch = w.Session.ID
+		client.Task = i + 1
+		client.Inbox = nil
+		client.Progress = func(author, title, notify string) { c.progress(i, author, title, notify) }
+		o.Board = &client
+		if t.Mode == "single" {
+			o.Board, err = client.Join(ctx, w.Session.ID, "")
+			if err != nil {
+				return err
+			}
+			defer o.Board.Close()
+			o.Board.ReportTitle = board.Title(o.Vault.Redact(t.Objective))
+			live.author = o.Board.Name
+			client.Progress(o.Board.Name, "", "")
+		}
+	}
 	o.ModelWaiting = func() { live.waiting() }
 	emit := func(e record.Event) error {
 		out.observe(e, c)
@@ -124,6 +143,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		})
 		text, status, err = res.Text, res.Status, cause
 		out.ref = res.MessageRef
+
 	} else {
 		local, cause := w.Service.NewTools(LocalOptions{Directory: t.Directory, Host: o.Host, Skills: o.Skills, Images: make(chan struct{}, 1)})
 		if cause != nil {

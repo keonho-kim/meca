@@ -24,6 +24,10 @@ func HistoryCall(sequence int64) string {
 }
 
 type HistoryItem struct {
+	Task   int    `json:"task,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Author string `json:"author,omitempty"`
+	Reply  bool   `json:"isReply,omitempty"`
 	Ref    string `json:"ref"`
 	Tool   string `json:"tool"`
 	Target string `json:"target,omitempty"`

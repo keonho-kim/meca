@@ -19,7 +19,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/agent/session"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
@@ -51,7 +50,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 	if parent == hasSkill && r.Messages[len(r.Messages)-1].Content != "What is HTTP 404?" {
 		return fmt.Errorf("explicit skill delivery mismatch for parent=%t", parent)
 	}
-	if _, err := scriptedPeerName(r); err == nil {
+	if slices.ContainsFunc(r.Tools, func(d tool.Definition) bool { return strings.Contains(d.Description, "tools.team(") }) {
 		return g.team.Generate(ctx, r, emit)
 	}
 	e := model.Event{Done: true, Usage: &model.TokenUsage{Input: 10, Output: 1, Cost: new(0.125)}}
@@ -247,10 +246,10 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 		t.Fatal(err)
 	}
 	ready := make(chan struct{})
-	req := service.Swarm(agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit #project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}})
+	req := agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit #project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}}
 	if direct {
 		req.Text = "What is HTTP 404?"
-		answer, err := session.Execute(ctx, req, func(record.Event) error { return nil })
+		answer, err := teamrequest.Execute(ctx, service, work.Swarm, req, func(record.Event) error { return nil })
 		if err != nil || answer.Text != "Not found." || len(service.Assignments()) != 0 {
 			t.Fatal(answer.Text, err, service.Assignments())
 		}
@@ -259,7 +258,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	progress := false
 	planning := false
 	var summary *record.Statistics
-	res, err := session.Execute(ctx, req, func(e record.Event) error {
+	res, err := teamrequest.Execute(ctx, service, work.Swarm, req, func(e record.Event) error {
 		if e.Kind == "stream" && e.Thinking == "Planning" {
 			planning = true
 		}

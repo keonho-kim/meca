@@ -8,12 +8,12 @@ import (
 	"context"
 	"errors"
 
+	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	agentsession "github.com/keonho-kim/meca/internal/agent/session"
 	"github.com/keonho-kim/meca/internal/agent/team"
-	"github.com/keonho-kim/meca/internal/agent/team/identity"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/diagnostics"
@@ -53,10 +53,17 @@ func (r *request) execute(ctx context.Context, member identity.Member, input str
 	own.Images = nil // Public room owns user attachments; private journals retain its source.
 	own.Skills = local.Skills()
 	own.PollSteering, own.SteeringReady = nil, peer.Notifications()
-	own.LoadPrompts = func() (prompt.Templates, error) {
-		value := r.templates
-		value.System += "\n\nYour peer name is " + member.ID + ".\n"
-		return value, nil
+	own.LoadPrompts = func() (prompt.Templates, error) { return r.templates, nil }
+	if own.Board != nil {
+		own.Board, err = own.Board.Join(ctx, member.Session, member.ID)
+		if err != nil {
+			return result, err
+		}
+		defer own.Board.Close()
+		peer.BoardReady = own.Board.Inbox.Ready
+		if notify := own.Board.Progress; notify != nil {
+			notify(own.Board.Name, "", "")
+		}
 	}
 	action := agentrequest.New(own)
 	action.Runner.SharedCatalog = &r.toolCatalog

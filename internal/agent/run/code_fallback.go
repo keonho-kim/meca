@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -22,9 +21,8 @@ type codeFallback struct {
 
 // Keep small observations until the script chooses its own return. A large
 // committed result needs only the preview already available at this boundary.
-func (f *codeFallback) collect(output codeObservation, source int64) error {
-	if source > 0 && len(output.Value) > inlineOutputBytes {
-		output.Saved = tool.HistoryCall(source)
+func (f *codeFallback) collect(output codeObservation) error {
+	if output.Saved != "" && len(output.Value) > inlineOutputBytes {
 		value, err := json.Marshal(struct {
 			Preview   string `json:"preview"`
 			Truncated bool   `json:"truncated"`
