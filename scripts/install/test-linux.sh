@@ -38,7 +38,7 @@ run_uninstall_cases() {
     shift
     rm -f -- "$meca_install_test_dir/container.cid"
     if ! docker run --rm --cidfile "$meca_install_test_dir/container.cid" --network none --read-only --cap-drop ALL \
-        --security-opt no-new-privileges --tmpfs /tmp:rw,mode=1777 \
+        --security-opt no-new-privileges --tmpfs /tmp:rw,exec,mode=1777 \
         --mount "type=bind,src=$meca_install_test_dir/install.test,dst=/install.test,readonly" \
         "$@" "$meca_install_test_image" /install.test -test.run "$meca_uninstall_cases" -test.v \
         > "$meca_install_test_dir/result.log" 2>&1; then
