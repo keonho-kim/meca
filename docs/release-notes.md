@@ -7,7 +7,7 @@ MECA can recover earlier tool results after a conversation is compacted, keep a 
 Run `meca upgrade` to update the executable, bundled tools and configuration. Back up custom prompts and skills before upgrading. For a first installation, download and [verify the archive](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) for macOS ARM64 or Linux ARM64/AMD64 and run `./meca install`.
 
 - Requests no longer have a total elapsed-time or model-call limit. Provider charges can continue until completion or cancellation. Model inactivity detection, context budgets and operation safeguards still apply.
-- TypeScript, ripgrep and ast-grep ship in the executable. First use requires write and execute access under `~/.meca/runtime/`.
+- TypeScript, ripgrep and ast-grep ship in the executable. On Linux, ast-grep requires glibc. First use requires write and execute access under `~/.meca/runtime/`.
 - Review custom prompts and scripts for the [Code Mode calling conventions](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#calling-tools).
 
 ## Reuse earlier results

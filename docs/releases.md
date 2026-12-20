@@ -14,6 +14,8 @@ Every archive contains TypeScript, ripgrep and ast-grep inside `meca` and includ
 | `linux_arm64` | Linux or WSL on ARM64 |
 | `linux_amd64` | Linux or WSL on AMD64 |
 
+Linux builds bundle the GNU version of ast-grep, which requires glibc. The bundled ripgrep executable is static.
+
 macOS binaries are unsigned by Apple Developer ID and are not notarized.
 
 ## Signed checksums
