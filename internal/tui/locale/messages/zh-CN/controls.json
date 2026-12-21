@@ -26,7 +26,6 @@
   "Newline": {"other": "换行"},
   "Insert": {"other": "插入"},
   "Commands": {"other": "命令"},
-  "Clear before cursor": {"other": "清除光标前内容"},
   "Input": {"other": "输入"},
   "Browse": {"other": "浏览"},
   "Back": {"other": "返回"},

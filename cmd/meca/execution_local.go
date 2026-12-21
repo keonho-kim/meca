@@ -37,7 +37,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 		return err
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
-		return faults.Errorf(diagcatalog.MecaUsePrintOrModeJsonWithoutAn)
+		return faults.Errorf(diagcatalog.MecaNoninteractiveOutputRequired)
 	}
 	screen, err := tcell.NewScreen()
 	if err != nil {
@@ -54,13 +54,14 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	var session sessionstate.Session
 	for {
 		session = store.Session()
-		action, runErr := runConversation(ctx, screen, configuration, home, state, store, web)
+		action, runErr := runConversation(ctx, screen, configuration, home, state, store, web, mode.Execution)
 		if runErr != nil {
 			return runErr
 		}
 		if action != tuisession.NewSession || ctx.Err() != nil {
 			return nil
 		}
+		mode.Execution = nil
 		configuration, err = config.Load(state)
 		if err != nil {
 			return err

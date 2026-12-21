@@ -93,6 +93,7 @@ The bottom shortcut bar follows keyboard focus. Press F2 to return from the [Swa
 In the terminal, press Enter to send or Shift+Enter for a new line. During execution, Enter steers the current request at the next safe point. Tab queues a follow-up. Messages with images join the queue.
 
 - Shift+Up or Shift+Left edits the last queued request. Enter saves, Esc cancels the edit and Ctrl+Backspace removes the item.
+- Ctrl+U clears the entire active field in settings, searches, MCP prompts and conversation titles. In chat drafts and queued messages, it deletes only the text before the cursor.
 - Esc closes a foreground menu or stops active work. Check for partial effects before retrying.
 - Ctrl+G toggles **Fold thinking** in Single and Swarm. When folding is off, the Swarm parent's reasoning appears as the provider streams it, including before the first assignment. Use `!model` for reasoning settings.
 - Ctrl+O toggles tool output. Page Up and Page Down scroll the conversation. Use Ctrl+Page Up and Ctrl+Page Down to page through expanded output.

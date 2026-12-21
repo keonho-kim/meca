@@ -125,6 +125,8 @@
   "provider": "提供商",
   "endpoint": "基础 URL",
   "apiKey": "API 密钥",
+  "keyEnvironment": "环境变量",
+  "modelRates": "输入 / 输出 · 每百万词元（美元）",
   "keySaved": "仅在替换已保存的密钥时输入新密钥。",
   "keyEmpty": "需要身份验证时请输入密钥。",
   "modelId": "模型 ID",

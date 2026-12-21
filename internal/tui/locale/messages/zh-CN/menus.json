@@ -23,6 +23,8 @@
   "Clear field": {"other": "清空字段"},
   "Finish editing": {"other": "结束编辑"},
   "Next setting": {"other": "下一项设置"},
+  "Environment": {"other": "环境变量"},
+  "Input / Output · USD per 1M tokens": {"other": "输入 / 输出 · 每百万词元（美元）"},
   "Saved encrypted": {"other": "已加密保存"},
   "Enter a model ID before saving": {"other": "保存前请输入模型 ID"},
   "Save these settings before running diagnostics": {"other": "请先保存设置，再运行诊断"},

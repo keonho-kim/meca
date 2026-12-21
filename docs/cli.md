@@ -7,7 +7,10 @@ Run `meca --help` to see the available commands and options. Put the project pat
 | Command or option | Purpose |
 | --- | --- |
 | `meca [path]`, `meca resume` | Start or resume a terminal conversation |
-| `--print`, `--mode json`, `--export`, `--diagnose` | Run non-interactive tasks |
+| `--mode single`, `--mode team`, `--mode swarm` | Select the conversation’s execution mode |
+| `-p`, `--print` | Run once and print the final answer |
+| `--format text`, `--format json` | Run once with text or JSON Lines output |
+| `--export`, `--diagnose` | Export a conversation or check a connection |
 | `meca develop [--skill NAME] "keywords"` | Search local guides without a model |
 | `meca install`, `meca upgrade`, `meca uninstall` | Install, update or remove MECA |
 | `meca [path] --server` | Serve the API |
@@ -21,22 +24,26 @@ meca
 meca /path/to/project
 meca resume
 meca /path/to/project --session SESSION_ID
+meca --mode team
 ```
 
-With no path, MECA uses the current directory. Use [`resume`](usage.md#find-and-manage-saved-conversations) to search across projects or `--session` to continue a conversation in the selected project. One-shot requests also use the selected session's saved [execution mode](usage.md#execution-modes).
+With no path, MECA uses the current directory. Use [`resume`](usage.md#find-and-manage-saved-conversations) to search across projects or `--session` to continue a conversation in the selected project. Both terminal and one-shot requests use the saved [execution mode](usage.md#execution-modes). New conversations default to Single.
+
+Use `--mode` to set and save the mode for the selected conversation. On its own, `meca --mode team` opens the terminal. Add `-p` or `--format` to run without the terminal interface. The mode does not apply to a later `!new` conversation. Server, export and diagnostic commands do not accept `--mode`.
 
 ## Non-interactive execution
 
 Configure a [model](configuration.md#model-connections) first. A session selection takes precedence over the global default. MECA combines prompt text with piped input and saves the conversation.
 
 ```sh
-meca /path/to/project --print "Review this change"
-meca /path/to/project --mode json "Create the requested file"
+meca -p "Explain this project"
+meca /path/to/project -p --mode team "Review this change"
+meca --mode swarm --format json "Implement the API and the client"
 meca /path/to/project --session SESSION_ID --print "Continue the change"
 git diff | meca --print "Review the supplied diff"
 ```
 
-`--print` writes the final answer to stdout. `--mode json` streams ordered JSON Lines events. Keep stderr separate when piping output into another program. Interactive MCP questions are declined in headless runs. Tools run with the host account's permissions. [Execution boundaries](codemode.md#execution-boundaries)
+`-p` and `--print` write the final answer to stdout. `--format text` has the same effect. `--format json` streams ordered JSON Lines events, including when combined with `-p`. Keep stderr separate when piping output into another program. Interactive MCP questions are declined in headless runs. Tools run with the host account's permissions. [Execution boundaries](codemode.md#execution-boundaries)
 
 ### Conversation export
 

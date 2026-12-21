@@ -125,6 +125,8 @@
   "provider": "Provider",
   "endpoint": "Base URL",
   "apiKey": "API Key",
+  "keyEnvironment": "환경변수",
+  "modelRates": "입력 / 출력 · 100만 토큰당 USD",
   "keySaved": "교체할 때만 새 키를 입력하세요.",
   "keyEmpty": "인증이 필요하면 입력하세요.",
   "modelId": "모델 ID",

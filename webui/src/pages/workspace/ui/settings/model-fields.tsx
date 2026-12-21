@@ -7,7 +7,6 @@ import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { Selector } from '@astryxdesign/core/Selector';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import { useMemo } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import { type ModelValues, splitRouting } from '@/pages/workspace/model/model-values';
 import { ExternalModelFields } from '@/pages/workspace/ui/settings/external-model-fields';
@@ -40,6 +39,10 @@ export function ModelFields({
     name: ['provider', 'endpoint', 'externalApp', 'externalRef', 'externalVersion'],
   });
   const external = provider === 'external';
+  const environmentKey = providers.find(
+    (p) => p.id === provider && p.endpoint === endpoint.trim().replace(/\/+$/, '')
+  )?.environmentKey;
+  const openRouter = provider === 'openrouter';
   const modelInputKey = JSON.stringify([
     provider,
     endpoint,
@@ -49,27 +52,6 @@ export function ModelFields({
     form.formState.defaultValues?.model,
   ]);
   const effortLevels = candidate?.reasoningLevels ?? profile?.reasoningLevels ?? [];
-  const source = useMemo(() => {
-    let catalog: ModelCandidateJson[] | undefined;
-    let entries: { id: string; label: string; search: string }[] = [];
-    const items = async () => {
-      const models = await loadModels();
-      if (catalog !== models) {
-        catalog = models;
-        entries = models.flatMap((value) =>
-          value.id ? [{ id: value.id, label: value.id, search: value.id.toLowerCase() }] : []
-        );
-      }
-      return entries;
-    };
-    return {
-      bootstrap: items,
-      search: async (query: string) => {
-        const words = query.trim().toLowerCase().split(/\s+/);
-        return (await items()).filter((item) => words.every((word) => item.search.includes(word)));
-      },
-    };
-  }, [loadModels]);
   const error = (key: keyof ModelValues) => {
     const message = form.formState.errors[key]?.message;
     return message ? { type: 'error' as const, message: describeValidation(key, t) } : undefined;
@@ -139,13 +121,19 @@ export function ModelFields({
                 onChange={field.onChange}
                 onBlur={field.onBlur}
                 status={error('credential')}
-                description={t(profile?.credentialSaved ? 'keySaved' : 'keyEmpty')}
+                description={
+                  profile?.credentialSaved
+                    ? t('keySaved')
+                    : !field.value && environmentKey
+                      ? `${t('keyEnvironment')} · ${environmentKey}`
+                      : t('keyEmpty')
+                }
               />
             )}
           />
         </>
       )}
-      {provider === 'openrouter' && (
+      {openRouter && (
         <Controller
           control={form.control}
           name="routing"
@@ -175,9 +163,11 @@ export function ModelFields({
             onBlur={field.onBlur}
             label={t('modelId')}
             value={field.value}
-            searchSource={source}
+            loadModels={loadModels}
+            openRouter={openRouter}
+            candidate={candidate}
             onChange={(value) => {
-              if (provider === 'openrouter') {
+              if (openRouter) {
                 const parsed = splitRouting(value.trim());
                 if (parsed.routing !== 'standard') {
                   form.setValue('routing', parsed.routing, { shouldDirty: true });

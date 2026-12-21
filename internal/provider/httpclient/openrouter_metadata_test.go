@@ -33,7 +33,7 @@ func TestOpenRouterReasoningMetadata(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := mockClient(t, connection.OpenRouter, func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprintf(w, `{"data":[{"id":"m","reasoning":%s}]}`, test.reasoning)
+				fmt.Fprintf(w, `{"data":[{"id":"m","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"reasoning":%s}]}`, test.reasoning)
 			})
 			models, err := catalogFor(c).ListModels(context.Background())
 			if test.fail {

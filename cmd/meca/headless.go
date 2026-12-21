@@ -2,7 +2,7 @@
 
 // Purpose: Compose saved connections, session resources and noninteractive request presentation.
 // Pattern: Composition Root.
-// Usage: meca [path] --print prompt; meca --mode json prompt; meca --session ID --export.
+// Usage: meca [path] -p prompt; meca --mode team --format json prompt; meca --session ID --export.
 // Related: internal/commands/headless/run.go, internal/provider/setup/setup.go.
 package main
 
@@ -17,7 +17,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/keonho-kim/meca/internal/agent/prompt"
-	"github.com/keonho-kim/meca/internal/agent/session/recovery"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/headless"
 	"github.com/keonho-kim/meca/internal/commands/startup"
@@ -70,7 +69,7 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if mode.Export {
 		return store.Export(ctx, id, os.Stdout)
 	}
-	if err = recovery.Restore(ctx, store, id); err != nil {
+	if err = restoreConversation(ctx, store, mode.Execution); err != nil {
 		return err
 	}
 	selected, err := store.Selection(ctx, id)

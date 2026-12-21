@@ -8,9 +8,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/tools/searchbin"
 )
 
@@ -55,11 +57,8 @@ func (op *commandOperation) prepareCommand() {
 			op.preparation.Paths = paths
 		}
 	}
-	op.environment = os.Environ()
-	for i, item := range op.environment {
-		if strings.HasPrefix(item, "MECA_SCRATCH=") {
-			op.environment = append(op.environment[:i], op.environment[i+1:]...)
-			break
-		}
-	}
+	op.environment = slices.DeleteFunc(os.Environ(), func(item string) bool {
+		name, _, _ := strings.Cut(item, "=")
+		return name == "MECA_SCRATCH" || connection.IsProviderKey(name)
+	})
 }

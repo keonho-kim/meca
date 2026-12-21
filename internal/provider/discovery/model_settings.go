@@ -16,6 +16,12 @@ func (c *Client) PrepareModel(ctx context.Context, model string) (connection.Mod
 		info.ImageInput = c.imageInput
 	}
 	switch c.Connection.Kind {
+	case connection.OpenRouter:
+		var err error
+		info, err = c.routerSelection(ctx, model)
+		if err != nil {
+			return info, err
+		}
 	case connection.Claude, connection.Gemini:
 		return c.cloudModel(ctx, model)
 	case connection.Ollama:
@@ -41,14 +47,9 @@ func (c *Client) PrepareModel(ctx context.Context, model string) (connection.Mod
 		if err != nil {
 			return info, err
 		}
-		catalogID := model
-		if c.Connection.Kind == connection.OpenRouter {
-			catalogID, _ = connection.SplitOpenRouterModel(model)
-		}
 		for _, row := range models {
-			if row.ID == catalogID {
+			if row.ID == model {
 				info = row
-				info.ID = model
 				break
 			}
 		}

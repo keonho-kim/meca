@@ -28,11 +28,7 @@ func (f *Form) Edit(e *tcell.EventKey) bool {
 		return false
 	}
 	before := editor.Revision()
-	if e.Key() == tcell.KeyCtrlU {
-		editor.Set("")
-	} else {
-		input.EditKey(editor, e)
-	}
+	input.EditKey(editor, e)
 	clearedKey := f.Row == Credential && (e.Key() == tcell.KeyCtrlU || e.Key() == tcell.KeyBackspace || e.Key() == tcell.KeyDelete)
 	changed := editor.Revision() != before || clearedKey
 	if changed {

@@ -10,6 +10,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/distribution"
@@ -21,6 +22,7 @@ type Mode struct {
 	ServerOptions           ServerOptions
 	MigrateSessions         bool
 	BrowserExtension        bool
+	Execution               *work.Mode
 	Output, Prompt, Session string
 	Action                  Action
 	DevelopArgs             []string
@@ -90,15 +92,32 @@ func Parse(args []string, cwd string) (Mode, error) {
 		}
 		return Mode{Resume: true}, nil
 	}
-	mode := Mode{Output: "text"}
+	var mode Mode
 	path := cwd
 	if len(args) > 1 && !strings.HasPrefix(args[0], "-") && strings.HasPrefix(args[1], "-") {
 		path, args = args[0], args[1:]
 	}
 	flags := flag.NewFlagSet("meca", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	flags.BoolVar(&mode.Print, "print", false, "run once and print the final response")
-	flags.StringVar(&mode.Output, "mode", "text", "text or json")
+	for _, name := range []string{"p", "print"} {
+		flags.BoolVar(&mode.Print, name, false, "run once and print the final response")
+	}
+	flags.Func("mode", "single, team or swarm", func(value string) error {
+		for _, candidate := range []work.Mode{work.Single, work.Team, work.Swarm} {
+			if strings.EqualFold(value, candidate.String()) {
+				mode.Execution = &candidate
+				return nil
+			}
+		}
+		return faults.Errorf(diagcatalog.StartupExecutionMode)
+	})
+	flags.Func("format", "run once with text or JSON Lines output", func(value string) error {
+		if value != "text" && value != "json" {
+			return faults.Errorf(diagcatalog.StartupOutputFormat)
+		}
+		mode.Output = value
+		return nil
+	})
 	flags.StringVar(&mode.Session, "session", "", "resume a session ID in this project")
 	flags.BoolVar(&mode.Export, "export", false, "export the selected session as JSONL")
 	flags.BoolVar(&mode.Diagnose, "diagnose", false, "explicitly diagnose the selected model")
@@ -107,15 +126,18 @@ func Parse(args []string, cwd string) (Mode, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			return Mode{Action: Help}, nil
 		}
-		return Mode{}, faults.Errorf(diagcatalog.StartupUsageMecaPathPrintModeJsonSession, err)
+		return Mode{}, faults.Errorf(diagcatalog.StartupUsageConversation, err)
 	}
-	if mode.Output != "text" && mode.Output != "json" {
-		return Mode{}, faults.Errorf(diagcatalog.StartupModeMustBeTextOrJson)
+	if mode.Execution != nil && (mode.Export || mode.Diagnose || mode.Server) {
+		return Mode{}, faults.Errorf(diagcatalog.StartupModeRequiresConversation)
+	}
+	mode.Print = mode.Print || mode.Output != "" || mode.Diagnose || mode.Export
+	if mode.Output == "" {
+		mode.Output = "text"
 	}
 	if err := checkServerFlags(flags, mode); err != nil {
 		return Mode{}, err
 	}
-	mode.Print = mode.Print || mode.Output == "json" || mode.Diagnose || mode.Export
 	rest := flags.Args()
 	if mode.Print {
 		mode.Prompt = strings.Join(rest, " ")

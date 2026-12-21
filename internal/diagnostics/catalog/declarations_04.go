@@ -29,7 +29,7 @@ const (
 	MecaSelectedSessionMetadataChangedSelectItAgain           Message = "selected session metadata changed; select it again"
 	MecaServerListening                                       Message = "server_listening"
 	MecaStdinExceedsMiB                                       Message = "stdin exceeds 16 MiB"
-	MecaUsePrintOrModeJsonWithoutAn                           Message = "use --print or --mode json without an interactive TTY"
+	MecaNoninteractiveOutputRequired                          Message = "use -p, --print or --format json without an interactive TTY"
 	MediaImageExceedsTheByteLimitOrIs                         Message = "image exceeds the %d-byte limit or is empty"
 	MediaImageExceedsThePixelDecodeBudget                     Message = "image exceeds the %d-pixel decode budget"
 	MediaInvalidImageDigest                                   Message = "invalid image digest"

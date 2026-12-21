@@ -125,6 +125,8 @@
   "provider": "Fournisseur",
   "endpoint": "URL de base",
   "apiKey": "Clé API",
+  "keyEnvironment": "Variable d’environnement",
+  "modelRates": "Entrée / Sortie · USD par million de jetons",
   "keySaved": "Saisissez une nouvelle clé uniquement pour remplacer celle enregistrée.",
   "keyEmpty": "Saisissez une clé si une authentification est requise.",
   "modelId": "Identifiant du modèle",

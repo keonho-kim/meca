@@ -57,7 +57,7 @@ func checkServerFlags(flags *flag.FlagSet, mode Mode) error {
 		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.DistributionServerRequired)
 	}
 	if distribution.Name == distribution.Server {
-		if !mode.Server || mode.Print || mode.Output != "text" || mode.Export || mode.Diagnose {
+		if !mode.Server || mode.Print {
 			return faults.New(diagcatalog.FailedPrecondition, diagcatalog.DistributionServerOnly)
 		}
 		if uiRequested {
@@ -73,7 +73,7 @@ func checkServerFlags(flags *flag.FlagSet, mode Mode) error {
 	if mode.ServerOptions.Concurrency < 1 {
 		return faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerConcurrencyRange)
 	}
-	if mode.Print || mode.Output != "text" || mode.Export || mode.Diagnose {
+	if mode.Print {
 		return faults.Errorf(diagcatalog.StartupServerCannotBeCombinedWithOneShot)
 	}
 	switch mode.ServerOptions.Protocol {

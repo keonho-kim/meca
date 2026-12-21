@@ -14,6 +14,11 @@ import (
 
 type canceledCredentials struct{ called bool }
 
+func (c *canceledCredentials) Remember(string) error {
+	c.called = true
+	return errors.New("unexpected credential access")
+}
+
 func (c *canceledCredentials) Get(context.Context, string, string) (string, error) {
 	c.called = true
 	return "", errors.New("unexpected credential read")

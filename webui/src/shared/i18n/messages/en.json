@@ -125,6 +125,8 @@
   "provider": "Provider",
   "endpoint": "Base URL",
   "apiKey": "API key",
+  "keyEnvironment": "Environment",
+  "modelRates": "Input / Output · USD per 1M tokens",
   "keySaved": "Enter a new key only to replace the saved key.",
   "keyEmpty": "Enter a key if authentication is required.",
   "modelId": "Model ID",

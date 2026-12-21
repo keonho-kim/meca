@@ -125,6 +125,8 @@
   "provider": "プロバイダー",
   "endpoint": "ベース URL",
   "apiKey": "API キー",
+  "keyEnvironment": "環境変数",
+  "modelRates": "入力 / 出力 · 100万トークンあたりの米ドル",
   "keySaved": "保存済みのキーを置き換える場合のみ入力してください。",
   "keyEmpty": "認証が必要な場合はキーを入力してください。",
   "modelId": "モデル ID",

@@ -21,7 +21,7 @@ func TestTUIRejectsServer(t *testing.T) {
 
 func TestTUIRetainsTerminalAndCLI(t *testing.T) {
 	project := t.TempDir()
-	for _, args := range [][]string{nil, {"--print", "hello"}, {"--mode", "json", "hello"}} {
+	for _, args := range [][]string{nil, {"--print", "hello"}, {"--format", "json", "hello"}} {
 		mode, err := Parse(args, project)
 		if err != nil || mode.Server || mode.Project == "" {
 			t.Fatal(args, mode, err)

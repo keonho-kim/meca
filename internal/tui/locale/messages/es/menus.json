@@ -23,6 +23,8 @@
   "Clear field": {"other": "Vaciar campo"},
   "Finish editing": {"other": "Terminar edición"},
   "Next setting": {"other": "Ajuste siguiente"},
+  "Environment": {"other": "Variable de entorno"},
+  "Input / Output · USD per 1M tokens": {"other": "Entrada / Salida · USD por millón de tokens"},
   "Saved encrypted": {"other": "Guardada con cifrado"},
   "Enter a model ID before saving": {"other": "Introduzca un ID de modelo antes de guardar"},
   "Save these settings before running diagnostics": {"other": "Guarde los ajustes antes del diagnóstico"},

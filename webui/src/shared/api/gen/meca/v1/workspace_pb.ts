@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file meca/v1/workspace.proto.
  */
 export const file_meca_v1_workspace: GenFile = /*@__PURE__*/
-  fileDesc("ChdtZWNhL3YxL3dvcmtzcGFjZS5wcm90bxIHbWVjYS52MSIjCg1TZXNzaW9uVGFyZ2V0EhIKCnNlc3Npb25faWQYASABKAkibQoMU3RhdGVSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSEgoKYWZ0ZXJfdGFzaxgCIAEoCRINCgVsaW1pdBgDIAEoBRISCgpzZXNzaW9uX2lkGAQgASgJEhUKDWRlZmF1bHRfbW9kZWwYBSABKAgiTAoLRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIOCgZvZmZzZXQYAiABKAUSDQoFbGltaXQYAyABKAUSEAoIcmV2aXNpb24YBCABKAkiQwoNRmlsZVNlbGVjdGlvbhISCgpzZXNzaW9uX2lkGAEgASgJEgwKBHBhdGgYAiABKAkSEAoIc2VsZWN0ZWQYAyABKAgiLAoJRmlsZUVudHJ5EgwKBG5hbWUYASABKAkSEQoJZGlyZWN0b3J5GAIgASgIIoUBCg1EaXJlY3RvcnlQYWdlEiEKBWl0ZW1zGAEgAygLMhIubWVjYS52MS5GaWxlRW50cnkSEwoLbmV4dF9vZmZzZXQYAiABKAUSDAoEbW9yZRgDIAEoCBIMCgRwYXRoGAQgASgJEg4KBnBhcmVudBgFIAEoCRIQCghyZXZpc2lvbhgGIAEoCSKiAQoLRmlsZVByZXZpZXcSDAoEcGF0aBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBm9mZnNldBgDIAEoAxITCgtuZXh0X29mZnNldBgEIAEoAxIRCgl0cnVuY2F0ZWQYBSABKAgSEAoIcmV2aXNpb24YBiABKAkSEwoLdG90YWxfYnl0ZXMYByABKAMSGAoQc291cmNlX3RydW5jYXRlZBgIIAEoCCIfCg5GaWxlU2VsZWN0aW9ucxINCgVwYXRocxgBIAMoCSJDCgxJbWFnZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghzZXF1ZW5jZRgCIAEoAxINCgVpbmRleBgDIAEoBSJ4Cg1JbWFnZU1ldGFkYXRhEg0KBWluZGV4GAEgASgFEgwKBHBhdGgYAiABKAkSDAoEbWltZRgDIAEoCRINCgV3aWR0aBgEIAEoBRIOCgZoZWlnaHQYBSABKAUSDgoGZGlnZXN0GAYgASgJEg0KBWJ5dGVzGAcgASgDIpcBCgxEcmFmdFJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRINCgVhZ2VudBgCIAEoCRISCgpnZW5lcmF0aW9uGAMgASgEEg4KBm9mZnNldBgEIAEoAxINCgVsaW1pdBgFIAEoBRIQCgh0aGlua2luZxgGIAEoCBIVCghyZXZpc2lvbhgHIAEoA0gAiAEBQgsKCV9yZXZpc2lvbiKMAQoJRHJhZnRQYWdlEgwKBHRleHQYASABKAkSEgoKZ2VuZXJhdGlvbhgCIAEoBBIOCgZvZmZzZXQYAyABKAMSEwoLbmV4dF9vZmZzZXQYBCABKAMSEwoLdG90YWxfYnl0ZXMYBSABKAMSEQoJdHJ1bmNhdGVkGAYgASgIEhAKCHJldmlzaW9uGAcgASgDIkQKD1Rhc2tMaXN0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmN1cnNvchgCIAEoCRINCgVsaW1pdBgDIAEoBSKrAQoEVGFzaxIKCgJpZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg4KBnN0YXR1cxgDIAEoCRINCgVlcnJvchgEIAEoCRIMCgRjb2RlGAUgASgJEhMKC3BlcnNpc3RlbmNlGAYgASgJEg8KB291dGNvbWUYByABKAkSFwoPc2Vzc2lvbl9zdW1tYXJ5GAggASgJEhcKD2hpc3RvcnlfdGhyb3VnaBgJIAEoAyI9CghUYXNrUGFnZRIcCgVpdGVtcxgBIAMoCzINLm1lY2EudjEuVGFzaxITCgtuZXh0X2N1cnNvchgCIAEoCSI2CghQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCGVuZHBvaW50GAMgASgJIi0KCVByb3ZpZGVycxIgCgVpdGVtcxgBIAMoCzIRLm1lY2EudjEuUHJvdmlkZXIi7wEKDk1vZGVsQ2FuZGlkYXRlEigKCGV4dGVybmFsGAkgASgLMhYubWVjYS52MS5Ib3N0UmVmZXJlbmNlEgoKAmlkGAEgASgJEhYKDmNvbnRleHRfd2luZG93GAIgASgFEhkKEWltYWdlX2lucHV0X3N0YXRlGAMgASgJEh0KFWltYWdlX2lucHV0X3N1cHBvcnRlZBgEIAEoCBIUCgxyZWFzb25pbmdfb24YBSABKAgSFQoNcmVhc29uaW5nX29mZhgGIAEoCBIYChByZWFzb25pbmdfbGV2ZWxzGAcgAygJEg4KBm5vdGljZRgIIAEoCSJACgZNb2RlbHMSJgoFaXRlbXMYASADKAsyFy5tZWNhLnYxLk1vZGVsQ2FuZGlkYXRlEg4KBm5vdGljZRgCIAEoCSLSAwoMQ2FwYWJpbGl0aWVzEiIKBGhvc3QYGyABKAsyFC5tZWNhLnYxLkhvc3RTdXBwb3J0EhMKC2FwaV92ZXJzaW9uGAEgASgJEhAKCGZlYXR1cmVzGAIgAygJEhMKC2ltYWdlX3R5cGVzGAMgAygJEhMKC2ltYWdlX2J5dGVzGAQgASgDEhkKEWlucHV0X2ltYWdlX2J5dGVzGAUgASgDEhQKDGlucHV0X2ltYWdlcxgGIAEoBRITCgtjb25jdXJyZW5jeRgHIAEoAxIXCg9zdGF0ZV9wYWdlX3NpemUYCCABKAUSGQoRZGV0YWlsX3BhZ2VfYnl0ZXMYCSABKAUSEAoIbGFuZ3VhZ2UYCiABKAkSFwoPcmVxdWVzdF9yZWNvcmRzGAsgASgDEhgKEHJlcXVlc3RfY2FwYWNpdHkYDCABKAMSFAoMZWRpdG9yX2J5dGVzGA0gASgDEhQKDHByb21wdF9ieXRlcxgOIAEoAxIVCg1jb21tYW5kX2J5dGVzGA8gASgDEhQKDGltYWdlX3BpeGVscxgQIAEoAxIdChVwcmV2aWV3X2RlY29kZV9waXhlbHMYESABKAMSFgoOdGh1bWJuYWlsX2VkZ2UYEiABKAUikQEKCk1vZGVsUXVlcnkSKAoIZXh0ZXJuYWwYBiABKAsyFi5tZWNhLnYxLkhvc3RSZWZlcmVuY2USEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghwcm92aWRlchgCIAEoCRIQCghlbmRwb2ludBgDIAEoCRISCgpjcmVkZW50aWFsGAQgASgJEg0KBW1vZGVsGAUgASgJIiUKEkNvbW1hbmRMaXN0UmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIvUBCgxDb21tYW5kU3RhdGUSDwoHdGFza19pZBgBIAEoCRINCgVhZ2VudBgCIAEoCRIKCgJpZBgDIAEoCRIPCgdjYWxsX2lkGAQgASgJEg8KB2NvbW1hbmQYBSABKAkSDgoGc3RhdHVzGAYgASgJEhYKCWV4aXRfY29kZRgHIAEoBUgAiAEBEhYKDmVsYXBzZWRfbWlsbGlzGAggASgDEh8KEmxhc3Rfb3V0cHV0X21pbGxpcxgJIAEoA0gBiAEBEhEKCXRydW5jYXRlZBgKIAEoCEIMCgpfZXhpdF9jb2RlQhUKE19sYXN0X291dHB1dF9taWxsaXMiNQoNQ29tbWFuZFN0YXRlcxIkCgVpdGVtcxgBIAMoCzIVLm1lY2EudjEuQ29tbWFuZFN0YXRlIk8KCVJlc291cmNlcxIbCg5yZXNpZGVudF9ieXRlcxgBIAEoBEgAiAEBEhIKCmVycm9yX2NvZGUYAiABKAlCEQoPX3Jlc2lkZW50X2J5dGVzQkFaP2dpdGh1Yi5jb20va2VvbmhvLWtpbS9tZWNhL2ludGVybmFsL3NlcnZlcmFwaS9nZW4vbWVjYXYxO21lY2F2MWIGcHJvdG8z", [file_meca_v1_host]);
+  fileDesc("ChdtZWNhL3YxL3dvcmtzcGFjZS5wcm90bxIHbWVjYS52MSIjCg1TZXNzaW9uVGFyZ2V0EhIKCnNlc3Npb25faWQYASABKAkibQoMU3RhdGVSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSEgoKYWZ0ZXJfdGFzaxgCIAEoCRINCgVsaW1pdBgDIAEoBRISCgpzZXNzaW9uX2lkGAQgASgJEhUKDWRlZmF1bHRfbW9kZWwYBSABKAgiTAoLRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIOCgZvZmZzZXQYAiABKAUSDQoFbGltaXQYAyABKAUSEAoIcmV2aXNpb24YBCABKAkiQwoNRmlsZVNlbGVjdGlvbhISCgpzZXNzaW9uX2lkGAEgASgJEgwKBHBhdGgYAiABKAkSEAoIc2VsZWN0ZWQYAyABKAgiLAoJRmlsZUVudHJ5EgwKBG5hbWUYASABKAkSEQoJZGlyZWN0b3J5GAIgASgIIoUBCg1EaXJlY3RvcnlQYWdlEiEKBWl0ZW1zGAEgAygLMhIubWVjYS52MS5GaWxlRW50cnkSEwoLbmV4dF9vZmZzZXQYAiABKAUSDAoEbW9yZRgDIAEoCBIMCgRwYXRoGAQgASgJEg4KBnBhcmVudBgFIAEoCRIQCghyZXZpc2lvbhgGIAEoCSKiAQoLRmlsZVByZXZpZXcSDAoEcGF0aBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBm9mZnNldBgDIAEoAxITCgtuZXh0X29mZnNldBgEIAEoAxIRCgl0cnVuY2F0ZWQYBSABKAgSEAoIcmV2aXNpb24YBiABKAkSEwoLdG90YWxfYnl0ZXMYByABKAMSGAoQc291cmNlX3RydW5jYXRlZBgIIAEoCCIfCg5GaWxlU2VsZWN0aW9ucxINCgVwYXRocxgBIAMoCSJDCgxJbWFnZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghzZXF1ZW5jZRgCIAEoAxINCgVpbmRleBgDIAEoBSJ4Cg1JbWFnZU1ldGFkYXRhEg0KBWluZGV4GAEgASgFEgwKBHBhdGgYAiABKAkSDAoEbWltZRgDIAEoCRINCgV3aWR0aBgEIAEoBRIOCgZoZWlnaHQYBSABKAUSDgoGZGlnZXN0GAYgASgJEg0KBWJ5dGVzGAcgASgDIpcBCgxEcmFmdFJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRINCgVhZ2VudBgCIAEoCRISCgpnZW5lcmF0aW9uGAMgASgEEg4KBm9mZnNldBgEIAEoAxINCgVsaW1pdBgFIAEoBRIQCgh0aGlua2luZxgGIAEoCBIVCghyZXZpc2lvbhgHIAEoA0gAiAEBQgsKCV9yZXZpc2lvbiKMAQoJRHJhZnRQYWdlEgwKBHRleHQYASABKAkSEgoKZ2VuZXJhdGlvbhgCIAEoBBIOCgZvZmZzZXQYAyABKAMSEwoLbmV4dF9vZmZzZXQYBCABKAMSEwoLdG90YWxfYnl0ZXMYBSABKAMSEQoJdHJ1bmNhdGVkGAYgASgIEhAKCHJldmlzaW9uGAcgASgDIkQKD1Rhc2tMaXN0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmN1cnNvchgCIAEoCRINCgVsaW1pdBgDIAEoBSKrAQoEVGFzaxIKCgJpZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg4KBnN0YXR1cxgDIAEoCRINCgVlcnJvchgEIAEoCRIMCgRjb2RlGAUgASgJEhMKC3BlcnNpc3RlbmNlGAYgASgJEg8KB291dGNvbWUYByABKAkSFwoPc2Vzc2lvbl9zdW1tYXJ5GAggASgJEhcKD2hpc3RvcnlfdGhyb3VnaBgJIAEoAyI9CghUYXNrUGFnZRIcCgVpdGVtcxgBIAMoCzINLm1lY2EudjEuVGFzaxITCgtuZXh0X2N1cnNvchgCIAEoCSJPCghQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCGVuZHBvaW50GAMgASgJEhcKD2Vudmlyb25tZW50X2tleRgEIAEoCSItCglQcm92aWRlcnMSIAoFaXRlbXMYASADKAsyES5tZWNhLnYxLlByb3ZpZGVyItkCCg5Nb2RlbENhbmRpZGF0ZRIKCgJpZBgBIAEoCRIWCg5jb250ZXh0X3dpbmRvdxgCIAEoBRIZChFpbWFnZV9pbnB1dF9zdGF0ZRgDIAEoCRIdChVpbWFnZV9pbnB1dF9zdXBwb3J0ZWQYBCABKAgSFAoMcmVhc29uaW5nX29uGAUgASgIEhUKDXJlYXNvbmluZ19vZmYYBiABKAgSGAoQcmVhc29uaW5nX2xldmVscxgHIAMoCRIOCgZub3RpY2UYCCABKAkSKAoIZXh0ZXJuYWwYCSABKAsyFi5tZWNhLnYxLkhvc3RSZWZlcmVuY2USHQoVaW5wdXRfdXNkX3Blcl9taWxsaW9uGAogASgJEh4KFm91dHB1dF91c2RfcGVyX21pbGxpb24YCyABKAkSFAoMY2F0YWxvZ19uYW1lGAwgASgJEhMKC3JlY29tbWVuZGVkGA0gASgIIkAKBk1vZGVscxImCgVpdGVtcxgBIAMoCzIXLm1lY2EudjEuTW9kZWxDYW5kaWRhdGUSDgoGbm90aWNlGAIgASgJItIDCgxDYXBhYmlsaXRpZXMSIgoEaG9zdBgbIAEoCzIULm1lY2EudjEuSG9zdFN1cHBvcnQSEwoLYXBpX3ZlcnNpb24YASABKAkSEAoIZmVhdHVyZXMYAiADKAkSEwoLaW1hZ2VfdHlwZXMYAyADKAkSEwoLaW1hZ2VfYnl0ZXMYBCABKAMSGQoRaW5wdXRfaW1hZ2VfYnl0ZXMYBSABKAMSFAoMaW5wdXRfaW1hZ2VzGAYgASgFEhMKC2NvbmN1cnJlbmN5GAcgASgDEhcKD3N0YXRlX3BhZ2Vfc2l6ZRgIIAEoBRIZChFkZXRhaWxfcGFnZV9ieXRlcxgJIAEoBRIQCghsYW5ndWFnZRgKIAEoCRIXCg9yZXF1ZXN0X3JlY29yZHMYCyABKAMSGAoQcmVxdWVzdF9jYXBhY2l0eRgMIAEoAxIUCgxlZGl0b3JfYnl0ZXMYDSABKAMSFAoMcHJvbXB0X2J5dGVzGA4gASgDEhUKDWNvbW1hbmRfYnl0ZXMYDyABKAMSFAoMaW1hZ2VfcGl4ZWxzGBAgASgDEh0KFXByZXZpZXdfZGVjb2RlX3BpeGVscxgRIAEoAxIWCg50aHVtYm5haWxfZWRnZRgSIAEoBSKRAQoKTW9kZWxRdWVyeRIoCghleHRlcm5hbBgGIAEoCzIWLm1lY2EudjEuSG9zdFJlZmVyZW5jZRISCgpzZXNzaW9uX2lkGAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEhAKCGVuZHBvaW50GAMgASgJEhIKCmNyZWRlbnRpYWwYBCABKAkSDQoFbW9kZWwYBSABKAkiJQoSQ29tbWFuZExpc3RSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAki9QEKDENvbW1hbmRTdGF0ZRIPCgd0YXNrX2lkGAEgASgJEg0KBWFnZW50GAIgASgJEgoKAmlkGAMgASgJEg8KB2NhbGxfaWQYBCABKAkSDwoHY29tbWFuZBgFIAEoCRIOCgZzdGF0dXMYBiABKAkSFgoJZXhpdF9jb2RlGAcgASgFSACIAQESFgoOZWxhcHNlZF9taWxsaXMYCCABKAMSHwoSbGFzdF9vdXRwdXRfbWlsbGlzGAkgASgDSAGIAQESEQoJdHJ1bmNhdGVkGAogASgIQgwKCl9leGl0X2NvZGVCFQoTX2xhc3Rfb3V0cHV0X21pbGxpcyI1Cg1Db21tYW5kU3RhdGVzEiQKBWl0ZW1zGAEgAygLMhUubWVjYS52MS5Db21tYW5kU3RhdGUiTwoJUmVzb3VyY2VzEhsKDnJlc2lkZW50X2J5dGVzGAEgASgESACIAQESEgoKZXJyb3JfY29kZRgCIAEoCUIRCg9fcmVzaWRlbnRfYnl0ZXNCQVo/Z2l0aHViLmNvbS9rZW9uaG8ta2ltL21lY2EvaW50ZXJuYWwvc2VydmVyYXBpL2dlbi9tZWNhdjE7bWVjYXYxYgZwcm90bzM", [file_meca_v1_host]);
 
 /**
  * @generated from message meca.v1.SessionTarget
@@ -976,6 +976,11 @@ export type Provider = Message<"meca.v1.Provider"> & {
    * @generated from field: string endpoint = 3;
    */
   endpoint: string;
+
+  /**
+   * @generated from field: string environment_key = 4;
+   */
+  environmentKey: string;
 };
 
 /**
@@ -996,6 +1001,11 @@ export type ProviderJson = {
    * @generated from field: string endpoint = 3;
    */
   endpoint?: string;
+
+  /**
+   * @generated from field: string environment_key = 4;
+   */
+  environmentKey?: string;
 };
 
 /**
@@ -1037,11 +1047,6 @@ export const ProvidersSchema: GenMessage<Providers, {jsonType: ProvidersJson}> =
  */
 export type ModelCandidate = Message<"meca.v1.ModelCandidate"> & {
   /**
-   * @generated from field: meca.v1.HostReference external = 9;
-   */
-  external?: HostReference | undefined;
-
-  /**
    * @generated from field: string id = 1;
    */
   id: string;
@@ -1080,17 +1085,39 @@ export type ModelCandidate = Message<"meca.v1.ModelCandidate"> & {
    * @generated from field: string notice = 8;
    */
   notice: string;
+
+  /**
+   * @generated from field: meca.v1.HostReference external = 9;
+   */
+  external?: HostReference | undefined;
+
+  /**
+   * Decimal USD per million tokens. An absent rate is unknown, not zero.
+   *
+   * @generated from field: string input_usd_per_million = 10;
+   */
+  inputUsdPerMillion: string;
+
+  /**
+   * @generated from field: string output_usd_per_million = 11;
+   */
+  outputUsdPerMillion: string;
+
+  /**
+   * @generated from field: string catalog_name = 12;
+   */
+  catalogName: string;
+
+  /**
+   * @generated from field: bool recommended = 13;
+   */
+  recommended: boolean;
 };
 
 /**
  * @generated from message meca.v1.ModelCandidate
  */
 export type ModelCandidateJson = {
-  /**
-   * @generated from field: meca.v1.HostReference external = 9;
-   */
-  external?: HostReferenceJson;
-
   /**
    * @generated from field: string id = 1;
    */
@@ -1130,6 +1157,33 @@ export type ModelCandidateJson = {
    * @generated from field: string notice = 8;
    */
   notice?: string;
+
+  /**
+   * @generated from field: meca.v1.HostReference external = 9;
+   */
+  external?: HostReferenceJson;
+
+  /**
+   * Decimal USD per million tokens. An absent rate is unknown, not zero.
+   *
+   * @generated from field: string input_usd_per_million = 10;
+   */
+  inputUsdPerMillion?: string;
+
+  /**
+   * @generated from field: string output_usd_per_million = 11;
+   */
+  outputUsdPerMillion?: string;
+
+  /**
+   * @generated from field: string catalog_name = 12;
+   */
+  catalogName?: string;
+
+  /**
+   * @generated from field: bool recommended = 13;
+   */
+  recommended?: boolean;
 };
 
 /**

@@ -75,7 +75,7 @@ func uiProvider(t *testing.T, home string) *httptest.Server {
 		}
 		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/models") {
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"data":[{"id":"fixture-model","max_model_len":32768},{"id":"selected-fixture-model","max_model_len":32768}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"fixture-model","name":"Unlisted Example","max_model_len":32768},{"id":"selected-fixture-model","max_model_len":32768,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0.00000025","completion":"0.000002"}}]}`)
 			return
 		}
 		if r.URL.Path == "/tokenize" {

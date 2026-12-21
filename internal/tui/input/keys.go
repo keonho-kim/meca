@@ -1,11 +1,21 @@
 // Purpose: Translate terminal editing keys into grapheme-aware editor operations.
 // Pattern: Input Adapter.
-// Usage: Session key handlers call EditKey for focused text editors.
+// Usage: Use EditKey for fields and EditMessageKey for chat drafts and queued messages.
 // Related: internal/tui/input/editor.go, internal/tui/session/keys.go.
 package input
 
 import "github.com/gdamore/tcell/v3"
 
+// EditMessageKey preserves the text after the cursor when clearing a draft.
+func EditMessageKey(editor *Editor, e *tcell.EventKey) {
+	if e.Key() == tcell.KeyCtrlU {
+		editor.replace(0, editor.Cursor, "")
+		return
+	}
+	EditKey(editor, e)
+}
+
+// EditKey handles field editing, including clearing the entire field with Ctrl+U.
 func EditKey(editor *Editor, e *tcell.EventKey) {
 	switch e.Key() {
 	case tcell.KeyRune:
@@ -25,7 +35,7 @@ func EditKey(editor *Editor, e *tcell.EventKey) {
 	case tcell.KeyCtrlW:
 		editor.DeleteWord()
 	case tcell.KeyCtrlU:
-		editor.replace(0, editor.Cursor, "")
+		editor.Set("")
 	case tcell.KeyCtrlK:
 		editor.replace(editor.Cursor, len(editor.runes), "")
 	case tcell.KeyTab:

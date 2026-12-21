@@ -75,6 +75,6 @@ func (a *app) composerKey(e *tcell.EventKey, focus focusKind) {
 		a.scroll(max(1, a.chatHeight(w, a.bodyHeight(h))), w, a.chatHeight(w, a.bodyHeight(h)))
 		return
 	}
-	input.EditKey(&a.compose.editor, e)
+	input.EditMessageKey(&a.compose.editor, e)
 	a.refreshHints()
 }

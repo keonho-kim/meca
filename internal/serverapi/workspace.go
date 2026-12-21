@@ -63,7 +63,7 @@ func (a *API) workspaceCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, er
 	case *v1.Command_Providers:
 		providers := &v1.Providers{}
 		for _, p := range connection.Providers() {
-			providers.Items = append(providers.Items, &v1.Provider{Id: string(p.Kind), Name: p.Label, Endpoint: p.Endpoint})
+			providers.Items = append(providers.Items, &v1.Provider{Id: string(p.Kind), Name: p.Label, Endpoint: p.Endpoint, EnvironmentKey: p.EnvironmentKey()})
 		}
 		reply.Result = &v1.Reply_Providers{Providers: providers}
 	case *v1.Command_DiscoverModels:
@@ -84,7 +84,14 @@ func (a *API) workspaceCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, er
 					}
 				}
 			}
-			models.Items = append(models.Items, &v1.ModelCandidate{External: ref, Id: m.ID, ContextWindow: int32(m.ContextWindow), ImageInputState: m.ImageInput.State, ImageInputSupported: m.ImageInput.Supported(), ReasoningOn: options.On, ReasoningOff: options.Off, ReasoningLevels: options.Levels, Notice: m.Notice})
+			candidate := &v1.ModelCandidate{External: ref, Id: m.ID, ContextWindow: int32(m.ContextWindow), ImageInputState: m.ImageInput.State, ImageInputSupported: m.ImageInput.Supported(), ReasoningOn: options.On, ReasoningOff: options.Off, ReasoningLevels: options.Levels, Notice: m.Notice}
+			if m.Listing != nil {
+				candidate.CatalogName = m.Listing.Name
+				candidate.Recommended = m.Listing.Recommended
+				candidate.InputUsdPerMillion = m.Listing.Input
+				candidate.OutputUsdPerMillion = m.Listing.Output
+			}
+			models.Items = append(models.Items, candidate)
 		}
 		reply.Result = &v1.Reply_Models{Models: models}
 	case *v1.Command_Directory:

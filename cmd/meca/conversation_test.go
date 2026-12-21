@@ -19,6 +19,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/vt"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config"
 
 	"github.com/keonho-kim/meca/internal/provider/connection"
@@ -83,9 +84,13 @@ func TestNewConversationReleasesLeaseAndRetainsGlobalModel(t *testing.T) {
 			action tuisession.Action
 			err    error
 		}
+		var initial *work.Mode
+		if command == "!new" {
+			initial = new(work.Team)
+		}
 		finished := make(chan result, 1)
 		go func() {
-			action, err := runConversation(ctx, screen, cfg, home, state, store, nil)
+			action, err := runConversation(ctx, screen, cfg, home, state, store, nil, initial)
 			finished <- result{action, err}
 		}()
 		ticker := time.NewTicker(10 * time.Millisecond)
@@ -125,6 +130,10 @@ func TestNewConversationReleasesLeaseAndRetainsGlobalModel(t *testing.T) {
 		lease, err := reopened.LeaseSession()
 		if err != nil {
 			t.Fatal(err)
+		}
+		saved, err := reopened.ExecutionMode(ctx)
+		if err != nil || (initial != nil && saved != *initial) || (initial == nil && saved != work.Single) {
+			t.Fatalf("saved conversation mode: %v, %v", saved, err)
 		}
 		messages, err := reopened.ContextMessages(ctx, id, 0, 16*1024*1024, true, nil)
 		if err != nil {

@@ -59,6 +59,12 @@ Read the session ID from `state.session.id`. If no model is available, use `setM
 
 Set `workspaceId` for another workspace. The optional `id` correlates a reply with a command. Inspect `reply.error` as well as the transport status. A capacity error returns HTTP 429.
 
+### Model discovery
+
+`providers.items[].environmentKey` names the available server environment variable for a provider’s default endpoint. The key value stays on the server. Omit `credential` to reuse a saved key or allow [environment lookup](configuration.md#provider-api-keys).
+
+For OpenRouter, `discoverModels` without a model ID returns the catalog in weekly popularity order. Show rows marked `recommended` for an empty query. Search all rows by `id` and `catalogName` as the user types. See [OpenRouter suggestions](configuration.md#openrouter-suggestions). Model candidates can include `inputUsdPerMillion` and `outputUsdPerMillion` as decimal strings. Treat a missing field as unknown. Keep the returned ID separate from display prices.
+
 ### Encodings
 
 The command endpoint accepts `application/json` and `application/protobuf`. Send `Accept: application/protobuf` for a binary `Reply`. JSON is the default response. A client can negotiate these independently. The WebUI posts JSON commands and requests binary replies. Its cookie-authenticated `/v1/ui/events` socket carries binary `ObserverBatch` frames with a subscription ID and notifications, a file change or an error. An empty batch is a heartbeat. Subscription controls and acknowledgements use text frames.

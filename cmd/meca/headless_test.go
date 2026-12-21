@@ -111,7 +111,7 @@ func TestHeadlessExecutable(t *testing.T) {
 	if err := config.Save(state, cfg); err != nil {
 		t.Fatal(err)
 	}
-	run := exec.CommandContext(ctx, binary, project, "--mode", "json", "Create README.md")
+	run := exec.CommandContext(ctx, binary, project, "-p", "--mode", "single", "--format", "json", "Create README.md")
 	run.Env = append(os.Environ(), "HOME="+home)
 	body, err := run.CombinedOutput()
 	if err != nil {

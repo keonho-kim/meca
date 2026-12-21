@@ -6,7 +6,7 @@ Use `!model` to connect a provider. Use [`!config`](usage.md#session-information
 
 The WebUI model form saves the global default. A conversation with its own model keeps that selection. API clients can target either `defaultModel` or a `sessionId` in [`setModel`](server.md#common-commands).
 
-Enter a base URL without a generation path. Supply an API key if the provider requires one, then select the model by its serving ID. For local models, start the provider first and confirm the loaded context size.
+Enter a base URL without a generation path. Choose a model by its serving ID. For authenticated providers, supply a key or use an [environment variable](#provider-api-keys). For local models, start the provider first and confirm the loaded context size.
 
 | Provider | ID | Default base URL | Generation API |
 | --- | --- | --- | --- |
@@ -22,6 +22,27 @@ Enter a base URL without a generation path. Supply an API key if the provider re
 | Gemini | `gemini` | `https://generativelanguage.googleapis.com/v1beta` | GenerateContent |
 
 Search **Model ID** with parts of the ID in any order, such as `deepseek flash 1214`. In the terminal, press Right on **Model ID**, clear an existing value with Ctrl+U, then use Up and Down to highlight a match and Tab to select it. In the WebUI, clear the current selection and type into the field.
+
+### Provider API keys
+
+Leave **API Key** blank to reuse the encrypted key for this connection or, if none is saved, the first nonempty variable below. A manually entered key takes priority. Automatic detection applies only to the provider’s default endpoint.
+
+| Provider | Environment variables in priority order |
+| --- | --- |
+| OpenAI | `OPENAI_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+| Gemini | `GEMINI_API_KEY`, `GOOGLE_API_KEY` |
+| Claude | `ANTHROPIC_API_KEY`, `CLAUDE_API_KEY` |
+
+Set variables before starting MECA. In the WebUI they come from the server process. Restart that process to pick up changes. The form shows the variable name and leaves the password field empty. MECA masks the selected secret, keeps it out of saved model settings and excludes these variables from agent shell commands. A shell still has the host account’s [file access](codemode.md#execution-boundaries).
+
+### OpenRouter suggestions
+
+With an empty search, the terminal and WebUI show up to 30 models in [OpenRouter’s weekly token usage order](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties). Recommendations require text and image input, text-only output and tool calling.
+
+Type part of a model ID or display name to search the full returned catalog, including models outside those requirements. Search is local and case-insensitive. Clear the query to restore the weekly list. A search result may lack image input or tool calling, which can limit its use in MECA.
+
+Rates are input and output prices in USD per million tokens from the [model catalog](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties). `$0` means zero and `—` means unavailable or variable. Routing, caching and other charges can affect the [reported cost](usage.md#reading-the-counters).
 
 ### Routing and reasoning
 

@@ -29,9 +29,24 @@ message DraftPage { string text = 1; uint64 generation = 2; int64 offset = 3; in
 message TaskListRequest { string session_id = 1; string cursor = 2; int32 limit = 3; }
 message Task { string id = 1; string session_id = 2; string status = 3; string error = 4; string code = 5; string persistence = 6; string outcome = 7; string session_summary = 8; int64 history_through = 9; }
 message TaskPage { repeated Task items = 1; string next_cursor = 2; }
-message Provider { string id = 1; string name = 2; string endpoint = 3; }
+message Provider { string id = 1; string name = 2; string endpoint = 3; string environment_key = 4; }
 message Providers { repeated Provider items = 1; }
-message ModelCandidate { HostReference external = 9; string id = 1; int32 context_window = 2; string image_input_state = 3; bool image_input_supported = 4; bool reasoning_on = 5; bool reasoning_off = 6; repeated string reasoning_levels = 7; string notice = 8; }
+message ModelCandidate {
+  string id = 1;
+  int32 context_window = 2;
+  string image_input_state = 3;
+  bool image_input_supported = 4;
+  bool reasoning_on = 5;
+  bool reasoning_off = 6;
+  repeated string reasoning_levels = 7;
+  string notice = 8;
+  HostReference external = 9;
+  // Decimal USD per million tokens. An absent rate is unknown, not zero.
+  string input_usd_per_million = 10;
+  string output_usd_per_million = 11;
+  string catalog_name = 12;
+  bool recommended = 13;
+}
 message Models { repeated ModelCandidate items = 1; string notice = 2; }
 message Capabilities {
   HostSupport host = 27;

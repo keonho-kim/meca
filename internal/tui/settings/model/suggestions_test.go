@@ -11,22 +11,23 @@ import (
 
 func TestSuggestionsLiteralThenAbbreviation(t *testing.T) {
 	models := []string{"vendor/Qwen-3.8-27B", "other/q38", "Gemma-4"}
-	if got := suggestions(models, "27b QWEN"); !slices.Equal(got, models[:1]) {
+	f := Form{Models: models}
+	if got := f.suggestions("27b QWEN"); !slices.Equal(got, models[:1]) {
 		t.Fatal(got)
 	}
-	if got := suggestions(models, "Q38"); !slices.Equal(got, []string{"other/q38"}) {
+	if got := f.suggestions("Q38"); !slices.Equal(got, []string{"other/q38"}) {
 		t.Fatal(got)
 	}
-	if got := suggestions(models[:1], "Q38"); !slices.Equal(got, models[:1]) {
+	if got := (&Form{Models: models[:1]}).suggestions("Q38"); !slices.Equal(got, models[:1]) {
 		t.Fatal(got)
 	}
-	if got := suggestions(models, "gmm4"); !slices.Equal(got, []string{"Gemma-4"}) {
+	if got := f.suggestions("gmm4"); !slices.Equal(got, []string{"Gemma-4"}) {
 		t.Fatal(got)
 	}
-	if got := suggestions(models, ""); !slices.Equal(got, models) {
+	if got := f.suggestions(""); !slices.Equal(got, models) {
 		t.Fatal(got)
 	}
-	if got := suggestions(models, "8qw"); len(got) != 0 {
+	if got := f.suggestions("8qw"); len(got) != 0 {
 		t.Fatal(got)
 	}
 }

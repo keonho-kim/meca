@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestModelHintsConnection(t *testing.T) {
 					fmt.Fprint(w, `{"data":[]}`)
 					return
 				}
-				fmt.Fprint(w, `{"data":[{"id":"alpha"},{"id":"new-model"}]}`)
+				fmt.Fprint(w, `{"data":[{"id":"alpha","name":"Hidden Visionless"},{"id":"new-model","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0.00000025","completion":"0.000002"}}]}`)
 			}))
 			defer server.Close()
 			a := fixture(t)
@@ -65,6 +66,19 @@ func TestModelHintsConnection(t *testing.T) {
 			if a.page != "model" || !f.Editing || posts.Load() != 0 {
 				t.Fatal("catalog changed screens or generated a response")
 			}
+			if mode == "candidate" {
+				if len(f.Hints) != 1 || f.Hints[0] != "new-model" {
+					t.Fatal("unexpected initial recommendations", f.Hints)
+				}
+				a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "visionLESS hidden", 0))
+				if len(f.Hints) != 1 || f.Hints[0] != "alpha" {
+					t.Fatal("did not find a model outside recommendations", f.Hints)
+				}
+				a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+				if len(f.Hints) != 1 || f.Hints[0] != "new-model" {
+					t.Fatal("clearing search did not restore recommendations", f.Hints)
+				}
+			}
 			expected := "new-model"
 			if mode != "candidate" {
 				expected = "custom/model"
@@ -75,6 +89,10 @@ func TestModelHintsConnection(t *testing.T) {
 			}
 			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, query, 0))
 			if mode == "candidate" {
+				a.render()
+				if !strings.Contains(modelScreen(a), "$0.25 / $2") {
+					t.Fatal("missing catalog prices")
+				}
 				a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
 			}
 			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
@@ -97,7 +115,7 @@ func TestModelHintsRefreshOnReentry(t *testing.T) {
 			t.Error("catalog lookup generated a model response")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"data":[{"id":"model-%d"}]}`, calls.Add(1))
+		fmt.Fprintf(w, `{"data":[{"id":"model-%d","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"]}]}`, calls.Add(1))
 	}))
 	defer server.Close()
 	a := fixture(t)

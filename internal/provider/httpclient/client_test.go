@@ -69,7 +69,7 @@ func TestListModelsProviderContracts(t *testing.T) {
 		{modelconn.LiteLLM, "/v1/models", `{"data":[{"id":"z-model"},{"id":"a-model"}]}`},
 		{modelconn.SGLang, "/v1/models", `{"data":[{"id":"z-model"},{"id":"a-model"}]}`},
 		{modelconn.LMStudio, "/api/v1/models", `{"models":[{"type":"llm","key":"z-model"},{"type":"embedding","key":"embedding"},{"type":"llm","key":"a-model"}]}`},
-		{modelconn.OpenRouter, "/api/v1/models", `{"data":[{"id":"z-model"},{"id":"a-model"}]}`},
+		{modelconn.OpenRouter, "/api/v1/models", `{"data":[{"id":"a-model","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"]},{"id":"z-model","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"]}]}`},
 		{modelconn.OpenAI, "/v1/models", `{"data":[{"id":"z-model"},{"id":"a-model"}]}`},
 		{modelconn.Claude, "/v1/models", `{"data":[{"id":"z-model"},{"id":"a-model"}]}`},
 		{modelconn.Gemini, "/v1beta/models", `{"models":[{"name":"models/z-model","supportedGenerationMethods":["generateContent"]},{"name":"models/a-model","supportedGenerationMethods":["generateContent"]}]}`},

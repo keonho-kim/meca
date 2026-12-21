@@ -41,3 +41,19 @@ func TestCommandSearchPipeline(t *testing.T) {
 		t.Fatalf("unexpected shell output: %+v", output)
 	}
 }
+
+func TestShellDoesNotInheritProviderKeys(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "fixture-key")
+	t.Setenv("CLAUDE_API_KEY", "other-fixture")
+	t.Setenv("MECA_TEST_ENV", "kept")
+	executor, _ := testExecutor(t)
+	op, err := executor.Prepare(t.Context(), policy.System, call("execute_command", `{"command":"test -z \"$OPENAI_API_KEY$CLAUDE_API_KEY\" && test \"$MECA_TEST_ENV\" = kept && printf isolated"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := op.Execute(t.Context())
+	var output struct{ Stdout string }
+	if err != nil || result.Failed || json.Unmarshal(result.Content, &output) != nil || output.Stdout != "isolated" {
+		t.Fatal("unexpected shell credential inheritance", err)
+	}
+}

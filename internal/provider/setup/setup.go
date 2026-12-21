@@ -6,6 +6,7 @@ package setup
 
 import (
 	"context"
+	"os"
 	"strings"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -16,6 +17,7 @@ import (
 )
 
 type Credentials interface {
+	Remember(string) error
 	Get(context.Context, string, string) (string, error)
 }
 
@@ -34,15 +36,9 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 	if err := ctx.Err(); err != nil {
 		return prepared, err
 	}
-	key = strings.Trim(key, " \t")
-	if key == "" && connectionValue.CredentialRef != "" {
-		if credentials == nil {
-			return prepared, faults.Errorf(diagcatalog.SetupCredentialStoreIsRequiredForSavedConnection)
-		}
-		key, err = credentials.Get(ctx, connectionValue.CredentialRef, connectionValue.CredentialScope())
-		if err != nil {
-			return prepared, err
-		}
+	key, err = resolveCredential(ctx, connectionValue, key, credentials)
+	if err != nil {
+		return prepared, err
 	}
 	client, err := httpclient.NewClient(connectionValue, key)
 	if err != nil {
@@ -102,4 +98,29 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 	}
 	prepared.Client, prepared.Selection = client, &selected
 	return prepared, nil
+}
+
+// Environment keys are used only by the connection. Commit receives the form value separately.
+func resolveCredential(ctx context.Context, c connection.Connection, key string, credentials Credentials) (string, error) {
+	if key = strings.Trim(key, " \t"); key != "" {
+		return key, nil
+	}
+	if c.CredentialRef != "" {
+		if credentials == nil {
+			return "", faults.Errorf(diagcatalog.SetupCredentialStoreIsRequiredForSavedConnection)
+		}
+		return credentials.Get(ctx, c.CredentialRef, c.CredentialScope())
+	}
+	name := c.EnvironmentKey()
+	if name == "" {
+		return "", nil
+	}
+	if credentials == nil {
+		return "", faults.Errorf(diagcatalog.SetupCredentialStoreIsRequiredForSavedConnection)
+	}
+	key = strings.Trim(os.Getenv(name), " \t")
+	if err := credentials.Remember(key); err != nil {
+		return "", err
+	}
+	return key, nil
 }

@@ -41,7 +41,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 			return append(keys, view.Shortcut{Key: "Esc/←", Label: "Back"}, view.Shortcut{Key: "↑/↓", Label: "Scroll"}, view.Shortcut{Key: "PgUp/PgDn", Label: "Page"}, view.Shortcut{Key: "Home/End", Label: "Start/end"})
 		}
 		if a.mcp.editing {
-			return append(keys, view.Shortcut{Key: "Enter", Label: "Apply"}, view.Shortcut{Key: "Esc", Label: "Cancel"}, view.Shortcut{Key: "Ctrl+U", Label: "Clear before cursor"})
+			return append(keys, view.Shortcut{Key: "Enter", Label: "Apply"}, view.Shortcut{Key: "Esc", Label: "Cancel"}, view.Shortcut{Key: "Ctrl+U", Label: "Clear field"})
 		}
 		return append(keys, view.Shortcut{Key: "↑/↓", Label: "Select"}, view.Shortcut{Key: "Enter/→", Label: "Open"}, view.Shortcut{Key: "Esc/←", Label: "Back"}, view.Shortcut{Key: "PgUp/PgDn", Label: "Page"}, view.Shortcut{Key: "Home/End", Label: "Start/end"})
 	}

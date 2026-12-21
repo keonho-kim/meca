@@ -7,6 +7,7 @@ package view
 import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/rivo/uniseg"
 )
 
 const MaxCandidateRows = 7
@@ -16,6 +17,8 @@ type Candidates struct {
 	Open     bool
 	Labels   []string
 	Selected int
+	Redact   func(string) string
+	Detail   func(string) string
 }
 
 func candidates(screen tcell.Screen, display Candidates, y, width, height int) {
@@ -36,7 +39,19 @@ func candidatesAt(screen tcell.Screen, display Candidates, x, y, width, height i
 	}
 	start := max(0, display.Selected-count+1)
 	for i := start; i < min(len(display.Labels), start+count); i++ {
-		Text(screen, x, y, width, display.Labels[i], SelectionStyle(i == display.Selected))
+		label, available, style := display.Labels[i], width, SelectionStyle(i == display.Selected)
+		if display.Detail != nil {
+			detail := display.Detail(label)
+			size := uniseg.StringWidth(detail)
+			if size > 0 && width >= size+8 {
+				available -= size + 1
+				Text(screen, x+width-size, y, size, detail, style)
+			}
+		}
+		if display.Redact != nil {
+			label = display.Redact(label)
+		}
+		Text(screen, x, y, available, label, style)
 		y++
 	}
 	return max(0, min(len(display.Labels)-start, count))

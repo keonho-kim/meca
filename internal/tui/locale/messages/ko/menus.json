@@ -23,6 +23,8 @@
   "Clear field": {"other": "전체 지우기"},
   "Finish editing": {"other": "편집 마침"},
   "Next setting": {"other": "다음 항목"},
+  "Environment": {"other": "환경변수"},
+  "Input / Output · USD per 1M tokens": {"other": "입력 / 출력 · 100만 토큰당 USD"},
   "Saved encrypted": {"other": "암호화하여 저장됨"},
   "Enter a model ID before saving": {"other": "저장할 모델 ID를 입력하세요"},
   "Save these settings before running diagnostics": {"other": "설정을 저장한 뒤 연결을 진단하세요"},

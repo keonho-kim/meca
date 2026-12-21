@@ -14,15 +14,23 @@ type Capabilities struct {
 	Streaming bool `json:"streaming"`
 }
 
+// ModelListing supplies transient picker metadata and USD rates per million tokens.
+type ModelListing struct {
+	Name          string
+	Recommended   bool
+	Input, Output string
+}
+
 type ModelInfo struct {
-	ThoughtSummary *bool      `json:"thought_summary,omitempty"`
-	ImageInput     ImageInput `json:"image_input,omitempty"`
-	Notice         string     `json:"notice,omitempty"`
-	Reasoning      *Reasoning `json:"reasoning,omitempty"`
-	ID             string     `json:"id"`
-	ContextWindow  int        `json:"context_window"`
-	MaxInput       int        `json:"max_input"`
-	MaxOutput      int        `json:"max_output"`
+	Listing        *ModelListing `json:"-"`
+	ThoughtSummary *bool         `json:"thought_summary,omitempty"`
+	ImageInput     ImageInput    `json:"image_input,omitempty"`
+	Notice         string        `json:"notice,omitempty"`
+	Reasoning      *Reasoning    `json:"reasoning,omitempty"`
+	ID             string        `json:"id"`
+	ContextWindow  int           `json:"context_window"`
+	MaxInput       int           `json:"max_input"`
+	MaxOutput      int           `json:"max_output"`
 }
 
 type Selection struct {

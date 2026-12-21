@@ -1,34 +1,28 @@
 # MECA — The Coding Agent
 
-Swarm assignments can share results while work is still in progress. For example, an agent building an API can send the response format to a teammate so client work can start before the endpoint is finished.
+**Update CLI scripts before upgrading.** Replace `--mode json` with `--format json` for JSON Lines output. For plain text, use `-p`, `--print` or `--format text`. The `--mode` flag now selects how agents work.
+
+## Run a prompt from the command line
+
+```sh
+meca -p "Explain this project"
+meca -p --mode team "Review this change"
+meca --mode swarm --format json "Implement the API and the client"
+```
+
+- `-p` runs one request and prints the final answer. `--format json` streams ordered events. Both run without opening the terminal interface.
+- `--mode single`, `--mode team` and `--mode swarm` set the mode for the selected conversation. Omit the flag to keep its saved mode. Using `--mode` alone opens the terminal in that mode.
+
+## Connect a model
+
+- Leave the API key field empty to use a saved key or a [provider environment variable](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#provider-api-keys) for OpenAI, OpenRouter, Gemini or Claude. Automatic detection applies only to default provider endpoints. The WebUI uses the server’s environment. MECA shows the variable name and excludes provider keys from agent shell commands.
+- OpenRouter shows up to 30 models ranked by weekly token usage, with input and output prices per million tokens. Recommendations support text and image input, text output and tool calling.
+- Search by model name or ID to find models across the full catalog, including those outside the recommendations. Clear the search to return to the weekly list.
+
+## Terminal editing
+
+Ctrl+U clears the focused field in settings, searches, MCP prompts and conversation titles. In a chat draft or queued message, it deletes only the text before the cursor.
 
 ## Installation and upgrade
 
-**Existing installations need a one-time manual upgrade.** Older updaters pass a shell option that the new installer no longer accepts. Stop MECA, back up `~/.meca` and [verify and extract the archive](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) for your platform. From the extracted directory, run
-
-```sh
-./meca install --migrate-sessions
-```
-
-This migrates supported conversations and refreshes bundled prompts and skills. Use `meca upgrade` for subsequent updates.
-
-**New installations** use `./meca install`. The installer returns to your current shell. If PATH changed, open a new terminal or run `~/.local/bin/meca` directly. All three releases include the terminal, WebUI, CLI and API for macOS ARM64 or Linux ARM64/AMD64.
-
-## Team and Swarm
-
-- **Team** peers can share command results and coordinate handoffs. MECA reserves individual file changes automatically. Peers keep independent contexts and can investigate different solutions to the same problem.
-- **Swarm** shows the latest activity for each assignment on the [live board](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#swarm-board). Follow who sent a finding, who received it and which work is waiting. Press F2 in the terminal to inspect the board.
-- **Steering** lets the parent redirect an assignment or contact specific participants. A child can request a decision when blocked. Routine progress updates the board while the parent waits for results.
-- **Handoffs** can resume an existing session or start a new one with the previous findings. The parent can switch a follow-up from Single to Team this way.
-
-## Working with large results
-
-- [History](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#reusing-tool-results) can recover earlier results by reference or find them by author and title. Saved file reads remain private to the reader.
-- MECA can shorten automatic previews of successful commands with the bundled RTK OSS filter. The recorded output remains available without running the command again. Lossless JSON compaction is available across models.
-- Agents can search [skills and references](https://github.com/keonho-kim/meca/blob/main/docs/skills.md) throughout a request. Loaded instructions remain active through context compaction.
-
-## Custom scripts and integrations
-
-- [Code Mode](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#calling-tools) checks TypeScript 7 and runs it locally in Cloudflare workerd. Allow write and execute access under `~/.meca/runtime/`. No separate JavaScript installation is required.
-- Tool calls return `{ status, value }`. Read text from `value.text` and lists from `value.entries`. Use `tools.history` to list or read results. For [Swarm delegation](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#swarm-delegation), use `team: true` for Team or omit it for a new Single assignment.
-- [Server clients](https://github.com/keonho-kim/meca/blob/main/docs/server.md) can use JSON or binary Protobuf. Swarm updates can contain multiple assignments. Apply every row in slot order. [External hosts](https://github.com/keonho-kim/meca/blob/main/docs/host.md) can register typed model descriptors.
+Run `meca upgrade` to update from the previous release. For a new installation, [verify and extract the archive](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) for macOS ARM64, Linux ARM64 or Linux AMD64 and run `./meca install`. If your older updater still passes `--no-shell`, back up `~/.meca` and run `./meca install --migrate-sessions` from the extracted archive.

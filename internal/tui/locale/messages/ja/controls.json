@@ -26,7 +26,6 @@
   "Newline": {"other": "改行"},
   "Insert": {"other": "挿入"},
   "Commands": {"other": "コマンド"},
-  "Clear before cursor": {"other": "カーソル前を消去"},
   "Input": {"other": "入力"},
   "Browse": {"other": "閲覧"},
   "Back": {"other": "戻る"},

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/redaction"
 )
 
 func TestPreparationMetadataReadsCatalogOnce(t *testing.T) {
@@ -40,6 +41,50 @@ func TestPreparationMetadataReadsCatalogOnce(t *testing.T) {
 		}
 		if prepared.Selection.Details.ContextWindow != 32768 || prepared.Selection.Identity.Unavailable {
 			t.Fatal("metadata projection lost")
+		}
+	}
+}
+
+type testCredentials struct{ redaction.Registry }
+
+func (*testCredentials) Get(context.Context, string, string) (string, error) { return "saved-key", nil }
+
+func TestProviderEnvironment(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("GOOGLE_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "")
+	for _, tc := range []struct {
+		kind connection.ProviderKind
+		name string
+	}{
+		{connection.OpenAI, "OPENAI_API_KEY"}, {connection.OpenRouter, "OPENROUTER_API_KEY"},
+		{connection.Claude, "CLAUDE_API_KEY"}, {connection.Claude, "ANTHROPIC_API_KEY"},
+		{connection.Gemini, "GOOGLE_API_KEY"}, {connection.Gemini, "GEMINI_API_KEY"},
+	} {
+		key := "test-" + tc.name
+		t.Setenv(tc.name, key)
+		vault := new(testCredentials)
+		c, err := connection.New(tc.kind, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := resolveCredential(t.Context(), c, "", vault)
+		if err != nil || got != key || vault.Redact(key) == key || c.EnvironmentKey() != tc.name {
+			t.Fatalf("%s: missing or unprotected provider key", tc.kind)
+		}
+		other, err := connection.New(tc.kind, "https://example.invalid/v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err = resolveCredential(t.Context(), other, "", vault); err != nil || got != "" {
+			t.Fatal("provider key available to a custom endpoint")
+		}
+		c.CredentialRef = "saved"
+		if got, err = resolveCredential(t.Context(), c, "", vault); err != nil || got != "saved-key" {
+			t.Fatal("environment replaced stored credential")
+		}
+		if got, err = resolveCredential(t.Context(), c, "entered", vault); err != nil || got != "entered" {
+			t.Fatal("explicit key did not take precedence")
 		}
 	}
 }

@@ -26,7 +26,6 @@
   "Newline": {"other": "줄바꿈"},
   "Insert": {"other": "삽입"},
   "Commands": {"other": "명령"},
-  "Clear before cursor": {"other": "앞부분 지우기"},
   "Input": {"other": "입력"},
   "Browse": {"other": "탐색"},
   "Back": {"other": "복귀"},

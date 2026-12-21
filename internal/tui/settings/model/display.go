@@ -24,8 +24,12 @@ func (f *Form) Display(w, contextLength int, language locale.Language, redact fu
 	}
 	key := strings.Repeat("*", utf8.RuneCountInString(f.Credential.String()))
 	c, _ := f.Connection()
-	if key == "" && c.CredentialRef != "" {
-		key = language.Text("Saved encrypted")
+	if key == "" {
+		if c.CredentialRef != "" {
+			key = language.Text("Saved encrypted")
+		} else if name := c.EnvironmentKey(); name != "" {
+			key = language.Text("Environment") + " · " + name
+		}
 	}
 	thinking := []string{}
 	selectedThinking := -1
@@ -89,10 +93,14 @@ func (f *Form) Display(w, contextLength int, language locale.Language, redact fu
 		display.Field = &window
 	}
 	if f.Editing && f.Row == Name && len(f.Hints) > 0 {
-		display.Candidates = view.Candidates{Language: language, Open: true, Labels: append([]string(nil), f.Hints...), Selected: f.Hint}
-		for i, name := range display.Candidates.Labels {
-			display.Candidates.Labels[i] = redact(name)
+		display.Candidates = view.Candidates{Language: language, Open: true, Labels: f.Hints, Selected: f.Hint, Redact: redact}
+		if f.Candidates != nil {
+			display.Candidates.Detail = func(id string) string { return rates(f.Candidates[id].Listing) }
+			display.Subject = language.Text("Input / Output · USD per 1M tokens")
+			display.Annotation = ""
 		}
+	} else if price := f.Candidates[f.Name.String()].Listing; price != nil {
+		display.Annotation = rates(price) + " · " + language.Text("Input / Output · USD per 1M tokens")
 	}
 	if f.Details {
 		lines := viewport.Wrap(strings.Join(identityLines(f.Selection(), contextLength, redact, language), "\n"), w)
@@ -100,4 +108,17 @@ func (f *Form) Display(w, contextLength int, language locale.Language, redact fu
 		display.Details = lines[f.DetailsOffset:]
 	}
 	return display
+}
+
+func rates(price *connection.ModelListing) string {
+	if price == nil {
+		return ""
+	}
+	usd := func(amount string) string {
+		if amount == "" {
+			return "—"
+		}
+		return "$" + amount
+	}
+	return usd(price.Input) + " / " + usd(price.Output)
 }

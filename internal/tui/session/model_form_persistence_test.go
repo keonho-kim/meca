@@ -47,7 +47,7 @@ func TestModelFormConfirmedGlobalSettingsSurviveReconnect(t *testing.T) {
 		if r.URL.Path != "/api/v1/models" || r.Header.Get("Authorization") != "Bearer "+secret {
 			t.Error("wrong metadata route or credential")
 		}
-		fmt.Fprint(w, `{"data":[{"id":"alias","reasoning":{"supported_efforts":["low","high"],"default_effort":"low","default_enabled":false}}]}`)
+		fmt.Fprint(w, `{"data":[{"id":"alias","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"reasoning":{"supported_efforts":["low","high"],"default_effort":"low","default_enabled":false}}]}`)
 	}))
 	defer server.Close()
 	a.openModel()

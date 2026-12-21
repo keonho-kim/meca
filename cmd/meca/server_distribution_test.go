@@ -37,7 +37,7 @@ func TestServerDistributionExecutable(t *testing.T) {
 			t.Fatal("server advertises unavailable command:", unavailable)
 		}
 	}
-	for _, args := range [][]string{nil, {"resume"}, {"--print", "hello"}, {"--mode", "json", "hello"}, {"--export", "--session", "example"}, {"--diagnose"}, {"--server", "--ui"}, {"--server", "--ui=false"}} {
+	for _, args := range [][]string{nil, {"resume"}, {"--print", "hello"}, {"--format", "json", "hello"}, {"--export", "--session", "example"}, {"--diagnose"}, {"--server", "--ui"}, {"--server", "--ui=false"}} {
 		if output, err := run(args...); err == nil || !strings.Contains(output, "distribution") {
 			t.Fatalf("unsupported invocation %v: %s %v", args, output, err)
 		}

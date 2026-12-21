@@ -70,7 +70,7 @@ func (a *app) finishModelFormSetup(n notice) {
 		return
 	}
 	if n.Models != nil {
-		f.Models = n.Models
+		f.Models, f.Candidates = n.Models, n.ModelCatalog
 		f.RefreshHints()
 		if f.Saving {
 			a.saveModelForm()

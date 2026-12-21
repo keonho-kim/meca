@@ -15,6 +15,7 @@ import (
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/tui/browser/controller"
+	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
 type notice struct {
@@ -50,6 +51,7 @@ type notice struct {
 	Err             error
 	Client          *httpclient.Client
 	Models          []string
+	ModelCatalog    map[string]modelsettings.Candidate
 	Selection       *modelconn.Selection
 }
 

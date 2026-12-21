@@ -19,14 +19,27 @@ import (
 
 func TestOpenRouterModelMetadata(t *testing.T) {
 	c := mockClient(t, connection.OpenRouter, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/models" || r.Header.Get("Authorization") != "Bearer test-secret" {
+		if r.URL.Path != "/api/v1/models" || r.URL.Query().Get("sort") != "top-weekly" || r.Header.Get("Authorization") != "Bearer test-secret" {
 			t.Errorf("unexpected metadata request: %s", r.URL.Path)
 		}
-		fmt.Fprint(w, `{"data":[{"id":"publisher/model","canonical_slug":"publisher/model-202610","name":"Publisher: Model","context_length":131072,"top_provider":{"context_length":65536,"max_completion_tokens":4096},"reasoning":{"supported_efforts":["high","low"],"default_effort":"low","mandatory":false}}]}`)
+		fmt.Fprint(w, `{"data":[
+ {"id":"unknown"},
+ {"id":"text-only","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"]},
+ {"id":"no-tools","architecture":{"input_modalities":["image","text"],"output_modalities":["text"]}},
+ {"id":"image-generator","architecture":{"input_modalities":["image","text"],"output_modalities":["image","text"]},"supported_parameters":["tools"]},
+ {"id":"publisher/model","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0.00000025","completion":"0.000002"},"canonical_slug":"publisher/model-202610","name":"Publisher: Model","context_length":131072,"top_provider":{"context_length":65536,"max_completion_tokens":4096},"reasoning":{"supported_efforts":["high","low"],"default_effort":"low","mandatory":false}}]}`)
 	})
 	models, err := catalogFor(c).ListModels(context.Background())
-	if err != nil || len(models) != 1 || models[0].ContextWindow != 65536 || models[0].MaxOutput != 4096 {
+	if err != nil || len(models) != 5 || models[4].ContextWindow != 65536 || models[4].MaxOutput != 4096 {
 		t.Fatalf("models=%+v err=%v", models, err)
+	}
+	for _, m := range models {
+		if m.Listing == nil || m.Listing.Recommended != (m.ID == "publisher/model") {
+			t.Fatalf("unexpected recommendation for %s", m.ID)
+		}
+	}
+	if rates := models[4].Listing; rates == nil || rates.Input != "0.25" || rates.Output != "2" {
+		t.Fatal("incorrect price per million tokens", rates)
 	}
 	info, err := prepareModel(c, context.Background(), "publisher/model")
 	if err != nil || info.Reasoning == nil || !info.Reasoning.On || !info.Reasoning.Off || info.Reasoning.Default != "low" || strings.Join(info.Reasoning.Levels, ",") != "high,low" {
@@ -35,6 +48,25 @@ func TestOpenRouterModelMetadata(t *testing.T) {
 	report, err := catalogFor(c).Identify(context.Background(), "publisher/model")
 	if err != nil || strings.Join(report.Originals(), ",") != "publisher/model-202610" {
 		t.Fatalf("identity=%+v err=%v", report, err)
+	}
+}
+
+func TestOpenRouterWeeklyRecommendations(t *testing.T) {
+	c := mockClient(t, connection.OpenRouter, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"text-only"}`)
+		for i := 31; i > 0; i-- {
+			fmt.Fprintf(w, `,{"id":"model-%02d","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"]}`, i)
+		}
+		fmt.Fprint(w, `]}`)
+	})
+	models, err := catalogFor(c).ListModels(t.Context())
+	if err != nil || len(models) != 32 {
+		t.Fatalf("incomplete search catalog: %d %v", len(models), err)
+	}
+	for i, model := range models[1:] {
+		if model.ID != fmt.Sprintf("model-%02d", 31-i) || model.Listing.Recommended != (i < 30) {
+			t.Fatalf("wrong weekly position or recommendation for %s", model.ID)
+		}
 	}
 }
 

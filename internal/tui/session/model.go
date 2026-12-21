@@ -9,6 +9,7 @@ import (
 
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
 func (a *app) connect(connection modelconn.Connection, key, model string, remember bool) {
@@ -55,6 +56,12 @@ func (a *app) startModelSetup(request modelSetupRequest) {
 			n.Models = make([]string, 0, len(prepared.Models))
 			for _, model := range prepared.Models {
 				n.Models = append(n.Models, model.ID)
+				if model.Listing != nil {
+					if n.ModelCatalog == nil {
+						n.ModelCatalog = make(map[string]modelsettings.Candidate, len(prepared.Models))
+					}
+					n.ModelCatalog[model.ID] = modelsettings.NewCandidate(model.ID, model.Listing)
+				}
 			}
 		}
 		if !request.form {

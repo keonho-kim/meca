@@ -39,6 +39,7 @@ type Form struct {
 	Prepared                                              *connection.Selection
 	Client                                                *httpclient.Client
 	Models                                                []string
+	Candidates                                            map[string]Candidate
 	Hints                                                 []string
 	Hint                                                  int
 	Details                                               bool
@@ -145,12 +146,12 @@ func (f *Form) Invalidate(connectionChanged bool) {
 	f.Prepared, f.Thinking, f.Effort, f.ControlsChanged = nil, nil, "", false
 	if connectionChanged {
 		f.ConnectionRevision++
-		f.Models, f.Hints = nil, nil
+		f.Models, f.Hints, f.Candidates = nil, nil, nil
 	}
 }
 func (f *Form) RefreshHints() {
 	if f.Editing && f.Row == Name {
-		f.Hints = suggestions(f.Models, f.Name.String())
+		f.Hints = f.suggestions(f.Name.String())
 		f.Hint = 0
 	}
 }

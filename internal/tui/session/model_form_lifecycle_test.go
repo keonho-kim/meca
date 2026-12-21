@@ -181,3 +181,25 @@ func TestModelFormAcceptsTypingAndSaveWhileCatalogLoads(t *testing.T) {
 		})
 	}
 }
+
+func TestModelFormShowsEnvironmentSourceOnlyAtDefaultEndpoint(t *testing.T) {
+	const key = "private-environment-key"
+	t.Setenv("OPENROUTER_API_KEY", key)
+	a := screenFixture(t)
+	a.openModel()
+	f := a.connection.modelForm
+	for i, p := range connection.Providers() {
+		if p.Kind == connection.OpenRouter {
+			f.Provider = i
+			f.Endpoint.Set(p.Endpoint)
+			break
+		}
+	}
+	if screen := modelScreen(a); !strings.Contains(screen, "OPENROUTER_API_KEY") || strings.Contains(screen, key) || f.Credential.String() != "" {
+		t.Fatal("expected only the variable name in the form")
+	}
+	f.Endpoint.Set("https://example.invalid/v1")
+	if strings.Contains(modelScreen(a), "OPENROUTER_API_KEY") {
+		t.Fatal("custom endpoint advertised an environment credential")
+	}
+}

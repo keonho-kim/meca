@@ -23,6 +23,8 @@
   "Clear field": {"other": "入力を消去"},
   "Finish editing": {"other": "編集を終了"},
   "Next setting": {"other": "次の設定"},
+  "Environment": {"other": "環境変数"},
+  "Input / Output · USD per 1M tokens": {"other": "入力 / 出力 · 100万トークンあたりの米ドル"},
   "Saved encrypted": {"other": "暗号化して保存済み"},
   "Enter a model ID before saving": {"other": "保存するモデル ID を入力してください"},
   "Save these settings before running diagnostics": {"other": "設定を保存してから接続を診断してください"},

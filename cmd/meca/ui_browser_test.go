@@ -74,6 +74,7 @@ func TestUIBrowserFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, state, sessions := runtimeFixture(t, home, os.Getenv("MECA_UI_SKILLS") == "1")
+	t.Setenv("OPENROUTER_API_KEY", "local-env-fixture")
 	provider := uiProvider(t, home)
 	cfg.Language = "ko"
 	cfg.Model = &config.SavedModel{Provider: connection.VLLM, Endpoint: provider.URL, Name: "fixture-model"}

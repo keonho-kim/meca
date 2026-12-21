@@ -26,7 +26,6 @@
   "Newline": {"other": "Zeilenumbruch"},
   "Insert": {"other": "Einfügen"},
   "Commands": {"other": "Befehle"},
-  "Clear before cursor": {"other": "Vor Cursor löschen"},
   "Input": {"other": "Eingabe"},
   "Browse": {"other": "Durchsuchen"},
   "Back": {"other": "Zurück"},

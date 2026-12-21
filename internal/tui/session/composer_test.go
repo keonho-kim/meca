@@ -65,3 +65,24 @@ func TestFixedComposerShiftEnter(t *testing.T) {
 		t.Fatal("multiline composer did not grow upward")
 	}
 }
+
+func TestClearFocusedFieldAndEditDraft(t *testing.T) {
+	a := screenFixture(t)
+	a.compose.editor.Set("초안")
+	a.page = "mcp"
+	a.mcp.edit("서버")
+	clearAtMiddle := func() {
+		a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
+		a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+	}
+	clearAtMiddle()
+	if a.mcp.editor.String() != "" || a.compose.editor.String() != "초안" {
+		t.Fatal("Ctrl+U should clear only the focused setting")
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.page = "chat"
+	clearAtMiddle()
+	if got := a.compose.editor.String(); got != "안" {
+		t.Fatalf("draft after Ctrl+U = %q, want the text after the cursor", got)
+	}
+}

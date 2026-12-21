@@ -13,7 +13,7 @@ import (
 
 func TestServerDistributionRejectsLocalModes(t *testing.T) {
 	for _, args := range [][]string{
-		nil, {"resume"}, {"--print", "hello"}, {"--mode", "json", "hello"},
+		nil, {"resume"}, {"--print", "hello"}, {"--format", "json", "hello"},
 		{"--export", "--session", "session_test"}, {"--diagnose"},
 		{"--server", "--ui"}, {"--server", "--ui=false"},
 	} {

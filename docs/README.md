@@ -96,7 +96,7 @@ Open the printed URL and sign in with the server token. Choose **Settings → Mo
 | Local or self-hosted | Ollama, LM Studio, Unsloth Studio, vLLM, SGLang, LiteLLM |
 | Hosted | OpenRouter, OpenAI, Claude, Gemini |
 
-Start self-hosted endpoints before connecting. Image input, reasoning controls and usage or cost reporting depend on the provider and model. [Connection settings and diagnostics](configuration.md#model-connections)
+Start self-hosted endpoints before connecting. Hosted providers can use [environment API keys](configuration.md#provider-api-keys). [OpenRouter](configuration.md#openrouter-suggestions) shows the weekly top 30 compatible models with token prices. Search by name or ID across the full catalog. Image input, reasoning controls and usage or cost reporting depend on the provider and model. [Connection settings and diagnostics](configuration.md#model-connections)
 
 ## Built-in tools and extensions
 
@@ -108,11 +108,11 @@ MECA bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RTK OSS. Se
 
 ## Automation and API
 
-Use the saved model from a script. The [CLI](cli.md) supports a final answer with `--print` or ordered JSON Lines events with `--mode json`.
+Use the saved model from a script. The [CLI](cli.md#non-interactive-execution) can run once in Single, Team or Swarm. Use `-p` (`--print`) for the final answer or `--format json` for ordered JSON Lines events.
 
 ```sh
-git diff | meca --print "Review this diff for regressions"
-meca --mode json "Run the tests and explain any failures"
+git diff | meca -p --mode team "Review this diff for regressions"
+meca --format json "Run the tests and explain any failures"
 ```
 
 Run `meca . --server` for the [API](server.md). Use [`--external-host`](host.md) when a trusted application supplies its own models or tools. MECA manages scheduling, context and conversation history.

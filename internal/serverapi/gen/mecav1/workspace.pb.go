@@ -1112,12 +1112,13 @@ func (x *TaskPage) GetNextCursor() string {
 }
 
 type Provider struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Endpoint      string                 `protobuf:"bytes,3,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Endpoint       string                 `protobuf:"bytes,3,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	EnvironmentKey string                 `protobuf:"bytes,4,opt,name=environment_key,json=environmentKey,proto3" json:"environment_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Provider) Reset() {
@@ -1171,6 +1172,13 @@ func (x *Provider) GetEndpoint() string {
 	return ""
 }
 
+func (x *Provider) GetEnvironmentKey() string {
+	if x != nil {
+		return x.EnvironmentKey
+	}
+	return ""
+}
+
 type Providers struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*Provider            `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -1217,7 +1225,6 @@ func (x *Providers) GetItems() []*Provider {
 
 type ModelCandidate struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
-	External            *HostReference         `protobuf:"bytes,9,opt,name=external,proto3" json:"external,omitempty"`
 	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	ContextWindow       int32                  `protobuf:"varint,2,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"`
 	ImageInputState     string                 `protobuf:"bytes,3,opt,name=image_input_state,json=imageInputState,proto3" json:"image_input_state,omitempty"`
@@ -1226,6 +1233,12 @@ type ModelCandidate struct {
 	ReasoningOff        bool                   `protobuf:"varint,6,opt,name=reasoning_off,json=reasoningOff,proto3" json:"reasoning_off,omitempty"`
 	ReasoningLevels     []string               `protobuf:"bytes,7,rep,name=reasoning_levels,json=reasoningLevels,proto3" json:"reasoning_levels,omitempty"`
 	Notice              string                 `protobuf:"bytes,8,opt,name=notice,proto3" json:"notice,omitempty"`
+	External            *HostReference         `protobuf:"bytes,9,opt,name=external,proto3" json:"external,omitempty"`
+	// Decimal USD per million tokens. An absent rate is unknown, not zero.
+	InputUsdPerMillion  string `protobuf:"bytes,10,opt,name=input_usd_per_million,json=inputUsdPerMillion,proto3" json:"input_usd_per_million,omitempty"`
+	OutputUsdPerMillion string `protobuf:"bytes,11,opt,name=output_usd_per_million,json=outputUsdPerMillion,proto3" json:"output_usd_per_million,omitempty"`
+	CatalogName         string `protobuf:"bytes,12,opt,name=catalog_name,json=catalogName,proto3" json:"catalog_name,omitempty"`
+	Recommended         bool   `protobuf:"varint,13,opt,name=recommended,proto3" json:"recommended,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1258,13 +1271,6 @@ func (x *ModelCandidate) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ModelCandidate.ProtoReflect.Descriptor instead.
 func (*ModelCandidate) Descriptor() ([]byte, []int) {
 	return file_meca_v1_workspace_proto_rawDescGZIP(), []int{17}
-}
-
-func (x *ModelCandidate) GetExternal() *HostReference {
-	if x != nil {
-		return x.External
-	}
-	return nil
 }
 
 func (x *ModelCandidate) GetId() string {
@@ -1321,6 +1327,41 @@ func (x *ModelCandidate) GetNotice() string {
 		return x.Notice
 	}
 	return ""
+}
+
+func (x *ModelCandidate) GetExternal() *HostReference {
+	if x != nil {
+		return x.External
+	}
+	return nil
+}
+
+func (x *ModelCandidate) GetInputUsdPerMillion() string {
+	if x != nil {
+		return x.InputUsdPerMillion
+	}
+	return ""
+}
+
+func (x *ModelCandidate) GetOutputUsdPerMillion() string {
+	if x != nil {
+		return x.OutputUsdPerMillion
+	}
+	return ""
+}
+
+func (x *ModelCandidate) GetCatalogName() string {
+	if x != nil {
+		return x.CatalogName
+	}
+	return ""
+}
+
+func (x *ModelCandidate) GetRecommended() bool {
+	if x != nil {
+		return x.Recommended
+	}
+	return false
 }
 
 type Models struct {
@@ -2008,15 +2049,15 @@ const file_meca_v1_workspace_proto_rawDesc = "" +
 	"\bTaskPage\x12#\n" +
 	"\x05items\x18\x01 \x03(\v2\r.meca.v1.TaskR\x05items\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"J\n" +
+	"nextCursor\"s\n" +
 	"\bProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
-	"\bendpoint\x18\x03 \x01(\tR\bendpoint\"4\n" +
+	"\bendpoint\x18\x03 \x01(\tR\bendpoint\x12'\n" +
+	"\x0fenvironment_key\x18\x04 \x01(\tR\x0eenvironmentKey\"4\n" +
 	"\tProviders\x12'\n" +
-	"\x05items\x18\x01 \x03(\v2\x11.meca.v1.ProviderR\x05items\"\xe6\x02\n" +
-	"\x0eModelCandidate\x122\n" +
-	"\bexternal\x18\t \x01(\v2\x16.meca.v1.HostReferenceR\bexternal\x12\x0e\n" +
+	"\x05items\x18\x01 \x03(\v2\x11.meca.v1.ProviderR\x05items\"\x93\x04\n" +
+	"\x0eModelCandidate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0econtext_window\x18\x02 \x01(\x05R\rcontextWindow\x12*\n" +
 	"\x11image_input_state\x18\x03 \x01(\tR\x0fimageInputState\x122\n" +
@@ -2024,7 +2065,13 @@ const file_meca_v1_workspace_proto_rawDesc = "" +
 	"\freasoning_on\x18\x05 \x01(\bR\vreasoningOn\x12#\n" +
 	"\rreasoning_off\x18\x06 \x01(\bR\freasoningOff\x12)\n" +
 	"\x10reasoning_levels\x18\a \x03(\tR\x0freasoningLevels\x12\x16\n" +
-	"\x06notice\x18\b \x01(\tR\x06notice\"O\n" +
+	"\x06notice\x18\b \x01(\tR\x06notice\x122\n" +
+	"\bexternal\x18\t \x01(\v2\x16.meca.v1.HostReferenceR\bexternal\x121\n" +
+	"\x15input_usd_per_million\x18\n" +
+	" \x01(\tR\x12inputUsdPerMillion\x123\n" +
+	"\x16output_usd_per_million\x18\v \x01(\tR\x13outputUsdPerMillion\x12!\n" +
+	"\fcatalog_name\x18\f \x01(\tR\vcatalogName\x12 \n" +
+	"\vrecommended\x18\r \x01(\bR\vrecommended\"O\n" +
 	"\x06Models\x12-\n" +
 	"\x05items\x18\x01 \x03(\v2\x17.meca.v1.ModelCandidateR\x05items\x12\x16\n" +
 	"\x06notice\x18\x02 \x01(\tR\x06notice\"\xd5\x05\n" +

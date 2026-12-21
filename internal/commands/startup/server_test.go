@@ -28,7 +28,7 @@ func TestServerRejectsAmbiguousModes(t *testing.T) {
 	for _, args := range [][]string{
 		{"--server", "--unknown"},
 		{"--protocol", "sse"}, {"--listen", "127.0.0.1:0"},
-		{"--server", "--print", "hello"}, {"--server", "--mode", "json"},
+		{"--server", "--print", "hello"}, {"--server", "--format", "json"}, {"--server", "--mode", "team"},
 		{"--server", "--diagnose"}, {"--server", "--export"},
 		{"--server", "--protocol", "unknown"}, {"--server", "--tls-cert", "cert.pem"},
 		{"--server", "--protocol", "sse|socket"},

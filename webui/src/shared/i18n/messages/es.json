@@ -125,6 +125,8 @@
   "provider": "Proveedor",
   "endpoint": "URL base",
   "apiKey": "Clave API",
+  "keyEnvironment": "Variable de entorno",
+  "modelRates": "Entrada / Salida · USD por millón de tokens",
   "keySaved": "Introduce una clave nueva solo para reemplazar la guardada.",
   "keyEmpty": "Introduce una clave si se requiere autenticación.",
   "modelId": "ID del modelo",

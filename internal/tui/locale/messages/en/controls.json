@@ -26,7 +26,6 @@
   "Newline": {"other": "Newline"},
   "Insert": {"other": "Insert"},
   "Commands": {"other": "Commands"},
-  "Clear before cursor": {"other": "Clear before cursor"},
   "Input": {"other": "Input"},
   "Browse": {"other": "Browse"},
   "Back": {"other": "Back"},

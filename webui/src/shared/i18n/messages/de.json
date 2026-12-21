@@ -125,6 +125,8 @@
   "provider": "Anbieter",
   "endpoint": "Basis-URL",
   "apiKey": "API-Schlüssel",
+  "keyEnvironment": "Umgebungsvariable",
+  "modelRates": "Eingabe / Ausgabe · USD pro 1 Mio. Token",
   "keySaved": "Geben Sie nur zum Ersetzen des gespeicherten Schlüssels einen neuen ein.",
   "keyEmpty": "Geben Sie einen Schlüssel ein, falls eine Anmeldung erforderlich ist.",
   "modelId": "Modell-ID",

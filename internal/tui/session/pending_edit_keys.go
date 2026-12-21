@@ -55,7 +55,7 @@ func (a *app) pendingEditKey(e *tcell.EventKey) bool {
 	case tcell.KeyCtrlO, tcell.KeyPgUp, tcell.KeyPgDn:
 		return false
 	default:
-		input.EditKey(&a.compose.editor, e)
+		input.EditMessageKey(&a.compose.editor, e)
 	}
 	return true
 }
