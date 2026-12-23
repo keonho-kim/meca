@@ -65,7 +65,7 @@ MECA installs to `~/.local/bin` and keeps local state under `~/.meca`. If the in
 
 > Trace how this project handles a request. Identify the entry point, cite the relevant files and suggest one test. Leave the files unchanged.
 
-Use `!dir` to include a path, `!config` to [inspect usage](usage.md#session-information) in the terminal and `meca resume` to reopen a conversation.
+Use `!dir` to include a path, `!usage` to [compare costs and tokens](usage.md#usage-dashboard), `!config` to [inspect the session](usage.md#session-information) and `meca resume` to reopen a conversation.
 
 ## Execution modes
 

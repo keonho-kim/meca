@@ -11,15 +11,14 @@ import (
 )
 
 func (l Language) Charge(u model.TokenUsage) string {
-	label := l.Cost(u.Cost)
+	label := l.Text("TOTAL COST") + " " + l.Amount(u.Cost, u.Estimated())
 	if u.Cost != nil && u.CostPartial {
 		label += "+"
 	}
 	return label
 }
 
-// Cost keeps unavailable charges distinct from free calls without estimating a price.
-func (l Language) Cost(usd *float64) string {
+func (l Language) Amount(usd *float64, estimated bool) string {
 	value := "—"
 	if usd != nil {
 		value = "$" + l.catalog().printer.Sprint(number.Decimal(*usd, number.MaxFractionDigits(6)))
@@ -27,5 +26,8 @@ func (l Language) Cost(usd *float64) string {
 			value = l.Format("<$%.6f", 0.000001)
 		}
 	}
-	return l.Text("TOTAL COST") + " " + value
+	if estimated {
+		return "≈" + value
+	}
+	return value
 }

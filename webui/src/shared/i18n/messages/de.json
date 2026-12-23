@@ -138,6 +138,8 @@
   "on": "Ein",
   "off": "Aus",
   "defaultModelHelp": "Globaler Standard für Unterhaltungen ohne eigenes Modell.",
+  "allSessions": "Alle Sitzungen",
+  "usageUnavailable": "Statistik fehlt",
   "currentChat": "Aktuelle Unterhaltung",
   "global": "Global",
   "language": "Sprache",

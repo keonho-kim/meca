@@ -24,7 +24,7 @@ export function ExecutionStatus({
   details?: boolean;
 }) {
   const t = useLocale();
-  const { throughput, tokenSummary, memory } = measurementFormatters(useAstryxLocale());
+  const { throughput, tokenSummary, memory, costAmount } = measurementFormatters(useAstryxLocale());
   const task = useWorkspaceStore((s) => activeTask(target, s.tasks));
   const latest = useWorkspaceStore((s) => s.statistics);
   const { data } = useQuery({
@@ -84,6 +84,12 @@ export function ExecutionStatus({
       ? '↓ ' + (bytes < 1024 ? String(bytes) + ' B' : (bytes / 1024).toFixed(1) + ' KiB')
       : '',
     ...tokenSummary(totals, t),
+    ...(details
+      ? (totals?.costs ?? []).map(
+          (row) =>
+            `${row.provider} · ${row.model}  ${costAmount(Number(row.usd ?? 0), row.estimated)}`
+        )
+      : []),
     totals?.cacheRead ? `Cache ↓ ${totals.cacheRead}` : '',
     totals?.cacheWrite ? `Cache ↑ ${totals.cacheWrite}` : '',
     speed || (average ? `${t('averageRate')} ${average}` : task ? '— tok/s' : ''),

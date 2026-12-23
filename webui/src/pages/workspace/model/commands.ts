@@ -68,6 +68,9 @@ export async function command(
       if (targetKey(useWorkspaceStore.getState().selection) === targetKey(target)) view('chat');
       return target;
     }
+    case 'usage':
+      settings('execution', target);
+      return target;
     case 'mode':
     case 'config':
       destination = target.session ? target : await prepareSession();

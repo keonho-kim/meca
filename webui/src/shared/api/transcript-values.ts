@@ -32,12 +32,41 @@ function nonnegative(value: unknown) {
 export function usage(value: unknown) {
   if (value === undefined) return;
   object(value);
-  only(value, ['input', 'output', 'cost', 'costPartial', 'sessionTps', 'cacheRead', 'cacheWrite']);
+  only(value, [
+    'input',
+    'output',
+    'cost',
+    'costPartial',
+    'costs',
+    'sessions',
+    'unavailableSessions',
+    'sessionTps',
+    'cacheRead',
+    'cacheWrite',
+  ]);
   integer(value.input);
   integer(value.output);
   integer(value.cacheRead);
   integer(value.cacheWrite);
   boolean(value.costPartial);
+  for (const count of [value.sessions, value.unavailableSessions]) {
+    if (
+      count !== undefined &&
+      (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)
+    )
+      throw failure('invalid_response');
+  }
+  if (value.costs !== undefined) {
+    if (!Array.isArray(value.costs)) throw failure('invalid_response');
+    for (const row of value.costs) {
+      object(row);
+      only(row, ['provider', 'model', 'usd', 'estimated']);
+      text(row.provider, 512);
+      text(row.model, 512);
+      nonnegative(row.usd);
+      boolean(row.estimated);
+    }
+  }
   nonnegative(value.cost);
   nonnegative(value.sessionTps);
 }

@@ -138,6 +138,8 @@
   "on": "On",
   "off": "Off",
   "defaultModelHelp": "Global default for conversations without an assigned model.",
+  "allSessions": "All sessions",
+  "usageUnavailable": "Usage unavailable",
   "currentChat": "Current conversation",
   "global": "Global",
   "language": "Language",

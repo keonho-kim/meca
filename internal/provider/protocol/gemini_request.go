@@ -54,7 +54,7 @@ func (e *Encoder) geminiBase(request modelapi.Request, messages []Message, contr
 	if err != nil {
 		return gemini.Request{}, err
 	}
-	return gemini.Base(request, system, controls.Think, controls.OmitThinkingSummary, tools), nil
+	return gemini.Base(request, system, controls.OmitThinkingSummary, tools), nil
 }
 func geminiMessage(message Message, wireIDs map[string]string) (string, []gemini.Part, error) {
 	input, err := nativeMessage(message)

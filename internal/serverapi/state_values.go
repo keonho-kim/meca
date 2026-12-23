@@ -23,7 +23,11 @@ func wireUsage(u *model.TokenUsage) *v1.Usage {
 	if u == nil {
 		return nil
 	}
-	return &v1.Usage{SessionTps: u.SessionTPS(), CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Input: u.Input, Output: u.Output, Cost: u.Cost, CostPartial: u.CostPartial}
+	out := &v1.Usage{SessionTps: u.SessionTPS(), CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Input: u.Input, Output: u.Output, Cost: u.Cost, CostPartial: u.CostPartial}
+	for _, cost := range u.Costs {
+		out.Costs = append(out.Costs, &v1.ModelCost{Provider: cost.Provider, Model: cost.Model, Usd: cost.USD, Estimated: cost.Estimated})
+	}
+	return out
 }
 
 func wireStatistics(s record.Statistics) *v1.Statistics {

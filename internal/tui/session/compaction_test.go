@@ -115,14 +115,14 @@ func TestCompactionContext(t *testing.T) {
 		t.Fatalf("request input and output not counted once: %+v %v", usage, err)
 	}
 	total, err := a.opts.Store.TokenUsage(ctx, a.opts.Session.ID)
-	if err != nil || calls.Load() <= 2 || total.Input != 20*calls.Load() || total.Output != 7*calls.Load() || a.chat.displayTokens() != total {
+	if err != nil || calls.Load() <= 2 || total.Input != 20*calls.Load() || total.Output != 7*calls.Load() || !a.chat.displayTokens().Equal(total) {
 		t.Fatalf("compaction and conversation usage=%+v display=%+v err=%v", total, a.chat.displayTokens(), err)
 	}
 	a.chat.tokenTotal = modelapi.TokenUsage{}
 	if err := a.restore(); err != nil {
 		t.Fatal(err)
 	}
-	if a.chat.displayTokens() != total {
+	if !a.chat.displayTokens().Equal(total) {
 		t.Fatal("usage not restored with conversation")
 	}
 }

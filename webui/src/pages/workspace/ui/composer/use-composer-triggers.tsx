@@ -15,6 +15,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import {
   BookOpen,
+  ChartColumn,
   Command,
   FolderOpen,
   Languages,
@@ -35,6 +36,7 @@ const commandDisplay: Partial<Record<string, { description: CopyKey; icon: Lucid
   '!language': { description: 'commandLanguage', icon: Languages },
   '!dir': { description: 'commandFiles', icon: FolderOpen },
   '!mode': { description: 'commandMode', icon: Network },
+  '!usage': { description: 'allSessions', icon: ChartColumn },
   '!config': { description: 'executionInfo', icon: Settings },
   '!skills': { description: 'commandSkills', icon: BookOpen },
   '!compact': { description: 'commandCompact', icon: Minimize2 },

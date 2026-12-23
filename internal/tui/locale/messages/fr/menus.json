@@ -1,4 +1,12 @@
 {
+  "All sessions": {"other": "Toutes les sessions"},
+  "Usage unavailable": {"other": "Statistiques indisponibles"},
+  "Cache hit": {"other": "Cache utilisé"},
+  "Cost by model": {"other": "Coût par modèle"},
+  "No priced calls": {"other": "Aucun coût connu"},
+  "Refresh": {"other": "Actualiser"},
+  "Tokens": {"other": "Jetons"},
+  "Tokens & cost": {"other": "Jetons et coût"},
   "Skills": {"other": "Compétences"},
   "Reading skills": {"other": "Lecture des compétences"},
   "Skill reader is unavailable": {"other": "Lecture des compétences indisponible"},

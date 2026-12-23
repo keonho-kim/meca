@@ -123,7 +123,7 @@ func (f *Form) Options() connection.Reasoning {
 	if f.Prepared != nil {
 		return connection.ReasoningOptions(kind, f.Prepared.Details)
 	}
-	return connection.ReasoningOptions(kind, nil)
+	return connection.ReasoningOptions(kind, &connection.ModelInfo{ID: f.ModelID()})
 }
 
 func (f *Form) ApplyDefaults() {
@@ -151,9 +151,28 @@ func (f *Form) Invalidate(connectionChanged bool) {
 }
 func (f *Form) RefreshHints() {
 	if f.Editing && f.Row == Name {
-		f.Hints = f.suggestions(f.Name.String())
+		id := f.Name.String()
+		f.Hints = f.suggestions(id)
 		f.Hint = 0
+		for i, hint := range f.Hints {
+			if strings.EqualFold(hint, id) {
+				f.Hint = i
+				break
+			}
+		}
 	}
+}
+
+// AcceptHint applies the highlighted serving ID before leaving the editor.
+func (f *Form) AcceptHint() {
+	if !f.Editing || f.Row != Name || len(f.Hints) == 0 {
+		return
+	}
+	if id := f.Hints[f.Hint]; id != f.Name.String() {
+		f.Name.Set(id)
+		f.Invalidate(false)
+	}
+	f.Editing, f.Hints = false, nil
 }
 
 var routes = [...]string{"", connection.Nitro, connection.Floor}

@@ -75,6 +75,7 @@ func (a *app) configLines(info *configDetails) []string {
 }
 
 type configPanel struct {
+	usage          *usagePanel
 	mode           work.Mode
 	limit          bool
 	message        string
@@ -90,6 +91,10 @@ type configSaveResult struct {
 
 func (a *app) renderConfig(width, height int) {
 	panel := a.configPanel
+	if panel.usage != nil {
+		panel.usage.render(a, width, height)
+		return
+	}
 	lang := a.language.Text
 	normal := tcell.StyleDefault
 	if panel.details != nil {
@@ -132,6 +137,9 @@ func (a *app) renderConfig(width, height int) {
 }
 
 func (p *configPanel) shortcuts() []view.Shortcut {
+	if p.usage != nil {
+		return usageShortcuts()
+	}
 	if p.details != nil {
 		return []view.Shortcut{{Key: "Esc/Enter", Label: "Close"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Home/End", Label: "Start/end"}}
 	}
@@ -152,6 +160,10 @@ func (p *configPanel) shortcuts() []view.Shortcut {
 
 func (a *app) configKey(key tcell.Key) {
 	panel := a.configPanel
+	if panel.usage != nil {
+		a.usageKey(key)
+		return
+	}
 	if panel.saving {
 		return
 	}

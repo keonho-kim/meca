@@ -155,3 +155,77 @@ func TestOpenAICodeModeNegotiatesOnce(t *testing.T) {
 		t.Fatalf("requests %d", count.Load())
 	}
 }
+
+func TestOpenAIModelSelectionAndEffort(t *testing.T) {
+	const id = "gpt-6.1-terra"
+	var sent atomic.Int32
+	client := mockClient(t, connection.OpenAI, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			fmt.Fprint(w, `{"data":[{"id":"gpt-6.1-terra"}]}`)
+			return
+		}
+		var body struct {
+			Model     string
+			Reasoning struct{ Effort string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != id || r.URL.Path != "/v1/responses" {
+			t.Errorf("unexpected Responses request %s %q: %v", r.URL.Path, body.Model, err)
+		}
+		want := "max"
+		if sent.Add(1) == 2 {
+			want = "none"
+		}
+		if body.Reasoning.Effort != want {
+			t.Errorf("effort=%q, want %q", body.Reasoning.Effort, want)
+		}
+		writeProviderSuccess(w, connection.OpenAI, "answer")
+	})
+	if _, err := prepareModel(client, t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	req := recoveryRequest()
+	req.ModelID = id
+	for _, effort := range []string{"max", ""} {
+		req.Thinking, req.ReasoningEffort = new(effort != ""), effort
+		if err := client.Generate(t.Context(), req, func(modelapi.Event) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sent.Load() != 2 {
+		t.Fatalf("sent %d requests", sent.Load())
+	}
+}
+
+func TestGeminiModelSelectionAndEffort(t *testing.T) {
+	const id = "gemini-4-neon"
+	client := mockClient(t, connection.Gemini, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"name":"models/gemini-4-neon","thinking":true,"supportedGenerationMethods":["generateContent"]}`)
+			return
+		}
+		var body struct {
+			Config struct {
+				Thinking struct {
+					Level   string `json:"thinkingLevel"`
+					Include bool   `json:"includeThoughts"`
+					Budget  *int   `json:"thinkingBudget"`
+				} `json:"thinkingConfig"`
+			} `json:"generationConfig"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if cfg := body.Config.Thinking; r.URL.Path != "/v1beta/models/gemini-4-neon:streamGenerateContent" || cfg.Level != "XHIGH" || !cfg.Include || cfg.Budget != nil {
+			t.Errorf("unexpected Gemini request %s %+v", r.URL.Path, cfg)
+		}
+		writeProviderSuccess(w, connection.Gemini, "answer")
+	})
+	if _, err := prepareModel(client, t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	req := recoveryRequest()
+	req.ModelID, req.Thinking, req.ReasoningEffort = id, new(true), "xhigh"
+	if err := client.Generate(t.Context(), req, func(modelapi.Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}

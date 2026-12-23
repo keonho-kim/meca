@@ -1,4 +1,12 @@
 {
+  "All sessions": {"other": "全部会话"},
+  "Usage unavailable": {"other": "无法统计"},
+  "Cache hit": {"other": "缓存命中率"},
+  "Cost by model": {"other": "按模型统计费用"},
+  "No priced calls": {"other": "暂无计费记录"},
+  "Refresh": {"other": "刷新"},
+  "Tokens": {"other": "令牌"},
+  "Tokens & cost": {"other": "令牌和费用"},
   "Skills": {"other": "技能"},
   "Reading skills": {"other": "正在读取技能"},
   "Skill reader is unavailable": {"other": "无法读取技能"},

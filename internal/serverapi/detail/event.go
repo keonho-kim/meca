@@ -44,12 +44,13 @@ type reference struct {
 	Sequence  int64  `json:"sequence,string"`
 }
 type usage struct {
-	CostPartial bool     `json:"costPartial,omitempty"`
-	CacheRead   int64    `json:"cacheRead,string,omitempty"`
-	CacheWrite  int64    `json:"cacheWrite,string,omitempty"`
-	Input       int64    `json:"input,string"`
-	Output      int64    `json:"output,string"`
-	Cost        *float64 `json:"cost,omitempty"`
+	Costs       []model.ModelCost `json:"costs,omitempty"`
+	CostPartial bool              `json:"costPartial,omitempty"`
+	CacheRead   int64             `json:"cacheRead,string,omitempty"`
+	CacheWrite  int64             `json:"cacheWrite,string,omitempty"`
+	Input       int64             `json:"input,string"`
+	Output      int64             `json:"output,string"`
+	Cost        *float64          `json:"cost,omitempty"`
 }
 type statistics struct {
 	ModelWaitMillis   int64    `json:"modelWaitMillis,string,omitempty"`
@@ -79,7 +80,7 @@ func publicUsage(value *model.TokenUsage) *usage {
 	if value == nil {
 		return nil
 	}
-	return &usage{Input: value.Input, Output: value.Output, Cost: value.Cost, CostPartial: value.CostPartial, CacheRead: value.CacheRead, CacheWrite: value.CacheWrite}
+	return &usage{Costs: value.Costs, Input: value.Input, Output: value.Output, Cost: value.Cost, CostPartial: value.CostPartial, CacheRead: value.CacheRead, CacheWrite: value.CacheWrite}
 }
 
 func publicEvent(value record.Event) *event {

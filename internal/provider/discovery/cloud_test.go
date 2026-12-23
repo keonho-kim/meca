@@ -30,9 +30,9 @@ func TestCloudCatalogsAndSelectedMetadata(t *testing.T) {
 						return
 					}
 					if r.URL.Query().Get("after_id") == "" {
-						fmt.Fprint(w, `{"data":[{"id":"z-model"}],"has_more":true,"last_id":"z-model"}`)
+						fmt.Fprint(w, `{"data":[{"id":"claude-sonnet-5-6"},{"id":"claude-sonnet-5"}],"has_more":true,"last_id":"claude-sonnet-5"}`)
 					} else {
-						fmt.Fprint(w, `{"data":[{"id":"a-model"}],"has_more":false}`)
+						fmt.Fprint(w, `{"data":[{"id":"claude-opus-5-6"}],"has_more":false}`)
 					}
 				} else {
 					if r.Header.Get("x-goog-api-key") != "fixture-key" {
@@ -43,9 +43,9 @@ func TestCloudCatalogsAndSelectedMetadata(t *testing.T) {
 						return
 					}
 					if r.URL.Query().Get("pageToken") == "" {
-						fmt.Fprint(w, `{"models":[{"name":"models/z-model","supportedGenerationMethods":["generateContent"]},{"name":"models/embedding","supportedGenerationMethods":["embedContent"]}],"nextPageToken":"next"}`)
+						fmt.Fprint(w, `{"models":[{"name":"models/gemini-4-carbon","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-2.5-pro","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-4-live","supportedGenerationMethods":["bidiGenerateContent"]},{"name":"models/embedding","supportedGenerationMethods":["embedContent"]}],"nextPageToken":"next"}`)
 					} else {
-						fmt.Fprint(w, `{"models":[{"name":"models/a-model","supportedGenerationMethods":["generateContent"]}]}`)
+						fmt.Fprint(w, `{"models":[{"name":"models/gemini-4-neon","supportedGenerationMethods":["generateContent"]}]}`)
 					}
 				}
 			}))
@@ -57,8 +57,12 @@ func TestCloudCatalogsAndSelectedMetadata(t *testing.T) {
 			httpClient := transport.New("fixture-key", kind)
 			defer httpClient.Close()
 			client := Client{Connection: conn, HTTP: httpClient}
+			first, second := "claude-opus-5-6", "claude-sonnet-5-6"
+			if kind == connection.Gemini {
+				first, second = "gemini-4-neon", "gemini-4-carbon"
+			}
 			models, err := client.ListModels(t.Context())
-			if err != nil || len(models) != 2 || models[0].ID != "a-model" || models[1].ID != "z-model" {
+			if err != nil || len(models) != 2 || models[0].ID != first || models[1].ID != second {
 				t.Fatal(models, err)
 			}
 			info, err := client.PrepareModel(t.Context(), "alias")
@@ -89,5 +93,23 @@ func TestCloudPaginationLoopIsRejected(t *testing.T) {
 	client := Client{Connection: conn, HTTP: httpClient}
 	if _, err := client.ListModels(t.Context()); err == nil {
 		t.Fatal("repeating provider cursor accepted")
+	}
+}
+
+func TestOpenAIChatModels(t *testing.T) {
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"gpt-4o"},{"id":"gpt-6-luna"},{"id":"gpt-6.1-terra"},{"id":"gpt-image-2"},{"id":"unknown"},{"id":"gpt-6.1-terra"}]}`)
+	}))
+	defer endpoint.Close()
+	conn, err := connection.New(connection.OpenAI, endpoint.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpClient := transport.New("fixture", connection.OpenAI)
+	defer httpClient.Close()
+	client := Client{Connection: conn, HTTP: httpClient}
+	list, err := client.ListModels(t.Context())
+	if err != nil || len(list) != 2 || list[0].ID != "gpt-6.1-terra" || list[1].ID != "gpt-6-luna" {
+		t.Fatalf("unexpected selection %v: %v", list, err)
 	}
 }

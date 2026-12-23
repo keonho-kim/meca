@@ -50,6 +50,7 @@ const results = {
   createFolder: 'directory',
   mutateFile: 'fileMutation',
   sessionUsage: 'usage',
+  allUsage: 'usage',
   editorProbe: 'editorVersion',
   lookupMutation: 'fileMutation',
   mcp: 'mcp',

@@ -169,6 +169,7 @@ type Command struct {
 	//	*Command_SessionUsage
 	//	*Command_SearchHistory
 	//	*Command_Mcp
+	//	*Command_AllUsage
 	Operation     isCommand_Operation `protobuf_oneof:"operation"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -630,6 +631,15 @@ func (x *Command) GetMcp() *MCPRequest {
 	return nil
 }
 
+func (x *Command) GetAllUsage() *Empty {
+	if x != nil {
+		if x, ok := x.Operation.(*Command_AllUsage); ok {
+			return x.AllUsage
+		}
+	}
+	return nil
+}
+
 type isCommand_Operation interface {
 	isCommand_Operation()
 }
@@ -814,6 +824,10 @@ type Command_Mcp struct {
 	Mcp *MCPRequest `protobuf:"bytes,55,opt,name=mcp,proto3,oneof"`
 }
 
+type Command_AllUsage struct {
+	AllUsage *Empty `protobuf:"bytes,56,opt,name=all_usage,json=allUsage,proto3,oneof"`
+}
+
 func (*Command_ListSessions) isCommand_Operation() {}
 
 func (*Command_SelectSession) isCommand_Operation() {}
@@ -903,6 +917,8 @@ func (*Command_SessionUsage) isCommand_Operation() {}
 func (*Command_SearchHistory) isCommand_Operation() {}
 
 func (*Command_Mcp) isCommand_Operation() {}
+
+func (*Command_AllUsage) isCommand_Operation() {}
 
 type MCPRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2021,7 +2037,7 @@ var File_meca_v1_control_proto protoreflect.FileDescriptor
 const file_meca_v1_control_proto_rawDesc = "" +
 	"\n" +
 	"\x15meca/v1/control.proto\x12\ameca.v1\x1a\x12meca/v1/host.proto\x1a\x14meca/v1/skills.proto\x1a\x17meca/v1/workspace.proto\x1a\x19meca/v1/application.proto\"\a\n" +
-	"\x05Empty\"\x8a\x15\n" +
+	"\x05Empty\"\xb9\x15\n" +
 	"\aCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12B\n" +
@@ -2078,7 +2094,8 @@ const file_meca_v1_control_proto_rawDesc = "" +
 	"\x0flookup_mutation\x185 \x01(\v2\x16.meca.v1.RequestLookupH\x00R\x0elookupMutation\x12=\n" +
 	"\rsession_usage\x183 \x01(\v2\x16.meca.v1.SessionTargetH\x00R\fsessionUsage\x12?\n" +
 	"\x0esearch_history\x186 \x01(\v2\x16.meca.v1.HistorySearchH\x00R\rsearchHistory\x12'\n" +
-	"\x03mcp\x187 \x01(\v2\x13.meca.v1.MCPRequestH\x00R\x03mcpB\v\n" +
+	"\x03mcp\x187 \x01(\v2\x13.meca.v1.MCPRequestH\x00R\x03mcp\x12-\n" +
+	"\tall_usage\x188 \x01(\v2\x0e.meca.v1.EmptyH\x00R\ballUsageB\v\n" +
 	"\toperationJ\x04\b\x15\x10\x16\"\xf0\x02\n" +
 	"\n" +
 	"MCPRequest\x12\x16\n" +
@@ -2293,18 +2310,19 @@ var file_meca_v1_control_proto_depIdxs = []int32{
 	17, // 42: meca.v1.Command.session_usage:type_name -> meca.v1.SessionTarget
 	7,  // 43: meca.v1.Command.search_history:type_name -> meca.v1.HistorySearch
 	3,  // 44: meca.v1.Command.mcp:type_name -> meca.v1.MCPRequest
-	0,  // 45: meca.v1.DetailRequest.view:type_name -> meca.v1.DetailRequest.View
-	8,  // 46: meca.v1.DetailRequest.tool:type_name -> meca.v1.EventReference
-	38, // 47: meca.v1.ModelRequest.external:type_name -> meca.v1.HostReference
-	39, // 48: meca.v1.StartRequest.host_context:type_name -> meca.v1.HostContext
-	2,  // 49: meca.v1.SocketFrame.command:type_name -> meca.v1.Command
-	15, // 50: meca.v1.SocketFrame.watch:type_name -> meca.v1.WatchRequest
-	1,  // 51: meca.v1.SocketFrame.unwatch:type_name -> meca.v1.Empty
-	52, // [52:52] is the sub-list for method output_type
-	52, // [52:52] is the sub-list for method input_type
-	52, // [52:52] is the sub-list for extension type_name
-	52, // [52:52] is the sub-list for extension extendee
-	0,  // [0:52] is the sub-list for field type_name
+	1,  // 45: meca.v1.Command.all_usage:type_name -> meca.v1.Empty
+	0,  // 46: meca.v1.DetailRequest.view:type_name -> meca.v1.DetailRequest.View
+	8,  // 47: meca.v1.DetailRequest.tool:type_name -> meca.v1.EventReference
+	38, // 48: meca.v1.ModelRequest.external:type_name -> meca.v1.HostReference
+	39, // 49: meca.v1.StartRequest.host_context:type_name -> meca.v1.HostContext
+	2,  // 50: meca.v1.SocketFrame.command:type_name -> meca.v1.Command
+	15, // 51: meca.v1.SocketFrame.watch:type_name -> meca.v1.WatchRequest
+	1,  // 52: meca.v1.SocketFrame.unwatch:type_name -> meca.v1.Empty
+	53, // [53:53] is the sub-list for method output_type
+	53, // [53:53] is the sub-list for method input_type
+	53, // [53:53] is the sub-list for extension type_name
+	53, // [53:53] is the sub-list for extension extendee
+	0,  // [0:53] is the sub-list for field type_name
 }
 
 func init() { file_meca_v1_control_proto_init() }
@@ -2362,6 +2380,7 @@ func file_meca_v1_control_proto_init() {
 		(*Command_SessionUsage)(nil),
 		(*Command_SearchHistory)(nil),
 		(*Command_Mcp)(nil),
+		(*Command_AllUsage)(nil),
 	}
 	file_meca_v1_control_proto_msgTypes[8].OneofWrappers = []any{
 		(*DetailRequest_Tool)(nil),

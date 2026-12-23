@@ -63,6 +63,7 @@ type Runner struct {
 	Tools                    toolapi.Executor
 	Journal                  Journal
 	Session, Model, Provider string
+	Pricing                  modelapi.Pricing
 	ProjectInstructions      string
 	ProjectRoot              string
 	Prompts                  *prompt.Templates

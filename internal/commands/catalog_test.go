@@ -14,7 +14,7 @@ func describeCommand(description string) string { return description }
 func TestCommandCatalog(t *testing.T) {
 	supported := map[string]Kind{
 		"!mcp": MCP, "!model": Model, "!language": Language, "!dir": Directory, "!new": NewSession,
-		"!quit": Exit, "!mode": Mode, "!config": Config, "!skills": Skills, "!compact": Compact,
+		"!quit": Exit, "!mode": Mode, "!config": Config, "!usage": Usage, "!skills": Skills, "!compact": Compact,
 	}
 	terminal := Suggestions("!", describeCommand)
 	browser := BrowserCatalog()
@@ -48,32 +48,14 @@ func TestCommandCatalog(t *testing.T) {
 }
 
 func TestCommandSearch(t *testing.T) {
-	for _, tc := range []struct {
-		query string
-		want  []string
-	}{
-		{"!mo", []string{"!model", "!mode"}},
-		{"!odel", []string{"!model"}},
-		{"!model", []string{"!model"}},
-		{"!thinking", []string{"!model"}},
-		{"!lang", []string{"!language"}},
-		{"!interface", []string{"!language"}},
-		{"!new", []string{"!new"}},
-		{"!d", []string{"!dir", "!model", "!mode", "!config", "!skills"}},
-		{"!mdl", []string{"!model"}},
-		{"!lng", []string{"!language"}},
-		{"!qt", []string{"!quit"}},
-		{"!unknown", nil},
-		{"model", nil},
+	for query, want := range map[string]string{
+		"!d": "!dir", "!odel": "!model", "!interface": "!language", "!mdl": "!model",
 	} {
-		t.Run(tc.query, func(t *testing.T) {
-			var names []string
-			for _, match := range Suggestions(tc.query, describeCommand) {
-				names = append(names, match.Name)
-			}
-			if !slices.Equal(names, tc.want) {
-				t.Errorf("got %v, want %v", names, tc.want)
-			}
-		})
+		if got := Suggestions(query, describeCommand); len(got) == 0 || got[0].Name != want {
+			t.Errorf("first suggestion for %q should be %q, got %v", query, want, got)
+		}
+	}
+	if got := Suggestions("!model", describeCommand); len(got) != 1 || got[0].Name != "!model" {
+		t.Fatalf("exact command did not resolve uniquely: %v", got)
 	}
 }

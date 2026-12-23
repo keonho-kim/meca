@@ -1,4 +1,12 @@
 {
+  "All sessions": {"other": "All sessions"},
+  "Usage unavailable": {"other": "Usage unavailable"},
+  "Cache hit": {"other": "Cache hit"},
+  "Cost by model": {"other": "Cost by model"},
+  "No priced calls": {"other": "No priced calls"},
+  "Refresh": {"other": "Refresh"},
+  "Tokens": {"other": "Tokens"},
+  "Tokens & cost": {"other": "Tokens & cost"},
   "Skills": {"other": "Skills"},
   "Reading skills": {"other": "Reading skills"},
   "Skill reader is unavailable": {"other": "Skill reader is unavailable"},

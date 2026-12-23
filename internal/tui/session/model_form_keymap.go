@@ -5,8 +5,6 @@
 package session
 
 import (
-	"strings"
-
 	"github.com/keonho-kim/meca/internal/commands"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 	"github.com/keonho-kim/meca/internal/tui/view"
@@ -55,7 +53,7 @@ func (a *app) modelSettingsShortcuts() []view.Shortcut {
 	case modelsettings.Provider, modelsettings.Routing, modelsettings.Destination:
 		label, previous = "Next value", true
 	case modelsettings.Thinking, modelsettings.Effort:
-		if f.Prepared == nil && strings.TrimSpace(f.Name.String()) != "" {
+		if f.NeedsInspection() {
 			label = "Inspect model"
 			break
 		}
@@ -70,7 +68,7 @@ func (a *app) modelSettingsShortcuts() []view.Shortcut {
 				count++
 			}
 		}
-		if count > 1 {
+		if count > 1 || count == 1 && f.Row == modelsettings.Thinking && f.Thinking == nil {
 			label, previous = "Next value", true
 		} else if count == 1 && f.Row == modelsettings.Effort {
 			label = "Select"

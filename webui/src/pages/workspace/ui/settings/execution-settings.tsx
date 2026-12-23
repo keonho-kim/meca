@@ -17,6 +17,7 @@ import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { activeTask } from '@/pages/workspace/model/task-state';
 import type { PrepareSession } from '@/pages/workspace/model/use-composer-session';
 import { ExecutionStatus } from '@/pages/workspace/ui/composer/execution-status';
+import { AllUsage } from '@/pages/workspace/ui/settings/all-usage';
 import { SettingsActions } from '@/pages/workspace/ui/settings/settings-actions';
 import { SwarmConcurrency } from '@/pages/workspace/ui/settings/swarm-concurrency';
 import { useLocale } from '@/shared/i18n';
@@ -93,6 +94,7 @@ export function ExecutionSettings({
         </Text>
         {active && <ExecutionStatus target={target} details />}
       </VStack>
+      {active && <AllUsage />}
       <VStack gap={4}>
         <Text type="label" weight="semibold">
           {t('executionMode')}

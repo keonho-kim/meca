@@ -1,4 +1,12 @@
 {
+  "All sessions": {"other": "全セッション"},
+  "Usage unavailable": {"other": "集計不可"},
+  "Cache hit": {"other": "キャッシュ率"},
+  "Cost by model": {"other": "モデル別費用"},
+  "No priced calls": {"other": "費用の記録がありません"},
+  "Refresh": {"other": "更新"},
+  "Tokens": {"other": "トークン"},
+  "Tokens & cost": {"other": "トークンと費用"},
   "Skills": {"other": "スキル"},
   "Reading skills": {"other": "スキルを読み込み中"},
   "Skill reader is unavailable": {"other": "スキルを読み込めません"},

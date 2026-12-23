@@ -1,6 +1,6 @@
 // Purpose: Read authenticated Claude and Gemini model catalogs and advertised serving capabilities.
 // Pattern: Bounded first-party metadata adapter.
-// Usage: ListModels and PrepareModel use native endpoints without model-name capability guesses.
+// Usage: ListModels and PrepareModel use native endpoints with provider-specific metadata.
 // Related: internal/provider/discovery/discovery.go, internal/provider/discovery/model_settings.go.
 package discovery
 
@@ -8,7 +8,6 @@ import (
 	"context"
 
 	"net/url"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -56,18 +55,6 @@ func (row claudeModel) info() connection.ModelInfo {
 	return info
 }
 
-type geminiModel struct {
-	Thinking *bool    `json:"thinking"`
-	Name     string   `json:"name"`
-	Input    int      `json:"inputTokenLimit"`
-	Output   int      `json:"outputTokenLimit"`
-	Methods  []string `json:"supportedGenerationMethods"`
-}
-
-func (row geminiModel) info() connection.ModelInfo {
-	return connection.ModelInfo{ID: strings.TrimPrefix(row.Name, "models/"), ContextWindow: row.Input, MaxInput: row.Input, MaxOutput: row.Output, ThoughtSummary: row.Thinking}
-}
-
 func (c *Client) cloudModels(ctx context.Context) ([]connection.ModelInfo, error) {
 	var values []connection.ModelInfo
 	cursor := ""
@@ -100,29 +87,11 @@ func (c *Client) cloudModels(ctx context.Context) ([]connection.ModelInfo, error
 				}
 			}
 		} else {
-			endpoint := c.url("models") + "?pageSize=1000"
-			if cursor != "" {
-				endpoint += "&pageToken=" + url.QueryEscape(cursor)
-			}
-			var page struct {
-				Models []geminiModel `json:"models"`
-				Next   string        `json:"nextPageToken"`
-			}
-			if err := readMetadata(ctx, c, endpoint, &page); err != nil {
+			var err error
+			values, next, err = c.geminiPage(ctx, cursor, values)
+			if err != nil {
 				return nil, err
 			}
-			if page.Models == nil {
-				return nil, faults.Errorf(diagcatalog.DiscoveryInvalidGeminiModelCatalog)
-			}
-			for _, row := range page.Models {
-				for _, method := range row.Methods {
-					if method == "generateContent" {
-						values = append(values, row.info())
-						break
-					}
-				}
-			}
-			next = page.Next
 		}
 		if len(values) > 10000 {
 			return nil, faults.Errorf(diagcatalog.DiscoveryTooManyProviderModels)
@@ -138,7 +107,6 @@ func (c *Client) cloudModels(ctx context.Context) ([]connection.ModelInfo, error
 				}
 				ids[value.ID] = true
 			}
-			sort.Slice(values, func(i, j int) bool { return values[i].ID < values[j].ID })
 			return values, nil
 		}
 		if len(next) > 4096 || seen[next] {
@@ -159,17 +127,17 @@ func (c *Client) cloudModel(ctx context.Context, model string) (connection.Model
 		}
 		info = row.info()
 	} else {
-		var row geminiModel
-		if err := readMetadata(ctx, c, c.url("models/")+url.PathEscape(strings.TrimPrefix(model, "models/")), &row); err != nil {
+		var err error
+		info, err = c.geminiSelection(ctx, model)
+		if err != nil {
 			return info, err
 		}
-		info = row.info()
 	}
 	if err := checkCloudModel(info); err != nil {
 		return info, err
 	}
 	info.ID = model // Model aliases retain the exact selected request identity.
-	return info, nil
+	return connection.WithChatCapabilities(c.Connection.Kind, info), nil
 }
 
 func checkCloudModel(value connection.ModelInfo) error {

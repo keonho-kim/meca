@@ -19,6 +19,7 @@ import (
 )
 
 type notice struct {
+	UsageReport     *usageResult
 	SwarmChanged    *work.AssignmentUpdate
 	ConfigSave      *configSaveResult
 	MCPInput        bool
@@ -85,6 +86,10 @@ func (a *app) receiveFrame(n notice) bool {
 }
 
 func (a *app) receive(n notice) {
+	if n.UsageReport != nil {
+		a.receiveUsage(n.UsageReport)
+		return
+	}
 	if n.ConfigSave != nil {
 		a.receiveConfigSave(n.ConfigSave)
 		return

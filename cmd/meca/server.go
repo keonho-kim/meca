@@ -132,7 +132,7 @@ func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, 
 	if err := vault.Remember(token); err != nil {
 		return err
 	}
-	api := &serverapi.API{Host: executionHost, PickFolder: pickFolder, ScopeID: application.State().Workspace, Service: application, Workspaces: workspaces, Remember: vault.Remember, Redact: vault.Redact, RedactRange: vault.RedactRange, NewMask: vault.NewChunkMask, RedactPreview: func(text string) string { return vault.NewStreamMask()(text, true) }, RedactionVersion: vault.RedactionVersion, Details: pages}
+	api := &serverapi.API{UsageReport: sessions.UsageReport, Host: executionHost, PickFolder: pickFolder, ScopeID: application.State().Workspace, Service: application, Workspaces: workspaces, Remember: vault.Remember, Redact: vault.Redact, RedactRange: vault.RedactRange, NewMask: vault.NewChunkMask, RedactPreview: func(text string) string { return vault.NewStreamMask()(text, true) }, RedactionVersion: vault.RedactionVersion, Details: pages}
 	serveCtx, cancelServer := context.WithCancel(ctx)
 	defer cancelServer()
 	var startupErr error

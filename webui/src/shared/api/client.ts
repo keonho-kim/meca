@@ -55,6 +55,7 @@ export async function call<C extends CommandJson>(
       'lookupRequest',
       'lookupMutation',
       'sessionUsage',
+      'allUsage',
       'listSkills',
       'getSkill',
       'readSkillFile',

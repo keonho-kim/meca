@@ -9,6 +9,15 @@ import (
 )
 
 func (a *app) mouse(e *tcell.EventMouse) {
+	if a.configPanel != nil && a.configPanel.usage != nil && a.question == nil {
+		switch e.Buttons() {
+		case tcell.WheelUp:
+			a.usageKey(tcell.KeyUp)
+		case tcell.WheelDown:
+			a.usageKey(tcell.KeyDown)
+		}
+		return
+	}
 	if a.configPanel != nil || a.question != nil {
 		return
 	}

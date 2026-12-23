@@ -1,4 +1,4 @@
-// Purpose: Represent and aggregate provider-reported tokens and optional actual USD charges.
+// Purpose: Represent and aggregate reported tokens, charges and identified estimates.
 // Pattern: Simple Module.
 // Usage: Provider events, agent accounting and terminal snapshots share TokenUsage.
 // Related: internal/provider/protocol/chunk.go, internal/agent/run/usage.go.
@@ -6,6 +6,7 @@ package model
 
 import (
 	"math"
+	"slices"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -14,6 +15,8 @@ import (
 const MaxCallTokens int64 = 1 << 40
 
 type TokenUsage struct {
+	Costs          []ModelCost `json:"costs,omitempty"`
+	LongCacheWrite int64       `json:"-"`
 	// Session-only timing comes from settled root checkpoints, never from wire counts.
 	TimedOutput int64    `json:"-"`
 	TimedMillis int64    `json:"-"`
@@ -34,7 +37,7 @@ func (u TokenUsage) SessionTPS() *float64 {
 
 // Equal compares received values, preserving absent cost versus reported zero.
 func (u TokenUsage) Equal(other TokenUsage) bool {
-	return u.CostPartial == other.CostPartial && u.CacheRead == other.CacheRead && u.CacheWrite == other.CacheWrite && u.Input == other.Input && u.Output == other.Output &&
+	return slices.Equal(u.Costs, other.Costs) && u.LongCacheWrite == other.LongCacheWrite && u.CostPartial == other.CostPartial && u.CacheRead == other.CacheRead && u.CacheWrite == other.CacheWrite && u.Input == other.Input && u.Output == other.Output &&
 		(u.Cost == nil && other.Cost == nil || u.Cost != nil && other.Cost != nil && *u.Cost == *other.Cost)
 }
 
@@ -42,7 +45,7 @@ func (u TokenUsage) Check() error {
 	if err := u.CheckTotals(); err != nil {
 		return err
 	}
-	if u.CostPartial || u.Input > MaxCallTokens || u.Output > MaxCallTokens {
+	if len(u.Costs) > 1 || u.LongCacheWrite < 0 || u.LongCacheWrite > u.CacheWrite || u.CostPartial || u.Input > MaxCallTokens || u.Output > MaxCallTokens {
 		return faults.Errorf(diagcatalog.ModelInvalidPerCallTokenUsage)
 	}
 	return nil
@@ -56,22 +59,24 @@ func (u TokenUsage) CheckTotals() error {
 	if u.Cost != nil && (*u.Cost < 0 || math.IsNaN(*u.Cost) || math.IsInf(*u.Cost, 0)) {
 		return faults.Errorf(diagcatalog.ModelInvalidProviderReportedCost)
 	}
-	return nil
+	return u.checkCosts()
 }
 
 // Clone detaches the optional charge from a producer's mutable snapshot.
 func (u TokenUsage) Clone() TokenUsage {
+	u.Costs = slices.Clone(u.Costs)
 	if u.Cost != nil {
 		u.Cost = new(*u.Cost)
 	}
 	return u
 }
 
-// Add sums only received measurements; missing cost remains distinct from a reported zero.
+// Add combines snapshots while keeping missing cost distinct from a reported zero.
 func (u TokenUsage) Add(other TokenUsage) TokenUsage {
 	u.CostPartial = u.CostPartial || other.CostPartial ||
 		(u.Cost != nil && other.Cost == nil && (other.Input > 0 || other.Output > 0)) ||
 		(other.Cost != nil && u.Cost == nil && (u.Input > 0 || u.Output > 0))
+	u.Costs = MergeCosts(u.Costs, other.Costs)
 	u.CacheRead += other.CacheRead
 	u.CacheWrite += other.CacheWrite
 	u.TimedOutput += other.TimedOutput
@@ -84,8 +89,8 @@ func (u TokenUsage) Add(other TokenUsage) TokenUsage {
 			cost += *u.Cost
 		}
 		u.Cost = new(cost)
-	} else {
-		u = u.Clone()
+	} else if u.Cost != nil {
+		u.Cost = new(*u.Cost)
 	}
 	return u
 }

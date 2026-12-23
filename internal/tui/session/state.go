@@ -11,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config"
@@ -26,6 +27,7 @@ import (
 )
 
 type Options struct {
+	UsageReport  func(context.Context, string, string) (model.UsageReport, error)
 	MCP          *mcp.Runtime
 	ReadImage    func(context.Context) (media.Image, error)
 	Home, State  string

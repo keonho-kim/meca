@@ -138,6 +138,8 @@
   "on": "Activado",
   "off": "Desactivado",
   "defaultModelHelp": "Valor global para conversaciones sin modelo asignado.",
+  "allSessions": "Todas las sesiones",
+  "usageUnavailable": "Datos no disponibles",
   "currentChat": "Conversación actual",
   "global": "Global",
   "language": "Idioma",

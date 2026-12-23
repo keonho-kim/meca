@@ -138,6 +138,8 @@
   "on": "开启",
   "off": "关闭",
   "defaultModelHelp": "未指定单独模型的对话使用此全局默认值。",
+  "allSessions": "全部会话",
+  "usageUnavailable": "无法统计",
   "currentChat": "当前对话",
   "global": "全局",
   "language": "语言",

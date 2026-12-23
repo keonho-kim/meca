@@ -16,10 +16,17 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/protocol/native"
 )
 
-func Base(request modelapi.Request, system []string, thinking any, omitSummary bool, tools json.RawMessage) Request {
-	body := Request{Config: Generation{MaxOutput: request.MaxOutput, Temperature: request.Temperature, Thinking: thinking}}
-	if !omitSummary && body.Config.Thinking == nil {
-		body.Config.Thinking = map[string]bool{"includeThoughts": true}
+func Base(request modelapi.Request, system []string, omitSummary bool, tools json.RawMessage) Request {
+	body := Request{Config: Generation{MaxOutput: request.MaxOutput, Temperature: request.Temperature}}
+	thinking := ThinkingConfig{Include: !omitSummary}
+	if request.Thinking != nil {
+		thinking.Include = thinking.Include && *request.Thinking
+		if *request.Thinking {
+			thinking.Level = strings.ToUpper(request.ReasoningEffort)
+		}
+	}
+	if thinking != (ThinkingConfig{}) {
+		body.Config.Thinking = &thinking
 	}
 	body.Tools = tools
 	for _, text := range system {

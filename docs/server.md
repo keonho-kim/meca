@@ -92,7 +92,8 @@ Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in
 - `statistics.usage` covers only this request. `usage_progress` can carry aggregate statistics without an individual call's `usage`. A completed call, final checkpoint and `request_finished` may describe the same work.
 - `tps` is the per-call mean. `throughputTps` is the aggregate rate. `averageTps` is the last measured request average for completed calls. Live snapshots include `activeCalls` and `pendingUsage`. Session totals include `sessionTps` when timed summaries exist.
 - `activeMillis` counts overlapping model calls once, `generationMillis` sums per-call usage intervals and `firstOutputMillis` measures the wait from request start to first output. See [counter semantics](usage.md#reading-the-counters).
-- An absent `cost` means unavailable. `costPartial` flags incomplete coverage. Cache reads and writes are part of input usage.
+- Use `sessionUsage` with a session ID for one conversation or send `allUsage` without a workspace ID for installation-wide totals. The latter reports `sessions` and `unavailableSessions` across saved projects and exposes no project paths or conversation IDs.
+- An absent `cost` means unavailable. `costPartial` flags incomplete coverage. Each `costs` entry identifies a `provider`, `model` and `usd` subtotal. `estimated` is true when any part of that subtotal uses standard token prices. Older usage can lack a breakdown. Cache reads and writes are part of input usage.
 
 ## Request state and restoration
 

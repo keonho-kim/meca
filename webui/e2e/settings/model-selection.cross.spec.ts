@@ -128,3 +128,34 @@ test('OpenRouter routing survives model selection and reopening settings', async
     dialog.getByRole('button', { name: /^모델 ID.*selected-fixture-model$/ })
   ).toBeVisible();
 });
+
+test('OpenAI selection and effort persist and usage is attributed to the saved model', async ({
+  page,
+  server,
+}) => {
+  await connectBrowser(page, server);
+  const settings = page.getByRole('button', { name: '설정', exact: true });
+  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  await settings.click();
+  await dialog.getByRole('combobox', { name: 'Provider' }).click();
+  await page.getByRole('option', { name: 'OpenAI', exact: true }).click();
+  await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(`${server.provider}/openai/v1`);
+  await dialog.getByLabel('API Key', { exact: true }).fill('local-fixture');
+  await dialog.getByRole('combobox', { name: /^모델 ID/ }).fill('gpt-6.1');
+  await page.getByRole('option', { name: 'gpt-6.1-terra', exact: true }).click();
+  const effort = dialog.getByRole('combobox', { name: /추론 강도/ });
+  await effort.click();
+  await page.getByRole('option', { name: 'max', exact: true }).click();
+  await dialog.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await settings.click();
+  await expect(effort).toContainText('max');
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click();
+  await create(page);
+  await send(page, 'Report token usage');
+  await expect(page.getByTestId('execution-status')).toContainText('≈$');
+  await send(page, '!usage');
+  await expect(dialog.getByTestId('execution-status')).toContainText('openai · gpt-6.1-terra');
+  await expect(dialog.getByText('openai · gpt-6.1-terra', { exact: true })).toBeVisible();
+});

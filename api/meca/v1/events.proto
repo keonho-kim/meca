@@ -34,7 +34,8 @@ enum ToolPhase {
   TOOL_PHASE_INTERRUPTED = 5;
   TOOL_PHASE_SKIPPED = 6;
 }
-message Usage { int64 input = 1; int64 output = 2; optional double cost = 3; int64 cache_read = 4; int64 cache_write = 5; bool cost_partial = 6; optional double session_tps = 7; }
+message ModelCost { string provider = 1; string model = 2; double usd = 3; bool estimated = 4; }
+message Usage { int64 input = 1; int64 output = 2; optional double cost = 3; int64 cache_read = 4; int64 cache_write = 5; bool cost_partial = 6; optional double session_tps = 7; repeated ModelCost costs = 8; uint32 sessions = 9; uint32 unavailable_sessions = 10; }
 message Statistics {
   int64 code_executions = 5;
   int64 tool_executions = 6;

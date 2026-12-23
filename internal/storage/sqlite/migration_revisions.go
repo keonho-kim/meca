@@ -51,6 +51,9 @@ var requiredSchemaRevisions = []schemaRevision{{
 	id: "29.usage_coverage", checksum: sha256.Sum256([]byte(costCoverage)),
 	apply: func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, costCoverage); return err },
 }, {
+	id: "29.swarm_costs", checksum: sha256.Sum256([]byte(swarmCosts)),
+	apply: func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, swarmCosts); return err },
+}, {
 	id: "29.agent_board", objects: []string{"board_agents", "board_posts"},
 	checksum: sha256.Sum256([]byte(boardSchema)),
 	apply:    func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, boardSchema); return err },

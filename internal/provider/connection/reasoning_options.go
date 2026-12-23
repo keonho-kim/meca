@@ -1,4 +1,4 @@
-// Purpose: Resolve server-advertised choices or serving API request options without model-name rules.
+// Purpose: Resolve server-advertised choices or serving API request options by provider.
 // Pattern: Provider protocol values.
 // Usage: Setup, selection validation and request encoding share ReasoningOptions.
 // Related: internal/provider/connection/reasoning.go, internal/provider/protocol/controls.go.
@@ -11,6 +11,11 @@ func ReasoningOptions(kind ProviderKind, info *ModelInfo) Reasoning {
 		return *info.Reasoning
 	}
 	switch kind {
+	case OpenAI, Gemini, Claude:
+		if info == nil || kind == Gemini && info.ThoughtSummary != nil && !*info.ThoughtSummary {
+			return Reasoning{}
+		}
+		return chatReasoning(kind, info.ID)
 	case VLLM, SGLang:
 		return Reasoning{On: true, Off: true, Levels: []string{"minimal", "low", "medium", "high", "xhigh", "max"}}
 	default:

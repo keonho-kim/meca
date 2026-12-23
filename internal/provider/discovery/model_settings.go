@@ -13,6 +13,8 @@ import (
 // LookupModel returns an empty ID when the provider did not list the requested model.
 func (c *Client) LookupModel(ctx context.Context, model string) (connection.ModelInfo, error) {
 	switch c.Connection.Kind {
+	case connection.OpenAI:
+		return c.openAISelection(ctx, model)
 	case connection.OpenRouter:
 		return c.routerSelection(ctx, model)
 	case connection.Claude, connection.Gemini:

@@ -40,10 +40,15 @@ type Declaration struct {
 type Tool struct {
 	Functions []Declaration `json:"functionDeclarations"`
 }
+type ThinkingConfig struct {
+	Include bool   `json:"includeThoughts,omitempty"`
+	Level   string `json:"thinkingLevel,omitempty"`
+}
+
 type Generation struct {
-	MaxOutput   int      `json:"maxOutputTokens"`
-	Temperature *float64 `json:"temperature,omitempty"`
-	Thinking    any      `json:"thinkingConfig,omitempty"`
+	MaxOutput   int             `json:"maxOutputTokens"`
+	Temperature *float64        `json:"temperature,omitempty"`
+	Thinking    *ThinkingConfig `json:"thinkingConfig,omitempty"`
 }
 type Request struct {
 	Contents []Content       `json:"contents"`

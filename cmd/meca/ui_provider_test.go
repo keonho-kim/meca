@@ -73,6 +73,14 @@ func uiProvider(t *testing.T, home string) *httptest.Server {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		switch r.URL.Path {
+		case "/openai/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"gpt-6.1-sol"},{"id":"gpt-6.1-terra"}]}`)
+			return
+		case "/openai/v1/responses":
+			fmt.Fprint(w, `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Ready"}]}],"usage":{"input_tokens":1000,"output_tokens":100}}`)
+			return
+		}
 		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/models") {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"data":[{"id":"fixture-model","name":"Unlisted Example","max_model_len":32768},{"id":"selected-fixture-model","max_model_len":32768,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0.00000025","completion":"0.000002"}}]}`)

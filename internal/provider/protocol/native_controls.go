@@ -23,6 +23,12 @@ func nativeControls(kind connection.ProviderKind, r *connection.Reasoning, reque
 		}
 		return controls, nil
 	}
+	if kind == connection.Gemini {
+		if *request.Thinking && !r.Enabled() || !*request.Thinking && !r.Off {
+			return controls, faults.Errorf(diagcatalog.ProtocolThinkingChoiceIsUnavailableForThisConnection)
+		}
+		return controls, nil
+	}
 	if kind == connection.Claude {
 		on := *request.Thinking
 		if on && !r.Enabled() || !on && !r.Off {

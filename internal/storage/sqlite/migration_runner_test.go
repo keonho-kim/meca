@@ -136,7 +136,7 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 	if err := store.RecordEvent(t.Context(), id, record.Event{Kind: "tool_succeeded", Text: "visible result"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.ExecContext(t.Context(), "DROP TABLE visible_timeline; DROP TABLE board_posts; DROP TABLE board_agents; DELETE FROM schema_revisions WHERE revision IN ('29.visible_timeline','29.agent_board')"); err != nil {
+	if _, err := store.db.ExecContext(t.Context(), "DROP TABLE visible_timeline; DROP TABLE board_posts; DROP TABLE board_agents; ALTER TABLE swarm_jobs DROP COLUMN costs; DELETE FROM schema_revisions WHERE revision IN ('29.visible_timeline','29.agent_board','29.swarm_costs')"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -164,6 +164,9 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
+	if _, err := reopened.TokenUsage(t.Context(), id); err != nil {
+		t.Fatal("cannot read session costs after upgrade", err)
+	}
 	if name, err := reopened.AgentName(t.Context(), id); err != nil || name == "" {
 		t.Fatal("cannot register an agent after upgrade", err)
 	}

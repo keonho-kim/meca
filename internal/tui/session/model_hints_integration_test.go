@@ -151,3 +151,53 @@ func TestModelHintsRefreshOnReentry(t *testing.T) {
 		t.Fatal("refreshed selection did not remain an unsaved draft")
 	}
 }
+
+func TestModelHintsEnterSavesHighlightedOpenAIModel(t *testing.T) {
+	const id = "gpt-6.1-terra"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "image capability unknown", http.StatusBadRequest)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"id":"gpt-6.1-sol","created":2},{"id":"gpt-6.1-terra","created":1}]}`)
+	}))
+	defer server.Close()
+	a := fixture(t)
+	defer a.shutdown()
+	a.openModel()
+	f := a.connection.modelForm
+	for i, p := range connection.Providers() {
+		if p.Kind == connection.OpenAI {
+			f.Provider = i
+		}
+	}
+	f.Endpoint.Set(server.URL)
+	editModelValue(a, modelsettings.Credential, "fixture-key")
+	f.Row = modelsettings.Name
+	press := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
+	f.Editing = true
+	f.Models = []string{"gpt-6.1-sol", id}
+	typeInput(a, "gpt-6.1")
+	press(tcell.KeyDown)
+	press(tcell.KeyEnter)
+	if !f.Confirm || f.ModelID() != id {
+		t.Fatal("review kept the query", f.ModelID())
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	finishModelChange(t, a)
+	if a.footerModel() != id || a.opts.Config.Model == nil || a.opts.Config.Model.Name != id {
+		t.Fatal("wrong active or saved model", a.footerModel(), a.status)
+	}
+	a.openModel()
+	f = a.connection.modelForm
+	f.Row = modelsettings.Effort
+	press(tcell.KeyLeft)
+	if f.Effort != "max" || f.Thinking == nil || !*f.Thinking {
+		t.Fatal("choosing a Terra effort did not enable reasoning")
+	}
+	f.Row = modelsettings.Thinking
+	press(tcell.KeyRight)
+	if f.Thinking == nil || *f.Thinking || f.Effort != "" {
+		t.Fatal("turning off Terra reasoning retained the previous effort")
+	}
+}

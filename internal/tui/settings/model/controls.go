@@ -6,7 +6,6 @@ package model
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/provider/connection"
@@ -41,6 +40,20 @@ func (f *Form) Edit(e *tcell.EventKey) bool {
 	return changed
 }
 
+// Hosted chat effort levels select a reasoning mode. Other providers may retain
+// an effort preference independently while thinking is disabled.
+func (f *Form) effortEnablesThinking() bool {
+	kind := connection.Providers()[f.Provider].Kind
+	return kind == connection.OpenAI || kind == connection.Gemini || kind == connection.Claude
+}
+
+func (f *Form) NeedsInspection() bool {
+	if f.Prepared != nil || f.ModelID() == "" {
+		return false
+	}
+	return !f.effortEnablesThinking() || !f.Options().Enabled()
+}
+
 func (f *Form) Change(direction int) (ControlAction, string) {
 	options := f.Options()
 	switch f.Row {
@@ -71,7 +84,7 @@ func (f *Form) Change(direction int) (ControlAction, string) {
 			return ListModels, ""
 		}
 	case Thinking:
-		if f.Prepared == nil && strings.TrimSpace(f.Name.String()) != "" {
+		if f.NeedsInspection() {
 			return InspectModel, ""
 		}
 		values := []bool{}
@@ -93,8 +106,11 @@ func (f *Form) Change(direction int) (ControlAction, string) {
 		}
 		value := values[(index+direction+len(values))%len(values)]
 		f.Thinking, f.ControlsChanged = &value, true
+		if !value && f.effortEnablesThinking() {
+			f.Effort = ""
+		}
 	case Effort:
-		if f.Prepared == nil && strings.TrimSpace(f.Name.String()) != "" {
+		if f.NeedsInspection() {
 			return InspectModel, ""
 		}
 		if len(options.Levels) == 0 {
@@ -105,9 +121,8 @@ func (f *Form) Change(direction int) (ControlAction, string) {
 			index = 0
 		}
 		f.Effort = options.Levels[(index+direction+len(options.Levels))%len(options.Levels)]
-		if f.Thinking == nil {
-			on := true
-			f.Thinking = &on
+		if f.Thinking == nil || f.effortEnablesThinking() {
+			f.Thinking = new(true)
 		}
 		f.ControlsChanged = true
 	case Destination:

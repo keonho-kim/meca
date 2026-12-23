@@ -69,7 +69,7 @@ Streamed text and tool input sizes describe the current model response. A quiet 
 
 ## Session information
 
-In the terminal, `!config` is read-only. It shows the session ID, provider and model, input and output tokens, cache reads and writes, reported cost, time to first output (TTFT), throughput when available, process memory, reserved memory, session database usage, browser availability and enabled MCP servers. Press Esc or Enter to close it.
+In the terminal, `!config` is read-only. It shows the session ID, provider and model, input and output tokens, cache reads and writes, costs by provider and model, time to first output (TTFT), throughput when available, process memory, reserved memory, session database usage, browser availability and enabled MCP servers. Press Esc or Enter to close it.
 
 In the WebUI, `!config` opens execution settings. Select Swarm to enable the minus and plus buttons and numeric field. Select **Save** at the bottom right to apply the execution settings. In both interfaces, the [global limit](configuration.md#resource-limits) applies to new requests and leaves active sessions unchanged. The composer status line shows usage and current work. Cache counts describe provider-reported activity. [Resource limits](configuration.md#resource-limits) explains the separate memory budget.
 
@@ -83,8 +83,18 @@ The terminal header and the WebUI composer show conversation totals. The complet
 - Final TPS divides the request’s reported output tokens by the sum of the individual measured generation intervals. Final throughput divides them by the time at least one model call was active. Overlapping calls count once for throughput. Tool-only work, waiting for slots and retry backoff are excluded.
 - **Average** during an active request shows the measured rate of finished calls when there is no fresh sample. **Pending usage** means a provider has not yet sent complete counters. Some providers report token usage only at the end of a response. MECA does not substitute estimates or count tool results as generated tokens.
 - **Session TPS** uses total output and generation time from timed request summaries. A dash indicates that no measurement is available. Open `!config` for throughput, active calls and conversation totals. Use Up, Down, Page Up, Page Down, Home or End to scroll in the terminal.
-- Cost uses reported charges. A trailing `+` marks a partial amount. A reported zero is free. Missing prices are never estimated. OpenRouter, LiteLLM and external hosts can report costs.
+- Cost is in USD. Open `!usage` or the WebUI execution settings for the session breakdown by provider and model. The total includes Team and Swarm calls. Changing models keeps earlier charges under their original IDs.
+- A provider-reported amount takes priority, including zero. When the provider supplies only token counts, MECA estimates charges for listed models using standard paid rates from [OpenAI](https://developers.openai.com/api/docs/pricing/), [Google](https://aistudio.google.com/docs/pricing) and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing). Estimates account for reported cache tokens and OpenAI’s long-context tier. Free quotas, discounts, service tiers and separate tool fees can change the invoice.
+- `≈` marks an estimate or a total containing estimates. A trailing `+` means some charges are unknown. Older charges without a recorded model remain in the total. MECA does not reprice earlier calls.
 - Narrow terminals shorten counts and may hide fields. Open `!config` to inspect exact totals, cache usage and request timing.
+
+### Usage dashboard
+
+Type `!usage` in the terminal to see the combined cost, input and output tokens, and cache read share of all saved conversations. Switch between all conversations and the current one with Tab or Left/Right. Press Enter to refresh, scroll the model breakdown with Up/Down or the mouse wheel, and press Esc to return to chat.
+
+The charts cover the last 14 UTC days of completed requests. A narrow terminal prioritizes the cost chart. Totals include settled calls, so an unfinished request can contribute to the total before it appears in the charts. Bars in the model list show each provider and model’s share of known spending.
+
+The **All sessions** view includes saved conversations across projects on this installation. It counts private Team and Swarm work through the parent, excludes deleted conversations and flags unreadable sessions. Branches start with no usage. In the WebUI, `!usage` opens the execution settings with the current and combined totals.
 
 ## During a task
 
@@ -98,7 +108,7 @@ In the terminal, press Enter to send or Shift+Enter for a new line. During execu
 - Ctrl+G toggles **Fold thinking** in Single and Swarm. When folding is off, the Swarm parent's reasoning appears as the provider streams it, including before the first assignment. Use `!model` for reasoning settings.
 - Ctrl+O toggles tool output. Page Up and Page Down scroll the conversation. Use Ctrl+Page Up and Ctrl+Page Down to page through expanded output.
 
-Use Up and Down to navigate lists. In `!model`, Tab moves to the next field or accepts a highlighted model suggestion. Shift+Tab returns to the previous field. In `!skills`, Esc or Left returns from a document to its list. In `!mcp`, Enter or Right opens an item and Left or Esc returns one level.
+Use Up and Down to navigate lists. In `!model`, Tab moves to the next field or fills the highlighted model ID. Enter accepts a highlighted suggestion and opens the save prompt. Shift+Tab returns to the previous field. In `!skills`, Esc or Left returns from a document to its list. In `!mcp`, Enter or Right opens an item and Left or Esc returns one level.
 
 ## Files and images
 

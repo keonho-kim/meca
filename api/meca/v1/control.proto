@@ -62,6 +62,7 @@ message Command {
     SessionTarget session_usage = 51;
     HistorySearch search_history = 54;
     MCPRequest mcp = 55;
+    Empty all_usage = 56;
   }
 }
 message MCPRequest {

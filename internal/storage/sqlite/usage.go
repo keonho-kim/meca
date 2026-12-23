@@ -48,12 +48,12 @@ func (s *Store) TokenUsage(ctx context.Context, session string) (modelapi.TokenU
 		return modelapi.TokenUsage{}, err
 	}
 	defer release()
-	var delta modelapi.TokenUsage
-	var cost sql.NullFloat64
-	var invalid int
-	var sequence int64
-	err = s.db.QueryRowContext(ctx, `SELECT
-	 COALESCE(MAX(sequence),?),
+	// Group just the unseen tail. Checkpoints contribute timing, never charges.
+	rows, err := s.db.QueryContext(ctx, `SELECT
+	 MAX(sequence),
+	 COALESCE(json_extract(body,'$.usage.costs[0].provider'),'') AS provider,
+	 COALESCE(json_extract(body,'$.usage.costs[0].model'),'') AS model,
+	 MAX(COALESCE(json_extract(body,'$.usage.costs[0].estimated'),0)),
 	 COALESCE(SUM(json_extract(body,'$.usage.input')),0),
 	 COALESCE(SUM(json_extract(body,'$.usage.output')),0),
 	 SUM(json_extract(body,'$.usage.cost')),
@@ -67,29 +67,51 @@ func (s *Store) TokenUsage(ctx context.Context, session string) (modelapi.TokenU
  COALESCE(SUM(CASE WHEN kind!='usage' THEN 0 WHEN
 	  json_type(body,'$.usage.input') IS NOT 'integer' OR
 	  json_type(body,'$.usage.output') IS NOT 'integer' OR
-	  EXISTS (SELECT 1 FROM json_each(body,'$.usage') WHERE key NOT IN ('input','output','cost','cache_read','cache_write')
+	  EXISTS (SELECT 1 FROM json_each(body,'$.usage') WHERE key NOT IN ('input','output','cost','cache_read','cache_write','costs')
  OR (key IN ('cache_read','cache_write') AND (type!='integer' OR value<0 OR value>json_extract(body,'$.usage.input')) )) OR
 	  (json_type(body,'$.usage.cost') IS NOT NULL AND json_type(body,'$.usage.cost') NOT IN ('integer','real','null')) OR
 	  json_extract(body,'$.usage.cost') < 0 OR
+	  (json_type(body,'$.usage.costs') IS NOT NULL AND (
+	   json_type(body,'$.usage.costs') != 'array' OR json_array_length(body,'$.usage.costs') != 1 OR
+	   json_type(body,'$.usage.costs[0].provider') IS NOT 'text' OR
+	   json_type(body,'$.usage.costs[0].model') IS NOT 'text' OR
+	   json_extract(body,'$.usage.costs[0].usd') IS NOT json_extract(body,'$.usage.cost')
+	  )) OR
 	  json_extract(body,'$.usage.input') NOT BETWEEN 0 AND ? OR
 	  json_extract(body,'$.usage.output') NOT BETWEEN 0 AND ?
 	 THEN 1 ELSE 0 END),0)
-	 FROM tool_events WHERE kind IN ('usage','generation_finished','run_checkpoint') AND sequence>?`,
-		projection.sequence, modelapi.MaxCallTokens, modelapi.MaxCallTokens, projection.sequence).
-		Scan(&sequence, &delta.Input, &delta.Output, &cost, &delta.CostPartial, &delta.CacheRead, &delta.CacheWrite, &delta.TimedOutput, &delta.TimedMillis, &invalid)
+	 FROM tool_events WHERE kind IN ('usage','generation_finished','run_checkpoint') AND sequence>?
+	 GROUP BY provider,model`, modelapi.MaxCallTokens, modelapi.MaxCallTokens, projection.sequence)
 	if err != nil {
 		return modelapi.TokenUsage{}, err
 	}
-	if invalid != 0 {
-		return modelapi.TokenUsage{}, faults.Errorf(diagcatalog.SqliteInvalidStoredUsageExpectedProviderReportedCounts)
+	defer rows.Close()
+	sequence, total := projection.sequence, projection.total
+	for rows.Next() {
+		var delta modelapi.TokenUsage
+		var row modelapi.ModelCost
+		var cost sql.NullFloat64
+		var invalid int
+		var last int64
+		if err := rows.Scan(&last, &row.Provider, &row.Model, &row.Estimated, &delta.Input, &delta.Output, &cost, &delta.CostPartial, &delta.CacheRead, &delta.CacheWrite, &delta.TimedOutput, &delta.TimedMillis, &invalid); err != nil {
+			return modelapi.TokenUsage{}, err
+		}
+		if invalid != 0 {
+			return modelapi.TokenUsage{}, faults.Errorf(diagcatalog.SqliteInvalidStoredUsageExpectedProviderReportedCounts)
+		}
+		if cost.Valid {
+			delta.Cost = &cost.Float64
+			if row.Provider != "" || row.Model != "" {
+				row.USD = cost.Float64
+				delta.Costs = []modelapi.ModelCost{row}
+			}
+		}
+		sequence = max(sequence, last)
+		total = total.Add(delta)
 	}
-	if sequence == projection.sequence {
-		return s.withChildUsage(ctx, projection.total)
+	if err := rows.Err(); err != nil {
+		return modelapi.TokenUsage{}, err
 	}
-	if cost.Valid {
-		delta.Cost = &cost.Float64
-	}
-	total := projection.total.Add(delta)
 	if err := total.CheckTotals(); err != nil {
 		return modelapi.TokenUsage{}, err
 	}

@@ -60,7 +60,11 @@ func (s *Sessions) open(ctx context.Context, project, id string, readOnly bool) 
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(directory, id+".db")
+	return s.openFile(ctx, filepath.Join(directory, id+".db"), id, canonical, readOnly)
+}
+
+func (s *Sessions) openFile(ctx context.Context, path, id, canonical string, readOnly bool) (store *Store, resultErr error) {
+	directory := filepath.Dir(path)
 	if _, err := os.Lstat(path); err != nil {
 		return nil, err
 	}
@@ -86,7 +90,8 @@ func (s *Sessions) open(ctx context.Context, project, id string, readOnly bool) 
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	if c.ProjectRoot != canonical {
+	group, err := sessionstate.ProjectKey(c.ProjectRoot)
+	if err != nil || group != filepath.Base(directory) || canonical != "" && c.ProjectRoot != canonical {
 		return nil, errors.Join(faults.Errorf(diagcatalog.SqliteSessionProjectDoesNotMatchItsStorage), db.Close())
 	}
 	if !readOnly {

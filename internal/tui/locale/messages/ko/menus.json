@@ -1,4 +1,12 @@
 {
+  "All sessions": {"other": "전체 세션"},
+  "Usage unavailable": {"other": "집계 불가"},
+  "Cache hit": {"other": "캐시 적중률"},
+  "Cost by model": {"other": "모델별 비용"},
+  "No priced calls": {"other": "비용이 기록된 호출이 없습니다"},
+  "Refresh": {"other": "새로고침"},
+  "Tokens": {"other": "토큰"},
+  "Tokens & cost": {"other": "토큰과 비용"},
   "Skills": {"other": "스킬"},
   "Reading skills": {"other": "스킬을 읽는 중"},
   "Skill reader is unavailable": {"other": "스킬을 읽을 수 없습니다"},

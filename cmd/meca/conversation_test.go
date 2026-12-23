@@ -90,7 +90,7 @@ func TestNewConversationReleasesLeaseAndRetainsGlobalModel(t *testing.T) {
 		}
 		finished := make(chan result, 1)
 		go func() {
-			action, err := runConversation(ctx, screen, cfg, home, state, store, nil, initial)
+			action, err := runConversation(ctx, screen, cfg, home, state, sessions, store, nil, initial)
 			finished <- result{action, err}
 		}()
 		ticker := time.NewTicker(10 * time.Millisecond)

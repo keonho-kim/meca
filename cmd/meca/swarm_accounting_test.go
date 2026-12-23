@@ -40,7 +40,9 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 	if err := parent.FinishSwarmChild(ctx, id, first, "completed", &model.TokenUsage{Input: 99}); err == nil {
 		t.Fatal("accepted a stale report")
 	}
-	if err := parent.FinishSwarmChild(ctx, id, next, "completed", &model.TokenUsage{Input: 15}); err != nil {
+	final := model.TokenUsage{Input: 15, Cost: new(0.25)}
+	model.Pricing{Provider: "openrouter", Model: "child-model"}.Attribute(&final)
+	if err := parent.FinishSwarmChild(ctx, id, next, "completed", &final); err != nil {
 		t.Fatal(err)
 	}
 	_, failed := run(id)
@@ -48,7 +50,7 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	total, err := parent.TokenUsage(ctx, parent.Session().ID)
-	if err != nil || total.Input != 15 {
+	if err != nil || total.Input != 15 || len(total.Costs) != 1 || total.Costs[0].USD != 0.25 || !total.CostPartial {
 		t.Fatal(total, err)
 	}
 }

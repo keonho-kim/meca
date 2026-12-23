@@ -23,6 +23,7 @@ var catalog = []struct {
 	{"!quit", "Exit application", Exit},
 	{"!mode", "Choose execution mode", Mode},
 	{"!config", "Session and runtime information", Config},
+	{"!usage", "Tokens & cost", Usage},
 	{"!skills", "Skills · descriptions · instructions", Skills},
 	{compactCommand, "Compact conversation context", Compact},
 	{"!mcp", "MCP servers", MCP},

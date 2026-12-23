@@ -54,7 +54,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	var session sessionstate.Session
 	for {
 		session = store.Session()
-		action, runErr := runConversation(ctx, screen, configuration, home, state, store, web, mode.Execution)
+		action, runErr := runConversation(ctx, screen, configuration, home, state, sessions, store, web, mode.Execution)
 		if runErr != nil {
 			return runErr
 		}

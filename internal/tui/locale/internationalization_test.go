@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/commands"
 	"github.com/keonho-kim/meca/internal/config"
 )
@@ -60,7 +61,10 @@ func TestLocalizedFormatting(t *testing.T) {
 	if got := fr.Format("Queued (%d)", 1234); !strings.Contains(got, "1\u00a0234") {
 		t.Fatal(got)
 	}
-	if got := fr.Cost(new(0.012345)); got != "COÛT TOTAL $0,012345" {
+	if got := fr.Charge(model.TokenUsage{Cost: new(0.012345)}); !strings.Contains(got, "$0,012345") {
 		t.Fatal(got)
+	}
+	if missing, free := English.Amount(nil, false), English.Amount(new(0.0), false); missing == free || English.Amount(new(1e-8), false) == free {
+		t.Fatal("missing or small charges displayed as free")
 	}
 }

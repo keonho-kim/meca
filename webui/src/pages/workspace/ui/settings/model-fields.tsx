@@ -51,7 +51,13 @@ export function ModelFields({
     externalVersion,
     form.formState.defaultValues?.model,
   ]);
-  const effortLevels = candidate?.reasoningLevels ?? profile?.reasoningLevels ?? [];
+  const linkedEffort = provider === 'openai' || provider === 'gemini' || provider === 'claude';
+  const capabilities =
+    candidate ??
+    (!linkedEffort || profile?.model === form.getValues('model') ? profile : undefined);
+  const effortLevels = capabilities?.reasoningLevels ?? [];
+  const hasEffort = effortLevels.length > 0;
+  const canThink = hasEffort || (candidate?.reasoningOn ?? profile?.thinkingSupported);
   const error = (key: keyof ModelValues) => {
     const message = form.formState.errors[key]?.message;
     return message ? { type: 'error' as const, message: describeValidation(key, t) } : undefined;
@@ -167,6 +173,10 @@ export function ModelFields({
             openRouter={openRouter}
             candidate={candidate}
             onChange={(value) => {
+              if (linkedEffort && value !== field.value) {
+                form.setValue('thinking', 'default', { shouldDirty: true });
+                form.setValue('effort', '', { shouldDirty: true });
+              }
               if (openRouter) {
                 const parsed = splitRouting(value.trim());
                 if (parsed.routing !== 'standard') {
@@ -201,14 +211,20 @@ export function ModelFields({
             isDisabled={busy}
             options={[
               { value: 'default', label: t('default') },
-              { value: 'on', label: t('on') },
+              { value: 'on', label: t('on'), disabled: linkedEffort && !canThink },
               {
                 value: 'off',
                 label: t('off'),
-                disabled: (candidate?.reasoningOff ?? profile?.reasoningOff) === false,
+                disabled: linkedEffort
+                  ? !capabilities?.reasoningOff
+                  : capabilities?.reasoningOff === false,
               },
             ]}
-            onChange={field.onChange}
+            onChange={(value) => {
+              field.onChange(value);
+              if (linkedEffort && value !== 'on')
+                form.setValue('effort', '', { shouldDirty: true });
+            }}
           />
         )}
       />
@@ -219,7 +235,7 @@ export function ModelFields({
           <Selector
             label={t('effort')}
             value={field.value}
-            isDisabled={busy}
+            isDisabled={busy || (linkedEffort && !hasEffort)}
             options={[
               { value: '', label: t('default') },
               ...effortLevels.map((value) => ({ value, label: value })),
@@ -227,7 +243,10 @@ export function ModelFields({
                 ? [{ value: field.value, label: field.value }]
                 : []),
             ]}
-            onChange={field.onChange}
+            onChange={(value) => {
+              field.onChange(value);
+              if (linkedEffort && value) form.setValue('thinking', 'on', { shouldDirty: true });
+            }}
           />
         )}
       />

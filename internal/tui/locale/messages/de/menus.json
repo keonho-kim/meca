@@ -1,4 +1,12 @@
 {
+  "All sessions": {"other": "Alle Sitzungen"},
+  "Usage unavailable": {"other": "Statistik fehlt"},
+  "Cache hit": {"other": "Cache-Treffer"},
+  "Cost by model": {"other": "Kosten je Modell"},
+  "No priced calls": {"other": "Keine Kosten erfasst"},
+  "Refresh": {"other": "Aktualisieren"},
+  "Tokens": {"other": "Token"},
+  "Tokens & cost": {"other": "Token und Kosten"},
   "Skills": {"other": "Skills"},
   "Reading skills": {"other": "Skills werden gelesen"},
   "Skill reader is unavailable": {"other": "Skills können nicht gelesen werden"},

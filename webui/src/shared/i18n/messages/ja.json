@@ -138,6 +138,8 @@
   "on": "オン",
   "off": "オフ",
   "defaultModelHelp": "個別のモデルが指定されていない会話に適用する全体の既定値です。",
+  "allSessions": "全セッション",
+  "usageUnavailable": "集計不可",
   "currentChat": "現在の会話",
   "global": "全体",
   "language": "言語",

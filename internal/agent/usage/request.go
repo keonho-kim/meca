@@ -42,6 +42,7 @@ func (t *totals) add(u *model.TokenUsage) {
 	t.tokens.CacheWrite += u.CacheWrite
 	if u.Cost != nil {
 		t.cost += *u.Cost
+		t.tokens.Costs = model.MergeCosts(t.tokens.Costs, u.Costs)
 		t.priced = true
 	} else {
 		t.missing = true

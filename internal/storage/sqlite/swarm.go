@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
@@ -26,6 +27,8 @@ INSERT OR IGNORE INTO session_options(singleton) VALUES(1);
 ` + jobsTable
 
 const costCoverage = `ALTER TABLE swarm_jobs ADD COLUMN cost_partial INTEGER NOT NULL DEFAULT 0 CHECK(cost_partial IN (0,1));`
+
+const swarmCosts = `ALTER TABLE swarm_jobs ADD COLUMN costs TEXT NOT NULL DEFAULT '[]';`
 
 const jobsTable = `CREATE TABLE IF NOT EXISTS swarm_jobs(
  child TEXT PRIMARY KEY, generation TEXT NOT NULL, mode TEXT NOT NULL, objective TEXT NOT NULL,
@@ -90,7 +93,11 @@ func (s *Store) FinishSwarmChild(ctx context.Context, id, generation, status str
 		if err := u.CheckTotals(); err != nil {
 			return err
 		}
-		result, err = s.execWrite(ctx, "UPDATE swarm_jobs SET status=?,input=?,output=?,cost=?,cache_read=?,cache_write=?,cost_partial=? WHERE child=? AND generation=? AND status='running'", status, u.Input, u.Output, u.Cost, u.CacheRead, u.CacheWrite, u.CostPartial, id, generation)
+		costs, encodeErr := json.Marshal(u.Costs)
+		if encodeErr != nil {
+			return encodeErr
+		}
+		result, err = s.execWrite(ctx, "UPDATE swarm_jobs SET status=?,input=?,output=?,cost=?,cache_read=?,cache_write=?,cost_partial=?,costs=? WHERE child=? AND generation=? AND status='running'", status, u.Input, u.Output, u.Cost, u.CacheRead, u.CacheWrite, u.CostPartial, string(costs), id, generation)
 	}
 	if err != nil {
 		return err
@@ -103,19 +110,29 @@ func (s *Store) FinishSwarmChild(ctx context.Context, id, generation, status str
 }
 
 func (s *Store) withChildUsage(ctx context.Context, own model.TokenUsage) (model.TokenUsage, error) {
-	var u model.TokenUsage
-	var cost sql.NullFloat64
-	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(input),0), COALESCE(SUM(output),0), SUM(cost),
- COALESCE(SUM(cache_read),0), COALESCE(SUM(cache_write),0),
- COALESCE(MAX(cost_partial OR (cost IS NULL AND (input>0 OR output>0))),0)
- FROM swarm_jobs`).Scan(&u.Input, &u.Output, &cost, &u.CacheRead, &u.CacheWrite, &u.CostPartial)
+	rows, err := s.db.QueryContext(ctx, `SELECT input,output,cost,cache_read,cache_write,cost_partial,costs FROM swarm_jobs`)
 	if err != nil {
 		return model.TokenUsage{}, err
 	}
-	if cost.Valid {
-		u.Cost = &cost.Float64
+	defer rows.Close()
+	total := own.Clone()
+	for rows.Next() {
+		var u model.TokenUsage
+		var costs []byte
+		if err := rows.Scan(&u.Input, &u.Output, &u.Cost, &u.CacheRead, &u.CacheWrite, &u.CostPartial, &costs); err != nil {
+			return model.TokenUsage{}, err
+		}
+		if err := json.Unmarshal(costs, &u.Costs); err != nil {
+			return model.TokenUsage{}, err
+		}
+		if err := u.CheckTotals(); err != nil {
+			return model.TokenUsage{}, err
+		}
+		total = total.Add(u)
 	}
-	total := own.Add(u)
+	if err := rows.Err(); err != nil {
+		return model.TokenUsage{}, err
+	}
 	if total.Cost == nil {
 		total.CostPartial = false
 	}

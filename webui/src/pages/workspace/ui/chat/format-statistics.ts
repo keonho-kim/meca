@@ -43,16 +43,21 @@ function createMeasurementFormatters(locale: string) {
     const parsed = count(value);
     return parsed === undefined ? '—' : counts.format(BigInt(parsed));
   };
+  const costAmount = (usd: number, estimated = false) => {
+    if (!Number.isFinite(usd) || usd < 0) return '—';
+    const amount = usd > 0 && usd < 0.000001 ? `<${dollars.format(0.000001)}` : dollars.format(usd);
+    return estimated ? `≈${amount}` : amount;
+  };
   const tokenSummary = (usage: StatisticsJson['usage'], t: Translate) => {
     const parts = [
       `${t('inputTokens')} ${usage ? displayCount(usage.input) : '—'}`,
       `${t('outputTokens')} ${usage ? displayCount(usage.output) : '—'}`,
     ];
     if (typeof usage?.cost === 'number' && Number.isFinite(usage.cost) && usage.cost >= 0) {
-      const amount =
-        usage.cost > 0 && usage.cost < 0.000001
-          ? `<${dollars.format(0.000001)}`
-          : dollars.format(usage.cost);
+      const amount = costAmount(
+        usage.cost,
+        usage.costs?.some((row) => row.estimated)
+      );
       parts.push(`${t('cost')} ${amount}${usage.costPartial ? '+' : ''}`);
     }
     return parts;
@@ -65,6 +70,7 @@ function createMeasurementFormatters(locale: string) {
   };
   return {
     tokenSummary,
+    costAmount,
     throughput,
     memory: (bytes: number) =>
       bytes >= 1073741824

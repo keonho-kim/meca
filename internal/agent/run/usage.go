@@ -183,10 +183,11 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 			outputBytes += int64(len(call.ID) + len(call.Name) + len(call.Arguments))
 		}
 		if event.Usage != nil {
-			if usage != nil && usage.Equal(*event.Usage) {
+			snapshot := event.Usage.Clone()
+			s.runner.Pricing.Attribute(&snapshot)
+			if usage != nil && usage.Equal(snapshot) {
 				return consume(event)
 			}
-			snapshot := event.Usage.Clone()
 			// Identical output counts, including completion or cost-only updates,
 			// do not extend the interval in which those tokens were observed.
 			if usage == nil || usage.Output != snapshot.Output {

@@ -73,7 +73,11 @@ func wireModel(m connection.Selection) *v1.Model {
 	if m.Model == "" {
 		return nil
 	}
-	reasoning := connection.ReasoningOptions(m.Connection.Kind, m.Details)
+	details := m.Details
+	if details == nil {
+		details = &connection.ModelInfo{ID: m.Model}
+	}
+	reasoning := connection.ReasoningOptions(m.Connection.Kind, details)
 	value := &v1.Model{External: wireHostReference(m.External), ReasoningLevels: reasoning.Levels, ReasoningOff: reasoning.Off, Provider: string(m.Connection.Kind), Endpoint: m.Connection.Endpoint, Model: m.Model, CredentialSaved: m.Connection.CredentialRef != "", Thinking: m.Thinking, ThinkingSupported: m.ThinkingSupported}
 	if m.ReasoningEffort != nil {
 		value.ReasoningEffort = new(*m.ReasoningEffort)

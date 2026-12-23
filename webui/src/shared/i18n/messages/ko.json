@@ -138,6 +138,8 @@
   "on": "켜기",
   "off": "끄기",
   "defaultModelHelp": "개별 모델이 지정되지 않은 대화에 적용하는 전역 기본값입니다.",
+  "allSessions": "전체 세션",
+  "usageUnavailable": "집계 불가",
   "currentChat": "현재 대화",
   "global": "전역",
   "language": "언어",

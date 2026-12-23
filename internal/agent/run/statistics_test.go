@@ -27,6 +27,7 @@ func TestRunStatisticsAttemptsAndRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &journal{}
 		r := fixture(&generator{}, &executor{}, j)
+		r.Pricing = modelapi.Pricing{Provider: "openai", Model: "gpt-6.1-terra", Input: 1, Output: 5}
 		r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			for _, output := range []int64{2, 20} {
 				time.Sleep(time.Second)
@@ -71,6 +72,9 @@ func TestRunStatisticsAttemptsAndRequests(t *testing.T) {
 			if got.ElapsedMillis != want.elapsed || got.GenerationMillis != want.generation || got.Usage == nil || got.Usage.Input != want.input || got.Usage.Output != want.output {
 				t.Fatalf("request %d: %+v usage=%+v", i, got, got.Usage)
 			}
+		}
+		if u := summaries[0].Statistics.Usage; len(u.Costs) != 1 || !u.Estimated() || u.Cost == nil || *u.Cost != 0.0005 {
+			t.Fatalf("retries or streaming snapshots incorrectly charged: %+v", u)
 		}
 		stored := 0
 		for _, event := range j.events {
@@ -122,7 +126,7 @@ func TestRunStatisticsUsage(t *testing.T) {
 					}
 					if e.Kind == "usage" {
 						emitted++
-						if e.Usage == nil || tc.final == nil || *e.Usage != *tc.final {
+						if e.Usage == nil || tc.final == nil || !e.Usage.Equal(*tc.final) {
 							t.Fatalf("unexpected final usage: %+v", e.Usage)
 						}
 					}
@@ -143,7 +147,7 @@ func TestRunStatisticsUsage(t *testing.T) {
 					}
 					return
 				}
-				if stored != 1 || emitted != 1 || summary.Usage == nil || *summary.Usage != *tc.final || summary.GenerationMillis != 1000 {
+				if stored != 1 || emitted != 1 || summary.Usage == nil || !summary.Usage.Equal(*tc.final) || summary.GenerationMillis != 1000 {
 					t.Fatalf("stored=%d emitted=%d summary=%+v", stored, emitted, summary)
 				}
 				if tc.final.Output > 0 && (first == nil || first.Output != 2) {
@@ -166,7 +170,7 @@ func TestRunStatisticsIncludesCompaction(t *testing.T) {
 			}
 		}
 		got := s.statistics.Snapshot(true)
-		if got.ElapsedMillis != 28000 || got.GenerationMillis != 8000 || got.Usage == nil || *got.Usage != (modelapi.TokenUsage{Input: 200, Output: 120}) {
+		if got.ElapsedMillis != 28000 || got.GenerationMillis != 8000 || got.Usage == nil || !got.Usage.Equal(modelapi.TokenUsage{Input: 200, Output: 120}) {
 			t.Fatalf("compaction usage omitted: %+v", got)
 		}
 	})

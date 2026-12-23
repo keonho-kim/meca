@@ -95,6 +95,17 @@ func (a *API) applicationCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, 
 			return nil, err
 		}
 		reply.Result = &v1.Reply_FileMutation{FileMutation: a.fileMutation(value)}
+	case *v1.Command_AllUsage:
+		if a.UsageReport == nil || cmd.GetWorkspaceId() != "" {
+			return nil, fault.New(diag.FailedPrecondition, diag.ServerWorkspaceUnavailable)
+		}
+		report, err := a.UsageReport(ctx, "", "")
+		if err != nil {
+			return nil, err
+		}
+		total := wireUsage(&report.Total)
+		total.Sessions, total.UnavailableSessions = uint32(report.Sessions), uint32(report.Unavailable)
+		reply.Result = &v1.Reply_Usage{Usage: total}
 	case *v1.Command_SessionUsage:
 		total, err := a.Service.SessionUsage(ctx, op.SessionUsage.GetSessionId())
 		if err != nil {

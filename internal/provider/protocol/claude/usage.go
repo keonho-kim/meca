@@ -12,6 +12,9 @@ import (
 )
 
 type usage struct {
+	Creation struct {
+		Long *int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 	Input   *int64 `json:"input_tokens"`
 	Output  *int64 `json:"output_tokens"`
 	Created *int64 `json:"cache_creation_input_tokens"`
@@ -28,6 +31,7 @@ func (d *Decoder) setUsage(value *usage, state *native.State) error {
 	}{
 		{value.Input, &d.usage.Input}, {value.Output, &d.usage.Output},
 		{value.Created, &d.usage.Created}, {value.Cached, &d.usage.Cached},
+		{value.Creation.Long, &d.usage.Creation.Long},
 	} {
 		if pair.next == nil {
 			continue
@@ -52,6 +56,9 @@ func (d *Decoder) setUsage(value *usage, state *native.State) error {
 	}
 	if d.usage.Created != nil {
 		state.Usage.CacheWrite = *d.usage.Created
+	}
+	if d.usage.Creation.Long != nil {
+		state.Usage.LongCacheWrite = *d.usage.Creation.Long
 	}
 	return state.Usage.Check()
 }

@@ -36,6 +36,12 @@ Leave **API Key** blank to reuse the encrypted key for this connection or, if no
 
 Set variables before starting MECA. In the WebUI they come from the server process. Restart that process to pick up changes. The form shows the variable name and leaves the password field empty. MECA masks the selected secret, keeps it out of saved model settings and excludes these variables from agent shell commands. A shell still has the host account’s [file access](codemode.md#execution-boundaries).
 
+### OpenAI, Gemini and Claude suggestions
+
+The terminal and WebUI show the GPT-6, Gemini 4 and Claude 5.6 chat models in MECA’s built-in list that the selected provider returns for your account. Search uses the same list and order. You can still enter an exact serving ID or reuse a saved connection outside the list. In the terminal, highlight a result with Up or Down. Tab fills the field and Enter reviews the highlighted ID for saving. Press Esc to finish a manual edit before saving it.
+
+Selecting an effort enables thinking. The available levels depend on the model. For example, GPT-6.1 Terra allows Off through Max, Gemini Neon supports Low through XHigh, and Claude Opus 5.6 supports Low through Max. Models with mandatory reasoning do not offer Off. See [OpenAI reasoning](https://developers.openai.com/api/docs/guides/reasoning), [Gemini thinking](https://aistudio.google.com/docs/thinking) and [Claude effort](https://platform.claude.com/docs/en/build-with-claude/effort).
+
 ### OpenRouter suggestions
 
 With an empty search, the terminal and WebUI show up to 30 models in [OpenRouter’s weekly token usage order](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties). Recommendations require text and image input, text-only output and tool calling.
@@ -48,7 +54,7 @@ Rates are input and output prices in USD per million tokens from the [model cata
 
 For OpenRouter, choose **Mode** above **Model ID**. In the terminal use Left and Right. **Standard (Balanced)** uses the default route. **Fastest (Nitro)** prioritizes throughput. **Cheapest (Floor)** prioritizes price. MECA saves the model ID with `:nitro` or `:floor` for these priorities. [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) describes how endpoints are selected.
 
-Routing and reasoning are separate. Leaving the reasoning effort unset on OpenAI lets the provider choose its default. **Fold thinking** only changes the display. A model can use reasoning tokens even when no reasoning text appears.
+Routing and reasoning are separate. Leave thinking at its default to use the provider’s automatic setting. **Fold thinking** only changes the display. A model can use reasoning tokens even when no reasoning text appears.
 
 ### Local models
 

@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -23,6 +24,7 @@ import (
 )
 
 type API struct {
+	UsageReport      func(context.Context, string, string) (model.UsageReport, error)
 	Host             *host.Registry
 	PickFolder       func(context.Context) (string, error)
 	ScopeID          string
@@ -235,7 +237,7 @@ func (a *API) admitCommand(cmd *v1.Command) (func(), error) {
 			return nil, faults.New(diagcatalog.ResourceExhausted, diagcatalog.ServerOriginalReadBusy)
 		}
 		return release, nil
-	case *v1.Command_LookupMutation, *v1.Command_SuggestSkills, *v1.Command_BrowseFolders, *v1.Command_DiagnoseModel, *v1.Command_ListSessions, *v1.Command_ListTasks, *v1.Command_ListSkills, *v1.Command_GetSkill, *v1.Command_ReadSkillFile, *v1.Command_Directory, *v1.Command_DiscoverModels, *v1.Command_SessionUsage:
+	case *v1.Command_LookupMutation, *v1.Command_SuggestSkills, *v1.Command_BrowseFolders, *v1.Command_DiagnoseModel, *v1.Command_ListSessions, *v1.Command_ListTasks, *v1.Command_ListSkills, *v1.Command_GetSkill, *v1.Command_ReadSkillFile, *v1.Command_Directory, *v1.Command_DiscoverModels, *v1.Command_SessionUsage, *v1.Command_AllUsage:
 		release, ok := a.browseLimit().Try(1)
 		if !ok {
 			return nil, faults.New(diagcatalog.ResourceExhausted, diagcatalog.ServerBrowseBusy)

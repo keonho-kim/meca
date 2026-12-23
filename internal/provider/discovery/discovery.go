@@ -16,8 +16,17 @@ import (
 )
 
 func (client *Client) ListModels(ctx context.Context) (models []modelconn.ModelInfo, err error) {
-	if client.Connection.Kind == modelconn.Claude || client.Connection.Kind == modelconn.Gemini {
-		return client.cloudModels(ctx)
+	switch kind := client.Connection.Kind; kind {
+	case modelconn.OpenAI, modelconn.Gemini, modelconn.Claude:
+		if kind == modelconn.OpenAI {
+			models, err = client.openAIModels(ctx)
+		} else {
+			models, err = client.cloudModels(ctx)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return modelconn.ChatSuggestions(kind, models), nil
 	}
 	if client.Connection.Kind == modelconn.OpenRouter {
 		return client.openRouterModels(ctx)

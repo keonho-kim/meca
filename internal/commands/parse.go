@@ -30,6 +30,7 @@ const (
 	Skills
 	Compact
 	MCP
+	Usage
 )
 
 const MaxInputBytes = 16 * 1024 * 1024

@@ -82,7 +82,7 @@ func New(options Options) agentsession.Request {
 		ImageInput: selected.Details != nil && selected.Details.ImageInput.Supported(),
 		Generator:  options.Generator, Tools: options.Tools, Journal: options.Store,
 		Session: options.Session.ID, ProjectRoot: options.Session.ProjectRoot,
-		Model: selected.Model, Provider: selected.Connection.ID,
+		Model: selected.Model, Provider: selected.Connection.ID, Pricing: selected.Pricing(),
 		Thinking: thinking, ThinkingSupported: selected.ThinkingSupported, ReasoningEffort: selected.Effort(), Scope: policy.System, Limits: options.Config.Loop, Inference: &parameters,
 		Redact: options.Vault.Redact, RedactionVersion: options.Vault.RedactionVersion,
 		NewStreamMask: options.Vault.NewStreamMask, NewChunkMask: options.Vault.NewChunkMask,
