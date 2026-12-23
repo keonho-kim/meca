@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 
+	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -33,7 +34,7 @@ func (s *Service) beginModelLookup(ctx context.Context, session string) (modelLo
 	cfg := s.currentConfig()
 	var previous connection.Selection
 	if c == nil {
-		previous, err = configuredSelection(cfg.Model)
+		previous, err = modelchange.ConfiguredSelection(cfg.Model)
 	} else {
 		previous, err = c.modelSelection(cfg.Model)
 	}

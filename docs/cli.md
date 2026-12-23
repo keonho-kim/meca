@@ -7,6 +7,7 @@ Run `meca --help` to see the available commands and options. Put the project pat
 | Command or option | Purpose |
 | --- | --- |
 | `meca [path]`, `meca resume` | Start or resume a terminal conversation |
+| [`meca config`](#global-model) | Show or change the global model without opening a conversation |
 | `--mode single`, `--mode team`, `--mode swarm` | Select the conversation’s execution mode |
 | `-p`, `--print` | Run once and print the final answer |
 | `--format text`, `--format json` | Run once with text or JSON Lines output |
@@ -30,6 +31,27 @@ meca --mode team
 With no path, MECA uses the current directory. Use [`resume`](usage.md#find-and-manage-saved-conversations) to search across projects or `--session` to continue a conversation in the selected project. Both terminal and one-shot requests use the saved [execution mode](usage.md#execution-modes). New conversations default to Single.
 
 Use `--mode` to set and save the mode for the selected conversation. On its own, `meca --mode team` opens the terminal. Add `-p` or `--format` to run without the terminal interface. The mode does not apply to a later `!new` conversation. Server, export and diagnostic commands do not accept `--mode`.
+
+## Global model
+
+Run `meca config` to see the current default and the source of its API key. This reads local settings without contacting a provider. Use `meca config --help` to see the options. To open a project named `config`, use `meca ./config`.
+
+```sh
+meca config --provider openrouter --model "$MODEL_ID:floor"
+meca config --thinking on --thinking-level high
+meca config --thinking auto
+meca config
+```
+
+Use a serving ID from your [provider](configuration.md#model-connections). Supply both `--provider` and `--model` on first setup or when switching providers. Add `--endpoint URL` for a custom API base. For OpenRouter, append `:floor` or `:nitro` to the model ID to select [routing](configuration.md#routing-and-reasoning).
+
+You can change individual settings. A specific `--thinking-level` enables thinking. Use `--thinking-level auto` to clear just the level. Both `--thinking off` and `--thinking auto` clear the level. The available controls depend on the provider and model. Changing the model or connection resets these choices unless you supply new ones.
+
+MECA checks changed settings against provider metadata before saving. This requires a reachable provider and a discoverable model. It does not generate a response or confirm access to paid inference. If validation fails, the previous default stays in place. Conversations with an explicit model keep their selection.
+
+Omit `--api-key` to reuse the saved key or, at the provider’s default endpoint, automatically read a [provider environment variable](configuration.md#provider-api-keys). MECA does not save automatically detected keys.
+
+To replace the key for an existing OpenAI connection, first check the provider and endpoint with `meca config`. Then run `meca config --api-key "$OPENAI_API_KEY"`. The shell expands the variable and MECA stores the key encrypted for that connection. The expanded value can be visible in process listings.
 
 ## Non-interactive execution
 

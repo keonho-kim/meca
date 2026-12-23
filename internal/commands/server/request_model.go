@@ -5,6 +5,7 @@
 package server
 
 import (
+	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	"github.com/keonho-kim/meca/internal/config"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -15,17 +16,11 @@ func (c *Conversation) modelSelection(defaultModel *config.SavedModel) (connecti
 	if !c.InheritsModel {
 		return c.Runtime.Selection, nil
 	}
-	selected, err := configuredSelection(defaultModel)
-	if err == nil && sameModelSettings(c.Runtime.Selection, selected) {
+	selected, err := modelchange.ConfiguredSelection(defaultModel)
+	if err == nil && modelchange.SameSettings(c.Runtime.Selection, selected) {
 		return c.Runtime.Selection, nil
 	}
 	return selected, err
-}
-
-func sameModelSettings(a, b connection.Selection) bool {
-	return equalExternal(a.External, b.External) && a.Model == b.Model && a.Connection.ID == b.Connection.ID &&
-		a.Connection.CredentialRef == b.Connection.CredentialRef && a.Effort() == b.Effort() &&
-		(a.Thinking == b.Thinking || a.Thinking != nil && b.Thinking != nil && *a.Thinking == *b.Thinking)
 }
 
 // observedModel requires s.mu. Active requests expose the selection they admitted.
@@ -52,7 +47,7 @@ func (s *Service) prepareRequestModel(change sessionChange) error {
 	if !c.InheritsModel {
 		return s.selectModel(change, ModelSettings{External: selected.External, Provider: string(selected.Connection.Kind), Endpoint: selected.Connection.Endpoint, Name: selected.Model, Thinking: selected.Thinking, Effort: selected.ReasoningEffort})
 	}
-	if c.Model != nil && sameModelSettings(c.Runtime.Selection, selected) && currentModel(c) {
+	if c.Model != nil && modelchange.SameSettings(c.Runtime.Selection, selected) && currentModel(c) {
 		return nil
 	}
 	prepared, err := s.options.PrepareModel(change.ctx, selected, "", modelDefaults(change.config))
@@ -70,13 +65,6 @@ func (s *Service) prepareRequestModel(change sessionChange) error {
 	s.mu.Unlock()
 	previous.Close()
 	return nil
-}
-
-func equalExternal(a, b *connection.ExternalRef) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 func currentModel(c *Conversation) bool {

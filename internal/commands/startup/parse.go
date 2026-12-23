@@ -17,6 +17,7 @@ import (
 )
 
 type Mode struct {
+	Config                  *ModelConfig
 	Print, Export, Diagnose bool
 	Server                  bool
 	ServerOptions           ServerOptions
@@ -41,6 +42,12 @@ const (
 )
 
 func Parse(args []string, cwd string) (Mode, error) {
+	if len(args) > 0 && args[0] == "config" {
+		if distribution.Name == distribution.Server {
+			return Mode{}, faults.Errorf(diagcatalog.DistributionServerOnly)
+		}
+		return parseModelConfig(args[1:])
+	}
 	if len(args) > 0 && args[0] == string(Develop) {
 		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
 			return Mode{Action: Help}, nil

@@ -6,7 +6,6 @@ package server
 
 import (
 	"context"
-	"strings"
 
 	conversationruntime "github.com/keonho-kim/meca/internal/commands/conversation"
 	"github.com/keonho-kim/meca/internal/commands/modelchange"
@@ -45,7 +44,7 @@ func (s *Service) selectModel(change sessionChange, value ModelSettings) error {
 	if c.Models == nil || c.Runtime.Vault == nil {
 		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.ServerSessionModelPersistenceIsUnavailable)
 	}
-	credential, err := parseModelCredential(value.Credential)
+	credential, err := modelchange.ParseCredential(value.Credential)
 	if err != nil {
 		return err
 	}
@@ -105,13 +104,6 @@ func (s *Service) selectModel(change sessionChange, value ModelSettings) error {
 	adopted = true
 	previous.Close()
 	return committed.DefaultError
-}
-
-func parseModelCredential(value string) (string, error) {
-	if len(value) > 2048 || strings.ContainsAny(value, "\r\n\x00") {
-		return "", faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerInvalidCredential)
-	}
-	return strings.Trim(value, " \t"), nil
 }
 
 func (value ModelSettings) selection() (connection.Selection, error) {

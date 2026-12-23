@@ -6,17 +6,19 @@ package server
 
 import (
 	"context"
+	"time"
+
+	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"time"
 )
 
 func (s *Service) Diagnose(ctx context.Context, value ModelSettings) (connection.Capabilities, error) {
 	if s.options.Diagnose == nil {
 		return connection.Capabilities{}, fault.New(diag.FailedPrecondition, diag.UIDiagnosticUnavailable)
 	}
-	credential, err := parseModelCredential(value.Credential)
+	credential, err := modelchange.ParseCredential(value.Credential)
 	if value.Name == "" && value.External == nil || err != nil {
 		return connection.Capabilities{}, fault.New(diag.InvalidArgument, diag.ServerInvalidCredential)
 	}

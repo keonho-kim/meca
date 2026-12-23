@@ -4,7 +4,7 @@ Use `!model` to connect a provider. Use [`!config`](usage.md#session-information
 
 ## Model connections
 
-The WebUI model form saves the global default. A conversation with its own model keeps that selection. API clients can target either `defaultModel` or a `sessionId` in [`setModel`](server.md#common-commands).
+The WebUI model form and [`meca config`](cli.md#global-model) save the global default. A conversation with its own model keeps that selection. API clients can target either `defaultModel` or a `sessionId` in [`setModel`](server.md#common-commands).
 
 Enter a base URL without a generation path. Choose a model by its serving ID. For authenticated providers, supply a key or use an [environment variable](#provider-api-keys). For local models, start the provider first and confirm the loaded context size.
 

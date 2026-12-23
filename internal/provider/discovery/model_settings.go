@@ -10,60 +10,46 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
-func (c *Client) PrepareModel(ctx context.Context, model string) (connection.ModelInfo, error) {
-	info := connection.ModelInfo{ID: model}
-	if c.imageModel == model {
-		info.ImageInput = c.imageInput
-	}
+// LookupModel returns an empty ID when the provider did not list the requested model.
+func (c *Client) LookupModel(ctx context.Context, model string) (connection.ModelInfo, error) {
 	switch c.Connection.Kind {
 	case connection.OpenRouter:
-		var err error
-		info, err = c.routerSelection(ctx, model)
-		if err != nil {
-			return info, err
-		}
+		return c.routerSelection(ctx, model)
 	case connection.Claude, connection.Gemini:
 		return c.cloudModel(ctx, model)
 	case connection.Ollama:
-		var err error
-		info, err = c.prepareOllama(ctx, model)
-		if err != nil {
-			return info, err
-		}
+		return c.prepareOllama(ctx, model)
 	case connection.LMStudio:
-		var err error
-		info, err = c.prepareLmstudio(ctx, model)
-		if err != nil {
-			return info, err
-		}
+		return c.prepareLmstudio(ctx, model)
 	case connection.LiteLLM:
-		var err error
-		info, err = c.liteLLMLimits(ctx, model)
-		if err != nil {
-			return info, err
+		return c.liteLLMLimits(ctx, model)
+	}
+	models, err := c.ListModels(ctx)
+	if err != nil {
+		return connection.ModelInfo{}, err
+	}
+	for _, row := range models {
+		if row.ID == model {
+			return row, nil
 		}
-	default:
-		models, err := c.ListModels(ctx)
-		if err != nil {
-			return info, err
-		}
-		for _, row := range models {
-			if row.ID == model {
-				info = row
-				break
-			}
-		}
+	}
+	return connection.ModelInfo{}, nil
+}
+
+// PrepareModel also accepts manually configured aliases absent from a catalog.
+func (c *Client) PrepareModel(ctx context.Context, model string) (connection.ModelInfo, error) {
+	info, err := c.LookupModel(ctx, model)
+	if info.ID == "" {
+		info.ID = model
+	}
+	if c.imageModel == model {
+		info.ImageInput = c.imageInput
+	}
+	if err != nil {
+		return info, err
 	}
 	if c.Connection.Kind == connection.OpenAI {
 		info.Notice = "The Models API does not advertise context or sampling capabilities; configured context limits and provider sampling defaults apply."
 	}
-	// SGLang's generic model list carries limits; its selected /model_info
-	// response owns image capability evidence.
-	if c.imageModel == model {
-		info.ImageInput = c.imageInput
-	}
-	if err := info.Check(); err != nil {
-		return info, err
-	}
-	return info, nil
+	return info, info.Check()
 }

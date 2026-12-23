@@ -1,6 +1,6 @@
 //go:build !server
 
-// Purpose: Verify the CLI restores credentials, executes a code-driven write and exports its results.
+// Purpose: Configure a provider, run a code-driven write with its saved settings and export the results.
 // Pattern: Executable integration test with a local provider fixture.
 // Usage: go test ./cmd/meca -run TestHeadlessExecutable.
 // Related: cmd/meca/headless.go, internal/config/credentials/persistence.go, internal/commands/startup/parse.go.
@@ -26,9 +26,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
 func TestHeadlessExecutable(t *testing.T) {
@@ -43,22 +40,30 @@ func TestHeadlessExecutable(t *testing.T) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/models" {
+			fmt.Fprint(w, `{"data":[{"id":"fixture","reasoning":{"supported_efforts":["high"]}}]}`)
+			return
+		}
 		if r.Method != http.MethodPost {
 			http.NotFound(w, r)
 			return
 		}
 		calls.Add(1)
 		var input struct {
-			Model    string
-			Messages []modelapi.Message
+			Model     string
+			Messages  []modelapi.Message
+			Reasoning struct {
+				Enabled bool
+				Effort  string
+			}
 		}
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 			t.Error(err)
 			http.Error(w, "invalid generation request", http.StatusBadRequest)
 			return
 		}
-		if input.Model != "unknown-serving-alias" {
-			t.Errorf("requested model = %q", input.Model)
+		if input.Model != "fixture" || !input.Reasoning.Enabled || input.Reasoning.Effort != "high" {
+			t.Errorf("requested model = %q, reasoning = %+v", input.Model, input.Reasoning)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if calls.Load() == 1 {
@@ -98,21 +103,23 @@ func TestHeadlessExecutable(t *testing.T) {
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Defaults()
-	cfg.Model = &config.SavedModel{Provider: connection.OpenRouter, Endpoint: server.URL, Name: "unknown-serving-alias", CredentialRef: "credential_cli"}
-	state := filepath.Join(home, ".meca")
-	conn, err := connection.New(connection.OpenRouter, server.URL)
-	if err != nil {
+	configure := exec.CommandContext(ctx, binary, "config", "--provider", "openrouter", "--endpoint", server.URL, "--model", "fixture", "--api-key", secret)
+	configure.Env = append(os.Environ(), "HOME="+home, "MECA_CREDENTIAL_KEYRING=0")
+	if out, err := configure.CombinedOutput(); err != nil || bytes.Contains(out, []byte(secret)) {
+		t.Fatalf("CLI configuration failed or exposed the key: %v", err)
+	}
+	level := exec.CommandContext(ctx, binary, "config", "--thinking-level", "high")
+	level.Env = configure.Env
+	if err := level.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&credentials.Vault{State: state}).Set(ctx, cfg.Model.CredentialRef, conn.CredentialScope(), secret); err != nil {
-		t.Fatal(err)
-	}
-	if err := config.Save(state, cfg); err != nil {
-		t.Fatal(err)
+	rejected := exec.CommandContext(ctx, binary, "config", "--model", "missing")
+	rejected.Env = configure.Env
+	if err := rejected.Run(); err == nil {
+		t.Fatal("unlisted model replaced the global default")
 	}
 	run := exec.CommandContext(ctx, binary, project, "-p", "--mode", "single", "--format", "json", "Create README.md")
-	run.Env = append(os.Environ(), "HOME="+home)
+	run.Env = configure.Env
 	body, err := run.CombinedOutput()
 	if err != nil {
 		t.Fatalf("run: %s %v", body, err)

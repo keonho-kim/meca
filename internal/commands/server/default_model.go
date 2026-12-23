@@ -8,16 +8,7 @@ import (
 	"context"
 
 	"github.com/keonho-kim/meca/internal/commands/modelchange"
-	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/provider/connection"
 )
-
-func configuredSelection(model *config.SavedModel) (connection.Selection, error) {
-	if model == nil {
-		return connection.Selection{}, nil
-	}
-	return model.Selection()
-}
 
 func (s *Service) DefaultModel(ctx context.Context) (Snapshot, error) {
 	lookup, err := s.beginModelLookup(ctx, "")
@@ -34,14 +25,14 @@ func (s *Service) setDefaultModel(ctx context.Context, value ModelSettings) (Sna
 		return Snapshot{}, err
 	}
 	defer done()
-	value.Credential, err = parseModelCredential(value.Credential)
+	value.Credential, err = modelchange.ParseCredential(value.Credential)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	s.mu.Lock()
 	cfg := s.currentConfig()
 	s.mu.Unlock()
-	current, err := configuredSelection(cfg.Model)
+	current, err := modelchange.ConfiguredSelection(cfg.Model)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -51,7 +42,7 @@ func (s *Service) setDefaultModel(ctx context.Context, value ModelSettings) (Sna
 	}
 	if requested.Connection.ID == current.Connection.ID && value.Credential == "" {
 		requested.Connection.CredentialRef = current.Connection.CredentialRef
-		if requested.External == nil && sameModelSettings(current, requested) {
+		if requested.External == nil && modelchange.SameSettings(current, requested) {
 			return Snapshot{Selection: current}, nil
 		}
 	}
@@ -62,13 +53,7 @@ func (s *Service) setDefaultModel(ctx context.Context, value ModelSettings) (Sna
 	if prepared.Close != nil {
 		defer prepared.Close()
 	}
-	selected, err := modelchange.BindCredential(ctx, s.options.ModelCredentials, current, prepared.Selection, value.Credential)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	next, err := s.options.UpdateConfig(ctx, func(latest *config.Config) {
-		latest.Model = config.RememberModel(selected)
-	})
+	selected, next, err := modelchange.SaveDefault(ctx, s.options.ModelCredentials, current, prepared.Selection, value.Credential, s.options.UpdateConfig)
 	if err != nil {
 		return Snapshot{}, err
 	}

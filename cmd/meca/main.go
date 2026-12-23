@@ -73,6 +73,9 @@ func start(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	if mode.Action == startup.Help && mode.Config != nil {
+		return printConfigHelp()
+	}
 	if mode.Action == startup.Help {
 		printHelp()
 		return nil
@@ -122,6 +125,10 @@ func start(ctx context.Context) (err error) {
 	if err := install.CheckReady(home); err != nil {
 		return err
 	}
+	state := filepath.Join(home, statefs.DirectoryName)
+	if mode.Config != nil {
+		return runModelConfig(ctx, state, *mode.Config, os.Stdout)
+	}
 	configuration, err := bootstrap.Initialize(ctx, home)
 	if err != nil {
 		return faults.Errorf(diagcatalog.MecaBootstrapConfiguration, err)
@@ -131,7 +138,6 @@ func start(ctx context.Context) (err error) {
 		web = browser.NewEngine()
 		defer func() { err = errors.Join(err, web.Close()) }()
 	}
-	state := filepath.Join(home, statefs.DirectoryName)
 	ctx, closeLogs, err := loggingContext(ctx, state, mode)
 	if err != nil {
 		return err

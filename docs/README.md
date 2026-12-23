@@ -60,7 +60,7 @@ MECA installs to `~/.local/bin` and keeps local state under `~/.meca`. If the in
 **MECA can edit files and run commands without asking for approval.** Start in a trusted project. The selected model and connected services can receive project data. [Execution boundaries](codemode.md#execution-boundaries)
 
 1. Run `meca .` from your project directory or [open the WebUI](#webui).
-2. Use `!model` or **Settings → Model** to choose a provider and a model with native tool calling.
+2. Use `!model` or **Settings → Model** to choose a provider and a model with native tool calling. You can also set the default from the command line with [`meca config`](cli.md#global-model).
 3. Describe the outcome and how to check it. For a first request, try the following.
 
 > Trace how this project handles a request. Identify the entry point, cite the relevant files and suggest one test. Leave the files unchanged.

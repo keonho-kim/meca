@@ -14,6 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/diagnostic"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
+	"github.com/keonho-kim/meca/internal/provider/selection"
 )
 
 type Credentials interface {
@@ -36,11 +37,7 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 	if err := ctx.Err(); err != nil {
 		return prepared, err
 	}
-	key, err = resolveCredential(ctx, connectionValue, key, credentials)
-	if err != nil {
-		return prepared, err
-	}
-	client, err := httpclient.NewClient(connectionValue, key)
+	client, err := openClient(ctx, connectionValue, key, credentials)
 	if err != nil {
 		return prepared, err
 	}
@@ -98,6 +95,36 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 	}
 	prepared.Client, prepared.Selection = client, &selected
 	return prepared, nil
+}
+
+// ValidateDefault checks provider metadata without generating output or probing images.
+func ValidateDefault(ctx context.Context, selected connection.Selection, key string, credentials Credentials) error {
+	client, err := openClient(ctx, selected.Connection, key, credentials)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	catalog := client.Discovery()
+	info, err := catalog.LookupModel(ctx, selected.Model)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return faults.New(diagcatalog.Unavailable, diagcatalog.ModelConfigDiscovery)
+	}
+	if info.ID == "" {
+		return faults.New(diagcatalog.NotFound, diagcatalog.ModelConfigNotFound)
+	}
+	selected.Details = &info
+	return selection.Validate(selected)
+}
+
+func openClient(ctx context.Context, c connection.Connection, key string, credentials Credentials) (*httpclient.Client, error) {
+	key, err := resolveCredential(ctx, c, key, credentials)
+	if err != nil {
+		return nil, err
+	}
+	return httpclient.NewClient(c, key)
 }
 
 // Environment keys are used only by the connection. Commit receives the form value separately.

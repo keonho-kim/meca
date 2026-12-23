@@ -18,9 +18,15 @@ func printHelp() {
 	} else {
 		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpCommon))
 		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpResume))
+		fmt.Fprintln(os.Stdout, "       "+catalog.Text(catalog.ModelConfigUsage))
 	}
 	if distribution.Name == distribution.Full {
 		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpServer))
 	}
 	fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpMaintenance))
+}
+
+func printConfigHelp() error {
+	_, err := fmt.Fprintln(os.Stdout, catalog.Text(catalog.ModelConfigHelp))
+	return err
 }

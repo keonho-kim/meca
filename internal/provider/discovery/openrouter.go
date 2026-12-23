@@ -127,7 +127,7 @@ func (c *Client) routerSelection(ctx context.Context, id string) (connection.Mod
 			return info, err
 		}
 	}
-	return connection.ModelInfo{ID: id}, nil
+	return connection.ModelInfo{}, nil
 }
 
 func (row *routerModel) info() (connection.ModelInfo, error) {

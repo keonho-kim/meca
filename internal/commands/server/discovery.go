@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 
+	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	"github.com/keonho-kim/meca/internal/commands/settings"
 	"github.com/keonho-kim/meca/internal/config"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -19,7 +20,7 @@ func (s *Service) Discover(ctx context.Context, value ModelSettings) ([]connecti
 	if s.options.Discover == nil {
 		return nil, faults.New(diagcatalog.FailedPrecondition, diagcatalog.ServerModelDiscoveryUnavailable)
 	}
-	credential, err := parseModelCredential(value.Credential)
+	credential, err := modelchange.ParseCredential(value.Credential)
 	if err != nil {
 		return nil, err
 	}
