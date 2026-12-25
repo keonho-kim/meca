@@ -7,6 +7,8 @@ package teamrequest
 import (
 	"context"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"path/filepath"
 	"strings"
 
@@ -98,7 +100,9 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		defer closeFiles()
 	}
 	o.Delegated = true
-	w, err := c.service.Spawn(ctx, t.Session, t.Mode)
+	o.TeamSize = t.Members
+	o.RestoreTeam = t.Session != ""
+	w, err := c.service.Spawn(ctx, work.Task{Session: t.Session, Mode: t.Mode, Objective: o.Vault.Redact(t.Objective), Directory: t.Directory, Members: t.Members, Share: t.Share})
 	if err != nil {
 		return err
 	}
@@ -108,7 +112,12 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		} else if err != nil {
 			out.Status = "failed"
 		}
-		if finishErr := w.Finish(out.Status); finishErr != nil {
+		status := out.Status
+		if status == "cancelled" && c.requestCtx != nil && c.requestCtx.Err() != nil {
+			status = "suspended"
+			out.Status = status
+		}
+		if finishErr := w.Finish(status); finishErr != nil {
 			out.Warning = strings.TrimSpace(out.Warning + " Session finalization: " + fault.PublicMessage(finishErr, o.Vault.Redact))
 		}
 	}()
@@ -128,11 +137,18 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		o.Text = "Your working directory is the assigned scope " + scope + "/. Resolve input and output paths from here, including follow-up changes. Do not repeat the scope prefix.\n" + o.Text
 	}
 	o.Text = fmt.Sprintf("Assignment %d. %s", i+1, o.Text)
+	if t.Session != "" {
+		o.Text = "Continue the existing task. Check partial effects before retrying. " + o.Text
+	}
+	if len(t.Share) > 0 {
+		o.Text += "\nShared history refs: " + strings.Join(t.Share, ", ")
+	}
 	if len(t.recipients) > 0 {
 		o.Text += fmt.Sprintf("\nSend the requested input as soon as ready with tools.swarm({action:\"report\",task,message}). Recipient task numbers: %v. Continue your own work.", t.recipients)
 	}
 	o.Images, o.PollSteering, o.SteeringReady = nil, nil, nil
 	live := childActivity{owner: c, slot: i}
+	ctx = admission.Observe(ctx, func(phase string) { live.update("", phase, "") })
 	if o.Board != nil {
 		client := *o.Board
 		client.Branch = w.Session.ID

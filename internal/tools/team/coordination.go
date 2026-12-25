@@ -142,22 +142,7 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		}
 		result.Source = &source.Public{Sequence: work.Sequence, Author: e.Peer.ID, Kind: "team_work"}
 		return result, err
-	case "leave_team":
-		if e.Local.ActiveCommand() != "" {
-			return toolapi.Result{}, faults.Errorf(diagcatalog.TeamSettleActiveCommandsWithWaitCommandOr)
-		}
-		depart, err := e.Peer.Leave(ctx, op.input.Message)
-		if err != nil {
-			return toolapi.Result{}, err
-		}
-		status, next := "closed", "Your session is closing; its history remains available."
-		if !depart {
-			status = "report_required"
-			next = "Answer the user directly with the combined results, checks and gaps. No further exit call is needed."
-		}
-		result, err := resultfmt.Encode(map[string]string{"status": status, "next": next}, "Contribution delivered")
-		result.Depart = depart
-		return result, err
+
 	}
 	return toolapi.Result{}, faults.Errorf(diagcatalog.CatalogUnknownCooperativeTool)
 }

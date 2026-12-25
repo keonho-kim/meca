@@ -170,7 +170,7 @@ func TestRunStatisticsIncludesCompaction(t *testing.T) {
 			}
 		}
 		got := s.statistics.Snapshot(true)
-		if got.ElapsedMillis != 28000 || got.GenerationMillis != 8000 || got.Usage == nil || !got.Usage.Equal(modelapi.TokenUsage{Input: 200, Output: 120}) {
+		if got.ElapsedMillis != 28000 || got.GenerationMillis != 8000 || got.Usage == nil || got.Usage.Input != 200 || got.Usage.Output != 120 || got.Usage.Breakdown.CompactCalls != 1 {
 			t.Fatalf("compaction usage omitted: %+v", got)
 		}
 	})

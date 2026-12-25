@@ -16,6 +16,7 @@ import (
 	session "github.com/keonho-kim/meca/internal/agent/session"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/usage"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/policy"
@@ -42,12 +43,14 @@ type coordinator struct {
 	children     sync.WaitGroup
 	pressure     func() (bool, error)
 	jobs         []job
+	saved        []work.Task
+	reader       taskReader
 	service      *Service
 	base         agentrequest.Options
 	gate         workspacegate.Gate
 }
 
-func (s *Service) Swarm(o agentrequest.Options) session.Request {
+func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Request, error) {
 	if o.Meter == nil {
 		o.Meter = usage.New(time.Now())
 	}
@@ -57,6 +60,14 @@ func (s *Service) Swarm(o agentrequest.Options) session.Request {
 	}
 	o.Config.SwarmConcurrency = limit
 	parent := &coordinator{service: s}
+	if repo, ok := o.Store.(taskReader); ok {
+		tasks, err := repo.SuspendedTasks(ctx)
+		if err != nil {
+			return session.Request{}, err
+		}
+		parent.saved = tasks
+		parent.reader = repo
+	}
 	o.EncodingBudget = run.NewEncodingBudget()
 	req := agentrequest.New(o)
 	parent.base = o
@@ -79,7 +90,7 @@ func (s *Service) Swarm(o agentrequest.Options) session.Request {
 		p.System += fmt.Sprintf("\nConcurrent assignments: %d.", limit)
 		return p, err
 	}
-	return req
+	return req, nil
 }
 
 type job struct {
@@ -125,6 +136,9 @@ func (c *coordinator) ParentTools(available []tool.Definition, previous bool) ([
 	tools := make([]tool.Definition, 0, capacity)
 	if c.free() > 0 {
 		tools = append(tools, c.definition(previous || len(c.jobs) > len(c.activeSlots)))
+		if len(c.saved) > 0 {
+			tools = append(tools, c.resumeTool())
+		}
 	}
 	// A script can create work before its final wait. Check the live state
 	// when executing the wait, not when describing the initial script.

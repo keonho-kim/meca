@@ -6,6 +6,7 @@ package processmemory
 
 import (
 	"context"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"os"
 	"sync"
 
@@ -62,9 +63,14 @@ func AcquireCode(ctx context.Context, heap int64) (func(), error) {
 }
 
 func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), error) {
-	if heap < 1 || heap > CodeBytes {
+	limit := CodeBytes
+	if admission.ReserveControl(ctx) {
+		limit -= IsolateBytes
+	}
+	if heap < 1 || heap > limit {
 		return nil, fault.New(diag.ResourceExhausted, diag.ProcessMemoryLimit)
 	}
+	notified := false
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -78,7 +84,7 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 		if b.heaps == 0 && b.available() < charge {
 			charge = heap
 		}
-		if b.heaps+heap <= CodeBytes && b.available() >= charge {
+		if b.heaps+heap <= limit && b.available() >= charge {
 			b.heaps += heap
 			b.inFlight += charge
 			_ = b.adjust(charge, true)
@@ -102,6 +108,10 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 		}
 		wake := b.changed
 		b.mu.Unlock()
+		if !notified {
+			notified = true
+			admission.Waiting(ctx, "capacity")
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()

@@ -52,6 +52,8 @@ type Repository interface {
 
 type Execute func(context.Context, identity.Member, string, *Peer) (run.Result, error)
 type Options struct {
+	InitialSize    int
+	Restore        bool
 	Task           int
 	Meter          *usage.Request
 	Images         []media.Image

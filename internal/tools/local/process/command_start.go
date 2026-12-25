@@ -18,6 +18,7 @@ import (
 
 // Command holds launch inputs. Only the command text and directory enter job state.
 type Command struct {
+	Service                bool
 	Search                 bool
 	Directory, Text, Stdin string
 	Env                    []string
@@ -58,7 +59,7 @@ func (r *Registry) register(ctx context.Context, command Command, identity CallI
 	child, cancelCause := context.WithCancelCause(owner)
 	cancel := func() { cancelCause(context.Cause(owner)) }
 	id := "cmd_" + rand.Text()
-	j := &job{state: State{ID: id, CallID: identity.CallID, ExecutionID: identity.ExecutionID, ParentExecutionID: identity.ParentExecutionID, BatchID: identity.BatchID, Command: command.Text, Directory: command.Directory, Status: "waiting"}, started: time.Now(), done: make(chan struct{}), cancel: cancel}
+	j := &job{service: command.Service, state: State{Service: command.Service, ID: id, CallID: identity.CallID, ExecutionID: identity.ExecutionID, ParentExecutionID: identity.ParentExecutionID, BatchID: identity.BatchID, Command: command.Text, Directory: command.Directory, Status: "waiting"}, started: time.Now(), done: make(chan struct{}), cancel: cancel}
 	if waitStart {
 		j.launched = make(chan struct{})
 	}
@@ -103,8 +104,8 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 			defer releaseSearch()
 		}
 	}
+	var workspaceRelease func()
 	if err == nil {
-		var workspaceRelease func()
 		workspaceRelease, err = workspacegate.Acquire(ctx)
 		if err == nil {
 			defer workspaceRelease()
@@ -161,6 +162,18 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 	j.mu.Lock()
 	j.state.Status = "running"
 	j.mu.Unlock()
+	// A declared read-only service owns its process until stopped but has
+	// no workspace effects after launch. Unknown shell effects stay exclusive.
+	releaseEffects := func() {
+		workspaceRelease()
+		if release != nil {
+			release()
+			release = nil
+		}
+	}
+	if command.Service {
+		releaseEffects()
+	}
 	launched()
 	if service != nil {
 		if r.transfer(ctx, commandCtx, j, service, pending.wait) {
@@ -168,6 +181,9 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 		}
 		pending.wait = func() error { return service.err }
 	}
+	// The process has stopped mutating files before capture archival starts.
+	wait := pending.wait
+	pending.wait = func() error { err := wait(); releaseEffects(); return err }
 	r.finish(ctx, id, j, pending, save)
 }
 

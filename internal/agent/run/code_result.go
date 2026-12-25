@@ -47,14 +47,13 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 	if state != nil {
 		if !outcome.Failed && cause == nil {
 			state.completed++
-			if v.call.Name == "delegate" && s.runner.Delegation != nil {
+			if (v.call.Name == "delegate" || v.call.Name == "resume_task") && s.runner.Delegation != nil {
 				state.delegated = true
 			}
-			if len(state.call.Arguments) > toolapi.LargeScriptBytes {
-				for _, change := range outcome.Changes {
-					if change.Action == "write_file" || change.Action == "edit_file" {
-						state.written = append(state.written, s.runner.Redact(change.Path))
-					}
+			for _, change := range outcome.Changes {
+				if change.Action == "write_file" || change.Action == "edit_file" {
+					state.written = append(state.written, s.runner.Redact(change.Path))
+					state.fallback.supersede(change.Path)
 				}
 			}
 		}
@@ -118,7 +117,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		state.sources = append(state.sources, source)
 		state.bulk = state.bulk || state.fallback.held+cap(content) > inlineOutputBytes
 	}
-	if state != nil && (outcome.Await != nil || len(outcome.Images) != 0 || outcome.Depart) {
+	if state != nil && (outcome.Await != nil || len(outcome.Images) != 0) {
 		if outcome.Await != nil {
 			state.awaitName = v.call.Name
 			state.await = outcome.Await
@@ -145,6 +144,9 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		o := codeObservation{Tool: name, Value: content, Source: outcome.Source, Saved: source}
 		if p := outcome.Process; p != nil && v.definition.Native && v.call.Name == "execute_command" && source != "" {
 			o.shellPreview = p.Status == "exited" && p.ExitCode == 0 && !p.Truncated
+		}
+		if source != "" {
+			o.readPath = outcome.ReadPath
 		}
 		return state.fallback.collect(o)
 	}

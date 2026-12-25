@@ -1,4 +1,12 @@
 {
+  "swarmSuspended": "一時停止",
+  "usagePlain": "通常入力",
+  "usageCache": "キャッシュ",
+  "usageReasoning": "推論",
+  "usageOther": "その他出力",
+  "swarmWorkspace": "作業領域待ち",
+  "swarmCapacity": "実行枠待ち",
+  "swarmCompacting": "文脈を圧縮中",
   "toolSkipped": "スキップ",
   "routingStandard": "標準（バランス）",
   "routingNitro": "最速（Nitro）",

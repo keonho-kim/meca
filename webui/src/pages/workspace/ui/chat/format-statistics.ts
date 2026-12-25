@@ -62,6 +62,38 @@ function createMeasurementFormatters(locale: string) {
     }
     return parts;
   };
+  const usageDetails = (u: StatisticsJson['usage'], t: Translate) => {
+    if (!u) return [];
+    const measured = BigInt(u.measuredOutput ?? 0);
+    const reasoning = BigInt(u.reasoning ?? 0);
+    const plain = BigInt(u.input ?? 0) - BigInt(u.cacheRead ?? 0) - BigInt(u.cacheWrite ?? 0);
+    const parts = [];
+    if (plain > 0n) parts.push(`${t('usagePlain')} ${counts.format(plain)}`);
+    if (measured > 0n)
+      parts.push(
+        `${t('usageReasoning')} ${counts.format(reasoning)} · ${t('usageOther')} ${counts.format(measured - reasoning)}`
+      );
+    if (u.singleTokens || u.teamTokens || u.swarmTokens)
+      parts.push(
+        `Single ${displayCount(u.singleTokens ?? '0')} · Team ${displayCount(u.teamTokens ?? '0')} · Swarm ${displayCount(u.swarmTokens ?? '0')}`
+      );
+    if (u.compactCalls)
+      parts.push(
+        `${t('swarmCompacting')} ×${u.compactCalls} ${
+          u.compactUsd
+            ? costAmount(
+                Number(u.compactUsd),
+                u.costs?.some((row) => row.estimated)
+              )
+            : ''
+        }`
+      );
+    if (u.inputUsd || u.cacheUsd || u.outputUsd)
+      parts.push(
+        `${t('inputTokens')} ${costAmount(Number(u.inputUsd ?? 0), true)} · ${t('usageCache')} ${costAmount(Number(u.cacheUsd ?? 0), true)} · ${t('outputTokens')} ${costAmount(Number(u.outputUsd ?? 0), true)}`
+      );
+    return parts;
+  };
   const throughput = (stats: StatisticsJson | undefined | null) => {
     const rate = stats?.tps;
     return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0
@@ -70,6 +102,7 @@ function createMeasurementFormatters(locale: string) {
   };
   return {
     tokenSummary,
+    usageDetails,
     costAmount,
     throughput,
     memory: (bytes: number) =>

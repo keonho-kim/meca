@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/commands/develop"
 	"github.com/keonho-kim/meca/internal/commands/install"
@@ -62,6 +63,7 @@ func main() {
 	}
 }
 func start(ctx context.Context) (err error) {
+	started := time.Now()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		return faults.Errorf(diagcatalog.MecaMECACurrentlySupportsLinuxAndMacOS)
 	}
@@ -143,6 +145,7 @@ func start(ctx context.Context) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, closeLogs()) }()
+	diagnostics.Phase(ctx, "bootstrap", started)
 	if !mode.Export {
 		stopRotation := (&credentials.Vault{State: state}).StartRotation(ctx)
 		defer func() { err = errors.Join(err, stopRotation()) }()

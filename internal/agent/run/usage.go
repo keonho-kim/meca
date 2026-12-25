@@ -16,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/presentation"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	accounting "github.com/keonho-kim/meca/internal/agent/usage"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -185,6 +186,24 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		if event.Usage != nil {
 			snapshot := event.Usage.Clone()
 			s.runner.Pricing.Attribute(&snapshot)
+			if board := s.runner.Board; board != nil {
+				// The conversation mode owns all descendant calls exactly once.
+				tokens := snapshot.Input + snapshot.Output
+				switch board.Space {
+				case work.Single.String():
+					snapshot.Breakdown.SingleTokens = tokens
+				case work.Team.String():
+					snapshot.Breakdown.TeamTokens = tokens
+				case work.Swarm.String():
+					snapshot.Breakdown.SwarmTokens = tokens
+				}
+			}
+			if role == inference.Compaction {
+				snapshot.Breakdown.CompactCalls = 1
+				if snapshot.Cost != nil {
+					snapshot.Breakdown.CompactUSD = *snapshot.Cost
+				}
+			}
 			if usage != nil && usage.Equal(snapshot) {
 				return consume(event)
 			}

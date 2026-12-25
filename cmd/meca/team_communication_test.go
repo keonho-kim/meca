@@ -76,8 +76,6 @@ func (g *communicatingTeamModel) Generate(ctx context.Context, request modelapi.
 		name, args = "discuss", map[string]any{"message": "The locked-account response is 423.", "mentions": []string{g.names[0]}}
 	case id == g.names[1] && step == 2:
 		name, args = "write_file", map[string]string{"path": "b.txt", "content": "B contribution\n"}
-	case id == g.names[0] && step == 4 || id == g.names[1] && step == 3:
-		name, args = "leave_team", map[string]string{"message": id + " completed its independent file."}
 	default:
 		return emit(modelapi.Event{Delta: "The contributions are complete.", Done: true})
 	}

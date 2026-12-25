@@ -23,7 +23,7 @@ const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
 const executionContract = `Write one async TypeScript body using only declared APIs. No imports or direct filesystem or network access.
-Destructure each tool or catalog result into {status, value}. Read fields on value. MECA collects results automatically. Use return for selected or computed values.
+Destructure each tool or catalog result into {status, value}. Read fields on value. Return only needed results. Combine independent calls with Promise.all. A write supersedes its earlier read.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -40,7 +40,7 @@ func (c Catalog) writeDefinition(description catalogWriter) {
 	description.WriteString(executionContract)
 	if c.Assigning {
 		if !hasReportDependency(tools) {
-			description.WriteString("Submit one task. MECA waits for it after this script.\n")
+			description.WriteString("For new work delegate one task. Resume saved work when requested.\n")
 		} else {
 			description.WriteString(`Submit independent work together. MECA waits for the batch after this script.
 For a producer and consumer, submit both together, e.g.

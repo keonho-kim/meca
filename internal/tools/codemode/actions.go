@@ -19,6 +19,7 @@ type Action struct {
 func IsSwarmControl(name string) bool { return actions[name].Group == "swarm" }
 
 var actions = map[string]Action{
+	"resume_task":        {"swarm", "resume", ""},
 	"delegate":           {"swarm", "delegate", ""},
 	"swarm_wait":         {"swarm", "wait", ""},
 	"stop":               {"swarm", "stop", ""},
@@ -35,7 +36,6 @@ var actions = map[string]Action{
 	"finish_work":        {"work", "finish", ""},
 	"wait":               {"work", "wait", ""},
 	"add_team_member":    {"team", "invite", ""},
-	"leave_team":         {"team", "leave", ""},
 	"list_team_members":  {"team", "members", ""},
 	"read_team_messages": {"history", "list", ""},
 	"discuss":            {"team", "discuss", ""},
@@ -123,7 +123,7 @@ func groupHelp(out catalogWriter, name string) {
 	case "browser":
 		out.WriteString("One managed page. Open a URL or project HTML path. Inspect with snapshot, text, screenshot or errors.")
 	case "swarm":
-		out.WriteString("Set team:true for a Team task. Omit for Single. Use after for completion or afterReport for a needed intermediate result (earlier 1-based position in this batch). MECA tells the producer to use report with the recipient task number. Only parents instruct. Wait requests early completion. Wait and stop end the script.")
+		out.WriteString("Set team to the starting peer count (at least 2). Omit for Single. Use after for completion or afterReport for a needed intermediate result (earlier 1-based position in this batch). MECA tells the producer to use report with the recipient task number. Only parents instruct. Wait requests early completion. Wait and stop end the script.")
 	case "team":
 		out.WriteString("Members are in value.entries. Discuss publicly. Use to for mentions and replyTo for replies. Invite only for uncovered work.")
 	case "work":

@@ -1,4 +1,12 @@
 {
+  "Swarm suspended": {"other": "一時停止"},
+  "Plain input": {"other": "通常入力"},
+  "Usage cache": {"other": "キャッシュ"},
+  "Reasoning tokens": {"other": "推論"},
+  "Other output": {"other": "その他出力"},
+  "Swarm workspace": {"other": "作業領域待ち"},
+  "Swarm capacity": {"other": "実行枠待ち"},
+  "Swarm compacting": {"other": "文脈を圧縮中"},
   "Standard (Balanced)": {"other": "標準（バランス）"},
   "Fastest (Nitro)": {"other": "最速（Nitro）"},
   "Cheapest (Floor)": {"other": "最安（Floor）"},

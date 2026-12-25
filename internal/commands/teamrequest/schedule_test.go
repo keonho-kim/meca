@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,7 +28,7 @@ import (
 func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()
-	s := &Service{Workspace: func() (*filesystem.Boundary, error) { return filesystem.New(root, home, filepath.Join(home, ".meca")) }, Spawn: func(context.Context, string, string) (Worker, error) {
+	s := &Service{Workspace: func() (*filesystem.Boundary, error) { return filesystem.New(root, home, filepath.Join(home, ".meca")) }, Spawn: func(context.Context, work.Task) (Worker, error) {
 		return Worker{}, errors.New("stop after directory setup")
 	}}
 	c := &coordinator{service: s}
@@ -68,7 +69,8 @@ func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		free := make(chan struct{})
-		s := &Service{Spawn: func(ctx context.Context, _, mode string) (Worker, error) {
+		s := &Service{Spawn: func(ctx context.Context, task work.Task) (Worker, error) {
+			mode := task.Mode
 			if mode == "single" {
 				select {
 				case <-ctx.Done():
@@ -103,7 +105,7 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 			c.Close()
 			t.Fatal("parent workspace ownership not enforced")
 		}
-		b, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"study-with-go","tasks":[{"team":true,"objective":"Integrate the site"}]}`)})
+		b, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"study-with-go","tasks":[{"team":2,"objective":"Integrate the site"}]}`)})
 		if err != nil {
 			close(free)
 			c.Close()
@@ -147,12 +149,15 @@ func TestSwarmAdmission(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		started := make(chan string, 5)
-		service := &Service{Spawn: func(ctx context.Context, _, mode string) (Worker, error) {
+		service := &Service{Spawn: func(ctx context.Context, task work.Task) (Worker, error) {
+			mode := task.Mode
 			started <- mode
 			<-ctx.Done()
 			return Worker{}, ctx.Err()
 		}}
 		c := &coordinator{service: service}
+		wake := make(chan struct{}, 1)
+		c.base.SteeringReady = wake
 		c.base.Config.SwarmConcurrency = 5
 		c.base.Vault = &credentials.Vault{}
 		b := batch{owner: c, Tasks: []assignment{{Mode: "team"}, {Mode: "single"}, {Mode: "team"}, {Mode: "single"}, {Mode: "single"}}}
@@ -175,6 +180,12 @@ func TestSwarmAdmission(t *testing.T) {
 		if len(started) != 4 || service.Assignments()[4].Status != "running" {
 			t.Fatal(service.Assignments())
 		}
+		// A user question must wake a parent without cancelling any workers.
+		wake <- struct{}{}
+		body, err := c.Await(ctx)
+		if err != nil || strings.Count(body, `"status":"running"`) != 5 {
+			t.Fatal(body, err)
+		}
 		time.Sleep(35 * time.Second)
 		synctest.Wait()
 		if service.Assignments()[0].Phase != "quiet" {
@@ -192,7 +203,7 @@ func TestSwarmAdmission(t *testing.T) {
 
 func TestReportReleasesOnlyItsConsumerBeforeCompletion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		c := &coordinator{service: &Service{Spawn: func(ctx context.Context, _, _ string) (Worker, error) {
+		c := &coordinator{service: &Service{Spawn: func(ctx context.Context, _ work.Task) (Worker, error) {
 			<-ctx.Done()
 			return Worker{}, ctx.Err()
 		}}}
@@ -222,7 +233,7 @@ func TestReportReleasesOnlyItsConsumerBeforeCompletion(t *testing.T) {
 
 func TestSwarmReportsFailuresAndRejectsStaleDelegation(t *testing.T) {
 	var starts atomic.Int32
-	c := &coordinator{service: &Service{Spawn: func(context.Context, string, string) (Worker, error) {
+	c := &coordinator{service: &Service{Spawn: func(context.Context, work.Task) (Worker, error) {
 		starts.Add(1)
 		return Worker{}, errors.New("cannot open child")
 	}}}
@@ -247,7 +258,7 @@ func TestSwarmReportsFailuresAndRejectsStaleDelegation(t *testing.T) {
 }
 
 func TestSwarmBatchLimitAndSelectiveRetry(t *testing.T) {
-	c := &coordinator{service: &Service{Spawn: func(context.Context, string, string) (Worker, error) {
+	c := &coordinator{service: &Service{Spawn: func(context.Context, work.Task) (Worker, error) {
 		return Worker{}, errors.New("cannot start")
 	}}}
 	c.base.Vault = &credentials.Vault{}

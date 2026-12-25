@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"sync/atomic"
 	"testing"
 
@@ -101,7 +102,7 @@ func TestSwarmSettingsPartialSave(t *testing.T) {
 	s := detailFixture(&detailHistory{}, &credentials.Vault{})
 	defer s.Close()
 	c := s.conversations.conversation
-	c.Team = &teamrequest.Service{Spawn: func(context.Context, string, string) (teamrequest.Worker, error) {
+	c.Team = &teamrequest.Service{Spawn: func(context.Context, work.Task) (teamrequest.Worker, error) {
 		panic("unexpected execution")
 	}}
 	s.options.Config = config.Defaults()

@@ -37,7 +37,7 @@ func TestWorkWordingDoesNotDeferAnotherPeersDeparture(t *testing.T) {
 	if err != nil || batch.Reconsider || len(batch.Messages) != 3 {
 		t.Fatal("wording either disappeared or forced another decision", batch, err)
 	}
-	if left, err := b.Leave(r.ctx, "Documentation complete"); !left || err != nil {
+	if left, err := b.AfterAnswer(r.ctx, "Documentation complete"); left || err != nil {
 		t.Fatal("wording delayed a completed contribution", err)
 	}
 }

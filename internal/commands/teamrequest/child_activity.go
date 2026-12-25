@@ -81,6 +81,10 @@ func (a *childActivity) observe(e record.Event) {
 				notify(true)
 			}
 		}
+	case "tool_waiting":
+		a.update(e.Agent, "workspace", "")
+	case "compaction_started":
+		a.update(e.Agent, "compacting", "")
 	case "tool_started":
 		if e.Call != nil {
 			name := c.base.Vault.Redact(e.Call.Name)

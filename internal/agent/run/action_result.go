@@ -22,9 +22,6 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 		}
 		return toolErr
 	}
-	if outcome.Depart && toolErr == nil && !failed {
-		s.result.Departed = true
-	}
 	if (failed || toolErr != nil) && !interrupted(toolErr, outcome) {
 		s.result.HadToolFailure = true
 	}

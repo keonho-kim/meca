@@ -20,14 +20,20 @@ type imagePasteNotice struct {
 }
 
 func (a *app) pasteImage() {
-	if a.imagePasteBusy {
-		return
-	}
-	a.imagePasteBusy = true
-	epoch, read := a.compose.imageEpoch, a.opts.ReadImage
+	read := a.opts.ReadImage
 	if read == nil {
 		read = clipboard.ReadImage
 	}
+	a.readAttachment(read)
+}
+
+func (a *app) readAttachment(read func(context.Context) (media.Image, error)) {
+	if a.imagePasteBusy {
+		a.stopNotice = a.language.Text("Draft changed; paste the image again")
+		return
+	}
+	a.imagePasteBusy = true
+	epoch := a.compose.imageEpoch
 	a.workers.Add(1)
 	go func() {
 		defer a.workers.Done()

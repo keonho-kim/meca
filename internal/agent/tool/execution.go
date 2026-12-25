@@ -34,13 +34,12 @@ type FileChange struct {
 	BeforeDigest, AfterDigest string
 }
 type Result struct {
+	ReadPath string `json:"-"` // Resolved by the file owner, never inferred from display text.
 	// Await resumes a pending observation after the script VM and leases close.
 	Await func(context.Context) (json.RawMessage, error) `json:"-"`
 	// Skill is the already-read instruction result, retained only for this request.
 	Skill  *instruction.Document `json:"-"`
 	Source *source.Public        `json:"source,omitempty"`
-	// Depart closes a cooperative session after its native result is durable.
-	Depart bool `json:"-"`
 	Images []media.Image
 	// Original captures are committed on events, never in small result archives.
 	Capture  json.RawMessage `json:"-"`

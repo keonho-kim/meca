@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/redaction"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,5 +270,22 @@ func TestCommittedOutputFallback(t *testing.T) {
 	}
 	if e.executed != 1 || len(g.requests) != 2 || !strings.Contains(latestCodeOutput(g.requests[1]), "stored result") {
 		t.Fatal("output was lost or replayed")
+	}
+}
+
+func TestReadReplacedByCommittedWrite(t *testing.T) {
+	r, project := recoveryRunner(t)
+	r.NewChunkMask = new(redaction.Registry).NewChunkMask
+	if err := os.WriteFile(filepath.Join(project, "a.txt"), []byte("ORIGINAL SNAPSHOT"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := &generator{replies: []string{codeCall(`await tools.read("a.txt"); await tools.edit("a.txt","ORIGINAL SNAPSHOT","updated");`), "done"}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "Update the file", emit); err != nil {
+		t.Fatal(err)
+	}
+	body := latestCodeOutput(g.requests[1])
+	if strings.Contains(body, "ORIGINAL SNAPSHOT") || !strings.Contains(body, "written_files") || !strings.Contains(body, "saved_output") {
+		t.Fatalf("unexpected receipt: %.500s", body)
 	}
 }

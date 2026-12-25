@@ -64,10 +64,6 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			draft.continuation, draft.truncatedText = nil, false
 			retry.corrected = false
 		}
-		if s.result.Departed {
-			s.checkpoint.Status = "answered"
-			return nil
-		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}

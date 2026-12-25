@@ -60,6 +60,17 @@ func (s *Store) TokenUsage(ctx context.Context, session string) (modelapi.TokenU
  COUNT(*) FILTER (WHERE kind!='run_checkpoint') > COUNT(json_extract(body,'$.usage.cost')),
  COALESCE(SUM(json_extract(body,'$.usage.cache_read')),0),
  COALESCE(SUM(json_extract(body,'$.usage.cache_write')),0),
+COALESCE(SUM(json_extract(body,'$.usage.breakdown.reasoning')),0),
+COALESCE(SUM(json_extract(body,'$.usage.breakdown.measured_output')),0),
+COALESCE(SUM(json_extract(body,'$.usage.breakdown.input_usd')),0),
+COALESCE(SUM(json_extract(body,'$.usage.breakdown.cache_usd')),0),
+COALESCE(SUM(json_extract(body,'$.usage.breakdown.output_usd')),0),
+COALESCE(SUM(json_extract(body,'$.usage.cost')) FILTER (WHERE json_extract(body,'$.generation.role')='compaction'),0),
+ COUNT(*) FILTER (WHERE kind='usage' AND json_extract(body,'$.generation.role')='compaction'),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.single_tokens')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.team_tokens')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.swarm_tokens')),0),
+
 	 COALESCE(SUM(CASE WHEN kind='run_checkpoint' AND json_extract(body,'$.statistics.generation_millis')>0
       THEN json_extract(body,'$.statistics.usage.output') END),0),
  COALESCE(SUM(CASE WHEN kind='run_checkpoint' AND json_extract(body,'$.statistics.generation_millis')>0
@@ -67,7 +78,7 @@ func (s *Store) TokenUsage(ctx context.Context, session string) (modelapi.TokenU
  COALESCE(SUM(CASE WHEN kind!='usage' THEN 0 WHEN
 	  json_type(body,'$.usage.input') IS NOT 'integer' OR
 	  json_type(body,'$.usage.output') IS NOT 'integer' OR
-	  EXISTS (SELECT 1 FROM json_each(body,'$.usage') WHERE key NOT IN ('input','output','cost','cache_read','cache_write','costs')
+	  EXISTS (SELECT 1 FROM json_each(body,'$.usage') WHERE key NOT IN ('input','output','cost','cache_read','cache_write','costs','breakdown')
  OR (key IN ('cache_read','cache_write') AND (type!='integer' OR value<0 OR value>json_extract(body,'$.usage.input')) )) OR
 	  (json_type(body,'$.usage.cost') IS NOT NULL AND json_type(body,'$.usage.cost') NOT IN ('integer','real','null')) OR
 	  json_extract(body,'$.usage.cost') < 0 OR
@@ -93,7 +104,9 @@ func (s *Store) TokenUsage(ctx context.Context, session string) (modelapi.TokenU
 		var cost sql.NullFloat64
 		var invalid int
 		var last int64
-		if err := rows.Scan(&last, &row.Provider, &row.Model, &row.Estimated, &delta.Input, &delta.Output, &cost, &delta.CostPartial, &delta.CacheRead, &delta.CacheWrite, &delta.TimedOutput, &delta.TimedMillis, &invalid); err != nil {
+		if err := rows.Scan(&last, &row.Provider, &row.Model, &row.Estimated, &delta.Input, &delta.Output, &cost, &delta.CostPartial, &delta.CacheRead, &delta.CacheWrite,
+			&delta.Breakdown.Reasoning, &delta.Breakdown.MeasuredOutput, &delta.Breakdown.InputUSD, &delta.Breakdown.CacheUSD, &delta.Breakdown.OutputUSD, &delta.Breakdown.CompactUSD, &delta.Breakdown.CompactCalls,
+			&delta.Breakdown.SingleTokens, &delta.Breakdown.TeamTokens, &delta.Breakdown.SwarmTokens, &delta.TimedOutput, &delta.TimedMillis, &invalid); err != nil {
 			return modelapi.TokenUsage{}, err
 		}
 		if invalid != 0 {

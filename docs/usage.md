@@ -34,7 +34,7 @@ Each conversation has one mode. Changing between Single and Team during a task a
 
 ### Team mode
 
-Two equal peers start with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last active peer reports the combined result.
+Two equal peers start by default with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last active peer reports the combined result.
 
 Each peer has a name. Use the [public discussion](codemode.md#sharing-a-result) for decisions and evidence. A targeted message stays in the public history. Unrelated routine activity can stay out of the next model request. Private file reads stay with their reader.
 
@@ -42,18 +42,18 @@ MECA reserves individual file changes automatically. Use an explicit [claim](cod
 
 ### Swarm mode
 
-The parent can answer from context. For fresh inspection or implementation it delegates one or more assignments and combines the results. A child works alone or with equal Team peers. Each child can use skills you selected with `#`.
+The parent can answer from context. For fresh inspection or implementation it delegates one or more assignments and combines the results. A child works alone or with equal Team peers. Each child can use skills you selected with `#`. The parent specifies the initial Team size when delegating collaborative work.
 
 For example, one child can define an API and share the contract with another building the client. The client can start as soon as it receives the contract. Work that needs a completed prerequisite waits for success.
 
 - **Capacity** — Each queued or running assignment uses one slot, including a Team. The [global limit](configuration.md#resource-limits) is 1–16, initially four. Slots become available as work settles.
 - **Coordination** — Routine progress updates the board. A child can ask for a decision or send findings directly to another assignment. The parent normally waits for the batch. Send a message to request a status update or redirect work.
 - **Workspace** — When all active children have separate directories, the parent can edit shared files outside those scopes. Shell commands and browser actions become available to the parent after the children finish.
-- **Stopping** — Press Esc from the terminal input or **Stop** in the WebUI. Wait for cancellation to finish before changing modes. Review any changes already made.
+- **Stopping and continuing** — Esc from the terminal input or **Stop** in the WebUI interrupts running work. Ask the parent to continue unfinished work in the same conversation to reuse the saved child sessions. The parent selects which tasks to resume. A new attempt keeps prior results and rechecks partial effects. A process that exited is not restarted automatically.
 
 ### Swarm board
 
-The board sits above the parent conversation. Each list shows up to five rows at a time and scrolls independently.
+The board sits above the parent conversation. Each list shows up to five rows at a time and scrolls independently. A row can show model, workspace, runtime or dependency waits and context compaction. A wait does not imply a failed task.
 
 | View | What to look for |
 | --- | --- |
@@ -92,6 +92,8 @@ The terminal header and the WebUI composer show conversation totals. The complet
 
 Type `!usage` in the terminal to see the combined cost, input and output tokens, and cache read share of all saved conversations. Switch between all conversations and the current one with Tab or Left/Right. Press Enter to refresh, scroll the model breakdown with Up/Down or the mouse wheel, and press Esc to return to chat.
 
+When space permits, the dashboard separates plain input from cache reads and writes. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Compaction charges are included in the total, so do not add them again. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
+
 The charts cover the last 14 UTC days of completed requests. A narrow terminal prioritizes the cost chart. Totals include settled calls, so an unfinished request can contribute to the total before it appears in the charts. Bars in the model list show each provider and model’s share of known spending.
 
 The **All sessions** view includes saved conversations across projects on this installation. It counts private Team and Swarm work through the parent, excludes deleted conversations and flags unreadable sessions. Branches start with no usage. In the WebUI, `!usage` opens the execution settings with the current and combined totals.
@@ -100,7 +102,7 @@ The **All sessions** view includes saved conversations across projects on this i
 
 The bottom shortcut bar follows keyboard focus. Press F2 to return from the [Swarm board](#swarm-board) to the input.
 
-In the terminal, press Enter to send or Shift+Enter for a new line. During execution, Enter steers the current request at the next safe point. Tab queues a follow-up. Messages with images join the queue.
+In the terminal, press Enter to send or Shift+Enter for a new line. During execution, Enter steers the current request at the next safe point. A text message wakes a waiting Swarm parent even if no child has finished. Tab queues a follow-up. Messages with images join the queue.
 
 - Shift+Up or Shift+Left edits the last queued request. Enter saves, Esc cancels the edit and Ctrl+Backspace removes the item.
 - Ctrl+U clears the entire active field in settings, searches, MCP prompts and conversation titles. In chat drafts and queued messages, it deletes only the text before the cursor.
@@ -114,7 +116,7 @@ Use Up and Down to navigate lists. In `!model`, Tab moves to the next field or f
 
 In `!dir`, use Enter or Right to open a folder and Left to return. Space selects a path. Home and End move within the current page. Page Up and Page Down switch pages. Shift+Tab switches between files and the draft. On a file, Tab opens a split preview and Enter opens it full screen. Esc closes the preview. Shift+R switches Markdown between rendered and raw text. References supply paths. The agent reads the content it needs.
 
-Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider.
+Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider. In a terminal, a standalone line-wrapped Base64 raster pasted into the composer is also recognized as an attachment. To work on the literal encoding, paste it inside a fenced code block. CLI and API text remains literal.
 
 ## Find and manage saved conversations
 

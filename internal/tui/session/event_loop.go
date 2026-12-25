@@ -5,6 +5,7 @@
 package session
 
 import (
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"time"
 
 	"github.com/gdamore/tcell/v3"
@@ -25,6 +26,7 @@ func (a *app) loop() error {
 	a.memory.sample(a.language)
 	started := time.Now()
 	a.render()
+	diagnostics.Phase(a.ctx, "first_paint", started)
 	var pacer framePacer
 	pacer.painted(started, time.Now(), false)
 	inputPending := false

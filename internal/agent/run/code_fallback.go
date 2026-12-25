@@ -176,3 +176,19 @@ func jsonStringPrefix(body []byte, budget int) int {
 	}
 	return end
 }
+
+// An earlier read of the file just replaced is stale. Keep its recovery
+// reference and all unrelated observations, including subsequent reads.
+func (f *codeFallback) supersede(path string) {
+	if path == "" {
+		return
+	}
+	for i := range f.pending {
+		o := &f.pending[i]
+		if o.readPath == path {
+			f.held -= cap(o.Value)
+			o.Value = json.RawMessage(`{"superseded":true}`)
+			o.readPath = ""
+		}
+	}
+}

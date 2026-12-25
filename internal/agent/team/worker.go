@@ -69,7 +69,7 @@ func (r *Room) worker(live *participant) {
 	if err == nil && result.Status != "" && result.Status != "answered" {
 		err = faults.Errorf(diagcatalog.TeamPeerStopped, result.End.Reason)
 	}
-	if err == nil && !result.Departed {
+	if err == nil {
 		r.mu.Lock()
 		settled := r.finished || live.leaving
 		r.mu.Unlock()

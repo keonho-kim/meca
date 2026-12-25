@@ -93,8 +93,13 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		bytes += message.ContextBytes()
 	}
 	if input.Observations != "" {
+		// An unchanged observation stays at its original decision boundary.
+		// Moving it past each new call breaks the provider's shared prefix.
+		if input.Observations != p.work.source || p.workThrough > len(messages)-prefix || p.workThrough > p.UnchangedMessages {
+			p.workThrough = len(messages) - prefix
+		}
 		message := modelapi.Message{Role: "user", Content: p.observations(input), TransientObservation: true}
-		messages = append(messages, message)
+		messages = slices.Insert(messages, prefix+p.workThrough, message)
 		bytes += message.ContextBytes()
 	} else {
 		p.ReleaseObservations()

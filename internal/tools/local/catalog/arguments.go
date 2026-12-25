@@ -15,6 +15,7 @@ import (
 )
 
 type Arguments struct {
+	Service            bool `json:"service,omitempty"`
 	StartLine, EndLine int
 	Server             string          `json:"server"`
 	Params             json.RawMessage `json:"params"`
@@ -124,6 +125,8 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.Limit = &n
 		case "command_id":
 			input.CommandID = value.(string)
+		case "service":
+			input.Service = value.(bool)
 		case "wait_seconds":
 			n := value.(int)
 			input.WaitSeconds = &n

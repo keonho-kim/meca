@@ -85,8 +85,8 @@ type SkillLoader interface {
 	Load(context.Context, instruction.Selector, bool) (instruction.Document, error)
 }
 type Result struct {
-	MessageRef     runrecord.MessageReference `json:"-"`
-	Departed       bool
+	MessageRef runrecord.MessageReference `json:"-"`
+
 	End            work.End
 	Facts          toolapi.Facts
 	Text           string

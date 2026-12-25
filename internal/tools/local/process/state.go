@@ -7,6 +7,7 @@ package process
 import "time"
 
 type State struct {
+	Service           bool   `json:"service,omitempty"`
 	ExecutionID       string `json:"-"`
 	ParentExecutionID string `json:"-"`
 	BatchID           string `json:"-"`

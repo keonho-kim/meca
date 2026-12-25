@@ -1,4 +1,12 @@
 {
+  "swarmSuspended": "已暂停",
+  "usagePlain": "普通输入",
+  "usageCache": "缓存",
+  "usageReasoning": "推理",
+  "usageOther": "其他输出",
+  "swarmWorkspace": "等待工作区",
+  "swarmCapacity": "等待运行资源",
+  "swarmCompacting": "压缩上下文",
   "toolSkipped": "已跳过",
   "routingStandard": "标准（均衡）",
   "routingNitro": "最快（Nitro）",

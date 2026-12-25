@@ -1,4 +1,12 @@
 {
+  "Swarm suspended": {"other": "일시 중단"},
+  "Plain input": {"other": "일반 입력"},
+  "Usage cache": {"other": "캐시"},
+  "Reasoning tokens": {"other": "추론"},
+  "Other output": {"other": "기타 출력"},
+  "Swarm workspace": {"other": "작업 공간 대기"},
+  "Swarm capacity": {"other": "실행 자원 대기"},
+  "Swarm compacting": {"other": "문맥 압축 중"},
   "Standard (Balanced)": {"other": "표준 (균형)"},
   "Fastest (Nitro)": {"other": "최고 속도 (Nitro)"},
   "Cheapest (Floor)": {"other": "최저가 (Floor)"},

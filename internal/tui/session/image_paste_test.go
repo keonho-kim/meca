@@ -5,7 +5,11 @@
 package session
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -108,5 +112,29 @@ func TestImageTokensStayOutOfEditableText(t *testing.T) {
 	a.render()
 	if got := screenLine(a.screen, a.inputRegion.y, 80); strings.Contains(got, "IMAGE") {
 		t.Fatal(got)
+	}
+}
+
+func TestTerminalRasterPaste(t *testing.T) {
+	a := screenFixture(t)
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 3))); err != nil {
+		t.Fatal(err)
+	}
+	value := base64.StdEncoding.EncodeToString(b.Bytes())
+	wrapped := value[:40] + "\n" + value[40:]
+	a.compose.editor.Set("Review ")
+	a.pasteBoundary(true)
+	a.pasted.text.WriteString(wrapped)
+	a.pasteBoundary(false)
+	if !a.imagePasteBusy {
+		t.Fatal("raster treated as text")
+	}
+	a.receive(<-a.events)
+	if len(a.compose.images) != 1 || a.compose.editor.String() != "Review " || !bytes.Equal(a.compose.images[0].Data, b.Bytes()) {
+		t.Fatal("lost paste")
+	}
+	if encodedRaster("const x="+wrapped) != nil || encodedRaster("a long\ntext") != nil {
+		t.Fatal("literal paste treated as media")
 	}
 }

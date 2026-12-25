@@ -44,13 +44,23 @@ type reference struct {
 	Sequence  int64  `json:"sequence,string"`
 }
 type usage struct {
-	Costs       []model.ModelCost `json:"costs,omitempty"`
-	CostPartial bool              `json:"costPartial,omitempty"`
-	CacheRead   int64             `json:"cacheRead,string,omitempty"`
-	CacheWrite  int64             `json:"cacheWrite,string,omitempty"`
-	Input       int64             `json:"input,string"`
-	Output      int64             `json:"output,string"`
-	Cost        *float64          `json:"cost,omitempty"`
+	Reasoning      int64             `json:"reasoning,string,omitempty"`
+	MeasuredOutput int64             `json:"measuredOutput,string,omitempty"`
+	SingleTokens   int64             `json:"singleTokens,string,omitempty"`
+	TeamTokens     int64             `json:"teamTokens,string,omitempty"`
+	SwarmTokens    int64             `json:"swarmTokens,string,omitempty"`
+	CompactCalls   int64             `json:"compactCalls,string,omitempty"`
+	InputUSD       float64           `json:"inputUsd,omitempty"`
+	CacheUSD       float64           `json:"cacheUsd,omitempty"`
+	OutputUSD      float64           `json:"outputUsd,omitempty"`
+	CompactUSD     float64           `json:"compactUsd,omitempty"`
+	Costs          []model.ModelCost `json:"costs,omitempty"`
+	CostPartial    bool              `json:"costPartial,omitempty"`
+	CacheRead      int64             `json:"cacheRead,string,omitempty"`
+	CacheWrite     int64             `json:"cacheWrite,string,omitempty"`
+	Input          int64             `json:"input,string"`
+	Output         int64             `json:"output,string"`
+	Cost           *float64          `json:"cost,omitempty"`
 }
 type statistics struct {
 	ModelWaitMillis   int64    `json:"modelWaitMillis,string,omitempty"`
@@ -80,7 +90,8 @@ func publicUsage(value *model.TokenUsage) *usage {
 	if value == nil {
 		return nil
 	}
-	return &usage{Costs: value.Costs, Input: value.Input, Output: value.Output, Cost: value.Cost, CostPartial: value.CostPartial, CacheRead: value.CacheRead, CacheWrite: value.CacheWrite}
+	return &usage{Reasoning: value.Breakdown.Reasoning, MeasuredOutput: value.Breakdown.MeasuredOutput, SingleTokens: value.Breakdown.SingleTokens, TeamTokens: value.Breakdown.TeamTokens, SwarmTokens: value.Breakdown.SwarmTokens, CompactCalls: value.Breakdown.CompactCalls, InputUSD: value.Breakdown.InputUSD, CacheUSD: value.Breakdown.CacheUSD, OutputUSD: value.Breakdown.OutputUSD, CompactUSD: value.Breakdown.CompactUSD,
+		Costs: value.Costs, Input: value.Input, Output: value.Output, Cost: value.Cost, CostPartial: value.CostPartial, CacheRead: value.CacheRead, CacheWrite: value.CacheWrite}
 }
 
 func publicEvent(value record.Event) *event {

@@ -5,6 +5,7 @@
 package run
 
 import (
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func TestSharedEvidence(t *testing.T) {
 		t.Fatal(v, err)
 	}
 
-	child, lease, _, err := db.OpenSwarmChild(ctx, "", "single")
+	child, lease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,11 @@ func TestSharedEvidence(t *testing.T) {
 	if out := execute(child, worker, `return await tools.swarm({action:"report",task:2,message:"schema ready"})`); !strings.Contains(out, "queued") {
 		t.Fatal(out)
 	}
-	peerDB, otherLease, _, err := db.OpenSwarmChild(ctx, "", "single")
+	evidence, err := db.BoardPage(ctx, parent.Actor, board.Query{Text: "printf"}, 0)
+	if err != nil || len(evidence.Items) != 1 {
+		t.Fatal(evidence, err)
+	}
+	peerDB, otherLease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single", Share: []string{evidence.Items[0].Ref}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +170,9 @@ func TestSharedEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer recipient.Close()
+	if result := execute(peerDB, recipient, `const {value}=await tools.history({action:"read",ref:"`+evidence.Items[0].Ref+`"}); return value.stdout`); !strings.Contains(result, "CHECK pass") {
+		t.Fatal(result)
+	}
 	execute(peerDB, recipient, `return agent.name`)
 	if _, err := worker.Share(ctx, "second", "revision two", 2); err != nil || recipient.Urgent() || !recipient.Unread() {
 		t.Fatal(err)

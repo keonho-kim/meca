@@ -1,4 +1,12 @@
 {
+  "Swarm suspended": {"other": "Pausado"},
+  "Plain input": {"other": "Entrada direta"},
+  "Usage cache": {"other": "Cache"},
+  "Reasoning tokens": {"other": "Raciocínio"},
+  "Other output": {"other": "Outra saída"},
+  "Swarm workspace": {"other": "Área ocupada"},
+  "Swarm capacity": {"other": "Aguardando recursos"},
+  "Swarm compacting": {"other": "Compactando"},
   "Standard (Balanced)": {"other": "Padrão (equilibrado)"},
   "Fastest (Nitro)": {"other": "Mais rápido (Nitro)"},
   "Cheapest (Floor)": {"other": "Mais barato (Floor)"},

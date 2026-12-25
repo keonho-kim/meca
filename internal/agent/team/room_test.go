@@ -149,12 +149,12 @@ func TestRoomRestoresInitialPairAndInvitedPeer(t *testing.T) {
 					return run.Result{}, err
 				}
 				peer.BeginDecision()
-				leave, err := peer.Leave(ctx, "Contribution finished")
+				_, err := peer.AfterAnswer(ctx, "Contribution finished")
 				if member.ID == "Hana" {
 					close(firstLeft)
 				}
 				departed <- struct{}{}
-				return run.Result{Departed: leave}, err
+				return run.Result{}, err
 			}
 			<-departed
 			<-departed
@@ -227,7 +227,7 @@ func TestConcurrentGoodbyesLeaveExactlyOneReporter(t *testing.T) {
 	var workers sync.WaitGroup
 	for _, id := range []string{"Hana", "Ren"} {
 		workers.Go(func() {
-			left, err := (&Peer{ID: id, room: r}).Leave(r.ctx, "Done")
+			left, err := (&Peer{ID: id, room: r}).AfterAnswer(r.ctx, "Done")
 			if err != nil {
 				t.Error(err)
 			}

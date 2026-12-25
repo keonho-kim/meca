@@ -1,4 +1,12 @@
 {
+  "swarmSuspended": "Paused",
+  "usagePlain": "Plain input",
+  "usageCache": "Cache",
+  "usageReasoning": "Reasoning",
+  "usageOther": "Other output",
+  "swarmWorkspace": "Workspace busy",
+  "swarmCapacity": "Runtime busy",
+  "swarmCompacting": "Compacting",
   "toolSkipped": "Skipped",
   "routingStandard": "Standard (Balanced)",
   "routingNitro": "Fastest (Nitro)",

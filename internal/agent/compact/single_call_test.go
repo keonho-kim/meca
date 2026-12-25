@@ -20,7 +20,7 @@ func TestSingleCallAfterPreviousSummary(t *testing.T) {
 		{Sequence: 4, Role: "assistant", Text: strings.Repeat("another large observation\n", 10000)},
 		{Sequence: 5, Role: "user", Text: "Also preserve cancellation."},
 	}}
-	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	c := Controller{ActiveRequest: "Also preserve cancellation.", Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls, bytes := 0, 0
 	changed, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
@@ -29,7 +29,7 @@ func TestSingleCallAfterPreviousSummary(t *testing.T) {
 		}
 		body := r.Messages[1].Content
 		for _, want := range []string{"Existing requirement", "Keep Korean", "preserve cancellation"} {
-			if !strings.Contains(body, want) {
+			if strings.Count(body, want) != 1 {
 				t.Errorf("missing instruction: %s", want)
 			}
 		}
@@ -72,7 +72,7 @@ func TestSinglePacketPrioritizesUserAndActualFailure(t *testing.T) {
 		body += string(entry)
 	}
 	for _, want := range []string{"Keep the public API", "compiler failed at main.go:20", "Preserve cancellation too"} {
-		if !strings.Contains(body, want) {
+		if strings.Count(body, want) != 1 {
 			t.Errorf("lost priority source: %s", want)
 		}
 	}

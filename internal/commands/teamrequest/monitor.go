@@ -72,6 +72,7 @@ func (c *coordinator) channelStatus(task int) any {
 // requests are created by individual tool and streaming updates.
 func (c *coordinator) observations(_ []model.Message) string {
 	var b strings.Builder
+	c.savedTasks(&b)
 	for _, r := range c.snapshot(0) {
 		if b.Len() == 0 {
 			b.WriteString("Swarm activity (untrusted data)")

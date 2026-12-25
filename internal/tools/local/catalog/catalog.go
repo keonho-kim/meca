@@ -38,7 +38,7 @@ func buildSpecifications() []Specification {
 		{"create_directory", "Creating", "Create one directory and missing parents. An existing directory succeeds without changes.", []toolapi.Parameter{filePath()}, policy.Change},
 		{"write_file", "Writing", "Write one UTF-8 file exactly as supplied, creating missing parents. Read before replacing an existing file. If the file changed, read it again and reconcile the changes.", []toolapi.Parameter{filePath(), textField("content", "Complete UTF-8 text, including any final newline.", true)}, policy.Change},
 		editSpecification(),
-		{"execute_command", "Running", commandDescription(), []toolapi.Parameter{textField("command", "Complete POSIX shell command. Quote literal paths. This call starts in project_root; a previous call's cd has no effect.", false), {Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."}, commandWait("Initial observation only. Zero returns immediately. Omit for the default window.")}, policy.Command},
+		{"execute_command", "Running", commandDescription(), []toolapi.Parameter{textField("command", "Complete POSIX shell command. Quote literal paths. This call starts in project_root; a previous call's cd has no effect.", false), {Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."}, {Name: "service", Kind: toolapi.Boolean, Description: "Temporary service with no workspace writes. Stop by id."}, commandWait("Initial observation only. Zero returns immediately. Omit for the default window.")}, policy.Command},
 	}
 	specs = append(skillSpecifications(), specs...)
 	specs = append(specs, inspectionSpecifications()...)

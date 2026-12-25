@@ -7,8 +7,10 @@ package httpclient
 import (
 	"context"
 	"errors"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"io"
 	"net/http"
+	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -29,7 +31,9 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 		}
 	}()
 	kind, base := client.connection.Kind, client.connection.APIBase()
+	start := time.Now()
 	endpoint, content, err := prepared.encode(kind, base)
+	diagnostics.Phase(ctx, "request_encode", start)
 	if err != nil {
 		return err
 	}
@@ -61,7 +65,9 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 				httpRequest.ContentLength = int64(content.Len())
 				httpRequest.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(content.Reader()), nil }
 			}
+			started := time.Now()
 			response, sendErr := client.transport.SendOnce(httpRequest, idle)
+			diagnostics.Phase(ctx, "response_headers", started)
 			if sendErr != nil {
 				if !prepared.probe {
 					if capacity := transport.OutputCapacityError(sendErr, prepared.request.MaxOutput); capacity != nil {

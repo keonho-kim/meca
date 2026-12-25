@@ -53,7 +53,11 @@ func Execute(ctx context.Context, s *Service, mode work.Mode, options agentreque
 		}
 	case work.Swarm:
 		if s != nil && s.Spawn != nil {
-			return session.Execute(ctx, s.Swarm(options), emit)
+			req, err := s.Swarm(ctx, options)
+			if err != nil {
+				return run.Result{}, err
+			}
+			return session.Execute(ctx, req, emit)
 		}
 	}
 	return run.Result{}, faults.New(diagcatalog.FailedPrecondition, diagcatalog.ServerTeamServiceIsUnavailable)
@@ -121,7 +125,7 @@ func (s *Service) run(ctx context.Context, options agentrequest.Options, emit fu
 	if options.Board != nil {
 		task = options.Board.Task
 	}
-	return team.Run(ctx, team.Options{Task: task, Meter: options.Meter,
+	return team.Run(ctx, team.Options{InitialSize: options.TeamSize, Restore: options.RestoreTeam, Task: task, Meter: options.Meter,
 		Images: options.Images, Store: s.Repository, Execute: current.execute, Emit: emit, Record: s.Record,
 		PollSteering: options.PollSteering, SteeringReady: options.SteeringReady, Redact: options.Vault.Redact,
 		ProjectRoot: options.Session.ProjectRoot, MemoryPressure: processmemory.Pressure,

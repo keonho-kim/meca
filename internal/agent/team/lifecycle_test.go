@@ -7,7 +7,6 @@ package team
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -87,25 +86,6 @@ func TestConcurrentRestorationStartsOnePrivateSession(t *testing.T) {
 	}
 }
 
-func TestPublishedContributionEntersOwnContextWithoutRepeatingAssistantResponses(t *testing.T) {
-	r := testRoom(t)
-	p := &Peer{ID: "Hana", room: r}
-	if _, err := p.Leave(r.ctx, "I updated storage/query.go; keep the interface unchanged."); err != nil {
-		t.Fatal(err)
-	}
-	batch, err := p.Inbox(r.ctx)
-	if err != nil || len(batch.Messages) != 1 || !strings.Contains(batch.Messages[0].Content, "storage/query.go") {
-		t.Fatalf("own contribution would be lost during compaction: %+v %v", batch, err)
-	}
-	_, err = r.publish(channel.Message{From: p.ID, Text: "A completed assistant response", FromStream: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if batch, err = p.Inbox(r.ctx); err != nil || len(batch.Messages) != 0 || batch.Cursor == 0 {
-		t.Fatalf("own native assistant response was repeated: %+v %v", batch, err)
-	}
-}
-
 func TestNewUserInstructionPrecedesGoodbye(t *testing.T) {
 	r := testRoom(t)
 	pending := []string{"Only inspect the files; keep them unchanged."}
@@ -115,7 +95,7 @@ func TestNewUserInstructionPrecedesGoodbye(t *testing.T) {
 		return out
 	}
 	p := &Peer{ID: "Hana", room: r}
-	if _, err := p.Leave(r.ctx, "The previous request is complete"); err == nil {
+	if again, err := p.AfterAnswer(r.ctx, "The previous request is complete"); !again || err != nil {
 		t.Fatal("peer left without reading the newest instruction")
 	}
 	if r.active[p.ID].leaving {
@@ -126,7 +106,7 @@ func TestNewUserInstructionPrecedesGoodbye(t *testing.T) {
 		t.Fatalf("new instruction missing: %+v %v", batch, err)
 	}
 	p.BeginDecision()
-	if departed, err := p.Leave(r.ctx, "I inspected the files without changing them."); err != nil || !departed {
+	if departed, err := p.AfterAnswer(r.ctx, "I inspected the files without changing them."); err != nil || departed {
 		t.Fatalf("contribution could not close after reading the instruction: %t %v", departed, err)
 	}
 }
@@ -176,9 +156,9 @@ func TestFinalPeerCleanupFailureIsReturnedAfterJoining(t *testing.T) {
 					return run.Result{}, err
 				}
 				peer.BeginDecision()
-				left, err := peer.Leave(ctx, "I finished the requested contribution.")
+				_, err := peer.AfterAnswer(ctx, "I finished the requested contribution.")
 				close(goodbye)
-				return run.Result{Departed: left}, err
+				return run.Result{}, err
 			}
 			<-goodbye
 			if _, err := peer.Inbox(ctx); err != nil {

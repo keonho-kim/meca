@@ -23,7 +23,10 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/result"
 )
 
-type inspection struct{ operation }
+type inspection struct {
+	operation
+	resolved string
+}
 
 // Reuse only complete masked files. The executor drops this slot at request end.
 type recentFile struct {
@@ -84,7 +87,11 @@ func (op *inspection) Execute(ctx context.Context) (tool.Result, error) {
 	if err != nil {
 		return tool.Result{}, err
 	}
-	return result.Encode(page, "File "+page.Status)
+	out, err := result.Encode(page, "File "+page.Status)
+	if page.Status == "ok" {
+		out.ReadPath = op.resolved
+	}
+	return out, err
 }
 
 func (op *inspection) read(ctx context.Context, path string, cursor observation.FileCursor, limit int) (page filePage, err error) {
@@ -97,6 +104,7 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 	if err != nil {
 		return page, err
 	}
+	op.resolved = target.absolute
 	f, err := target.root.OpenFile(target.relative, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		if cursor.Revision != "" {

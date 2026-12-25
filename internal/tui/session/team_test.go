@@ -166,7 +166,7 @@ func TestTeamFooterShowsActiveNamesInJoinOrder(t *testing.T) {
 func TestSwarmChatKeepsDraftAndModeDuringAssignments(t *testing.T) {
 	a := fixture(t)
 	a.language = locale.English
-	a.opts.Team = &teamrequest.Service{Spawn: func(context.Context, string, string) (teamrequest.Worker, error) {
+	a.opts.Team = &teamrequest.Service{Spawn: func(context.Context, work.Task) (teamrequest.Worker, error) {
 		t.Fatal("opening Swarm launched a child without work")
 		return teamrequest.Worker{}, nil
 	}}

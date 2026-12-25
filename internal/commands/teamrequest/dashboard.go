@@ -59,6 +59,13 @@ func (b *batch) publishBatch() {
 	at := now.Format("15:04:05")
 	for i := range b.Tasks {
 		t := &b.Tasks[i]
+		if t.Session != "" {
+			for k := range c.saved {
+				if c.saved[k].Session == t.Session {
+					c.saved[k] = work.Task{ID: c.saved[k].ID}
+				}
+			}
+		}
 		if t.slot < 0 {
 			t.slot = len(rows)
 			title := c.base.Vault.Redact(t.Objective)
@@ -142,7 +149,7 @@ func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify 
 	row := &s.assignments[i]
 	previous := *row
 	switch phase {
-	case "completed", "blocked", "failed", "cancelled", "running":
+	case "completed", "blocked", "failed", "cancelled", "suspended", "running":
 		row.Status = phase
 		elapsed := c.base.Meter.ElapsedMillis(time.Now())
 		if result != nil {

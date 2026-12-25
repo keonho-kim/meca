@@ -1,4 +1,12 @@
 {
+  "swarmSuspended": "En pause",
+  "usagePlain": "Entrée directe",
+  "usageCache": "Cache",
+  "usageReasoning": "Raisonnement",
+  "usageOther": "Autre sortie",
+  "swarmWorkspace": "Espace occupé",
+  "swarmCapacity": "Ressources occupées",
+  "swarmCompacting": "Compression",
   "toolSkipped": "Ignoré",
   "routingStandard": "Standard (équilibré)",
   "routingNitro": "Le plus rapide (Nitro)",

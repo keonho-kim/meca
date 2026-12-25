@@ -36,6 +36,7 @@ func (t *totals) add(u *model.TokenUsage) {
 		return
 	}
 	t.received = true
+	t.tokens.Breakdown.Merge(u.Breakdown)
 	t.tokens.Input += u.Input
 	t.tokens.Output += u.Output
 	t.tokens.CacheRead += u.CacheRead

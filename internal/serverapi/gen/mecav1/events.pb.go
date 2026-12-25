@@ -395,6 +395,16 @@ type Usage struct {
 	Costs               []*ModelCost           `protobuf:"bytes,8,rep,name=costs,proto3" json:"costs,omitempty"`
 	Sessions            uint32                 `protobuf:"varint,9,opt,name=sessions,proto3" json:"sessions,omitempty"`
 	UnavailableSessions uint32                 `protobuf:"varint,10,opt,name=unavailable_sessions,json=unavailableSessions,proto3" json:"unavailable_sessions,omitempty"`
+	Reasoning           int64                  `protobuf:"varint,11,opt,name=reasoning,proto3" json:"reasoning,omitempty"`
+	MeasuredOutput      int64                  `protobuf:"varint,12,opt,name=measured_output,json=measuredOutput,proto3" json:"measured_output,omitempty"`
+	InputUsd            float64                `protobuf:"fixed64,13,opt,name=input_usd,json=inputUsd,proto3" json:"input_usd,omitempty"`
+	CacheUsd            float64                `protobuf:"fixed64,14,opt,name=cache_usd,json=cacheUsd,proto3" json:"cache_usd,omitempty"`
+	OutputUsd           float64                `protobuf:"fixed64,15,opt,name=output_usd,json=outputUsd,proto3" json:"output_usd,omitempty"`
+	CompactUsd          float64                `protobuf:"fixed64,16,opt,name=compact_usd,json=compactUsd,proto3" json:"compact_usd,omitempty"`
+	CompactCalls        int64                  `protobuf:"varint,17,opt,name=compact_calls,json=compactCalls,proto3" json:"compact_calls,omitempty"`
+	SingleTokens        int64                  `protobuf:"varint,18,opt,name=single_tokens,json=singleTokens,proto3" json:"single_tokens,omitempty"`
+	TeamTokens          int64                  `protobuf:"varint,19,opt,name=team_tokens,json=teamTokens,proto3" json:"team_tokens,omitempty"`
+	SwarmTokens         int64                  `protobuf:"varint,20,opt,name=swarm_tokens,json=swarmTokens,proto3" json:"swarm_tokens,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -495,6 +505,76 @@ func (x *Usage) GetSessions() uint32 {
 func (x *Usage) GetUnavailableSessions() uint32 {
 	if x != nil {
 		return x.UnavailableSessions
+	}
+	return 0
+}
+
+func (x *Usage) GetReasoning() int64 {
+	if x != nil {
+		return x.Reasoning
+	}
+	return 0
+}
+
+func (x *Usage) GetMeasuredOutput() int64 {
+	if x != nil {
+		return x.MeasuredOutput
+	}
+	return 0
+}
+
+func (x *Usage) GetInputUsd() float64 {
+	if x != nil {
+		return x.InputUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetCacheUsd() float64 {
+	if x != nil {
+		return x.CacheUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetOutputUsd() float64 {
+	if x != nil {
+		return x.OutputUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetCompactUsd() float64 {
+	if x != nil {
+		return x.CompactUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetCompactCalls() int64 {
+	if x != nil {
+		return x.CompactCalls
+	}
+	return 0
+}
+
+func (x *Usage) GetSingleTokens() int64 {
+	if x != nil {
+		return x.SingleTokens
+	}
+	return 0
+}
+
+func (x *Usage) GetTeamTokens() int64 {
+	if x != nil {
+		return x.TeamTokens
+	}
+	return 0
+}
+
+func (x *Usage) GetSwarmTokens() int64 {
+	if x != nil {
+		return x.SwarmTokens
 	}
 	return 0
 }
@@ -1769,7 +1849,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x10\n" +
 	"\x03usd\x18\x03 \x01(\x01R\x03usd\x12\x1c\n" +
-	"\testimated\x18\x04 \x01(\bR\testimated\"\xe9\x02\n" +
+	"\testimated\x18\x04 \x01(\bR\testimated\"\xb8\x05\n" +
 	"\x05Usage\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\x03R\x05input\x12\x16\n" +
 	"\x06output\x18\x02 \x01(\x03R\x06output\x12\x17\n" +
@@ -1784,7 +1864,20 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\x05costs\x18\b \x03(\v2\x12.meca.v1.ModelCostR\x05costs\x12\x1a\n" +
 	"\bsessions\x18\t \x01(\rR\bsessions\x121\n" +
 	"\x14unavailable_sessions\x18\n" +
-	" \x01(\rR\x13unavailableSessionsB\a\n" +
+	" \x01(\rR\x13unavailableSessions\x12\x1c\n" +
+	"\treasoning\x18\v \x01(\x03R\treasoning\x12'\n" +
+	"\x0fmeasured_output\x18\f \x01(\x03R\x0emeasuredOutput\x12\x1b\n" +
+	"\tinput_usd\x18\r \x01(\x01R\binputUsd\x12\x1b\n" +
+	"\tcache_usd\x18\x0e \x01(\x01R\bcacheUsd\x12\x1d\n" +
+	"\n" +
+	"output_usd\x18\x0f \x01(\x01R\toutputUsd\x12\x1f\n" +
+	"\vcompact_usd\x18\x10 \x01(\x01R\n" +
+	"compactUsd\x12#\n" +
+	"\rcompact_calls\x18\x11 \x01(\x03R\fcompactCalls\x12#\n" +
+	"\rsingle_tokens\x18\x12 \x01(\x03R\fsingleTokens\x12\x1f\n" +
+	"\vteam_tokens\x18\x13 \x01(\x03R\n" +
+	"teamTokens\x12!\n" +
+	"\fswarm_tokens\x18\x14 \x01(\x03R\vswarmTokensB\a\n" +
 	"\x05_costB\x0e\n" +
 	"\f_session_tps\"\xfd\x05\n" +
 	"\n" +

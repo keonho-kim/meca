@@ -6,9 +6,11 @@ package workspacegate
 
 import (
 	"context"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -75,6 +77,7 @@ func Acquire(ctx context.Context) (func(), error) {
 	}
 	ticket := &waiter{owner: l}
 	queued := false
+	var waiting time.Time
 	remove := func() {
 		if queued {
 			at := slices.Index(g.waiting, ticket)
@@ -96,6 +99,9 @@ func Acquire(ctx context.Context) (func(), error) {
 		}
 		blocker := g.blocker(l, ticket)
 		if blocker == 0 {
+			if queued {
+				diagnostics.Phase(ctx, "workspace_wait", waiting)
+			}
 			remove()
 			if g.owners == nil {
 				g.owners = make(map[*lease]struct{})
@@ -115,8 +121,10 @@ func Acquire(ctx context.Context) (func(), error) {
 		if !queued {
 			g.waiting = append(g.waiting, ticket)
 			queued = true
+			waiting = time.Now()
 			// Only log contention. No paths or command text leave the gate.
 			g.mu.Unlock()
+			admission.Waiting(ctx, "workspace")
 			diagnostics.Log(ctx, catalog.WorkspaceWait, "component", "workspace", "lease_id", l.id, "owner_id", blocker)
 			g.mu.Lock()
 			continue

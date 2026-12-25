@@ -61,6 +61,10 @@ var requiredSchemaRevisions = []schemaRevision{{
 	id: "29.channel", objects: []string{"channel_delivery", "channel_cursor"},
 	checksum: sha256.Sum256([]byte(channelSchema)),
 	apply:    func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, channelSchema); return err },
+}, {
+	id: "29.task_resume", objects: []string{"swarm_tasks", "board_grants"},
+	checksum: sha256.Sum256([]byte(taskSchema)),
+	apply:    func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, taskSchema); return err },
 }}
 
 type revisionReader interface {

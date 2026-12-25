@@ -6,6 +6,7 @@ package run
 
 import (
 	"context"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -37,7 +38,11 @@ func (s *execution) prepareAgentRequest(ctx context.Context, tail *textContinuat
 }
 
 func (s *execution) prepareProjection(ctx context.Context, tail *textContinuation, d *decisionRequest) error {
+	started := time.Now()
 	request, err := s.request(ctx)
+	if diagnostics.Enabled(ctx, diagcatalog.RuntimePhase) {
+		diagnostics.Log(ctx, diagcatalog.RuntimePhase, "phase", "project_context", "duration_ms", time.Since(started).Milliseconds(), "count", s.context.projection.UnchangedMessages, "bytes", s.context.historyBytes)
+	}
 	if err != nil {
 		return err
 	}

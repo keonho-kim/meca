@@ -21,7 +21,8 @@ func (c *coordinator) definition(resume bool) tool.Definition {
 	fields := []tool.Parameter{
 		{Name: "scope", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Exclusive relative working directory under root. Created automatically. Omit for shared work."},
 		{Name: "objective", Description: "Use the user's language. Include the deliverable, exact user-specified names and values, constraints and observable outcome. The child does not see the parent chat.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
-		{Name: "team", Description: "Use true for Team. Omit for Single or to preserve the current assignment on resume.", Kind: tool.Boolean},
+		{Name: "team", Description: "Initial equal peers (2 or more). Omit for Single.", Kind: tool.Integer, Min: 2, Max: 200},
+		{Name: "share", Description: "Swarm shell or report references to grant this child.", Kind: tool.TextList, Max: 32, MaxBytes: 32},
 	}
 	if resume {
 		fields = append(fields, tool.Parameter{Name: "session", Description: "Resume only: copy a session ID and keep its mode. Omit from.", Kind: tool.SingleLineText, Max: 34})
@@ -37,7 +38,7 @@ func (c *coordinator) definition(resume bool) tool.Definition {
 	if len(c.jobs) > len(c.activeSlots) {
 		description += " Resume with session or hand off a settled task with from. Reuse checks."
 	} else if resume {
-		description += " Set team:true when resuming an older Team session."
+		description += " Set the team size when resuming an older Team session."
 	}
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,
@@ -46,6 +47,8 @@ func (c *coordinator) definition(resume bool) tool.Definition {
 }
 
 type assignment struct {
+	Members                             int
+	Share                               []string
 	shared                              bool
 	Mode, Objective, Session, Directory string
 	key                                 [32]byte
@@ -118,7 +121,7 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	if call.Name == "swarm_wait" || call.Name == "stop" {
 		return c.control(call)
 	}
-	if call.Name != "delegate" || c.service.Spawn == nil {
+	if call.Name != "delegate" && call.Name != "resume_task" || c.service.Spawn == nil {
 		return nil, fault.Errorf(diag.SwarmUnavailable)
 	}
 	if commands, ok := c.base.Tools.(tool.CommandExecutor); ok && commands.HasCommands() {
@@ -126,6 +129,9 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	}
 	if c.free() <= 0 {
 		return nil, fault.New(diag.FailedPrecondition, diag.SwarmBusy)
+	}
+	if call.Name == "resume_task" {
+		return c.resume(ctx, call)
 	}
 	values, err := tool.ValidateRelated(c.definition(true), call.Arguments, c.checkTasks)
 	if err != nil {
@@ -143,12 +149,12 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		t.AfterReport, _ = fields["afterReport"].(int)
 		t.key = objectiveKey(t.Objective)
 		t.slot = -1
-		if team, specified := fields["team"].(bool); !specified {
+		t.Share, _ = fields["share"].([]string)
+		t.Members, _ = fields["team"].(int)
+		if t.Members == 0 {
 			t.Mode = c.defaultMode(t.Session)
-		} else if team {
-			t.Mode = "team"
 		} else {
-			t.Mode = "single"
+			t.Mode = "team"
 		}
 	}
 	if err := op.planDirectories(values, tasks); err != nil {
@@ -200,7 +206,7 @@ func (c *coordinator) resolveSlot(t *assignment, add func(string, string, string
 		if t.Session != "" && old.session == t.Session {
 			switch {
 			case old.mode != t.Mode:
-				add("team", fmt.Sprintf("%t or omit", old.mode == "team"), "different mode on resume")
+				add("team", "preserve the original mode", "different mode on resume")
 			case old.active():
 				add("session", "a settled task", "active session")
 			case old.status == "completed" && same:

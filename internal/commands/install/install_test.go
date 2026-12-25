@@ -99,7 +99,7 @@ func TestReinstallRefreshesEditedPromptsAndPreservesConfig(t *testing.T) {
 	if _, err := Install(t.Context(), o); err != nil {
 		t.Fatal(err)
 	}
-	for file, want := range map[string]string{path: prompt.DefaultsFor(prompt.Single).System, configuration: string(before), session: "retained session"} {
+	for file, want := range map[string]string{path: "custom prompt", configuration: string(before), session: "retained session"} {
 		if body, err := os.ReadFile(file); err != nil || string(body) != want {
 			t.Fatalf("unexpected contents after reinstall: %s: %v", file, err)
 		}

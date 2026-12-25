@@ -16,12 +16,12 @@ import (
 
 func logEvent(ctx context.Context, e runrecord.Event, session string) {
 	event, registered := diagcatalog.RuntimeEvent(e.PublicKind())
-	if !registered {
+	if !registered || !diagnostics.Enabled(ctx, event) {
 		return
 	}
 	fields := []any{"component", "agent", "session_id", session, "run_id", e.RunID, "call_id", e.CallID, "error_code", e.ErrorCode}
 	if e.Usage != nil {
-		fields = append(fields, "output_tokens", e.Usage.Output)
+		fields = append(fields, "output_tokens", e.Usage.Output, "cache_read", e.Usage.CacheRead, "cache_write", e.Usage.CacheWrite, "reasoning_tokens", e.Usage.Breakdown.Reasoning)
 	}
 	if g := e.Generation; g != nil {
 		fields = append(fields, "generation", g.ID, "attempt", g.Attempt, "duration_ms", g.ElapsedMillis, "role", string(g.Role))
@@ -40,9 +40,7 @@ func logEvent(ctx context.Context, e runrecord.Event, session string) {
 	}
 	if e.Call != nil {
 		fields = append(fields, "operation", e.Call.Name)
-		if diagnostics.Enabled(ctx, event) {
-			fields = appendOutcome(fields, e)
-		}
+		fields = appendOutcome(fields, e)
 	}
 	if e.Skill != nil {
 		fields = append(fields, "skill_id", e.Skill.ID, "skill", e.Skill.Name)

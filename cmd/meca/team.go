@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/prompt"
@@ -33,8 +34,8 @@ func teamService(root *sqlite.Store, home, state string, vault *credentials.Vaul
 		StreamReport: root.StreamSwarmReport,
 		Workspace:    func() (*filesystem.Boundary, error) { return filesystem.New(root.Session().ProjectRoot, home, state) },
 		LoadSwarm:    func() (prompt.Templates, error) { return prompts.LoadProfile(state, prompt.Swarm) },
-		Spawn: func(ctx context.Context, id, mode string) (teamrequest.Worker, error) {
-			child, lease, generation, err := root.OpenSwarmChild(ctx, id, mode)
+		Spawn: func(ctx context.Context, task work.Task) (teamrequest.Worker, error) {
+			child, lease, generation, err := root.OpenSwarmChild(ctx, task)
 			if err != nil {
 				return teamrequest.Worker{}, err
 			}

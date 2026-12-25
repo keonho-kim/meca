@@ -1,4 +1,12 @@
 {
+  "Swarm suspended": {"other": "已暂停"},
+  "Plain input": {"other": "普通输入"},
+  "Usage cache": {"other": "缓存"},
+  "Reasoning tokens": {"other": "推理"},
+  "Other output": {"other": "其他输出"},
+  "Swarm workspace": {"other": "等待工作区"},
+  "Swarm capacity": {"other": "等待运行资源"},
+  "Swarm compacting": {"other": "压缩上下文"},
   "Standard (Balanced)": {"other": "标准（均衡）"},
   "Fastest (Nitro)": {"other": "最快（Nitro）"},
   "Cheapest (Floor)": {"other": "最低价（Floor）"},

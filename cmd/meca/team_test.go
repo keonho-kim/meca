@@ -23,7 +23,6 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	teamcatalog "github.com/keonho-kim/meca/internal/tools/team/catalog"
 )
@@ -94,68 +93,39 @@ func (g *teamModel) Generate(ctx context.Context, request modelapi.Request, emit
 	var name string
 	var arguments any
 	var calls []toolapi.Call
-	retryDeparture := false
-	for i := len(request.Messages) - 1; i >= 0; i-- {
-		m := request.Messages[i]
-		if m.Role != "tool" {
-			continue
-		}
-		if m.ToolName == "codemode" {
-			var result struct {
-				LastToolFailure *struct {
-					Tool  string `json:"tool"`
-					Value struct {
-						Failure *faults.Failure `json:"failure"`
-					} `json:"response"`
-				} `json:"last_tool_failure"`
-			}
-			if json.Unmarshal([]byte(m.Content), &result) == nil && result.LastToolFailure != nil && result.LastToolFailure.Tool == "team" && result.LastToolFailure.Value.Failure != nil && result.LastToolFailure.Value.Failure.Code == "team_feedback_pending" {
-				retryDeparture = true
-			}
-		}
-		break
-	}
-	if retryDeparture {
-		name = "leave_team"
-		arguments = map[string]string{"message": id + " reviewed the current teammate results and finished its contribution."}
-	} else {
-		switch step {
-		case 0:
-			if id == names[0] {
-				for i := range max(1, g.invitations) {
-					invitation := map[string]string{"domain": fmt.Sprintf("independent-file-%d", i), "message": "Create your own name.txt as an independent contribution. Claim the file before writing. Preserve the other teammates files and report results publicly."}
-					if restore {
-						invitation["member_name"] = names[i+2]
-					}
-					body, _ := json.Marshal(invitation)
-					calls = append(calls, toolapi.Call{ID: fmt.Sprintf("%s-invite-%d", id, i), Name: "add_team_member", Arguments: body})
+	switch step {
+	case 0:
+		if id == names[0] {
+			for i := range max(1, g.invitations) {
+				invitation := map[string]string{"domain": fmt.Sprintf("independent-file-%d", i), "message": "Create your own name.txt as an independent contribution. Claim the file before writing. Preserve the other teammates files and report results publicly."}
+				if restore {
+					invitation["member_name"] = names[i+2]
 				}
-			} else {
-				name = "list_team_members"
-				arguments = map[string]string{}
+				body, _ := json.Marshal(invitation)
+				calls = append(calls, toolapi.Call{ID: fmt.Sprintf("%s-invite-%d", id, i), Name: "add_team_member", Arguments: body})
 			}
-		case 1:
-			name = "set_work"
-			arguments = map[string]any{"summary": workSummary(id), "paths": []string{id + ".txt"}}
-		case 2:
-			name = "write_file"
-			arguments = map[string]string{"path": id + ".txt", "content": "A verified local contribution\n"}
-			if id == names[1] {
-				name = "execute_command"
-				arguments = map[string]string{"command": "printf 'A verified local contribution\\n' > " + id + ".txt"}
-			}
-			if g.appTool != "" {
-				name = g.appTool
-			}
-		case 3:
-			name = "leave_team"
-			arguments = map[string]string{"message": id + " created its file. No integration test was requested."}
-		default:
-			if err := emit(modelapi.Event{Streaming: true, Delta: "The requested contributions are written."}); err != nil {
-				return err
-			}
-			return emit(modelapi.Event{Done: true, Usage: &modelapi.TokenUsage{Input: 11, Output: 7}})
+		} else {
+			name = "list_team_members"
+			arguments = map[string]string{}
 		}
+	case 1:
+		name = "set_work"
+		arguments = map[string]any{"summary": workSummary(id), "paths": []string{id + ".txt"}}
+	case 2:
+		name = "write_file"
+		arguments = map[string]string{"path": id + ".txt", "content": "A verified local contribution\n"}
+		if id == names[1] {
+			name = "execute_command"
+			arguments = map[string]string{"command": "printf 'A verified local contribution\\n' > " + id + ".txt"}
+		}
+		if g.appTool != "" {
+			name = g.appTool
+		}
+	default:
+		if err := emit(modelapi.Event{Streaming: true, Delta: "The requested contributions are written."}); err != nil {
+			return err
+		}
+		return emit(modelapi.Event{Done: true, Usage: &modelapi.TokenUsage{Input: 11, Output: 7}})
 	}
 	if len(calls) == 0 {
 		body, _ := json.Marshal(arguments)
@@ -222,35 +192,11 @@ func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 			t.Fatalf("round %d result=%+v error=%v", round, result, err)
 		}
 		sawShellTargets := false
-		deferredDepartures := map[string]bool{}
 		for _, event := range events {
 			sawShellTargets = sawShellTargets || event.Kind == "team_observation" && strings.Contains(event.Text, "May have affected:")
 			if event.Kind == "tool_failed" || event.Kind == "tool_interrupted" {
-				if event.Call != nil && event.Call.Name == "codemode" {
-					var result struct {
-						LastToolFailure *struct {
-							Tool  string `json:"tool"`
-							Value struct {
-								Failure *faults.Failure `json:"failure"`
-							} `json:"response"`
-						} `json:"last_tool_failure"`
-					}
-					if json.Unmarshal(event.Output, &result) == nil && result.LastToolFailure != nil && result.LastToolFailure.Tool == "team" && result.LastToolFailure.Value.Failure != nil && result.LastToolFailure.Value.Failure.Code == "team_feedback_pending" {
-						continue
-					}
-				}
-				if op := event.Operation; event.Kind == "tool_interrupted" && event.Call != nil && event.Call.Name == "leave_team" && op != nil && op.Failure != nil && op.Failure.Code == "team_feedback_pending" {
-					deferredDepartures[event.Agent] = true
-					continue
-				}
 				t.Fatalf("scripted happy path failed a tool: %+v", event)
 			}
-			if event.Kind == "tool_succeeded" && event.Call != nil && event.Call.Name == "leave_team" {
-				delete(deferredDepartures, event.Agent)
-			}
-		}
-		if len(deferredDepartures) > 0 {
-			t.Fatal("deferred departure never reviewed the feedback", deferredDepartures)
 		}
 		if !sawShellTargets {
 			t.Fatal("known shell mutation targets were not shared as uncertain effects")

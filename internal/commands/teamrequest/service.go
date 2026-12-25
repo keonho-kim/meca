@@ -40,7 +40,7 @@ type Service struct {
 	StreamReport func(context.Context, runrecord.MessageReference, io.Writer) error
 	LoadSwarm    func() (prompt.Templates, error)
 	Workspace    func() (*filesystem.Boundary, error)
-	Spawn        func(context.Context, string, string) (Worker, error)
+	Spawn        func(context.Context, work.Task) (Worker, error)
 	assignments  []work.Assignment
 	Repository   team.Repository
 	Open         func(context.Context, string) (Child, error)

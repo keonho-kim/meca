@@ -56,7 +56,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	if commands, ok := s.runner.Tools.(toolapi.CommandExecutor); ok && commands.HasCommands() {
 		var ids []string
 		for _, cmd := range commands.CommandActivity() {
-			if toolapi.CommandActive(cmd.Status) {
+			if !cmd.Service && toolapi.CommandActive(cmd.Status) {
 				ids = append(ids, cmd.ID+" ("+cmd.Status+")")
 			}
 		}

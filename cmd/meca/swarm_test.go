@@ -91,7 +91,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			} else {
 				code := fmt.Sprintf(`const tasks: SwarmTask[]=[
                 {objective:"Inspect #section %s 지시끝"},
-                {team:false,objective:"Hold until cancelled"},
+                {objective:"Hold until cancelled"},
                 {objective:"Follow inspection",after:1}
                 ];
                 const {value:batch}=await tools.swarm({action:"delegate",tasks});
@@ -207,7 +207,7 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 			return fmt.Errorf("lost result during progress: %.240s", last.Content)
 		}
 		e.Delta = "Starting review."
-		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:true,objective:"Review",from:1}];await tools.swarm({action:"delegate",tasks});await tools.swarm({action:"wait"});`})
+		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:2,objective:"Review",from:1}];await tools.swarm({action:"delegate",tasks});await tools.swarm({action:"wait"});`})
 		e.Calls = []tool.Call{{Name: "codemode", ID: "review", Arguments: args}}
 		return emit(e)
 	case 5:

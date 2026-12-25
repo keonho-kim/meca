@@ -7,6 +7,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"time"
 	"unicode/utf8"
 
@@ -59,7 +60,9 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 	if err != nil {
 		return Result{Problem: problem}, err
 	}
+	started := time.Now()
 	release, err := processmemory.AcquireCode(ctx, processmemory.IsolateBytes)
+	diagnostics.Phase(ctx, "code_wait", started)
 	if err != nil {
 		return result, err
 	}

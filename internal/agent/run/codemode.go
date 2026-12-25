@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -24,6 +25,7 @@ import (
 var errCodeBoundary = faults.New(diag.FailedPrecondition, diag.CodeModelBoundary)
 
 type codeObservation struct {
+	readPath     string
 	shellPreview bool
 	Tool         string          `json:"tool"`
 	Saved        string          `json:"saved_output,omitempty"`
@@ -110,6 +112,9 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 		if b.Shared() {
 			input.Channel, input.Role = s.communicate, s.channelRole()
 			if b.Task > 0 {
+				if commands, ok := s.runner.Tools.(toolapi.CommandExecutor); !ok || !commands.HasCommands() {
+					ctx = admission.OrdinaryChild(ctx)
+				}
 				ctx = toolapi.WithObservationWake(ctx, b.Notifications())
 			}
 		}
@@ -159,10 +164,7 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	if errors.Is(err, errCodeBoundary) {
 		status, err = "needs_model", nil
 	}
-	if s.result.Departed && err == nil {
-		status = "completed"
-	}
-	if status == "completed" && !s.result.Departed {
+	if status == "completed" {
 		state.returnStatus = "undefined"
 		if result.Defined {
 			state.returnStatus = "value"

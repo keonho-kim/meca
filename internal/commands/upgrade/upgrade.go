@@ -66,7 +66,7 @@ func Run(ctx context.Context, home string, client *Client) (result Result, err e
 		return result, err
 	}
 	result.AlreadyCurrent = previous == next
-	// Reinstall even identical bytes: the release owns default prompts and bundled skill files.
+	// Reinstall even identical bytes: refresh unchanged prompts and bundled skills.
 	command := exec.CommandContext(ctx, candidate, "install", "--migrate-sessions")
 	command.Env = append(os.Environ(), "HOME="+home)
 	// Give the installer time to roll back its open SQLite transaction.

@@ -7,6 +7,7 @@ package session
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -31,9 +32,11 @@ func Run(ctx context.Context, screen tcell.Screen, opts Options) (action Action,
 		opts.MCP.NotifyInput = func() { _ = app.post(app.ctx, notice{MCPInput: true}) }
 	}
 	defer app.shutdown()
+	started := time.Now()
 	if err = app.restore(); err != nil {
 		return Exit, err
 	}
+	diagnostics.Phase(ctx, "session_restore", started)
 	screen.EnableMouse(tcell.MouseDragEvents)
 	screen.EnablePaste()
 	if err = app.loop(); err != nil {

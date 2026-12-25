@@ -38,22 +38,15 @@ func TestFinalAnswerDuringDeparture(t *testing.T) {
 							return run.Result{}, err
 						}
 						peer.BeginDecision()
-						left, err := peer.Leave(ctx, "Contribution complete")
+						_, err := peer.AfterAnswer(ctx, "Contribution complete")
 						close(departing)
-						return run.Result{Departed: left}, err
+						return run.Result{}, err
 					}
 					<-departing
 					if _, err := peer.Inbox(ctx); err != nil {
 						return run.Result{}, err
 					}
 					peer.BeginDecision()
-					left, err := peer.Leave(ctx, "Ready to report the final result")
-					if err != nil {
-						return run.Result{}, err
-					}
-					if left {
-						t.Error("last peer departed instead of reporting")
-					}
 					return run.Result{Text: "Final checked answer"}, nil
 				}}, "Complete the task")
 			done <- err
@@ -110,7 +103,7 @@ func TestDepartedPeerCleanupFailureAfterFinalAnswer(t *testing.T) {
 			if member.ID == "Ren" {
 				return run.Result{Text: "Completed answer"}, nil
 			}
-			left, err := peer.Leave(ctx, "Contribution complete")
+			_, err := peer.AfterAnswer(ctx, "Contribution complete")
 			close(departing)
 			if err != nil {
 				return run.Result{}, err
@@ -120,7 +113,7 @@ func TestDepartedPeerCleanupFailureAfterFinalAnswer(t *testing.T) {
 			case <-ctx.Done():
 				return run.Result{}, ctx.Err()
 			}
-			return run.Result{Departed: left}, want
+			return run.Result{}, want
 		}}, "Complete the request")
 	if !errors.Is(err, want) || result.End.Status != work.Failed || result.Status != runrecord.Stopped {
 		t.Fatalf("late cleanup failure hidden: result=%+v error=%v", result, err)

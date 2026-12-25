@@ -12,7 +12,7 @@ import { useLocale } from '@/shared/i18n';
 
 export function AllUsage() {
   const t = useLocale();
-  const { tokenSummary, costAmount } = measurementFormatters(useAstryxLocale());
+  const { tokenSummary, usageDetails, costAmount } = measurementFormatters(useAstryxLocale());
   const { data, isError } = useQuery({
     queryKey: ['allUsage'],
     queryFn: async ({ signal }) => (await call('', { allUsage: {} }, signal)).usage,
@@ -26,7 +26,11 @@ export function AllUsage() {
         {data && ` · ${data.sessions ?? 0}`}
       </Text>
       <Text type="supporting" color="secondary" hasTabularNumbers>
-        {isError ? t('usageUnavailable') : data ? tokenSummary(data, t).join(' · ') : t('loading')}
+        {isError
+          ? t('usageUnavailable')
+          : data
+            ? [...tokenSummary(data, t), ...usageDetails(data, t)].join(' · ')
+            : t('loading')}
       </Text>
       {!!data?.unavailableSessions && (
         <Text type="supporting">

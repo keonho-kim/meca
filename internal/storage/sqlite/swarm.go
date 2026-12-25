@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/keonho-kim/meca/internal/agent/work"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -37,7 +38,8 @@ const jobsTable = `CREATE TABLE IF NOT EXISTS swarm_jobs(
 ) WITHOUT ROWID;
 `
 
-func (s *Store) OpenSwarmChild(ctx context.Context, id, mode string) (*Store, *SessionLease, string, error) {
+func (s *Store) OpenSwarmChild(ctx context.Context, task work.Task) (*Store, *SessionLease, string, error) {
+	id, mode := task.Session, task.Mode
 	catalog, err := s.teamSessions()
 	if err != nil {
 		return nil, nil, "", err
@@ -72,11 +74,8 @@ func (s *Store) OpenSwarmChild(ctx context.Context, id, mode string) (*Store, *S
 			return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
 		}
 	}
-	// Keep old audit fields intact on resume. New requests store their
-	// objective only in the child journal.
 	gen := rand.Text()
-	_, err = s.execWrite(ctx, `INSERT INTO swarm_jobs(child,generation,mode,objective,started,status) VALUES(?,?,?,'','','running')
- ON CONFLICT(child) DO UPDATE SET generation=excluded.generation,status='running'`, child.session.ID, gen, mode)
+	err = s.startTask(ctx, task, child.session.ID, gen)
 	if err != nil {
 		return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
 	}
@@ -93,11 +92,15 @@ func (s *Store) FinishSwarmChild(ctx context.Context, id, generation, status str
 		if err := u.CheckTotals(); err != nil {
 			return err
 		}
+		detail, e := json.Marshal(u.Breakdown)
+		if e != nil {
+			return e
+		}
 		costs, encodeErr := json.Marshal(u.Costs)
 		if encodeErr != nil {
 			return encodeErr
 		}
-		result, err = s.execWrite(ctx, "UPDATE swarm_jobs SET status=?,input=?,output=?,cost=?,cache_read=?,cache_write=?,cost_partial=?,costs=? WHERE child=? AND generation=? AND status='running'", status, u.Input, u.Output, u.Cost, u.CacheRead, u.CacheWrite, u.CostPartial, string(costs), id, generation)
+		result, err = s.execWrite(ctx, "UPDATE swarm_jobs SET status=?,input=?,output=?,cost=?,cache_read=?,cache_write=?,cost_partial=?,costs=?,details=? WHERE child=? AND generation=? AND status='running'", status, u.Input, u.Output, u.Cost, u.CacheRead, u.CacheWrite, u.CostPartial, string(costs), string(detail), id, generation)
 	}
 	if err != nil {
 		return err
@@ -110,7 +113,7 @@ func (s *Store) FinishSwarmChild(ctx context.Context, id, generation, status str
 }
 
 func (s *Store) withChildUsage(ctx context.Context, own model.TokenUsage) (model.TokenUsage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT input,output,cost,cache_read,cache_write,cost_partial,costs FROM swarm_jobs`)
+	rows, err := s.db.QueryContext(ctx, `SELECT input,output,cost,cache_read,cache_write,cost_partial,costs,details FROM swarm_jobs`)
 	if err != nil {
 		return model.TokenUsage{}, err
 	}
@@ -118,8 +121,11 @@ func (s *Store) withChildUsage(ctx context.Context, own model.TokenUsage) (model
 	total := own.Clone()
 	for rows.Next() {
 		var u model.TokenUsage
-		var costs []byte
-		if err := rows.Scan(&u.Input, &u.Output, &u.Cost, &u.CacheRead, &u.CacheWrite, &u.CostPartial, &costs); err != nil {
+		var costs, detail []byte
+		if err := rows.Scan(&u.Input, &u.Output, &u.Cost, &u.CacheRead, &u.CacheWrite, &u.CostPartial, &costs, &detail); err != nil {
+			return model.TokenUsage{}, err
+		}
+		if err := json.Unmarshal(detail, &u.Breakdown); err != nil {
 			return model.TokenUsage{}, err
 		}
 		if err := json.Unmarshal(costs, &u.Costs); err != nil {

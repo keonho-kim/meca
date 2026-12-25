@@ -34,6 +34,7 @@ var swarmStates = [...]swarmState{
 	{"running", "Running", "●", swarmAccent},
 	{"failed", "Failed", "×", swarmError},
 	{"blocked", "Swarm blocked", "!", swarmWarning},
+	{"suspended", "Swarm suspended", "Ⅱ", swarmMuted},
 	{"cancelled", "Swarm cancelled", "–", swarmMuted},
 	{"queued", "Swarm queued", "○", swarmMuted},
 	{"completed", "Completed", "✓", swarmSuccess},
@@ -145,6 +146,12 @@ func phaseLabel(a Activity, row work.Assignment, fallback string) string {
 		return row.Tool + " · " + a.Language.Text("Swarm model")
 	case "model":
 		return a.Language.Text("Swarm model")
+	case "workspace":
+		return a.Language.Text("Swarm workspace")
+	case "capacity":
+		return a.Language.Text("Swarm capacity")
+	case "compacting":
+		return a.Language.Text("Swarm compacting")
 	case "waiting":
 		return a.Language.Text("Swarm waiting")
 	case "dependency":

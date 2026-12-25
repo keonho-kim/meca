@@ -121,16 +121,16 @@ An agent request has no elapsed-time or model-call limit. Calls, including retri
 
 All agent sessions in a MECA process share four slots for preparing and sending model requests. At most two can use local connections (LM Studio, Unsloth Studio, Ollama or a loopback endpoint). A session waiting for a model does not hold up independent tool work. When the OS reports memory pressure, Swarm lets active sessions finish and admits one at a time until pressure clears.
 
-Use `[compaction]` for summarization and `[diagnostics]` for connection checks. Keep the token window, working-context bytes and process memory budget separate when tuning large tasks.
+Use `[compaction]` for summarization and `[diagnostics]` for connection checks. Keep the token window, working-context bytes and process memory budget separate when tuning large tasks. The summary request reserves output space and uses a conservative byte budget. The current request is supplied once. Committed original records remain in the session journal.
 
-Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The default is 512 MiB. The budget limits reservations. [Reported RSS](usage.md#reading-the-counters) measures resident memory and can differ from it. One eighth stays available for completing operations. Each Code Mode script reserves a 64 MiB isolate budget. MECA uses sampled worker startup RSS to leave room for native allocations during concurrent work. A request can wait for in-flight reservations to return. If retained context alone prevents admission, reduce the working set or raise the budget. For example, run `MECA_MEMORY_BUDGET_MIB=1024 meca` to allow more simultaneous work.
+Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The default is 512 MiB. The budget limits reservations. [Reported RSS](usage.md#reading-the-counters) measures resident memory and can differ from it. One eighth stays available for completing operations. Each Code Mode script reserves a 64 MiB isolate budget. MECA uses sampled worker startup RSS to leave room for native allocations during concurrent work. A request can wait for in-flight reservations to return. If retained context alone prevents admission, reduce the working set or raise the budget. For example, run `MECA_MEMORY_BUDGET_MIB=1024 meca` to allow more simultaneous work. Ordinary Swarm children leave one isolate slot available to handle process control. All workers still require actual memory headroom.
 
 ## Local state
 
 | Path relative to `~/.meca` | Contents |
 | --- | --- |
 | `config.toml` | Language, default model, role inference, loop/compaction budgets and TUI preferences |
-| `prompts/single/`, `prompts/team/`, `prompts/swarm/` | Each profile owns `system.md` and `compaction.md`. Swarm uses its own parent profile and loads Single or Team for each child. |
+| `prompts/single/`, `prompts/team/`, `prompts/swarm/` | Each profile owns `system.md` and `compaction.md`. Swarm uses its own parent profile and loads Single or Team for each child. Installation refreshes unchanged defaults and preserves local edits. After changing a prompt, review it against the [current tool contract](codemode.md). |
 | `runtime/` | Private executables for TypeScript, workerd, ripgrep, ast-grep and RTK OSS |
 | `sessions/` | Project conversations, private workers and disposable project metadata snapshots |
 | `credentials.db` | Encrypted provider credentials and MCP secrets |

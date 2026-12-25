@@ -125,8 +125,13 @@ func (s *execution) pendingCommands(ctx context.Context) (bool, error) {
 		return changed, err
 	}
 	var pending []string
+	var services bool
 	for _, cmd := range commands.CommandActivity() {
 		if cmd.Status == "running" || cmd.Status == "waiting" {
+			if cmd.Service {
+				services = true
+				continue
+			}
 			pending = append(pending, cmd.ID+" ("+cmd.Status+")")
 		}
 	}
@@ -137,6 +142,9 @@ func (s *execution) pendingCommands(ctx context.Context) (bool, error) {
 		}
 		s.commandReview = ids
 		return true, nil
+	}
+	if services {
+		return false, nil
 	}
 	// Only output archival or a just-completed command remains. Subscribe before
 	// collecting so a completion cannot race the transition into the wait.

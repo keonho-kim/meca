@@ -50,14 +50,14 @@ func TestDepartureRequiresReviewOfAddressedFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Inbox(r.ctx)
-	if left, err := b.Leave(r.ctx, "Finished"); left || err == nil {
+	if left, err := b.AfterAnswer(r.ctx, "Finished"); !left || err != nil {
 		t.Fatal("unreviewed feedback did not prevent departure", err)
 	}
 	b.BeginDecision()
 	if _, err := b.Discuss(r.ctx, "I will preserve the existing client contract.", seq, nil); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := b.Leave(r.ctx, "Clarified the result"); err != nil || !left {
+	if left, err := b.AfterAnswer(r.ctx, "Clarified the result"); err != nil || left {
 		t.Fatal("reviewed feedback prevented departure", err)
 	}
 }

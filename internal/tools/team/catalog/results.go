@@ -4,7 +4,7 @@
 // Related: internal/tools/team/catalog/catalog.go, internal/tools/codemode/catalog.go.
 package catalog
 
-// Pending dependencies and departures end the script. Only immediate results are accessible here.
+// Pending dependencies end the script. Only immediate results are accessible here.
 func resultType(name string) string {
 	switch name {
 	case "add_team_member":
@@ -21,8 +21,7 @@ func resultType(name string) string {
 		return `ToolResult<{sequence:number},"ready"|"failed"|"notified">|ToolResult<{sequence?:number;candidates?:number[];next:string},"unassigned"|"ambiguous"|"blocked">`
 	case "discuss":
 		return "ToolResult<{sequence:number}>"
-	case "leave_team":
-		return `ToolResult<{next:string},"report_required">`
+
 	}
 	return "ToolResult<Record<string,unknown>>"
 }

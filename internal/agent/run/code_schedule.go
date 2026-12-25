@@ -56,9 +56,7 @@ func (d *codeDispatcher) start() (bool, error) {
 	}
 	if failed || err != nil {
 		reason := skipAfterFailure
-		if s.result.Departed {
-			reason = skipForClosure
-		} else if s.code.steered {
+		if s.code.steered {
 			reason = skipForInstruction
 		}
 		err = errors.Join(err, s.skipCalls(d.ctx, calls, reason, "An earlier operation or new instruction stopped this prepared group before execution."))

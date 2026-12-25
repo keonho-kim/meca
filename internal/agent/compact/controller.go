@@ -164,6 +164,10 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 			return false, faults.Errorf(diagcatalog.CompactInvalidCompactionSourceCursor)
 		}
 		for _, record := range records {
+			// ActiveRequest is already in the fixed envelope. Keep it there once.
+			if record.Role == "user" && record.Text == c.ActiveRequest {
+				continue
+			}
 			if err := sources.add(record, c.Redact); err != nil {
 				return false, err
 			}

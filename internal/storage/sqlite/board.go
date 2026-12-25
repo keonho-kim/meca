@@ -17,7 +17,7 @@ import (
 const boardAccess = `space=? AND CASE tool
  WHEN 'read' THEN origin=?
  WHEN 'channel' THEN origin=? OR EXISTS(SELECT 1 FROM channel_delivery WHERE recipient=? AND post=sequence)
- ELSE (?='' OR branch=?) END`
+ ELSE (?='' OR branch=? OR EXISTS(SELECT 1 FROM board_grants g WHERE g.branch=? AND g.post=board_posts.sequence)) END`
 
 func insertPost(ctx context.Context, tx *sql.Tx, p board.Post) (int64, error) {
 	var id int64
@@ -45,7 +45,7 @@ func (s *Store) PublishPost(ctx context.Context, p board.Post) (int64, error) {
 func (s *Store) BoardPage(ctx context.Context, a board.Actor, q board.Query, before int64) (tool.HistoryPage, error) {
 	page := tool.HistoryPage{Items: []tool.HistoryItem{}}
 	query := `SELECT sequence,author,title,tool,status,coalesce(parent,0),task FROM board_posts WHERE ` + boardAccess
-	args := []any{a.Space, a.Session, a.Session, a.Session, a.Branch, a.Branch}
+	args := []any{a.Space, a.Session, a.Session, a.Session, a.Branch, a.Branch, a.Branch}
 	if before > 0 {
 		query += " AND sequence<?"
 		args = append(args, before)

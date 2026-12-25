@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"io"
 	"math/rand"
 	"strings"
@@ -200,7 +201,7 @@ func TestSwarmReportSurvivesChildClose(t *testing.T) {
 	}
 	defer root.Close()
 	ctx := t.Context()
-	child, lease, _, err := root.OpenSwarmChild(ctx, "", "single")
+	child, lease, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
 	}
 	defer root.Close()
 	ctx := t.Context()
-	child, lease, _, err := root.OpenSwarmChild(ctx, "", "single")
+	child, lease, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +276,7 @@ func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
 	}
 	child.Close()
 	lease.Close()
-	resumed, l, _, err := root.OpenSwarmChild(ctx, id, "single")
+	resumed, l, _, err := root.OpenSwarmChild(ctx, work.Task{Session: id, Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}

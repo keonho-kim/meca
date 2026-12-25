@@ -38,7 +38,7 @@ func (e *Executor) CommandActivity() []toolapi.CommandRun {
 	}
 	out := make([]toolapi.CommandRun, 0, len(states))
 	for _, state := range states {
-		run := toolapi.CommandRun{ExecutionID: state.ExecutionID, BatchID: state.BatchID, CallID: state.CallID, ID: state.ID, Command: e.commandLabel(state.ID, state.Command), Status: state.Status, ElapsedMillis: state.ElapsedMillis, LastOutputMillis: state.LastOutputMillis}
+		run := toolapi.CommandRun{Service: state.Service, ExecutionID: state.ExecutionID, BatchID: state.BatchID, CallID: state.CallID, ID: state.ID, Command: e.commandLabel(state.ID, state.Command), Status: state.Status, ElapsedMillis: state.ElapsedMillis, LastOutputMillis: state.LastOutputMillis}
 		if !toolapi.CommandActive(state.Status) {
 			code := state.ExitCode
 			run.ExitCode = &code

@@ -22,7 +22,6 @@ type skipReason uint8
 const (
 	skipAfterFailure skipReason = iota
 	skipForInstruction
-	skipForClosure
 	skipForObservation
 	skipForContext
 	skipForInterruption
@@ -37,9 +36,6 @@ func skippedFailure(reason skipReason, detail string) *faults.Failure {
 	failure := &faults.Failure{Code: diagcatalog.BatchNotExecuted, Detail: detail,
 		Next: diagcatalog.Text(diagcatalog.RunPreserveCompletedSiblingResultsInspectTheBlocking)}
 	switch reason {
-	case skipForClosure:
-		failure.Code = diagcatalog.SessionClosed
-		failure.Next = diagcatalog.Text(diagcatalog.ClosedSessionRecovery)
 	case skipForContext:
 		failure.Next = diagcatalog.Text(diagcatalog.ContextFailureRecovery)
 	case skipForInterruption:

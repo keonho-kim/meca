@@ -29,7 +29,7 @@ func (c *codeExecution) projectResult(m *model.Message, body []byte, status stri
 	// An explicit return or console output is the script's selected evidence.
 	// Raw automatic observations and images last until the next completed decision.
 	explicit := c.returnStatus == "value" || len(c.console) > 0
-	if !explicit {
+	if !explicit && len(c.written) == 0 {
 		c.retireAfterDecision(m)
 	}
 	if len(body) <= inlineOutputBytes || !c.bulk || len(c.written) > 0 {

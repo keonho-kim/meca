@@ -127,6 +127,9 @@ func (r *Registry) ActiveID() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for id, j := range r.jobs {
+		if j.service {
+			continue
+		}
 		select {
 		case <-j.done:
 		default:

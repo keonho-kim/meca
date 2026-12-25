@@ -44,7 +44,9 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 			return c.executeChild(ctx, options, i, t, &result)
 		})
 		if ctx.Err() != nil {
-			result.Status = "cancelled"
+			if result.Status != "suspended" {
+				result.Status = "cancelled"
+			}
 		} else if err != nil {
 			result.Status = "failed"
 			if result.Report == "" {

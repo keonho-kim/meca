@@ -34,7 +34,7 @@ func (e *Executor) ParallelBatch(ctx context.Context, scope policy.Scope, active
 				break
 			}
 			if !localcatalog.ParallelRead(call.Name) {
-				if publication || !catalog.IsTool(call.Name) || call.Name == "wait" || call.Name == "leave_team" {
+				if publication || !catalog.IsTool(call.Name) || call.Name == "wait" {
 					break
 				}
 				publication = true

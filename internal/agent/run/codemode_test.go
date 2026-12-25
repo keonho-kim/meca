@@ -125,24 +125,6 @@ func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T)
 	t.Fatal("the model did not receive the callable path for the missing identifier")
 }
 
-func TestCodeDepartureCanResumeAfterNewTeamFeedback(t *testing.T) {
-	g, e := &generator{}, &executor{}
-	leave := codeCall(`return await tools.team({action:"leave",message:"Finished"})`)
-	// Peers can publish fresh feedback before each attempt to leave a busy team.
-	for range 8 {
-		g.replies = append(g.replies, leave)
-		e.outcomes = append(e.outcomes, toolapi.Result{Failed: true, Failure: &faults.Failure{Code: diag.TeamFeedbackPending}})
-	}
-	g.replies = append(g.replies, leave, "Reported")
-	r := fixture(g, e, &journal{})
-	message := toolapi.Parameter{Name: "message", Kind: toolapi.Text, Required: true, MaxBytes: 2048}
-	r.Tools = catalogTools{e, []toolapi.Definition{{Name: "leave_team", Native: true, ResultType: "unknown", Parameters: []toolapi.Parameter{message}}}}
-	result, err := r.Run(t.Context(), "Report the contribution", emit)
-	if err != nil || result.Status != runrecord.Answered || len(e.outcomes) != 0 {
-		t.Fatalf("feedback blocked the final report: %+v %v", result, err)
-	}
-}
-
 func TestCodeCannotPersistOrExecuteSynthesizedCredential(t *testing.T) {
 	vault := &credentials.Vault{}
 	vault.Remember("provider-secret")

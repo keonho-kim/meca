@@ -27,14 +27,16 @@ type projectedMessage struct {
 // Messages and their call/state bytes are immutable after entering execution
 // history. This cache retains references, not another copy of large bodies.
 type Projection struct {
-	entries []projectedMessage
-	skills  []summarySnapshot
-	version int
-	model   string
-	system  instructionSnapshot
-	memory  summarySnapshot
-	work    summarySnapshot
-	catalog summarySnapshot
+	entries           []projectedMessage
+	skills            []summarySnapshot
+	version           int
+	model             string
+	system            instructionSnapshot
+	memory            summarySnapshot
+	work              summarySnapshot
+	workThrough       int
+	UnchangedMessages int
+	catalog           summarySnapshot
 }
 
 // ForgetMessage releases a retired tool page while keeping the unaffected prefix reusable.
@@ -69,6 +71,7 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 	for common < min(len(previous), len(input.Messages)) && sameMessage(previous[common].source, input.Messages[common]) {
 		common++
 	}
+	p.UnchangedMessages = common
 	from := pairingBoundary(input.Messages, common)
 	p.entries = slices.Grow(p.entries[:0], len(input.Messages))[:len(input.Messages)]
 	total, remaining := 0, 0

@@ -12,6 +12,7 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
@@ -37,8 +38,8 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		s.result.HadToolFailure = s.result.HadToolFailure || !state.coordination && !errors.Is(cause, context.Canceled)
 	}
 	var fallback *codeFallback
-	if state.returnStatus == "undefined" && status == "completed" && len(state.console) > 0 {
-		// Console output is intentional. Keep actionable receipts, not intermediate payloads.
+	if state.returnStatus == "undefined" && status == "completed" && cause == nil && state.lastFailure == nil && len(state.console) > 0 {
+		// Saved sources and committed paths cover intermediate reads. Keep process alerts.
 		state.observations = append(state.observations, state.commandAlerts...)
 		state.fallback = codeFallback{}
 	} else if state.returnStatus == "undefined" || status == "needs_model" {
@@ -119,7 +120,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		message.Content = string(body)
 	}
 	message.AcknowledgesInput = cause == nil
-	message.CompactScript = status == "completed" && cause == nil && len(state.written) > 0 && state.lastFailure == nil
+	message.CompactScript = len(state.call.Arguments) > toolapi.LargeScriptBytes && status == "completed" && cause == nil && len(state.written) > 0 && state.lastFailure == nil
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.save(recordCtx, message, event, checkpoint); err != nil {

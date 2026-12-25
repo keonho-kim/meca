@@ -9,6 +9,7 @@ export const states = {
   completed: ['swarmCompleted', 'success'],
   failed: ['failed', 'error'],
   blocked: ['swarmBlocked', 'warning'],
+  suspended: ['swarmSuspended', 'neutral'],
   cancelled: ['swarmCancelled', 'neutral'],
 } as const;
 
@@ -16,6 +17,9 @@ export const phases = {
   model: 'swarmModel',
   quiet: 'swarmQuiet',
   waiting: 'swarmWaiting',
+  workspace: 'swarmWorkspace',
+  capacity: 'swarmCapacity',
+  compacting: 'swarmCompacting',
   dependency: 'swarmDependency',
   memory: 'swarmMemory',
 } as const;

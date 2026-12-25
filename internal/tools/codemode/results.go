@@ -59,7 +59,7 @@ func modelOutput(name string, raw json.RawMessage, saved bool) (json.RawMessage,
 	switch name {
 	case "mcp":
 		return ExternalOutput(raw), nil
-	case "delegate":
+	case "delegate", "resume_task":
 		return assignmentResults(raw)
 	case "list_command_runs":
 		return processResults(raw)
@@ -75,7 +75,7 @@ func modelOutput(name string, raw json.RawMessage, saved bool) (json.RawMessage,
 		return json.Marshal(OK(guide))
 	case "", "view_image", "read_file", "list_directory", "read_skill_file", "search_skills",
 		"write_file", "edit_file", "create_directory", "keep_command", "wait_command", "execute_command", "cancel_command",
-		"add_team_member", "list_team_members", "read_team_messages", "set_work", "finish_work", "wait", "discuss", "leave_team",
+		"add_team_member", "list_team_members", "read_team_messages", "set_work", "finish_work", "wait", "discuss",
 		tool.BrowserAction, tool.BrowserInspect, tool.WebFetch:
 	default:
 		return ExternalOutput(raw), nil

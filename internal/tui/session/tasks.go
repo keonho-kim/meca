@@ -56,7 +56,7 @@ func (a *app) startRequest(input requestinput.Request) {
 	}
 	a.compose.steering = steering
 	var steeringReady chan struct{}
-	if mode == work.Team {
+	if mode != work.Single {
 		steeringReady = make(chan struct{}, 1)
 	}
 	a.compose.steeringReady = steeringReady

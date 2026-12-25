@@ -46,7 +46,7 @@ func (a *app) pasteBoundary(start bool) {
 	if a.paste && a.pasted.editor != nil {
 		if a.pasted.overflow {
 			a.stopNotice = a.language.Text("Paste cancelled: input is limited to 16 MiB")
-		} else {
+		} else if a.pasted.editor != &a.compose.editor || !a.attachEncodedPaste(a.pasted.text.String()) {
 			a.pasted.editor.Insert(a.pasted.text.String())
 			if a.page == "model" && a.connection.modelForm != nil {
 				f := a.connection.modelForm

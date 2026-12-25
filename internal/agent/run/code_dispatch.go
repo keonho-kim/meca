@@ -59,9 +59,7 @@ func (s *execution) dispatchCode(ctx context.Context, inputs []codemode.Call, de
 		d.workers.Wait()
 		if len(d.pending) > 0 {
 			reason := skipAfterFailure
-			if s.result.Departed {
-				reason = skipForClosure
-			} else if s.code.steered {
+			if s.code.steered {
 				reason = skipForInstruction
 			} else if s.code.await != nil {
 				reason = skipForObservation
@@ -167,7 +165,7 @@ func (d *codeDispatcher) check() error {
 	if s.code.terminal != nil {
 		return s.code.terminal
 	}
-	if s.code.steered || s.result.Departed {
+	if s.code.steered {
 		return errCodeBoundary
 	}
 	if err := d.ctx.Err(); err != nil {

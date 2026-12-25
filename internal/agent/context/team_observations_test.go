@@ -19,6 +19,11 @@ func TestCurrentTeamWorkReplacesOnlyTransientContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "Noted"})
+	next, err := Build(in)
+	if err != nil || next.Messages[len(first.Messages)-1].Content != "Hana owns api/" || next.Messages[len(next.Messages)-1].Content != "Noted" {
+		t.Fatal("unchanged team context broke the prior request prefix", err)
+	}
 	in.Observations = "Ren owns tests/"
 	second, err := Build(in)
 	if err != nil {

@@ -37,7 +37,6 @@ func buildDefinitions() []toolapi.Definition {
 				text("member_name", "Optional inactive member's exact name from tools.team({action:\"members\"}).", false),
 			},
 		},
-		{Name: "leave_team", Description: "Optional early handoff after settling commands. Use a plain answer for normal completion. If last, answer the user directly. Must be the final call.", Parameters: []toolapi.Parameter{text("message", "Your contribution, observed checks and remaining concerns.", true)}},
 		{Name: "list_team_members", Description: "Page active and closed peers, work, paths and agreements omitted from the overview. Use a closed name with tools.team({action:\"invite\", domain, message}) to resume.", Parameters: cursor},
 		{Name: "read_team_messages", Description: "Read public notes in order. Current updates arrive automatically.", Parameters: cursor},
 		{

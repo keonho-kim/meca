@@ -110,6 +110,27 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		c.put(x, 4, w, strings.Repeat("━", w), style.Dim(true))
 	}
 	y := 5
+	if height >= 14 && c.width >= 50 {
+		d := total.Breakdown
+		line := func(text string) { c.put(0, y, c.width, text, muted); y++ }
+		line(fmt.Sprintf("%s %s  ·  %s ↓ %s  ↑ %s", lang.Text("Plain input"), usageCount(total.Input-total.CacheRead-total.CacheWrite), lang.Text("Usage cache"), usageCount(total.CacheRead), usageCount(total.CacheWrite)))
+		if d.SingleTokens+d.TeamTokens+d.SwarmTokens > 0 {
+			line(fmt.Sprintf("Single %s  ·  Team %s  ·  Swarm %s", usageCount(d.SingleTokens), usageCount(d.TeamTokens), usageCount(d.SwarmTokens)))
+		}
+		if d.MeasuredOutput > 0 {
+			line(fmt.Sprintf("%s %s  ·  %s %s", lang.Text("Reasoning tokens"), usageCount(d.Reasoning), lang.Text("Other output"), usageCount(d.MeasuredOutput-d.Reasoning)))
+		}
+		if d.InputUSD+d.CacheUSD+d.OutputUSD > 0 {
+			line(fmt.Sprintf("≈ %s $%.4f  ·  %s $%.4f  ·  %s $%.4f", lang.Text("INPUT"), d.InputUSD, lang.Text("Usage cache"), d.CacheUSD, lang.Text("OUTPUT"), d.OutputUSD))
+		}
+		if d.CompactCalls > 0 {
+			text := fmt.Sprintf("%s ×%d", lang.Text("Swarm compacting"), d.CompactCalls)
+			if d.CompactUSD > 0 {
+				text += "  ·  " + lang.Amount(&d.CompactUSD, total.Estimated())
+			}
+			line(text)
+		}
+	}
 	if report.Unavailable > 0 {
 		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), usageColor(3))
 		y++

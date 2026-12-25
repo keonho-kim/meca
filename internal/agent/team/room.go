@@ -142,11 +142,26 @@ func (r *Room) wait() (cause error) {
 func (r *Room) initialize() error {
 	r.memberMu.Lock()
 	defer r.memberMu.Unlock()
-	members, err := r.options.Store.TeamMembers(r.ctx, "", 2)
+	size := max(2, r.options.InitialSize)
+	limit := size
+	if r.options.Restore {
+		limit = 200
+	}
+	members, err := r.options.Store.TeamMembers(r.ctx, "", limit)
 	if err != nil {
 		return err
 	}
-	for len(members) < 2 {
+	for r.options.Restore && len(members) > 0 && len(members)%limit == 0 {
+		page, err := r.options.Store.TeamMembers(r.ctx, members[len(members)-1].ID, limit)
+		if err != nil {
+			return err
+		}
+		if len(page) == 0 {
+			break
+		}
+		members = append(members, page...)
+	}
+	for len(members) < size {
 		member, err := r.options.Store.CreateTeamAgent(r.ctx)
 		if err != nil {
 			return err

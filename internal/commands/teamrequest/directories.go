@@ -92,7 +92,7 @@ func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) err
 	}
 	if !scopedTool(call.Name) {
 		switch call.Name {
-		case "delegate", "swarm_wait", "stop":
+		case "delegate", "resume_task", "swarm_wait", "stop":
 			return nil
 		}
 		return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)

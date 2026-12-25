@@ -53,20 +53,16 @@ func uiSwarmCall(w http.ResponseWriter, id, name, args string) {
 
 func uiTeamPresentationReply(w http.ResponseWriter, messages []uiFixtureMessage) {
 	w.Header().Set("Content-Type", "text/event-stream")
-	work, report := false, false
+	work := false
 	for _, m := range messages {
 		if m.Role == "tool" {
 			work = work || strings.Contains(string(m.Content), "acquired")
-			report = report || strings.Contains(string(m.Content), "report_required")
 		}
 	}
 	delta := map[string]any{}
 	reason := "tool_calls"
 	name, arguments := "work", `{"action":"claim","summary":"TEAM_WORK_PROSE_CANARY: I own API verification.","paths":[],"contract":"TEAM_CONTRACT_CANARY: Preserve typed completion statistics."}`
 	if work {
-		name, arguments = "team", `{"action":"leave","message":"TEAM_PUBLIC_MESSAGE_CANARY: Contribution ready."}`
-	}
-	if report {
 		delta["content"] = "TEAM_FINAL_RESPONSE_CANARY: All checks finished."
 		reason = "stop"
 	} else {

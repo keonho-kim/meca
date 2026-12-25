@@ -53,6 +53,8 @@ type Options struct {
 	ModelWaiting       func()
 	Host               *host.Context
 	SkillReads         []instruction.Document
+	TeamSize           int
+	RestoreTeam        bool
 	Delegated          bool
 	Generator          modelapi.Generator
 	Runtime

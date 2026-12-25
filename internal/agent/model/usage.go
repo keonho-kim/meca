@@ -15,6 +15,7 @@ import (
 const MaxCallTokens int64 = 1 << 40
 
 type TokenUsage struct {
+	Breakdown      Breakdown   `json:"breakdown,omitzero"`
 	Costs          []ModelCost `json:"costs,omitempty"`
 	LongCacheWrite int64       `json:"-"`
 	// Session-only timing comes from settled root checkpoints, never from wire counts.
@@ -37,7 +38,7 @@ func (u TokenUsage) SessionTPS() *float64 {
 
 // Equal compares received values, preserving absent cost versus reported zero.
 func (u TokenUsage) Equal(other TokenUsage) bool {
-	return slices.Equal(u.Costs, other.Costs) && u.LongCacheWrite == other.LongCacheWrite && u.CostPartial == other.CostPartial && u.CacheRead == other.CacheRead && u.CacheWrite == other.CacheWrite && u.Input == other.Input && u.Output == other.Output &&
+	return u.Breakdown == other.Breakdown && slices.Equal(u.Costs, other.Costs) && u.LongCacheWrite == other.LongCacheWrite && u.CostPartial == other.CostPartial && u.CacheRead == other.CacheRead && u.CacheWrite == other.CacheWrite && u.Input == other.Input && u.Output == other.Output &&
 		(u.Cost == nil && other.Cost == nil || u.Cost != nil && other.Cost != nil && *u.Cost == *other.Cost)
 }
 
@@ -53,7 +54,7 @@ func (u TokenUsage) Check() error {
 
 // CheckTotals validates accumulated measurements without applying per-call token bounds.
 func (u TokenUsage) CheckTotals() error {
-	if u.Input < 0 || u.Output < 0 || u.CacheRead < 0 || u.CacheWrite < 0 || u.CacheRead > u.Input || u.CacheWrite > u.Input-u.CacheRead {
+	if u.Breakdown.Reasoning < 0 || u.Breakdown.Reasoning > u.Breakdown.MeasuredOutput || u.Breakdown.MeasuredOutput > u.Output || u.Input < 0 || u.Output < 0 || u.CacheRead < 0 || u.CacheWrite < 0 || u.CacheRead > u.Input || u.CacheWrite > u.Input-u.CacheRead {
 		return faults.Errorf(diagcatalog.ModelInvalidTokenUsage)
 	}
 	if u.Cost != nil && (*u.Cost < 0 || math.IsNaN(*u.Cost) || math.IsInf(*u.Cost, 0)) {
@@ -77,6 +78,7 @@ func (u TokenUsage) Add(other TokenUsage) TokenUsage {
 		(u.Cost != nil && other.Cost == nil && (other.Input > 0 || other.Output > 0)) ||
 		(other.Cost != nil && u.Cost == nil && (u.Input > 0 || u.Output > 0))
 	u.Costs = MergeCosts(u.Costs, other.Costs)
+	u.Breakdown.Merge(other.Breakdown)
 	u.CacheRead += other.CacheRead
 	u.CacheWrite += other.CacheWrite
 	u.TimedOutput += other.TimedOutput

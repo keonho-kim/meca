@@ -1,4 +1,12 @@
 {
+  "swarmSuspended": "일시 중단",
+  "usagePlain": "일반 입력",
+  "usageCache": "캐시",
+  "usageReasoning": "추론",
+  "usageOther": "기타 출력",
+  "swarmWorkspace": "작업 공간 대기",
+  "swarmCapacity": "실행 자원 대기",
+  "swarmCompacting": "문맥 압축 중",
   "toolSkipped": "건너뜀",
   "routingStandard": "표준 (균형)",
   "routingNitro": "최고 속도 (Nitro)",

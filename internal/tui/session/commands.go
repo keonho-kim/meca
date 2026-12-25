@@ -10,6 +10,9 @@ import (
 )
 
 func (a *app) submit() {
+	if a.imagePasteBusy {
+		return
+	}
 	command, err := a.inputCommand()
 	if err != nil {
 		a.fail(err)

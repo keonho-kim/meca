@@ -37,8 +37,9 @@ func (c *Controller) budget(previous string) (summaryBudget, error) {
 	if err != nil {
 		return summaryBudget{}, err
 	}
-	// This is a source-selection estimate, never reported as provider token usage.
-	input := int(min(int64(c.Settings.MaxInputBytes), int64(window-output)*bytesPerToken))
+	// Use a conservative byte budget for unknown tokenizers. The three-byte
+	// history estimate is unsafe for dense data and cannot size a wire request.
+	input := min(c.Settings.MaxInputBytes, window-output)
 	base, err := c.summaryMessages(previous, nil, 0)
 	if err != nil {
 		return summaryBudget{}, err

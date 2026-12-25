@@ -38,14 +38,19 @@ func (p Pricing) Attribute(u *TokenUsage) {
 			return
 		}
 		plain := u.Input - u.CacheRead - u.CacheWrite
-		in := float64(plain)*p.Input + float64(u.CacheRead)*p.Cached +
+		in := float64(plain) * p.Input
+		cache := float64(u.CacheRead)*p.Cached +
 			float64(u.CacheWrite-u.LongCacheWrite)*p.Write + float64(u.LongCacheWrite)*p.LongWrite
 		out := float64(u.Output) * p.Output
 		if p.LongContext > 0 && u.Input > p.LongContext {
 			in *= 2
+			cache *= 2
 			out *= 1.5
 		}
-		u.Cost = new((in + out) / 1e6)
+		u.Breakdown.InputUSD = in / 1e6
+		u.Breakdown.CacheUSD = cache / 1e6
+		u.Breakdown.OutputUSD = out / 1e6
+		u.Cost = new((in + cache + out) / 1e6)
 		line.Estimated = true
 	}
 	line.USD = *u.Cost

@@ -6,6 +6,7 @@ package main
 
 import (
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"testing"
 )
 
@@ -19,7 +20,7 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 	}
 	defer parent.Close()
 	run := func(id string) (string, string) {
-		child, lease, generation, err := parent.OpenSwarmChild(ctx, id, "single")
+		child, lease, generation, err := parent.OpenSwarmChild(ctx, work.Task{Session: id, Mode: "single", Objective: "inspect"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -33,10 +34,14 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 		return id, generation
 	}
 	id, first := run("")
-	if err := parent.FinishSwarmChild(ctx, id, first, "cancelled", &model.TokenUsage{Input: 10}); err != nil {
+	if err := parent.FinishSwarmChild(ctx, id, first, "suspended", &model.TokenUsage{Input: 10}); err != nil {
 		t.Fatal(err)
 	}
-	_, next := run(id)
+	saved, err := parent.SuspendedTasks(ctx)
+	if err != nil || len(saved) != 1 || saved[0].Session != id || saved[0].Objective != "inspect" {
+		t.Fatal(saved, err)
+	}
+	_, next := run(saved[0].Session)
 	if err := parent.FinishSwarmChild(ctx, id, first, "completed", &model.TokenUsage{Input: 99}); err == nil {
 		t.Fatal("accepted a stale report")
 	}

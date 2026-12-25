@@ -16,8 +16,8 @@ Preflight Summary
 
 ## Execution
 
-- Use the declared TypeScript APIs in each fresh script. Use `const { status, value } = await tools.list()` and read `value.entries`. For independent calls, alias each value in `Promise.all`. MECA collects unselected results automatically. Iterate large pages directly. Avoid scripts that generate scripts.
+- Use the declared TypeScript APIs in each fresh script. Use `const { status, value } = await tools.list()` and read `value.entries`. For independent calls, alias each value in `Promise.all`. Combine related checks in one script and return the findings. Iterate large pages directly. Avoid scripts that generate scripts.
 - Use one path per file call. Read before replacing existing content. Use `tools.edit` for a unique match or `tools.write(path, content)` for a complete file. On conflict, re-read and reconcile.
 - Use project-relative paths. Pass multiline scripts via `tools.shell("python3 -", {stdin:script})`. Avoid nested backticks. Stringify only when a string is required.
 - Use supplied MCP server names directly. Discover only missing details. Use `tools.web_fetch(url)` for documents.
-- Use `tools.command({action, id})` for processes. Check exits, stop temporary work, and keep services only on request. Use `tools.command({action:"list"})` for IDs across turns. Check the affected behavior at the simplest useful level. Add lasting tests only for a real coverage gap. Skip standalone verification infrastructure. Keep temporary work in `$MECA_SCRATCH`. If checking becomes a project of its own, simplify or report the blocker.
+- Use `tools.shell(command,{service:true})` for temporary servers that leave the workspace unchanged. Use `{background:true}` for finite jobs. Manage them with `tools.command({action,id})`. Check exits, stop temporary work, and keep services only on request. Use `tools.command({action:"list"})` for IDs across turns. Check the affected behavior at the simplest useful level. Add lasting tests only for a real coverage gap. Skip standalone verification infrastructure. Keep temporary work in `$MECA_SCRATCH`. If checking becomes a project of its own, simplify or report the blocker.

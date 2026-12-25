@@ -30,6 +30,7 @@ func CommandActive(status string) bool {
 }
 
 type CommandRun struct {
+	Service          bool   `json:"service,omitempty"`
 	Kept             bool   `json:"kept,omitempty"`
 	ExecutionID      string `json:"-"`
 	BatchID          string `json:"-"`

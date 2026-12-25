@@ -52,7 +52,7 @@ func allowed(key string) bool {
 	switch key {
 	case "component", "operation", "request_id", "session_id", "task_id", "run_id", "agent", "call_id", "generation", "attempt", "status", "error_code", "duration_ms", "bytes", "count", "dropped", "skill_id", "skill", "provider", "model", "protocol":
 		return true
-	case "role", "input_tokens", "input_source", "context_window", "output_budget", "before_compact_tokens", "before_compact_source", "first_output_ms", "rate_source", "timed_tokens", "timed_ns":
+	case "cache_read", "cache_write", "reasoning_tokens", "role", "input_tokens", "input_source", "context_window", "output_budget", "before_compact_tokens", "before_compact_source", "first_output_ms", "rate_source", "timed_tokens", "timed_ns":
 		return true
 	case "swarm_id", "assignment", "resumed", "message_id", "output_tokens", "outcome", "exit_code", "phase", "line", "column", "generated_line", "generated_column", "completed_calls":
 		return true

@@ -30,6 +30,7 @@ type Registry struct {
 }
 
 type job struct {
+	service        bool
 	mu             sync.Mutex
 	state          State
 	started        time.Time

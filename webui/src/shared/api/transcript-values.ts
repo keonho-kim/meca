@@ -29,25 +29,33 @@ function nonnegative(value: unknown) {
   if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0))
     throw failure('invalid_response');
 }
+const tokenFields = [
+  'input',
+  'output',
+  'cacheRead',
+  'cacheWrite',
+  'reasoning',
+  'measuredOutput',
+  'compactCalls',
+  'singleTokens',
+  'teamTokens',
+  'swarmTokens',
+];
+const chargeFields = ['cost', 'inputUsd', 'outputUsd', 'cacheUsd', 'compactUsd', 'sessionTps'];
+const usageFields = [
+  ...tokenFields,
+  ...chargeFields,
+  'costPartial',
+  'costs',
+  'sessions',
+  'unavailableSessions',
+];
 export function usage(value: unknown) {
   if (value === undefined) return;
   object(value);
-  only(value, [
-    'input',
-    'output',
-    'cost',
-    'costPartial',
-    'costs',
-    'sessions',
-    'unavailableSessions',
-    'sessionTps',
-    'cacheRead',
-    'cacheWrite',
-  ]);
-  integer(value.input);
-  integer(value.output);
-  integer(value.cacheRead);
-  integer(value.cacheWrite);
+  only(value, usageFields);
+  for (const name of tokenFields) integer(value[name]);
+  for (const name of chargeFields) nonnegative(value[name]);
   boolean(value.costPartial);
   for (const count of [value.sessions, value.unavailableSessions]) {
     if (
@@ -67,8 +75,6 @@ export function usage(value: unknown) {
       boolean(row.estimated);
     }
   }
-  nonnegative(value.cost);
-  nonnegative(value.sessionTps);
 }
 export function statistics(value: unknown) {
   if (value === undefined) return;

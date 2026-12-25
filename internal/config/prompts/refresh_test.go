@@ -1,4 +1,4 @@
-// Purpose: Verify profile refresh replaces edits and protects linked targets.
+// Purpose: Verify profile refresh preserves edits and protects linked targets.
 // Pattern: Private filesystem behavior tests.
 // Usage: go test ./internal/config/prompts -run TestRefresh.
 // Related: internal/config/prompts/refresh.go, internal/config/prompts/prompts.go.
@@ -13,7 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/prompts"
 )
 
-func TestRefreshReplacesEdits(t *testing.T) {
+func TestRefreshPreservesEdits(t *testing.T) {
 	for _, profile := range prompt.Profiles() {
 		t.Run(string(profile), func(t *testing.T) {
 			root := promptRoot(t)
@@ -25,8 +25,8 @@ func TestRefreshReplacesEdits(t *testing.T) {
 				t.Fatal(err)
 			}
 			body, err := os.ReadFile(path)
-			if err != nil || string(body) != prompt.DefaultsFor(profile).System {
-				t.Fatalf("edited prompt was not replaced: %v", err)
+			if err != nil || string(body) != "custom prompt" {
+				t.Fatalf("edited prompt was overwritten: %v", err)
 			}
 		})
 	}

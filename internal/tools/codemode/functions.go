@@ -23,7 +23,7 @@ var workspace = map[string]binding{
 	"write_file":       {"write", "Write complete UTF-8 text as supplied, creating missing parents.", 2},
 	"edit_file":        {"edit", "Replace one exact match from the read value.text. Empty newText deletes it.", 3},
 	"create_directory": {"mkdir", "Create a directory and missing parents.", 1},
-	"execute_command":  {"shell", "Check value.exitCode, value.stdout and value.stderr. Use {background:true} for services.", 1},
+	"execute_command":  {"shell", "Check value.exitCode, value.stdout and value.stderr. Use {service:true} for a temporary server without workspace writes, {background:true} for finite background work.", 1},
 }
 
 func publicKey(key string) string {
@@ -44,7 +44,7 @@ func publicKey(key string) string {
 
 func (f binding) writeArgs(out catalogWriter, params []tool.Parameter) {
 	if f.name == "shell" {
-		out.WriteString("command:string, options?:{stdin?:string; background?:boolean}")
+		out.WriteString("command:string, options?:{stdin?:string; background?:boolean; service?:boolean}")
 		return
 	}
 	n := min(f.positional, len(params))

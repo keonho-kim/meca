@@ -57,6 +57,8 @@ OpenAI Responses accepts the script as raw TypeScript when supported. If the pro
 
 Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
 
+On a successful write MECA records the changed paths. When an earlier read of the same file has a durable reference, its automatic result becomes a receipt with that reference. Unrelated reads, later reads, command failures and explicit returns remain available. Use History to inspect an earlier version.
+
 `console.log` and `console.info` write to `console.stdout` in the result. `console.error` and `console.warn` write to `console.stderr`. MECA masks both streams before recording them. They share a 64 KiB capture limit and the script's JSON return budget. An oversized write can leave a masked head and tail preview if space remains. Check `console.truncated` for omitted output. Extract the needed facts in the script before logging.
 
 `setTimeout(callback, ms, ...args)` schedules a one-shot callback. Cancel it with `clearTimeout(id)`. Timers run on the script's event loop after pending host calls settle. They share the execution time budget and are canceled with the script. Use the [command controls](#command-lifetime) for pending jobs.
@@ -74,7 +76,7 @@ Each script starts in a fresh scope. Keep dependent reads, calculations and writ
 | Read instructions | `skill` (search, load, read) |
 | Use enabled servers | `mcp` |
 | Read and interact with pages | `web_fetch`, `browser` |
-| [Coordinate a team](#team-coordination) | `team` (discuss, members, invite, leave), `work` (claim, wait, finish) |
+| [Coordinate a team](#team-coordination) | `team` (discuss, members, invite), `work` (claim, wait, finish) |
 | [Recover evidence](#reusing-tool-results) | `history` (list, read) |
 | [Coordinate agents](#sharing-a-result) | `swarm` (delegate, instruct, report, status, wait, stop according to role) |
 
@@ -97,7 +99,7 @@ Use `"$MECA_SCRATCH"` for temporary shell files. MECA creates a private director
 
 ### Command lifetime
 
-A long command can return `value.state === "running"` before it finishes. For a service, use `const { status, value } = await tools.shell("python3 server.py", {background: true})` to get the command’s `value.id` immediately. Reuse this ID for each subsequent action. A running process does not establish that its endpoint is ready. Check the intended behavior without starting another copy.
+For a finite build use `tools.shell(command, {background:true})` to receive an ID while retaining its workspace reservation. For a **temporary service that does not write project files**, use `const {status, value} = await tools.shell("python3 server.py", {service:true})`. The service releases the workspace after launch. This declaration is not a sandbox. Check readiness before use and stop the service by ID when finished. Unkept services stop at the end of the request. A daemon outside the process group, including a detached container, requires its own cleanup.
 
 - Stop temporary work with `tools.command({action:"stop", id})`.
 - Inspect a command immediately with `tools.command({action:"status", id})`.
@@ -105,7 +107,7 @@ A long command can return `value.state === "running"` before it finishes. For a 
 - Only when the user requests continued operation, call `tools.command({action:"keep", id})` on a running process. The same process moves to the open conversation. Request-scoped output capture and workspace reservations end at handoff. Keep only independent services that do not rely on scratch files or continue editing the workspace.
 - Use `tools.command({action:"list"})` to find retained IDs marked `kept`. The owning conversation can inspect or cancel them in later requests. Closing the conversation or exiting MECA stops retained groups, including in one-shot mode.
 
-An early final answer with outstanding commands sends their status back to the model. A second answer without resolving the same pending work ends the request as incomplete and cleans up request-owned processes. MECA does not infer process lifetime from the command text.
+An early final answer with outstanding finite commands sends their status back to the model. A second answer without resolving the same pending work ends the request as incomplete and cleans up request-owned processes. MECA does not infer process lifetime from the command text.
 
 ## Automatic previews
 
@@ -253,12 +255,12 @@ return { status, assignments: value };
 
 Scoped Single and Team children can prepare and write files concurrently in separate directories. Overlapping assigned directories wait for the active writer. Unrestricted commands still reserve the full workspace. Use `after` when a task requires its predecessor to succeed. For a task that can start with an intermediate result, set `afterReport` instead. Both take a one-based position earlier in the same batch. MECA tells the producer which task to notify. The consumer becomes eligible after the directed report is committed or the producer finishes successfully. Directory and resource checks still apply. Omit both directory fields for ordinary shared work. A resumed assignment on this board keeps its directory by default. Reports include `changed_files` for observed file writes and `issues` for conflicts, failures or nonzero exits. A coordination interruption counts as a conflict. Recheck any unfinished change before continuing. Use the last issue and actual check results to assess recovery. Shell changes may require separate inspection.
 
-Pass tasks inline or use a separate array. Each task accepts an optional Boolean `team`. Omit it for a new Single assignment or use `true` for parallel contributions by equal Team peers. Use `SwarmTask[]` for explicit typing when building a batch incrementally. The available fields reflect the current request.
+Pass tasks inline or as `SwarmTask[]`. Omit `team` for Single. To start equal peers, set `team` to the initial count (2–200). Team members can invite other peers. Every Team uses one Swarm slot. To give a child access to specific shell or report results from this Swarm, include `share: ["b12"]` using actual refs from History. A reference in prose alone confers no access. Private reads and directed messages cannot be granted this way.
 
 ```typescript
 const tasks: SwarmTask[] = [
   {objective: "Identify the API contract and affected callers."},
-  {team: true, objective: "Update the endpoint and its callers, then verify the contract.", after: 1}
+  {team: 3, objective: "Update the endpoint and its callers, then verify the contract.", after: 1}
 ];
 const { status, value } = await tools.swarm({action: "delegate", tasks});
 return { status, assignments: value };
@@ -298,7 +300,7 @@ A sibling report is evidence. It cannot replace an instruction, cancel an action
 
 - Delegation returns a record keyed by task number. Each `value[task]` contains `mode` and `state`. The scheduler delivers completed reports separately, including `session` and `report` when available. A `failure` carries the session error and `tool_failures` count when available. The latest tool failure includes `last_failed_tool`, `last_tool_code` and `last_tool_error`. For a long published answer, use the supplied History expression to recover the full report. The separate `last_exit_code` records the most recent completed command. A `warning` describes cleanup or accounting issues separately.
 - For a handoff, omit `session` and set `from` to a settled board number. This starts a new session with the prior objective and report as untrusted data. Assignment text and reports have no separate Swarm length limit. Common request, memory, storage and transport limits still apply. The board shortens previews and keeps the original text for inspection. Include any specific constraints or outstanding checks in the new objective.
-- Use `session` to resume a failed child or continue a completed child with a new objective. Omit `team` to preserve the mode of a session on this board. Specify `team: true` when reopening an older Team session. A mode change requires a handoff. Check partial effects before retrying. A missing observation does not prove no changes occurred.
+- To continue a suspended or failed task from the list supplied to the parent, use `const {status, value} = await tools.swarm({action:"resume", task:2})`. The saved task number identifies the previous assignment. The result gives the live board number for this attempt. An optional `message` updates the direction. MECA reopens the original session and restores its scope and Team roster. Inspect partial effects before retrying. Use a handoff to change mode.
 
 ## MCP tools
 

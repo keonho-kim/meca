@@ -125,7 +125,7 @@ MECA selects the archive for the current platform, verifies the release, checks 
 
 For authenticated GitHub downloads, MECA checks `GH_TOKEN`, then `GITHUB_TOKEN`, then the signed-in `gh` account.
 
-The installer refreshes bundled prompts and skills, publishes the executable and migrates supported session databases. For a manual upgrade, [verify and extract the archive](releases.md#release-archives). From the extracted directory run `./meca install --migrate-sessions`.
+The installer refreshes unmodified prompt defaults and bundled skills, publishes the executable and migrates supported session databases. For a manual upgrade, [verify and extract the archive](releases.md#release-archives). From the extracted directory run `./meca install --migrate-sessions`.
 
 The session migration preserves the selected execution mode, titles and pins. Conflicting execution settings stop migration for the affected database. Keep its original files for recovery.
 

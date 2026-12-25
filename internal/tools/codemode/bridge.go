@@ -107,9 +107,9 @@ function install(o, invoke, write) {
 				if (native && name === "shell") {
 					const {background} = args;
 					if (Object.hasOwn(args, "wait_seconds") || (background !== undefined && typeof background !== "boolean"))
-						throw new ToolError("Use tools.shell(command, {stdin?, background?}).");
+						throw new ToolError("Use tools.shell(command, {stdin?, background?, service?}).");
 					delete args.background;
-					if (background) args.wait_seconds = 0;
+					if (background || args.service) args.wait_seconds = 0;
 				}
 				for (let i = 0; i < keys.length; i++) {
 					if (Object.hasOwn(args, keys[i])) throw new ToolError("Duplicate " + keys[i]);
