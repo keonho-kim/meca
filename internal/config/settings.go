@@ -58,7 +58,6 @@ func Defaults() Config {
 	return Config{
 		SwarmConcurrency: DefaultSwarmConcurrency,
 		Language:         LanguageAuto,
-		ContextLength:    connection.DefaultContextLength,
 		Agent:            parameters.Agent,
 		Diagnostics:      parameters.Diagnostic,
 		UI:               UI{ColumnWidth: 24, InputMaxLines: 5},

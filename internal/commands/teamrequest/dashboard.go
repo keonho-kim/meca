@@ -109,6 +109,12 @@ func (b *batch) publishBatch() {
 	}
 	now := time.Now()
 	at := now.Format("15:04:05")
+	// One immutable list shared by the queued jobs. No other child's
+	// objective, private session or history is exposed.
+	var ids []int
+	if c.base.Board.Shared() && !b.resume && len(b.Tasks) > 1 {
+		ids = make([]int, len(b.Tasks))
+	}
 	for i := range b.Tasks {
 		t := &b.Tasks[i]
 		if t.id == 0 { // Non-persistent executors still assign a stable number per task.
@@ -139,6 +145,10 @@ func (b *batch) publishBatch() {
 		row := &rows[j.row]
 		if c.reader == nil {
 			t.attempt = int(row.Attempt)
+		}
+		if ids != nil {
+			ids[i] = t.id
+			t.batchIDs = ids
 		}
 		j.queued = new(*t)
 		if pos := max(t.After, t.AfterReport); pos > 0 {

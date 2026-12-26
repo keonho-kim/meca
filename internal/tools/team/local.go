@@ -56,7 +56,7 @@ func (op *localOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 	if autoFile(op.call.Name) && !op.writing {
 		return op.operation.Execute(ctx)
 	}
-	if err := e.Peer.CheckWork(op.paths); err != nil {
+	if err := e.checkWork(op.call.Name, op.paths); err != nil {
 		failure := &faults.Failure{Code: diagcatalog.StaleTarget, Detail: err.Error(), Next: diagcatalog.Text(diagcatalog.TeamReadCurrentTeammateWorkAndRegenerateThis)}
 		return toolapi.Result{Failed: true, Failure: failure}, failure
 	}

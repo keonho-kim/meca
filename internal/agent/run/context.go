@@ -90,11 +90,9 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	if err := s.reserveContext(retained + int64(len(observations.Text)+len(continuations)+len(status))); err != nil {
 		return modelapi.Request{}, err
 	}
-	stable := false
-	if m := s.runner.Memory; m != nil {
-		stable = m.KeepPrefix(m.ProjectedInput, m.ContextWindow)
-	}
-	return contextbuild.Build(contextbuild.Input{PreservePrefix: stable, TeamUpdates: teamUpdates,
+	price := s.runner.Pricing
+	stable := price.Input > 0 && price.Cached < price.Input
+	return contextbuild.Build(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates,
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: s.runner.ProjectRoot,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,

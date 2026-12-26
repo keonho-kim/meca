@@ -60,19 +60,21 @@ func TestLoadRejectsInvalidSettingsWithoutChangingFile(t *testing.T) {
 
 func TestContextLengthConfiguration(t *testing.T) {
 	c := Defaults()
-	if c.ContextLength != 262144 {
+	if c.ContextLength != 0 {
 		t.Fatal("wrong context default")
 	}
-	c.ContextLength = 131072
 	dir := t.TempDir()
-	if err := Save(dir, c); err != nil {
-		t.Fatal(err)
+	for _, tokens := range []int{131072, 262144, 0} {
+		c.ContextLength = tokens
+		if err := Save(dir, c); err != nil {
+			t.Fatal(err)
+		}
+		loaded, err := Load(dir)
+		if err != nil || loaded.ContextLength != tokens {
+			t.Fatalf("context=%d want=%d err=%v", loaded.ContextLength, tokens, err)
+		}
 	}
-	loaded, err := Load(dir)
-	if err != nil || loaded.ContextLength != 131072 {
-		t.Fatalf("context=%d err=%v", loaded.ContextLength, err)
-	}
-	for _, invalid := range []int{0, -1, 1<<30 + 1} {
+	for _, invalid := range []int{1023, -1, 1<<30 + 1} {
 		c.ContextLength = invalid
 		if err := Save(dir, c); err == nil {
 			t.Fatalf("accepted %d", invalid)

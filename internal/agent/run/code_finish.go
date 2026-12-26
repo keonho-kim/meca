@@ -143,7 +143,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		message.Content = string(body)
 	}
 	message.AcknowledgesInput = cause == nil
-	message.CompactScript = len(state.call.Arguments) > toolapi.LargeScriptBytes && status == "completed" && cause == nil && len(state.written) > 0 && state.lastFailure == nil
+	message.CompactScript = status == "completed" && cause == nil && state.lastFailure == nil &&
+		len(state.written) > 0 && len(state.commandAlerts) == 0 && len(state.observations) == 0 &&
+		len(state.call.Arguments) > toolapi.InlineEvidenceBytes
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.save(recordCtx, message, event, checkpoint); err != nil {

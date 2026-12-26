@@ -53,7 +53,7 @@ func TestProjectionPairsToolsAndRefreshesRedaction(t *testing.T) {
 }
 
 func TestSuccessfulLargeScriptKeepsReceiptsAndOriginal(t *testing.T) {
-	args := []byte(`{"code":"` + strings.Repeat("x", toolapi.LargeScriptBytes) + `"}`)
+	args := []byte(`{"code":"` + strings.Repeat("x", toolapi.InlineEvidenceBytes) + `"}`)
 	in := Input{MaxBytes: 1 << 20, Projection: &Projection{}, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, Messages: []modelapi.Message{
 		{Role: "assistant", ReasoningState: []byte(`[{"type":"custom_tool_call"}]`), Calls: []toolapi.Call{{Name: "codemode", ID: "one", Arguments: args}}},
 		{Role: "tool", ToolName: "codemode", ToolCallID: "one", CompactScript: true, Content: `{"status":"completed","written_files":["app.js"]}`},

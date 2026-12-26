@@ -186,7 +186,7 @@ func TestOptionalSkillPreviewYieldsBeforeModelGeneration(t *testing.T) {
 				tokens = 760
 			}
 		}
-		return modelapi.PreparedGeneration{Budget: modelapi.InputBudget{Window: 1000, InputTokens: tokens}, Send: func(_ context.Context, send func(modelapi.Event) error) error {
+		return modelapi.PreparedGeneration{Budget: modelapi.InputBudget{Window: 1000, InputTokens: tokens, OutputTokens: 250}, Send: func(_ context.Context, send func(modelapi.Event) error) error {
 			sent++
 			if preview || request.Messages[len(request.Messages)-1].Content != "required" {
 				t.Error("optional preview displaced the active request")

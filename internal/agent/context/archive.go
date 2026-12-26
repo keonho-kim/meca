@@ -13,9 +13,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-// Keep small values and precise edits inline when replacing older tool traffic.
-const inlineEvidenceBytes = 512
-
 // Steering, in-progress tool calls and peer observations do not close a turn.
 func archiveBoundary(messages []model.Message) int {
 	request := false
@@ -62,7 +59,7 @@ func (p *Projection) archivePairs(through int) {
 		}
 		// A small mutation script is often the only record of the actual
 		// replacement in the dialogue. Its success receipt only names the file.
-		if facts := result.source.Evidence; facts != nil && len(facts.Writes) > 0 && !result.source.CompactScript && len(call.message.Calls[0].Arguments) <= inlineEvidenceBytes {
+		if facts := result.source.Evidence; facts != nil && len(facts.Writes) > 0 && !result.source.CompactScript && len(call.message.Calls[0].Arguments) <= tool.InlineEvidenceBytes {
 			continue
 		}
 		receipt := archivedReceipt(m.Content, result.source.ResultSequence)
@@ -142,9 +139,10 @@ func archivedReceipt(body string, sequence int64) []byte {
 	// The inner tool references do not restore a computed return value.
 	// Keep the value intact unless its own committed event is reachable.
 	var restore string
-	if (len(v.Result) > inlineEvidenceBytes || v.Preview != "") && sequence > 0 {
+	if (len(v.Result) > tool.InlineEvidenceBytes || v.Preview != "") && sequence > 0 {
 		restore = tool.HistoryCall(sequence)
-		v.Result = nil
+		// The enclosing result carries the original operation handles.
+		v.Result, v.Refs = nil, nil
 	}
 	small, _ := json.Marshal(struct {
 		Refs    []string        `json:"saved_outputs,omitempty"`
@@ -176,19 +174,66 @@ func (p *Projection) PrefixBytes(count int, active string) (int64, bool) {
 	return size, true
 }
 
-// Keep a large computed value intact for its consuming decision. Only the
-// matching committed script can restore it. Inner tool outputs are distinct.
-func (e *projectedMessage) consumedResult() string {
-	if e.condensed != "" {
-		return e.condensed
+// Select a receipt once, after a completed decision consumed the result.
+// A changed item makes the unchanged tail after it miss the provider cache.
+// Walk backwards so each candidate accounts for the tail it would displace.
+func (p *Projection) selectReceipts(input Input) int {
+	consumed := len(p.entries) - 1
+	for consumed >= p.archived && !p.entries[consumed].source.AcknowledgesObservations() {
+		consumed--
 	}
+	last := p.UnchangedMessages + p.omitted
+	tail := 0
+	waitingForWork := true
+	for i := len(p.entries) - 1; i >= p.archived; i-- {
+		e := &p.entries[i]
+		// A handoff or discussion alone does not finish using the latest
+		// file view. Keep it until a new filesystem observation or effect.
+		keepRead := false
+		if facts := e.source.Evidence; facts != nil && waitingForWork {
+			keepRead = len(facts.Reads) > 0 && len(facts.Writes) == 0
+			waitingForWork = false
+		}
+		if !keepRead && i < consumed && e.condensed == "" && e.message.Role == "tool" && len(e.message.Content) > tool.InlineEvidenceBytes {
+			displaced := 0
+			if i < last && input.PreservePrefix {
+				displaced = tail
+				if p.workThrough > i-p.omitted {
+					displaced += len(p.work.text)
+				}
+				for _, g := range p.skills {
+					if g.at > i-p.omitted {
+						displaced += len(g.text)
+					}
+				}
+			}
+			e.condensed = e.chooseReceipt(input, displaced)
+		}
+		if i < last {
+			tail += e.visibleBytes
+		}
+	}
+	return consumed
+}
+
+// Byte lengths are relative estimates, never usage. Compare one additional
+// cached read against writing the receipt and rebuilding the displaced tail.
+func (e *projectedMessage) chooseReceipt(input Input, displaced int) string {
 	m := &e.message
 	if !e.paired || e.source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 || (e.source.Evidence != nil && !successful(e.source.Evidence.Checks)) {
 		return m.Content
 	}
-	e.condensed = m.Content
-	if short := archivedReceipt(m.Content, e.source.ResultSequence); len(short) > 0 && len(short) < len(m.Content) {
-		e.condensed = string(short)
+	price := input.Pricing
+	read, write := price.Cached, max(price.Input, price.Write)
+	if input.PreservePrefix && (write-read)*float64(displaced) >= read*float64(len(m.Content)) && displaced > 0 {
+		return m.Content
 	}
-	return e.condensed
+	short := archivedReceipt(m.Content, e.source.ResultSequence)
+	if len(short) == 0 || len(short) >= len(m.Content) {
+		return m.Content
+	}
+	if input.PreservePrefix && write > 0 && float64(len(short))*write+float64(displaced)*(write-read) >= float64(len(m.Content))*read {
+		return m.Content
+	}
+	return string(short)
 }

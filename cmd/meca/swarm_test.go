@@ -101,14 +101,9 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 				e.Calls = []tool.Call{{Name: "codemode", ID: "work", Arguments: args}}
 			}
 		case 3:
-			// A completion can arrive during inference as a quoted wait result.
+			// The automatic join delivers one untrusted, already encoded report list.
 			if last.Role == "user" {
-				var note struct{ Content string }
-				_, body, _ := strings.Cut(last.Content, "\n")
-				if err := json.Unmarshal([]byte(body), &note); err != nil {
-					return err
-				}
-				last.Content = note.Content
+				_, last.Content, _ = strings.Cut(last.Content, "\n")
 			}
 			if last.Role == "tool" {
 				var body struct {
@@ -130,8 +125,8 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 					ExitCode int    `json:"last_exit_code"`
 				}
 			}
-			if err := json.Unmarshal([]byte(last.Content), &reports); err != nil || len(reports) == 0 {
-				return fmt.Errorf("missing reports %.180s", last.Content)
+			if err := json.Unmarshal([]byte(last.Content), &reports); err != nil || len(reports) != 1 {
+				return fmt.Errorf("expected one report %.180s", last.Content)
 			}
 			if reports[0].Failure == nil || reports[0].Failure.Code == "" || !reports[0].Resumable || reports[0].Task == 0 {
 				return fmt.Errorf("missing failure %.320s", last.Content)

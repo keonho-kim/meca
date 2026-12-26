@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/redaction"
 )
@@ -41,6 +42,36 @@ func TestPreparationMetadataReadsCatalogOnce(t *testing.T) {
 		}
 		if prepared.Selection.Details.ContextWindow != 32768 || prepared.Selection.Identity.Unavailable {
 			t.Fatal("metadata projection lost")
+		}
+	}
+}
+
+func TestOpenAIWindowWithRestrictedCatalog(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected inference during metadata lookup")
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	conn, err := connection.New(connection.OpenAI, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ configured, window int }{{0, 1_050_000}, {262144, 262144}} {
+		defaults := Defaults{ContextLength: tc.configured}
+		prepared, err := Prepare(t.Context(), conn, "fixture-key", "gpt-6.1-terra", defaults, connection.Selection{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gen, release := prepared.Client.NewRunGenerator()
+		p, err := gen.(interface {
+			Prepare(context.Context, model.Request) (model.PreparedGeneration, error)
+		}).Prepare(t.Context(), model.Request{ModelID: prepared.Selection.Model, Messages: []model.Message{{Role: "user", Content: "hello"}}})
+		release()
+		prepared.Client.Close()
+		if err != nil || p.Budget.Window != tc.window || p.Budget.OutputTokens != 128_000 || prepared.Selection.Details.ContextWindow != 1_050_000 {
+			t.Fatalf("configured=%d budget=%+v err=%v", tc.configured, p.Budget, err)
 		}
 	}
 }

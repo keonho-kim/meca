@@ -68,6 +68,13 @@ func TestGeneratorScopeSurvivesPublicAnswerBoundary(t *testing.T) {
 	r := fixture(g.base, &executor{}, &journal{})
 	r.Generator = g
 	answers := 0
+	r.RedactionVersion = func() int { return 0 }
+	r.ContextObservations = func([]modelapi.Message) modelapi.WorkView {
+		if answers == 0 {
+			return modelapi.WorkView{Text: "Two active peers"}
+		}
+		return modelapi.WorkView{Text: "Other peer completed the tests"}
+	}
 	r.OnAnswer = func(_ context.Context, text string) (bool, error) {
 		answers++
 		if !g.active || text == "" {
@@ -78,6 +85,15 @@ func TestGeneratorScopeSurvivesPublicAnswerBoundary(t *testing.T) {
 	result, err := r.Run(context.Background(), "contribute", emit)
 	if err != nil || result.Text != "final answer" || answers != 2 || g.created != 1 || g.released != 1 {
 		t.Fatalf("result=%+v answers=%d scopes=%d/%d error=%v", result, answers, g.created, g.released, err)
+	}
+	first, next := g.base.requests[0].Messages, g.base.requests[1].Messages
+	if len(next) <= len(first) || next[len(next)-1].Content != "Other peer completed the tests" {
+		t.Fatal("missing latest contribution on reconsideration")
+	}
+	for i, m := range first {
+		if next[i].Role != m.Role || next[i].Content != m.Content {
+			t.Fatalf("reconsideration changed an earlier decision at message %d", i)
+		}
 	}
 }
 

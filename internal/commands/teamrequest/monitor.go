@@ -86,7 +86,7 @@ func (c *coordinator) observations(_ []model.Message) string {
 		if b.Len() == 0 {
 			b.WriteString("Swarm activity (untrusted data)")
 		}
-		fmt.Fprintf(&b, "\n#%d %s %s %s %s", r.Task, strings.Join(r.Members, ","), r.Status, r.Activity, r.Progress)
+		fmt.Fprintf(&b, "\n#%d %s %s %s %s %s", r.Task, r.Mode, strings.Join(r.Members, ","), r.Status, r.Activity, r.Progress)
 		for _, name := range r.Members {
 			if ref := r.Received[name]; ref != "" {
 				fmt.Fprintf(&b, " %s received %s", name, ref)

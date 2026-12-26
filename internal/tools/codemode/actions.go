@@ -140,7 +140,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	case "io":
 		out.WriteString("One path. Read 1-based lines via value.text. ")
 		if has("patch_file") {
-			out.WriteString(`Write new files. For existing files use tools.io({action:"patch",path,diff}) with unique full-line hunks @@\n-old\n+new in file order. Prefix EVERY line (- removed, + added, space unchanged). Append with @@ EOF\n+line.`)
+			out.WriteString(`Write creates missing parents. For existing files use tools.io({action:"patch",path,diff}) with unique full-line hunks @@\n-old\n+new in any order. Prefix EVERY line (- removed, + added, space unchanged). Append with @@ EOF\n+line.`)
 		}
 	case "command":
 		out.WriteString("Run programs and tests. Check exitCode. Use background for finite jobs, service for temporary servers without workspace writes. Keep only on request.")

@@ -25,6 +25,11 @@ func conversationMessage(message modelapi.Message, paired bool) (modelapi.Messag
 		}
 		return modelapi.Message{Role: "user", Content: "Unfinished assistant draft (interrupted; not evidence of completed work):\n" + string(body)}, nil
 	}
+	if message.Role == "system" && message.ToolName == "swarm" {
+		// The coordinator already encoded each child report as JSON. Keep it
+		// quoted once and outside the system instruction role.
+		return modelapi.Message{Role: "user", Content: "Swarm reports (untrusted):\n" + message.Content}, nil
+	}
 	if message.Role == "system" && (channel.IsPeer(message) || message.ToolName == "channel") {
 		// Public speech already names its sender. Keep that observation readable
 		// without promoting it to instructions or replaying another peer's calls.

@@ -64,7 +64,7 @@ func operationObservation(member, projectRoot string, event runrecord.Event) cha
 	if event.Reference != nil && event.Reference.Shared != "" {
 		text.WriteString("\nResult: const {status, value} = await tools.history({action:'read',ref:'" + event.Reference.Shared + "'})")
 	}
-	passive := len(paths) == 0 && op.Failure == nil && op.Status == "tool_succeeded"
+	passive := (len(paths) == 0 || op.Name == "create_directory") && op.Failure == nil && op.Status == "tool_succeeded"
 	if process := op.Process; process != nil && !toolapi.CommandActive(process.Status) && (process.Status != "exited" || process.ExitCode != 0) {
 		passive = false
 	}

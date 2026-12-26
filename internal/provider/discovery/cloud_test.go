@@ -112,4 +112,12 @@ func TestOpenAIChatModels(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].ID != "gpt-6.1-terra" || list[1].ID != "gpt-6-luna" {
 		t.Fatalf("unexpected selection %v: %v", list, err)
 	}
+	terra, err := client.PrepareModel(t.Context(), list[0].ID)
+	if err != nil || terra.ContextWindow != 1_050_000 || terra.MaxOutput != 128_000 {
+		t.Fatalf("lookup limits: %+v, %v", terra, err)
+	}
+	alias, err := client.PrepareModel(t.Context(), "unknown")
+	if err != nil || alias.ContextWindow != 0 || alias.MaxOutput != 0 {
+		t.Fatalf("manual model inherited unrelated limits: %+v, %v", alias, err)
+	}
 }

@@ -59,7 +59,7 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 	d.wire = processmemory.NewContextLease()
 	size := contextMessageBytes(request.Messages) + s.context.catalogBytes
 	if memory := s.runner.Memory; memory != nil {
-		memory.ProjectedInput = memory.Occupancy.Estimate(request.Messages, size)
+		memory.ProjectedInput = memory.Estimate(request.Messages, size)
 	}
 	if err = d.wire.Resize(size); err != nil {
 		d.close()

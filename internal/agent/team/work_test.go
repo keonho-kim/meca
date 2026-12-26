@@ -150,3 +150,32 @@ func TestWorkDeclarationIsAdmittedOnlyToOtherMembers(t *testing.T) {
 		t.Fatal("declaration did not reach the other member", other, err)
 	}
 }
+
+func TestPeersPrepareSharedParentWithoutClaimingSiblings(t *testing.T) {
+	r := testRoom(t)
+	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	for peer, file := range map[*Peer]string{a: "/project/src/main.rs", b: "/project/src/lib.rs"} {
+		if _, err := peer.SetWork("Implement", []string{file}, "", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const parent = "/project/src"
+	if err := a.CheckDirectory(parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: &toolapi.Operation{
+		Name: "create_directory", Status: "tool_succeeded", Started: true,
+		Changes: []toolapi.FileChange{{Action: "create_directory", Path: parent}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.CheckDirectory(parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.CheckWork([]string{"/project/src/lib.rs"}); err != nil {
+		t.Fatal("sibling was invalidated", err)
+	}
+	if a.CheckDirectory("/project/src/other") == nil || a.CheckWork([]string{parent}) == nil || a.BeginWrite("/project/src/lib.rs") == nil {
+		t.Fatal("mkdir widened the claim")
+	}
+}

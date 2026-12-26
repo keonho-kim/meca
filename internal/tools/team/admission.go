@@ -61,6 +61,9 @@ func (e *Executor) reservePaths(ctx context.Context, call toolapi.Call, paths []
 	if command {
 		return e.Workspace.ReserveCommand(ctx, paths, obsolete, nil)
 	}
+	if call.Name == "create_directory" {
+		return e.Workspace.ReserveDirectory(ctx, paths[0], obsolete, waiting)
+	}
 	return e.Workspace.ReserveFiles(ctx, paths, obsolete, waiting)
 }
 

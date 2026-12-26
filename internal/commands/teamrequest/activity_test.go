@@ -5,9 +5,14 @@
 package teamrequest
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
+	projection "github.com/keonho-kim/meca/internal/agent/context"
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
@@ -79,5 +84,54 @@ func TestTeamActivityAndRecovery(t *testing.T) {
 	}
 	if r.Issues == nil || r.Issues.CommandExits != 1 || r.Issues.Last != "command exited 1" || r.Failure != nil {
 		t.Fatal(r.Issues)
+	}
+}
+
+func TestSwarmSteeringPreservesCompletedReportsAndOnlyLiveActivity(t *testing.T) {
+	c := &coordinator{
+		service:   &Service{assignments: []work.Assignment{{Mode: "team", Status: "running"}}},
+		activeIDs: []int{2},
+		jobs:      map[int]*job{2: {mode: "team", handoff: handoff{task: 2, status: "running"}}},
+	}
+	c.base.Board = &channel.Client{Group: &channel.Group{}}
+	wake := make(chan struct{}, 1)
+	c.base.SteeringReady = wake
+	first := report{Task: 1, Mode: "single", Status: "completed", Report: "Checked \"line 1\"\nwith quotes."}
+	c.completed = []report{first}
+	wake <- struct{}{}
+	body, err := c.Await(t.Context())
+	var reports []report
+	if err != nil || json.Unmarshal([]byte(body), &reports) != nil || len(reports) != 1 || reports[0].Report != first.Report {
+		t.Fatal("a steering event must only persist completed reports", body, err)
+	}
+	req, err := projection.Build(projection.Input{
+		Messages:     []model.Message{{Role: "system", ToolName: "swarm", Content: body}},
+		Observations: model.WorkView{Text: c.observations(nil)},
+		MaxBytes:     4096,
+		Redact:       func(s string) string { return s },
+	})
+	if err != nil || len(req.Messages) != 3 || req.Messages[1].Role != "user" || !strings.Contains(req.Messages[1].Content, body) || !strings.Contains(req.Messages[2].Content, "running") {
+		t.Fatal("lost report, safe JSON quoting or remaining live task", err)
+	}
+	wake <- struct{}{}
+	if body, err = c.Await(t.Context()); err != nil || body != "" {
+		t.Fatal("empty wake replayed task information", body, err)
+	}
+	wake <- struct{}{}
+	next, err := c.collect(t.Context(), -1, true)
+	if err != nil || json.Unmarshal(next.Content, &reports) != nil || len(reports) != 1 || reports[0].Task != 2 || reports[0].Status != "running" {
+		t.Fatal("explicit wait lost live assignments", err)
+	}
+}
+
+func TestDirectedReportsAcrossASecondBatch(t *testing.T) {
+	c := &coordinator{service: &Service{}, maxID: 17}
+	c.base.Board = &channel.Client{Group: &channel.Group{}}
+	c.base.Vault = &credentials.Vault{}
+	batch := batch{owner: c, Tasks: []assignment{{Mode: "single", Objective: "provide data"}, {Mode: "single", Objective: "private client task"}}}
+	batch.publishBatch()
+	body, err := c.service.childInput(t.Context(), *c.jobs[18].queued, "", nil)
+	if err != nil || !strings.Contains(body, "19") || strings.Contains(body, "private client task") {
+		t.Fatal(body, err)
 	}
 }

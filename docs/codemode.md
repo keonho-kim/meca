@@ -59,7 +59,7 @@ An output limit can interrupt a raw script before execution. With automatic outp
 
 Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
 
-The journal retains original results. For large automatic batches, MECA shortens recoverable values first and keeps smaller findings in order. A large computed value can become a receipt after its consuming decision. The latest result and unresolved errors remain visible during execution. During compaction, MECA keeps execution facts and recovery references. To inspect original output after compaction, use `tools.history({action:"read",ref})`. After a completed task, MECA can group calls and successful results into compact evidence. Use the supplied `saved_result` expression to retrieve a computed return value in `value.result` or a paged text view of a large result. The `saved_outputs` expressions restore the individual operations used by the script. Context can replace superseded reads, repeated checks and older results with recovery references. A changed workspace invalidates earlier successful checks. Unresolved failures remain available.
+The journal retains original results. For large automatic batches, MECA shortens recoverable values first and keeps smaller findings in order. After a decision uses a computed value, MECA can replace it with a recovery reference. A coordination message alone does not retire the most recent file view. For priced caches it compares the estimated cost of keeping the value with writing the receipt and rebuilding the following prefix. The latest result and unresolved errors remain visible during execution. During compaction, MECA keeps execution facts and recovery references. To inspect original output after compaction, use `tools.history({action:"read",ref})`. After a completed task, MECA can group calls and successful results into compact evidence. Use the supplied `saved_result` expression to retrieve a computed return value in `value.result` or a paged text view of a large result. The `saved_outputs` expressions restore the individual operations used by the script. Context can replace superseded reads, repeated checks and older results with recovery references. A changed workspace invalidates earlier successful checks. Unresolved failures remain available.
 
 On a successful write MECA records the changed paths. When an earlier read of the same file has a durable reference, its automatic result becomes a receipt with that reference. Unrelated reads, later reads, command failures and explicit returns remain available. Use History to inspect an earlier version.
 
@@ -205,12 +205,12 @@ Each operation accepts one path. Use independent calls for unrelated files.
 | Operation | Effect |
 | --- | --- |
 | `tools.io({action:"write", path, content})` | Write a complete UTF-8 file with the supplied line endings, creating missing parents. |
-| `tools.io({action:"patch", path, diff})` | Apply one or more ordered full-line replacements in one file. All hunks must match before publication. |
+| `tools.io({action:"patch", path, diff})` | Apply one or more independent full-line replacements in one file. All changed ranges must match before publication. |
 | `tools.io({action:"mkdir", path})` | Create a directory and any missing parents. |
 
 Read an existing file before replacing it. MECA tracks the last file read or written at each path by this executor. All file changes check for changes during preparation and again before publication. On `file_changed`, read the current file and reconcile changes before retrying. Shell commands do not establish a file version.
 
-To change part of a line, replace the whole line. Start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint and in file order. Omit filenames and line numbers.
+To change part of a line, replace the whole line. Start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint. MECA ignores identity replacements, then locates all changes and sorts them by source position. Omit filenames and line numbers.
 
 ```ts
 const { status, value } = await tools.io({action:"patch", path:"settings.ts", diff:[
@@ -230,7 +230,7 @@ To append complete lines, use one `@@ EOF` header followed by `+` lines. MECA in
 
 Peers share work numbers for the current request, including within a Swarm Team child. Use the file operations directly for individual changes. MECA holds a short file reservation through the committed outcome. It respects existing claims without changing your work number. An identical replacement returns `value.changed === false` after rechecking the file.
 
-Use `tools.team({action:"claim", summary, paths})` to reserve planned work, declare shell outputs or arrange a handoff. Supply the complete intended scope. A successful change replaces your previous declaration and can fail outstanding dependencies on it. Check the returned `status`.
+Use `tools.team({action:"claim", summary, paths})` to reserve planned work, declare shell outputs or arrange a handoff. A file claim permits preparing its parent directories without claiming their other files. File writes create missing parents automatically. Supply the complete intended scope. A successful change replaces your previous declaration and can fail outstanding dependencies on it. Check the returned `status`.
 
 Submit independent operations together. Team updates publish in order. A message that depends on the claim outcome must wait for that result.
 
@@ -284,7 +284,7 @@ const { status, value } = await tools.swarm({action: "delegate", tasks});
 return { status, assignments: value };
 ```
 
-Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. It stays with the task across attempts and can differ from its row position. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
+Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. In a new shared batch, each child gets its sibling task numbers for directed reports. This shares no other objectives or private history. It stays with the task across attempts and can differ from its row position. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
 
 Submit independent assignments together. Include the complete requirements in each objective. After the script, MECA waits for the batch without holding a worker or inference slot. Only outstanding assignments consume slots. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
 

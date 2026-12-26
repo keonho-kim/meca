@@ -1,4 +1,4 @@
-// Purpose: Resolve ordered line hunks against one immutable UTF-8 source.
+// Purpose: Resolve independent line hunks against one immutable UTF-8 source.
 // Pattern: Exact matching followed by a single allocation for the changed file.
 // Usage: File preparation validates every hunk before any effect can be admitted.
 // Related: internal/tools/local/candidate.go, internal/tools/local/textformat/format.go.
@@ -6,6 +6,8 @@ package textedit
 
 import (
 	"bytes"
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -16,8 +18,8 @@ import (
 )
 
 type hunk struct {
-	start, end int
-	text       string
+	start, end, oldLines, newLines int
+	text                           string
 }
 
 // Match entire lines, including a possible unterminated final line. Count
@@ -64,9 +66,10 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 		sep = "\r\n"
 	}
 	var hunks []hunk
-	var spans []tool.LineChange
-	size, from, line, shift := len(src), 0, 1, 0
 	invalid := fault.New(diag.InvalidArgument, diag.PatchFormat)
+	if delta == "" {
+		return nil, nil, invalid
+	}
 	for delta != "" {
 		header, rest, ok := strings.Cut(delta, "\n")
 		if !ok || strings.TrimSuffix(header, "\r") != "@@" {
@@ -97,15 +100,16 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 			delta = tail
 		}
 		old := strings.TrimSuffix(before.String(), sep)
-		if strings.Trim(old, "\r\n") == "" || before.String() == after.String() {
+		if strings.Trim(old, "\r\n") == "" {
 			return nil, nil, invalid
+		}
+		// An identity replacement has no effect and needs no anchor.
+		if before.String() == after.String() {
+			continue
 		}
 		at, err := uniqueLines(src, []byte(old))
 		if err != nil {
 			return nil, nil, err
-		}
-		if at < from {
-			return nil, nil, invalid
 		}
 		end := at + len(old)
 		next := after.String()
@@ -117,21 +121,31 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 			}
 			end += len(sep)
 		}
-		line += bytes.Count(src[from:at], []byte("\n"))
-		span := tool.LineChange{OldStartLine: line, OldEndLine: line + oldCount - 1, Removed: newCount == 0}
-		if newCount != 0 {
-			span.NewStartLine = line + shift
-			span.NewEndLine = line + shift + newCount - 1
-		}
-		spans = append(spans, span)
-		hunks = append(hunks, hunk{at, end, next})
-		size += len(next) - (end - at)
-		line += oldCount
-		shift += newCount - oldCount
-		from = end
+		hunks = append(hunks, hunk{at, end, oldCount, newCount, next})
 	}
 	if len(hunks) == 0 {
-		return nil, nil, invalid
+		return src, nil, nil
+	}
+	// Resolve every anchor against the same source. The author need not
+	// know the relative order of independent requests.
+	slices.SortFunc(hunks, func(a, b hunk) int { return cmp.Compare(a.start, b.start) })
+	size, from, line, shift := len(src), 0, 1, 0
+	spans := make([]tool.LineChange, 0, len(hunks))
+	for _, h := range hunks {
+		if h.start < from {
+			return nil, nil, invalid
+		}
+		line += bytes.Count(src[from:h.start], []byte("\n"))
+		from = h.end
+		span := tool.LineChange{OldStartLine: line, OldEndLine: line + h.oldLines - 1, Removed: h.newLines == 0}
+		if h.newLines != 0 {
+			span.NewStartLine = line + shift
+			span.NewEndLine = line + shift + h.newLines - 1
+		}
+		spans = append(spans, span)
+		size += len(h.text) - (h.end - h.start)
+		shift += h.newLines - h.oldLines
+		line += h.oldLines
 	}
 	if size > file.MaxBytes {
 		return nil, nil, fault.Errorf(diag.LocalFileExceedsModificationSizeLimit)

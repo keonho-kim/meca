@@ -102,42 +102,6 @@ func (s *State) Commit(value Scope, sequence int64) {
 	s.revision++
 }
 
-// Check distinguishes missing ownership, conflicting work and unseen actual changes.
-func (s *State) Check(member string, paths []string, seen int64) error {
-	own := s.scopes[member]
-	for _, path := range paths {
-		for owner, scope := range s.scopes {
-			for _, held := range scope.Paths {
-				if owner != member && Overlaps(held, path) {
-					return faults.Errorf(diagcatalog.ContributionOwnsAgreeOnAHandoffBeforeChanging, owner, held)
-				}
-			}
-		}
-		covered := s.writers[path] == member
-		for _, held := range own.Paths {
-			if contains(held, path) {
-				covered = true
-				break
-			}
-		}
-		if !covered {
-			return faults.Errorf(diagcatalog.ContributionIsOutsideYourCurrentContributionUseSet, path)
-		}
-		if s.latest <= seen {
-			continue
-		}
-		if seen < s.discardedThrough {
-			return faults.Errorf(diagcatalog.ContributionPathFactsNeedNewDecision)
-		}
-		for changed, fact := range s.changes {
-			if fact.Member != member && fact.Sequence > seen && Overlaps(changed, path) {
-				return faults.Errorf(diagcatalog.ContributionChangedOrMayHaveAffectedAfterYour, fact.Member, changed)
-			}
-		}
-	}
-	return nil
-}
-
 func (s *State) Record(member string, paths []string, sequence int64) {
 	if len(paths) > 0 {
 		s.latest = max(s.latest, sequence)

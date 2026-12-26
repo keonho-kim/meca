@@ -51,6 +51,27 @@ func (o *Occupancy) Observe(messages []model.Message, size, tokens int64) {
 	}
 }
 
+// Estimate prefers this agent's last comparable measurement. On a cold
+// execution, check unusually large text before falling back to the journal.
+// Opaque provider state may already contain the same calls and text.
+func (c *Controller) Estimate(messages []model.Message, size int64) int64 {
+	if tokens := c.Occupancy.Estimate(messages, size); tokens > 0 {
+		return tokens
+	}
+	threshold := int64(Threshold(c.contextWindow()))
+	if EstimateBytes(size).Amount < threshold {
+		return 0
+	}
+	for i := range messages {
+		m := &messages[i]
+		size -= int64(m.ImageBytes() + len(m.ReasoningState) + len(m.ObservationReceipt))
+	}
+	if tokens := EstimateBytes(size).Amount; tokens >= threshold {
+		return tokens
+	}
+	return 0
+}
+
 // Estimate influences compaction only. It never changes output allowances,
 // usage counters, prices or token counts reported as exact measurements.
 func (o Occupancy) Estimate(messages []model.Message, size int64) int64 {

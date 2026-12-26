@@ -95,7 +95,7 @@ func activityUpdate(old, current model.WorkView) string {
 		old.Text[old.ActivityEnd:] != current.Text[current.ActivityEnd:] {
 		return current.Text
 	}
-	const header = "Team roster and scopes unchanged. Replace earlier commands and feedback:"
+	const header = "Same team and scopes. Replace peer states, commands and feedback:"
 	body := current.Text[current.ActivityStart:current.ActivityEnd]
 	if body == "" {
 		body = " none."
@@ -107,7 +107,7 @@ func activityUpdate(old, current model.WorkView) string {
 	return header + body
 }
 
-// ReleaseObservations discards the last derived view before a team worker waits.
+// ReleaseObservations discards derived views on history replacement or memory pressure.
 func (p *Projection) ReleaseObservations() {
 	p.work = workSnapshot{}
 	p.workThrough = 0

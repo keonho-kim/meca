@@ -96,7 +96,7 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 			}
 		}
 		if len(c.activeIDs) == 0 || next && stop < 0 && len(c.completed) != 0 {
-			reports := c.takeReports()
+			reports := c.takeReports(next)
 			c.mu.Unlock()
 			return encodeReports(reports)
 		}
@@ -118,19 +118,22 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 			c.mu.Unlock()
 			return tool.Result{Started: true}, err
 		}
-		reports := c.takeReports()
+		reports := c.takeReports(next)
 		c.mu.Unlock()
+		if !next && len(reports) == 0 {
+			return tool.Result{Started: true}, nil
+		}
 		return encodeReports(reports)
 	}
 }
 
 // Caller holds mu. Transfer ownership before encoding outside the lock.
-func (c *coordinator) takeReports() []report {
+func (c *coordinator) takeReports(explicit bool) []report {
 	results := c.completed
 	c.completed = nil
-	// A wake-up can carry a message without a completed child. Include the
-	// remaining task numbers so the parent can act without another status call.
-	if len(c.activeIDs) == 0 {
+	// An automatic wake already projects the live board. Never freeze its
+	// running rows into history. Explicit controls still return the roster.
+	if len(c.activeIDs) == 0 || !explicit && c.base.Board.Shared() {
 		return results
 	}
 	for _, i := range c.activeIDs {

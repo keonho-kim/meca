@@ -81,7 +81,7 @@ The `terminal_init` phase includes tcell capability negotiation. MECA skips prob
 
 Debug `file_io` events record operation names and argument and result sizes. Correlate these with their parent Code Mode calls. The provider bills the complete request. Tool byte counts do not identify individual charges.
 
-A terminal request carries a `request_id` from submission through `input_paint` and `output_paint`. The `wire_prefix` event compares consecutive encoded requests in the same run. It reports matching complete 1 KiB blocks as a lower bound and the first changed logical message (zero-based). `cache_comparison` scales the matching byte fraction by the reported input count. This estimate cannot predict provider cache policy. No request bodies or fingerprints are logged.
+A terminal `request_id` links submission, `input_paint` and `output_paint`. Within one execution, pair `wire_prefix` and `cache_comparison` by `run_id` and `wire_index`. The accepted payload reports matching full 1 KiB blocks as a lower bound, `suffix_bytes_upper` as an upper bound, and the first changed logical message. Compare provider `cache_read`, `cache_write`, `input_tokens` and `output_tokens` separately. Losing repeated cached data can reduce the hit rate and the bill at the same time. A wire estimate does not establish a cache hit. No request bodies or fingerprints are logged.
 
 A `resource_wait` edge links a waiting execution to a holder. If an execution needs capacity to release a workspace held by a process, a cycle yields a pending workspace operation before it runs. Interactive Swarm children leave one model permit available to the parent. Under saturation, an eligible interactive parent has priority for the next opening, then ordinary queue order resumes. Already running requests keep their permits. Assignment limits and worker memory remain independent.
 
@@ -150,7 +150,7 @@ MECA_REPLAY_DIR="$SNAPSHOT" go test -tags=godbus_no_tcp ./internal/storage/sqlit
   -run '^$' -bench '^BenchmarkJournalProjection$' -benchtime=1x -count=3
 ```
 
-Set `MECA_REPLAY_RUNS` to restrict each journal to its first N runs. Use the same snapshot, run count and build flags for comparisons. The benchmark reports ordinary requests, recorded compaction boundaries, serialized bytes and bytes beyond the previous request’s identical prefix within each run. Compare time and allocation totals within each profile. Snapshot loading takes place before the timed loop.
+Set `MECA_REPLAY_MODEL` to an OpenAI catalog ID to apply its cache rates to the offline projection. Set `MECA_REPLAY_RUNS` to restrict each journal to its first N runs. Use the same snapshot, run count and build flags for comparisons. The benchmark reports ordinary requests, recorded compaction boundaries, serialized bytes and bytes beyond the previous request’s identical prefix within each run. Compare time and allocation totals within each profile. Snapshot loading takes place before the timed loop.
 
 This measures a reconstruction using stored messages and default policies. It excludes images, historical summary versions, live Team snapshots, provider cache behavior and model generation. Wire bytes and suffix bytes are separate from billable tokens. Use small live tasks to check the actual cost and tool choices.
 

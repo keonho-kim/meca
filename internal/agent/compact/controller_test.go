@@ -52,7 +52,7 @@ func (r *repository) InstallMemory(_ context.Context, _ string, expected int, ne
 }
 func summary() string { return "Preserve task state and source references." }
 func TestThresholdPublishesSummaryOnly(t *testing.T) {
-	repo := &repository{mark: Watermark{Tokens: 196607, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}, {Sequence: 2, Role: "outcome", Text: "edit_file tool_succeeded src/auth.go"}}}
+	repo := &repository{mark: Watermark{Tokens: 104857, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}, {Sequence: 2, Role: "outcome", Text: "edit_file tool_succeeded src/auth.go"}}}
 	controller := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls := 0
 	starts := 0
@@ -71,7 +71,7 @@ func TestThresholdPublishesSummaryOnly(t *testing.T) {
 	if err != nil || changed || calls != 0 || starts != 0 {
 		t.Fatalf("early trigger: %v %v", changed, err)
 	}
-	repo.mark.Tokens = 196608
+	repo.mark.Tokens = 104858
 	changed, err = controller.Refresh(context.Background(), modelapi.InputBudget{}, started, generate)
 	if err != nil || !changed || repo.installed != 1 || starts != 1 {
 		t.Fatalf("trigger: %v %v", changed, err)
@@ -163,7 +163,7 @@ func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
 	if err != nil || !changed || repo.keepBytes != 9000 {
 		t.Fatalf("recovery changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
 	}
-	repo.mark = Watermark{Timeline: 2, Tokens: 10499}
+	repo.mark = Watermark{Timeline: 2, Tokens: 5599}
 	repo.records = append(repo.records, Record{Sequence: 2, Role: "user", Text: "next page"})
 	changed, err = c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate)
 	if err != nil || changed {
@@ -172,35 +172,32 @@ func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
 	repo.mark.Tokens++
 	changed, err = c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate)
 	if err != nil || !changed || repo.keepBytes != 10500 {
-		t.Fatalf("75 percent threshold changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
+		t.Fatalf("40 percent threshold changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
 	}
 }
 
-type lowYieldHistory struct{ *repository }
+type projectedHistory struct{ *repository }
 
-func (lowYieldHistory) CompactionSpan(context.Context, string, int64, int64) (int, int64, error) {
-	return 1, 100, nil
+func (projectedHistory) CompactionSpan(context.Context, string, int64, int64) (int, error) {
+	return 1, nil
 }
 
-func TestOptionalSummaryDefersSmallSavings(t *testing.T) {
-	repo := lowYieldHistory{&repository{mark: Watermark{Tokens: 200000, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "outcome", Text: "done"}}}}
-	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }, CachedInput: 180000, InputRate: 1, CacheRate: 0.1}
-	called := false
-	// In automatic mode both the trigger and the maximum output are 75% of the window.
-	c.ProjectedInput = 200000
-	budget := modelapi.InputBudget{Window: 262144, OutputTokens: 196608}
-	_, err := c.Refresh(t.Context(), budget, nil, func(context.Context, modelapi.Request, func(modelapi.Event) error) error { called = true; return nil })
-	if err != nil || called || repo.installed != 0 {
-		t.Fatal(err, called, repo.installed)
+func TestProjectedContextTriggersAtOwnWindow(t *testing.T) {
+	for _, size := range []struct{ window, trigger int }{{1_000_000, 400_000}, {1 << 20, 419_431}} {
+		repo := &repository{mark: Watermark{Timeline: 1}, records: []Record{{Sequence: 1, Role: "outcome", Text: "done"}}}
+		c := Controller{Repository: repo, Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }, ContextWindow: size.window}
+		generate := func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+			return emit(modelapi.Event{Delta: summary(), Done: true})
+		}
+		c.ProjectedInput = int64(size.trigger - 1)
+		if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate); err != nil || changed {
+			t.Fatal("early summary", err)
+		}
+		c.ProjectedInput++
+		if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate); err != nil || !changed {
+			t.Fatal("summary deferred at threshold", err)
+		}
 	}
-	c.ProjectedInput = 260000
-	changed, err := c.Refresh(t.Context(), budget, nil, func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
-		return emit(modelapi.Event{Delta: summary(), Done: true})
-	})
-	if err != nil || !changed {
-		t.Fatalf("exhausted headroom: %v %v", changed, err)
-	}
-
 }
 
 func TestMultimodalProjectionUsesMeasuredOccupancy(t *testing.T) {
@@ -223,7 +220,7 @@ func TestMultimodalProjectionUsesMeasuredOccupancy(t *testing.T) {
 
 func TestCompactionUsesVisibleHistory(t *testing.T) {
 	for _, local := range []bool{true, false} {
-		repo := lowYieldHistory{&repository{mark: Watermark{Tokens: 230000, Timeline: 1, Usage: 3}, records: []Record{{Sequence: 1, Role: "outcome", Text: "created result.txt r7"}}}}
+		repo := projectedHistory{&repository{mark: Watermark{Tokens: 230000, Timeline: 1, Usage: 3}, records: []Record{{Sequence: 1, Role: "outcome", Text: "created result.txt r7"}}}}
 		c := Controller{Repository: repo, Settings: Defaults(), Prompt: prompt.Defaults().Compaction, Redact: func(s string) string { return s }}
 		c.ProjectedSpan = func(count int) (int64, bool) {
 			if local {
@@ -248,5 +245,18 @@ func TestCompactionUsesVisibleHistory(t *testing.T) {
 		} else if calls != 1 || repo.installed != 0 {
 			t.Fatalf("expanded memo installed or billed twice: calls=%d commits=%d", calls, repo.installed)
 		}
+	}
+}
+
+func TestColdContextEstimatesVisibleContent(t *testing.T) {
+	c := Controller{ContextWindow: 30_000}
+	const large = 36_000
+	input := []modelapi.Message{{Role: "assistant", Content: "receipt", ReasoningState: make([]byte, large)}}
+	if c.Estimate(input, int64(input[0].ContextBytes())) != 0 {
+		t.Fatal("opaque provider state triggered compaction")
+	}
+	input[0] = modelapi.Message{Role: "assistant", Content: strings.Repeat("x", large)}
+	if estimate := c.Estimate(input, int64(input[0].ContextBytes())); estimate != 12_000 {
+		t.Fatal(estimate)
 	}
 }

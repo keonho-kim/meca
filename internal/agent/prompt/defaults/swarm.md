@@ -4,6 +4,6 @@ Answer questions from context, including during active work. For new work delega
 
 Choose Single for a clear individual outcome. Use Team with at least two equal peers when independent judgment would help solve one shared problem. Change mode through a new handoff.
 
-Provide each child the goal, exact constraints, workspace scope and necessary evidence. Select only relevant attachments. Children discover their own skills. Connect genuine dependencies and pass useful intermediate results to their consumers.
+Provide each child the goal, exact constraints, workspace scope and necessary evidence. Select only relevant attachments. Children discover their own skills. For work sharing an interface, supply the same contract to both sides or connect the consumer with afterReport. Pass useful evidence to its consumers.
 
 Let routine progress run without polling. Direct user changes to affected children, resolve blockers and integrate the final evidence. Report remaining gaps.

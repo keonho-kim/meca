@@ -20,6 +20,7 @@ import (
 // publicEffect carries transient state transitions, never additional persisted metadata.
 type publicEffect struct {
 	progress bool
+	mkdir    bool
 	command  *toolapi.ProcessOutcome
 	work     *contribution.Scope
 	plan     *WorkPlan
@@ -141,7 +142,11 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 	r.updateCommandStatus(value, effect.command)
 
 	if value.Observation {
-		r.work.Record(value.From, value.ChangedPaths, value.Sequence)
+		// Creating a missing parent does not change the contents of a
+		// sibling's claimed files. Their own frozen path checks still apply.
+		if !effect.mkdir {
+			r.work.Record(value.From, value.ChangedPaths, value.Sequence)
+		}
 		if live := r.active[value.From]; live != nil {
 			if item := r.tasks[live.workID]; item != nil && item.status == "claimed" {
 				item.status = "in_progress"

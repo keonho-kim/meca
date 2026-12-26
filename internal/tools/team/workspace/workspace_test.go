@@ -86,7 +86,32 @@ func TestWorkspaceRejectsChangedPreparedAlias(t *testing.T) {
 	}
 	defer held.Release()
 	var failure *faults.Failure
-	if err := held.Check([]string{second}, false); !errors.As(err, &failure) || failure.Code != diagcatalog.StaleTarget {
+	if err := held.Check([]string{second}, ""); !errors.As(err, &failure) || failure.Code != diagcatalog.StaleTarget {
 		t.Fatalf("changed alias accepted: %v", err)
+	}
+}
+
+func TestSiblingDirectoriesSerializeOnlyWhileParentMissing(t *testing.T) {
+	w := New()
+	parent := filepath.Join(t.TempDir(), "lib")
+	first, second := filepath.Join(parent, "a"), filepath.Join(parent, "b")
+	for _, missing := range []bool{true, false} {
+		held, err := w.ReserveDirectory(t.Context(), first, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := w.ReserveDirectory(t.Context(), second, nil, func() error { return context.Canceled })
+		held.Release()
+		other.Release()
+		if missing {
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal("simultaneous creation of the same parent", err)
+			}
+			if err := os.Mkdir(parent, 0755); err != nil {
+				t.Fatal(err)
+			}
+		} else if err != nil {
+			t.Fatal("independent directories blocked", err)
+		}
 	}
 }

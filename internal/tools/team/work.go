@@ -42,3 +42,12 @@ func (e *Executor) canonicalPaths(paths []string, declaration bool) ([]string, e
 	slices.Sort(out)
 	return slices.Compact(out), nil
 }
+
+// Both admission and execution use the requested canonical target. Only a
+// native mkdir can prepare a parent without claiming the whole subtree.
+func (e *Executor) checkWork(operation string, paths []string) error {
+	if operation == "create_directory" && len(paths) == 1 {
+		return e.Peer.CheckDirectory(paths[0])
+	}
+	return e.Peer.CheckWork(paths)
+}

@@ -37,9 +37,6 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 	if err != nil {
 		return err
 	}
-	if diagnostics.Enabled(ctx, diagcatalog.RuntimePhase) {
-		modelapi.ObserveWire(ctx, prepared.request, content.Reader(), content.Len())
-	}
 	measurement := modelapi.Event{InputBudget: &prepared.budget}
 	if !prepared.hasImages {
 		measurement.InputBytes = int64(content.Len())
@@ -106,6 +103,11 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 			// The decoder owns the outcome. Closing the read-only body releases
 			// the connection, including after an accepted completion.
 			defer response.Body.Close()
+			// Only compare the body the endpoint accepted. Dialect negotiation
+			// may have rejected and replaced the initial encoding.
+			if diagnostics.Enabled(ctx, diagcatalog.RuntimePhase) {
+				defer modelapi.ObserveWire(ctx, prepared.request, content.Reader(), content.Len())
+			}
 			return protocol.ReadResponse(attemptCtx, response, kind, func(event modelapi.Event) error {
 				output := event.HasOutput()
 				if event.Progress || output {

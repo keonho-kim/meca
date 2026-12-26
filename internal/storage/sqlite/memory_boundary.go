@@ -87,16 +87,13 @@ func (s *Store) CompactionBoundary(ctx context.Context, session string, through 
 	}
 }
 
-// CompactionSpan maps an eligible timeline range to the request's message
-// prefix. The byte estimate excludes user constraints, which must survive.
-func (s *Store) CompactionSpan(ctx context.Context, session string, after, through int64) (int, int64, error) {
+// CompactionSpan maps a timeline range to the prefix of the model projection.
+// The projection owns its byte count. No message body needs to be read here.
+func (s *Store) CompactionSpan(ctx context.Context, session string, after, through int64) (int, error) {
 	if err := s.checkSession(session); err != nil {
-		return 0, 0, err
+		return 0, err
 	}
-	var messages int
-	var removable int64
-	err := s.db.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(m.content_bytes) FILTER (WHERE m.role!='user'),0)
- FROM timeline t JOIN messages m ON t.kind='message' AND t.source_sequence=m.sequence
- WHERE t.sequence>? AND t.sequence<=?`, after, through).Scan(&messages, &removable)
-	return messages, removable, err
+	var count int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM timeline WHERE kind='message' AND sequence>? AND sequence<=?", after, through).Scan(&count)
+	return count, err
 }

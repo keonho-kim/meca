@@ -102,14 +102,16 @@ The WebUI can open a self-contained MCP App from a `text/html;profile=mcp-app` r
 With Swarm selected, use [`!mode`](usage.md#execution-modes) in the terminal or **Settings → Execution** in the WebUI to adjust concurrency without restarting. For manual changes, edit `~/.meca/config.toml` while MECA is stopped. These examples show the defaults.
 
 ```toml
-context_length = 262144
+context_length = 0
 swarm_concurrency = 4
 
 [agent]
 max_output_tokens = 0
 ```
 
-The context includes both input and output. Zero selects automatic output sizing. Set a positive output limit below the available context to reserve room for input. The serving endpoint can impose smaller limits.
+With `context_length = 0`, MECA uses the serving model’s context window. The fallback is 262,144 tokens when capacity is unknown. A positive value caps the window. Existing limits, including an older `context_length = 262144`, remain in effect until you remove the setting or set it to zero.
+
+The context includes input and output. `max_output_tokens = 0` selects automatic output sizing. A positive output limit and any serving limit apply independently of the compaction trigger.
 
 | Setting | Default | Controls |
 | --- | --- | --- |
@@ -123,7 +125,9 @@ All agent sessions in a MECA process share four slots for preparing and sending 
 
 Use `[compaction]` for summarization and `[diagnostics]` for connection checks. MECA reserves output space before selecting older records. It keeps the active instruction separate and restores it from the journal. The summary request includes its heading for orientation. The summary includes earlier instructions, decisions and execution facts such as changed paths, exit codes, active command IDs and History references. It excludes tool output bodies, command text and diagnostic logs. Recognized standalone image data in older requests is represented by its caption. Originals stay in the journal.
 
-Automatic maintenance measures the history still visible to the model. It can defer a paid summary while reusing a cached prefix is cheaper and there is room for another decision. A complete set of short receipts can replace a bulky transcript locally. An automatic summary that expands the measured text is discarded and MECA skips another attempt on that range during the run. Explicit `!compact` and confirmed capacity errors take priority over cost deferral. Estimates never count as billed usage.
+Automatic compaction checks each agent’s own input at decision boundaries. The Swarm parent, each Single worker and every Team peer have separate histories. At 40% of the effective window (400,000 tokens in a 1,000,000-token window), MECA compacts eligible history even on a cache hit. The trigger uses the prepared token count when available, otherwise a request estimate or the latest observation from that session. Team totals, billing totals and output ceilings do not trigger it. A provider’s long-input price tier can begin before this threshold.
+
+The active request, unfinished call groups and recent context remain available. MECA skips requests with no eligible history, can replace a large transcript with complete receipts locally and rejects automatic summaries that expand the measured text. `!compact` manually requests a summary. A capacity error can trigger earlier recovery. Estimates do not count as billed usage.
 
 Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The default is 512 MiB. The budget limits reservations. [Reported RSS](usage.md#reading-the-counters) measures resident memory and can differ from it. One eighth stays available for completing operations. Each Code Mode script reserves a 64 MiB isolate budget. MECA uses sampled worker startup RSS to leave room for native allocations during concurrent work. A request can wait for in-flight reservations to return. If retained context alone prevents admission, reduce the working set or raise the budget. For example, run `MECA_MEMORY_BUDGET_MIB=1024 meca` to allow more simultaneous work. Admission for additional Swarm workers accounts for the observed native footprint of active workers, the candidate and a control worker. It leaves room for the owner to stop an active process. All workers still require actual memory headroom.
 

@@ -126,8 +126,10 @@ func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call toolapi
 	if call.Name == "execute_command" {
 		err = e.checkCommandOutputs(targets)
 		paths = e.Peer.WorkPaths()
+	} else if call.Name == "create_directory" {
+		err = held.Check(targets, paths[0])
 	} else {
-		err = held.Check(targets, call.Name == "create_directory")
+		err = held.Check(targets, "")
 	}
 	if err == nil && autoFile(call.Name) {
 		// The physical lease covers comparison through commit. An identical
@@ -137,7 +139,7 @@ func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call toolapi
 			prepared.writing = err == nil
 		}
 	} else if err == nil {
-		err = e.Peer.CheckWork(paths)
+		err = e.checkWork(call.Name, paths)
 	}
 	if err != nil {
 		prepared.Release()

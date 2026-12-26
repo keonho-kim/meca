@@ -113,6 +113,8 @@ func BenchmarkJournalProjection(b *testing.B) {
 	if err != nil && os.Getenv("MECA_REPLAY_RUNS") != "" || limit < 0 {
 		b.Fatal("invalid run count")
 	}
+	selected := connection.Selection{Connection: connection.Connection{Kind: connection.OpenAI}, Model: os.Getenv("MECA_REPLAY_MODEL")}
+	pricing := selected.Pricing()
 	var single, peers []replayJournal
 	ctx := b.Context()
 	err = walkMigrationDatabases(ctx, dir, func(path, id string) error {
@@ -169,7 +171,7 @@ func BenchmarkJournalProjection(b *testing.B) {
 		}
 		b.Run(string(profile), func(b *testing.B) {
 			tools := []tool.Definition{catalog.SizedDefinition(catalog.DefinitionBytes())}
-			base := projection.Input{System: prompt.DefaultsFor(profile).System, MaxBytes: 256 << 20, TeamUpdates: profile == prompt.Team, PreservePrefix: true, Redact: func(s string) string { return s }, RedactionVersion: func() int { return 0 }}
+			base := projection.Input{System: prompt.DefaultsFor(profile).System, MaxBytes: 256 << 20, TeamUpdates: profile == prompt.Team, PreservePrefix: true, Pricing: pricing, Redact: func(s string) string { return s }, RedactionVersion: func() int { return 0 }}
 			base.Request = model.Request{ModelID: "replay", MaxOutput: 8192, Tools: tools}
 			var size, novel, calls, summaries int
 			b.ReportAllocs()

@@ -150,13 +150,7 @@ func (p *Projection) projectHistory(input Input) error {
 func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]modelapi.Message, int) {
 	total := 0
 	history := len(messages)
-	// Work in message positions so a truncated or replaced suffix restores
-	// pending observations naturally and leaves replayed native pairs intact.
-	consumed := len(p.entries) - 1
-	for consumed >= 0 && !p.entries[consumed].source.AcknowledgesObservations() {
-		consumed--
-	}
-
+	consumed := p.selectReceipts(input)
 	for i := range p.entries {
 		entry := &p.entries[i]
 		if entry.message.Role == "" {
@@ -165,8 +159,8 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 		}
 		m := entry.message
 		entry.visibleBytes = entry.bytes
-		if i >= p.archived && i < consumed && m.Role == "tool" && len(m.Content) > 4<<10 {
-			m.Content = entry.consumedResult()
+		if i >= p.archived && i < consumed && entry.condensed != "" {
+			m.Content = entry.condensed
 			entry.visibleBytes += len(m.Content) - len(entry.message.Content)
 		}
 		messages = append(messages, m)

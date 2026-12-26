@@ -9,7 +9,6 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/keonho-kim/meca/internal/agent/compact"
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 )
@@ -105,30 +104,10 @@ func (s *execution) loadContext(ctx context.Context, through int64) error {
 	return nil
 }
 
-// Reprepare under input pressure before asking the model to summarize history.
+// Dropping a catalog replaces the prefix. Only evict it when the prepared
+// request actually exceeds capacity. Normal compaction keeps the catalog.
 func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
-	input := int64(b.InputTokens)
-	if b.InputTokens == 0 && s.runner.Memory != nil {
-		input = s.runner.Memory.ProjectedInput
-	}
-	if input <= 0 {
-		return false
-	}
-	window := b.Window
-	if memory := s.runner.Memory; memory != nil && memory.ContextWindow > 0 && (window == 0 || memory.ContextWindow < window) {
-		window = memory.ContextWindow
-	}
-	// Dropping the catalog changes the first message after the system
-	// prompt. Keep it through optional, cost-deferred compaction attempts.
-	if window <= 0 {
-		return false
-	}
-	if b.InputTokens == 0 || b.OutputTokens <= window-b.InputTokens {
-		if input < int64(compact.Threshold(window)) || s.runner.Memory != nil && s.runner.Memory.KeepPrefix(input, window) {
-			return false
-		}
-	}
-	return s.shedOptionalContext()
+	return b.Window > 0 && b.InputTokens > 0 && b.OutputTokens > b.Window-b.InputTokens && s.shedOptionalContext()
 }
 
 // Rebuild at most once per pressure event. A rejected request may originate

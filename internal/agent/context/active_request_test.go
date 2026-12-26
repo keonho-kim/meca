@@ -124,3 +124,60 @@ func TestArchiveOnlyCompletedBackedNativePairs(t *testing.T) {
 		t.Fatal("lost prior native pair on rewind")
 	}
 }
+
+// Decisions use the same result, but only one has a reusable tail at risk.
+func TestReceiptPreservesMoreValuableCachedTail(t *testing.T) {
+	for _, tail := range []string{"", strings.Repeat("reviewed note ", 250)} {
+		result := `{"result":"` + strings.Repeat("b", 3400) + `"}`
+		in := Input{PreservePrefix: true, Pricing: modelapi.Pricing{Input: 1, Write: 1.25, Cached: 0.05}, Projection: &Projection{}, MaxBytes: 1 << 20, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
+		in.Messages = []modelapi.Message{
+			{Role: "user", Content: "check"},
+			{Role: "assistant", Calls: []tool.Call{{ID: "one", Name: "codemode", Arguments: []byte(`{"code":"return findings"}`)}}},
+			{Role: "tool", ToolName: "codemode", ToolCallID: "one", ResultSequence: 10, Content: result},
+		}
+		if tail != "" {
+			in.Messages = append(in.Messages, modelapi.Message{Role: "system", Content: tail})
+		}
+		first, err := Build(in)
+		if err != nil || first.Messages[3].Content != result {
+			t.Fatal("first delivery", err)
+		}
+		for range 2 {
+			in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "reviewed"})
+			next, err := Build(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := next.Messages[3].Content
+			if tail != "" && body != result || tail == "" && !strings.Contains(body, tool.HistoryCall(10)) {
+				t.Fatal("unexpected history rewrite", len(tail), len(body))
+			}
+		}
+		in.Messages = in.Messages[:3]
+		restored, err := Build(in)
+		if err != nil || restored.Messages[3].Content != result {
+			t.Fatal("rewound before result was consumed", err)
+		}
+	}
+}
+
+func TestCoordinationKeepsLatestFileView(t *testing.T) {
+	view := `{"result":"` + strings.Repeat("line", 2000) + `"}`
+	p := &Projection{}
+	in := Input{System: "test", Messages: []modelapi.Message{{Role: "user", Content: "edit"}}, MaxBytes: 1 << 20, Projection: p, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
+	add := func(id, body string, e *modelapi.Evidence) string {
+		in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
+			modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: id, Content: body, ResultSequence: 4, Evidence: e, AcknowledgesInput: true})
+		req, err := Build(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return req.Messages[3].Content
+	}
+	if add("read", view, &modelapi.Evidence{Reads: []string{"a"}}) != view || add("report", "{}", nil) != view {
+		t.Fatal("report discarded active file content")
+	}
+	if got := add("edit", "{}", &modelapi.Evidence{Writes: []string{"a"}}); !strings.Contains(got, tool.HistoryCall(4)) {
+		t.Fatal("missing original after edit")
+	}
+}

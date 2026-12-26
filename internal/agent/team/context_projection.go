@@ -45,16 +45,29 @@ func (v *workProjection) render(covered []bool) model.WorkView {
 	out.body.Grow(min(size, teamOverviewBytes))
 	out.WriteString(teamOverviewTitle)
 	out.add(v.base.roster)
+	// A peer waiting for a handoff changes activity, not ownership.
 	start := out.body.Len()
+	for _, member := range v.base.members {
+		if member.status != "" {
+			out.WriteString(member.name)
+			out.WriteString(": ")
+			out.WriteString(member.status)
+			out.WriteByte('\n')
+		}
+	}
 	writeCommandStatuses(&out, v.statuses)
 	writeDiscussions(&out, v.discussions, coveredDiscussion)
 	end := out.body.Len()
-	out.WriteString("\nCurrent contributions:\n")
+	hasContributions := false
 	for i, scope := range v.scopes {
 		if out.shortened {
 			break
 		}
 		if !coveredAt(coveredScopes, i) {
+			if !hasContributions {
+				out.WriteString("\nCurrent contributions:\n")
+				hasContributions = true
+			}
 			contribution.WriteContext(&out, scope)
 		}
 	}

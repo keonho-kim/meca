@@ -40,11 +40,14 @@ func TestCompletedResponseReleasesDraftsAndKeepsOpaqueOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		clear(item) // The borrowed stream frame can be reused immediately.
-		if err := decoder.Consume([]byte(`{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":8,"output_tokens":7,"output_tokens_details":{"reasoning_tokens":4}}`+final+`}}`), false, &state, emit); err != nil {
+		if err := decoder.Consume([]byte(`{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":8,"input_tokens_details":{"cached_tokens":3,"cache_write_tokens":4},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":4}}`+final+`}}`), false, &state, emit); err != nil {
 			t.Fatal(err)
 		}
 		if state.Usage == nil || state.Usage.Output != 7 || state.Usage.Breakdown.Reasoning != 4 {
 			t.Fatal(state.Usage)
+		}
+		if u := state.Usage; u.Input != 8 || u.CacheRead != 3 || u.CacheWrite != 4 || u.Breakdown.MeasuredInput != 8 {
+			t.Fatal("cached reads and writes are subsets of the reported input", u)
 		}
 		if !state.Finished || !bytes.Contains(state.Continuation, []byte(`9007199254740993`)) || !bytes.Contains(state.Continuation, []byte(`answer`)) {
 			t.Fatalf("lost original output: %s", state.Continuation)

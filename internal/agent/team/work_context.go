@@ -160,9 +160,6 @@ func (b *workBase) renderRoster() overviewPart {
 		if out.shortened {
 			break
 		}
-		if member.status != "" {
-			fmt.Fprintf(&out, "%s: %s\n", member.name, member.status)
-		}
 		if member.invited.Domain != "" {
 			fmt.Fprintf(&out, "%s joined for domain %s\n", member.name, member.invited)
 		}

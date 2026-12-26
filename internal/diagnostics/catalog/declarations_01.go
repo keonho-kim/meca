@@ -78,7 +78,7 @@ const (
 	ConfigParseConfiguration                                       Message = "parse configuration: %w"
 	ConfigSavedEffortRequiresAThinkingSetting                      Message = "saved effort requires a Thinking setting"
 	ConfigSavedModel                                               Message = "saved model: %w"
-	ConnectionContextLengthMustBeBetweenAndTokens                  Message = "context_length must be between 1024 and 1073741824 tokens"
+	ConnectionContextLengthMustBeBetweenAndTokens                  Message = "context_length must be 0 for automatic sizing or between 1024 and 1073741824 tokens"
 	ConnectionEndpointIsTooLong                                    Message = "endpoint is too long"
 	ConnectionEndpointMustBeAnHTTPSURL                             Message = "endpoint must be an HTTP(S) URL without credentials, query or fragment"
 	ConnectionImageInputEvidenceExceedsItsBounds                   Message = "image-input evidence exceeds its bounds"

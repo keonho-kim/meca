@@ -8,7 +8,6 @@ import (
 	"context"
 	"strings"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
@@ -20,42 +19,24 @@ func (b summaryBudget) observations(window int) int {
 	return min(b.sourceBytes, max(8192, window*summaryPercent/100))
 }
 
-// Prefer the projected prefix over journal size. The latter includes data
-// already retired into receipts. Stores without a projection use the byte
-// estimate for deferral only, never for publishing a local summary.
-func (c *Controller) assess(ctx context.Context, mode compactionMode, boundary int64, b summaryBudget, in modelapi.ContextMeasurement) (visible int64, measured, deferCall bool, err error) {
-	if mode == manualCompaction {
-		return
+// Count the messages in the eligible range, then measure only what is
+// still in the prompt. Stored originals can be much larger than receipts.
+func (c *Controller) visiblePrefix(ctx context.Context, boundary int64) (int64, bool, error) {
+	if c.ProjectedSpan == nil {
+		return 0, false, nil
 	}
-	estimator, ok := c.Repository.(interface {
-		CompactionSpan(context.Context, string, int64, int64) (int, int64, error)
+	store, ok := c.Repository.(interface {
+		CompactionSpan(context.Context, string, int64, int64) (int, error)
 	})
 	if !ok {
-		return
+		return 0, false, nil
 	}
-	count, bytes, err := estimator.CompactionSpan(ctx, c.Session, c.memory.Through, boundary)
+	count, err := store.CompactionSpan(ctx, c.Session, c.memory.Through, boundary)
 	if err != nil {
-		return
+		return 0, false, err
 	}
-	if c.ProjectedSpan != nil {
-		visible, measured = c.ProjectedSpan(count)
-		if measured {
-			bytes = visible
-		}
-	}
-	if mode != thresholdCompaction {
-		return
-	}
-	// A model can return an expanded memo. Do not pay again until a different
-	// range becomes eligible. Hard capacity and explicit requests stay available.
-	if boundary <= c.unproductiveThrough || (measured && visible == 0) {
-		deferCall = true
-		return
-	}
-	if c.KeepPrefix(in.Input, c.contextWindow()) {
-		deferCall = c.deferSummary(bytes, b, in)
-	}
-	return
+	visible, ok := c.ProjectedSpan(count)
+	return visible, ok, nil
 }
 
 func (c *Controller) collect(ctx context.Context, next *Memory, boundary int64, sources *sourceBuffer) error {

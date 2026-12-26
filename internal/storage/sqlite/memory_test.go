@@ -132,9 +132,9 @@ func TestCompactionSelectsComputedResultsAndKeepsOriginals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	count, size, err := store.CompactionSpan(ctx, id, 0, mark.Timeline)
-	if err != nil || count != 5 || size < int64(len(large)) {
-		t.Fatal(count, size, err)
+	count, err := store.CompactionSpan(ctx, id, 0, mark.Timeline)
+	if err != nil || count != 5 {
+		t.Fatal(count, err)
 	}
 	page, _, err := store.MemoryRecords(ctx, id, 0, mark.Timeline)
 	if err != nil || len(page) != 3 || strings.Contains(page[0].Text, "computed value") || strings.Contains(page[1].Text, "verified condition") ||

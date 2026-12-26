@@ -50,8 +50,12 @@ func (c *Client) PrepareModel(ctx context.Context, model string) (connection.Mod
 	if err != nil {
 		return info, err
 	}
-	if c.Connection.Kind == connection.OpenAI {
-		info.Notice = "The Models API does not advertise context or sampling capabilities; configured context limits and provider sampling defaults apply."
+	if c.Connection.Kind == connection.OpenAI && info.ContextWindow == 0 {
+		// A manually entered catalog model may be served even when absent from the list.
+		info = connection.WithChatCapabilities(c.Connection.Kind, info)
+		if info.ContextWindow == 0 {
+			info.Notice = "The Models API does not advertise this model's context window. MECA uses the configured limit or its fallback budget."
+		}
 	}
 	return info, info.Check()
 }

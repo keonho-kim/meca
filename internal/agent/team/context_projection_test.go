@@ -5,6 +5,7 @@
 package team
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -131,7 +132,18 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 	if got := next("started", ""); !strings.Contains(got, "Inspect component") {
 		t.Fatal("missing scope", got)
 	}
-	if got := next("done", "Looks good"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "done") || !strings.Contains(got, "Looks good") {
+	other := &Peer{ID: "Ren", room: r}
+	_, resume, err := other.Wait(0, p.ID, "")
+	if err != nil || resume == nil {
+		t.Fatal("dependency unavailable", err)
+	}
+	if got := next("started", ""); strings.Contains(got, "Inspect component") || !strings.Contains(got, "waiting") {
+		t.Fatal("waiting should change only current activity", got)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _ = resume(ctx)
+	if got := next("done", "Looks good"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "done") || !strings.Contains(got, "Looks good") || strings.Contains(got, "waiting") {
 		t.Fatal("lost activity or repeated scope", got)
 	}
 	if got := next("", ""); strings.Contains(got, "done") || strings.Contains(got, "Looks good") || got == "" {

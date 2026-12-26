@@ -56,6 +56,8 @@ func allowed(key string) bool {
 		return true
 	case "swarm_id", "assignment", "resumed", "message_id", "output_tokens", "outcome", "exit_code", "phase", "line", "column", "generated_line", "generated_column", "completed_calls":
 		return true
+	case "wire_index", "suffix_bytes_upper", "previous_messages":
+		return true
 	case "argument_bytes", "result_bytes", "prefix_token_estimate", "cycle", "previous_bytes", "prefix_bytes", "changed_message", "listen", "persistence", "limit", "workspace_id", "invitation_id", "lease_id", "owner_id":
 		return true
 	}

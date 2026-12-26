@@ -36,6 +36,15 @@ func (s *Service) childInput(ctx context.Context, t assignment, scope string, in
 		message.WriteString(strings.Join(t.Share, ", "))
 		message.WriteString(". ")
 	}
+	if len(t.batchIDs) > 1 {
+		message.WriteString("Sibling report targets:")
+		for _, id := range t.batchIDs {
+			if id != t.id {
+				fmt.Fprintf(&message, " %d", id)
+			}
+		}
+		message.WriteString(". ")
+	}
 	if len(t.recipients) > 0 {
 		fmt.Fprintf(&message, "Report required input early via tools.swarm({action:\"report\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
 	}

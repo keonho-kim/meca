@@ -158,8 +158,8 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			if s.runner.OnAnswer == nil {
 				return nil
 			}
-			s.context.projection.ReleaseObservations()
-			decision = decisionRequest{}
+			// A peer can still receive a handoff at publication. Keep its
+			// projected prefix until the decision is final or pressure drops it.
 			again, err = s.runner.OnAnswer(ctx, s.result.Text)
 			if err != nil || !again {
 				return err

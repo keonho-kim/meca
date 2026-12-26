@@ -51,3 +51,17 @@ func TestAppendLines(t *testing.T) {
 		t.Fatal("accepted a deletion at EOF")
 	}
 }
+
+func TestDisjointHunksUseOriginalPositions(t *testing.T) {
+	before := []byte("one\ntwo\nthree\n")
+	after, spans, err := Patch(before, "@@\n-three\n+THREE\n@@\n-wo\n+wo\n@@\n-one\n+row\n+ONE")
+	if err != nil || string(after) != "row\nONE\ntwo\nTHREE\n" || len(spans) != 2 || spans[0].OldStartLine != 1 || spans[1].OldStartLine != 3 || spans[1].NewStartLine != 4 {
+		t.Fatal(string(after), spans, err)
+	}
+	if got, _, err := Patch(before, "@@\n-two\n+2\n@@\n-one\n-two\n+both"); err == nil || got != nil {
+		t.Fatal("overlap applied")
+	}
+	if got, changes, err := Patch(before, "@@\n-two\n+two"); err != nil || len(changes) != 0 || string(got) != string(before) {
+		t.Fatal("unchanged edit", err)
+	}
+}

@@ -15,6 +15,7 @@ import (
 type Input struct {
 	ImageInput                bool
 	PreservePrefix            bool
+	Pricing                   modelapi.Pricing
 	TeamUpdates               bool
 	Request                   modelapi.Request
 	System, Memory, Objective string

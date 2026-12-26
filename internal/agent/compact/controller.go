@@ -15,22 +15,20 @@ import (
 )
 
 type Controller struct {
-	Occupancy                                   Occupancy
-	ProjectedInput                              int64
-	ProjectedSpan                               func(int) (int64, bool)
-	unproductiveThrough                         int64
-	CachedInput, LastInput, LastOutput          int64
-	InputRate, CacheRate, OutputRate, WriteRate float64
-	ContextWindow                               int
-	Inference                                   *inference.Settings
-	Repository                                  Repository
-	Session, Model, Prompt                      string
-	Settings                                    Settings
-	Redact                                      func(string) string
-	ActiveRequest                               string
-	pinnedText                                  string
-	memory                                      Memory
-	loaded                                      bool
+	Occupancy              Occupancy
+	ProjectedInput         int64
+	ProjectedSpan          func(int) (int64, bool)
+	unproductiveThrough    int64
+	ContextWindow          int
+	Inference              *inference.Settings
+	Repository             Repository
+	Session, Model, Prompt string
+	Settings               Settings
+	Redact                 func(string) string
+	ActiveRequest          string
+	pinnedText             string
+	memory                 Memory
+	loaded                 bool
 }
 
 type compactionMode uint8
@@ -139,17 +137,17 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	if boundary < 0 || boundary > mark.Timeline {
 		return false, faults.Errorf(diagcatalog.CompactInvalidCompactionSourceBoundary)
 	}
-	if boundary <= c.memory.Through {
+	if boundary <= c.memory.Through || mode == thresholdCompaction && boundary <= c.unproductiveThrough {
 		return false, nil
+	}
+	visible, measured, err := c.visiblePrefix(ctx, boundary)
+	if err != nil || mode == thresholdCompaction && measured && visible == 0 {
+		return false, err
 	}
 	next := c.memory
 	previous := c.Redact(next.Markdown)
 	budget, err := c.budget(previous)
 	if err != nil {
-		return false, err
-	}
-	visible, measured, deferCall, err := c.assess(ctx, mode, boundary, budget, input)
-	if err != nil || deferCall {
 		return false, err
 	}
 	if started != nil {
@@ -172,7 +170,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 		c.unproductiveThrough = boundary
 		return false, nil
 	}
-	if measured && sources.fitsLocally(previous, visible, c.Settings.MaxSummaryBytes, window) {
+	if mode != manualCompaction && measured && sources.fitsLocally(previous, visible, c.Settings.MaxSummaryBytes, window) {
 		next.Markdown = sources.memo(previous)
 	} else {
 		next.Markdown, err = c.summarizeSources(ctx, generate, previous, &sources, budget)
@@ -196,7 +194,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	}
 	c.memory = next
 	c.Occupancy = Occupancy{}
-	c.ProjectedInput, c.CachedInput, c.LastInput, c.LastOutput = 0, 0, 0, 0
+	c.ProjectedInput = 0
 	c.pinnedText = ""
 	if next.Pinned > 0 {
 		c.pinnedText = c.ActiveRequest
@@ -210,5 +208,6 @@ func (c *Controller) Context() (string, int64) {
 	return c.memory.Markdown, c.memory.Through
 }
 
-// Threshold returns the first whole token count at or above 75 percent.
-func Threshold(window int) int { return window - window/4 }
+// Threshold is 40% of one agent's effective window, rounded up to the next token.
+// Output limits, other participants and cumulative billing do not affect it.
+func Threshold(window int) int { return int((int64(window)*2 + 4) / 5) }

@@ -55,7 +55,7 @@ type assignment struct {
 	key                                 [32]byte
 	After, AfterReport, From            int
 	input                               *handoff
-	recipients                          []int
+	recipients, batchIDs                []int
 }
 
 type batch struct {

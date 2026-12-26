@@ -174,7 +174,9 @@ func (p *Peer) BeginWrite(path string) error {
 	r := p.room
 	r.logMu.Lock()
 	defer r.logMu.Unlock()
-	return p.checkWork([]string{path}, true)
+	return p.checkWork(func(s *contribution.State) error {
+		return s.BeginWrite(p.ID, path, p.DecisionCursor)
+	})
 }
 
 func (p *Peer) EndWrite(path string) {
@@ -184,9 +186,19 @@ func (p *Peer) EndWrite(path string) {
 	r.mu.Unlock()
 }
 
-func (p *Peer) CheckWork(paths []string) error { return p.checkWork(paths, false) }
+func (p *Peer) CheckWork(paths []string) error {
+	return p.checkWork(func(s *contribution.State) error {
+		return s.Check(p.ID, paths, p.DecisionCursor)
+	})
+}
 
-func (p *Peer) checkWork(paths []string, acquire bool) error {
+func (p *Peer) CheckDirectory(path string) error {
+	return p.checkWork(func(s *contribution.State) error {
+		return s.CheckDirectory(p.ID, path, p.DecisionCursor)
+	})
+}
+
+func (p *Peer) checkWork(validate func(*contribution.State) error) error {
 	r := p.room
 	r.mu.Lock()
 	if live := r.active[p.ID]; live != nil {
@@ -197,12 +209,7 @@ func (p *Peer) checkWork(paths []string, acquire bool) error {
 			}
 		}
 	}
-	var err error
-	if acquire {
-		err = r.work.BeginWrite(p.ID, paths[0], p.DecisionCursor)
-	} else {
-		err = r.work.Check(p.ID, paths, p.DecisionCursor)
-	}
+	err := validate(&r.work)
 	r.mu.Unlock()
 	if err == nil {
 		return nil

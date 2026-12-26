@@ -38,7 +38,7 @@ func TestCompactionContext(t *testing.T) {
 	if err := a.opts.Store.Commit(ctx, a.opts.Session.ID, []runrecord.Entry{{Message: &modelapi.Message{Role: "user", Content: "Earlier goal: update src/auth.go"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.opts.Store.AddContextTokens(ctx, a.opts.Session.ID, compact.TokenCount{Amount: 196608, Kind: "request"}); err != nil {
+	if err := a.opts.Store.AddContextTokens(ctx, a.opts.Session.ID, compact.TokenCount{Amount: int64(compact.Threshold(modelconn.EffectiveContextLength(a.opts.Config.ContextLength, 0))), Kind: "request"}); err != nil {
 		t.Fatal(err)
 	}
 	const summaryMemo = "Update src/auth.go next."

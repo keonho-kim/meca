@@ -20,8 +20,9 @@ const (
 	MaxCalls          = 32
 )
 
-// LargeScriptBytes controls only replay of successful file mutations.
-const LargeScriptBytes = 8 << 10
+// InlineEvidenceBytes preserves small findings and the exact text of short edits.
+// It does not limit tool input, script output or original history.
+const InlineEvidenceBytes = 512
 
 // FileMutation identifies the operations that publish one prepared file.
 func FileMutation(name string) bool {

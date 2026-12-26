@@ -18,6 +18,7 @@ import (
 type traceKey struct{}
 type wireTrace struct {
 	mu       sync.Mutex
+	index    int
 	prefix   int
 	previous int
 	blocks   []uint64
@@ -62,6 +63,7 @@ func ObserveWire(ctx context.Context, request Request, body io.Reader, size int)
 		}
 	}
 	t.blocks = t.blocks[:i]
+	previousMessages := len(t.messages)
 	changed, kind := -1, "envelope"
 	for i, m := range request.Messages {
 		h := sha256.New()
@@ -104,7 +106,10 @@ func ObserveWire(ctx context.Context, request Request, body io.Reader, size int)
 		changed, kind = len(request.Messages), "removed"
 	}
 	t.messages = t.messages[:len(request.Messages)]
-	diagnostics.Log(ctx, diag.RuntimePhase, "phase", "wire_prefix", "bytes", size, "previous_bytes", t.previous, "prefix_bytes", prefix, "changed_message", changed, "operation", kind)
+	t.index++
+	diagnostics.Log(ctx, diag.RuntimePhase, "phase", "wire_prefix", "wire_index", t.index,
+		"bytes", size, "previous_bytes", t.previous, "prefix_bytes", prefix, "suffix_bytes_upper", size-prefix,
+		"previous_messages", previousMessages, "changed_message", changed, "operation", kind)
 	t.previous, t.prefix = size, prefix
 }
 
@@ -117,6 +122,8 @@ func ObserveCache(ctx context.Context, u *TokenUsage) {
 	defer t.mu.Unlock()
 	if t.previous > 0 {
 		estimate := int64(float64(u.Input) * float64(t.prefix) / float64(t.previous))
-		diagnostics.Log(ctx, diag.RuntimePhase, "phase", "cache_comparison", "prefix_token_estimate", estimate, "cache_read", u.CacheRead, "input_tokens", u.Input)
+		diagnostics.Log(ctx, diag.RuntimePhase, "phase", "cache_comparison", "wire_index", t.index,
+			"prefix_token_estimate", estimate, "cache_read", u.CacheRead, "cache_write", u.CacheWrite,
+			"input_tokens", u.Input, "output_tokens", u.Output)
 	}
 }

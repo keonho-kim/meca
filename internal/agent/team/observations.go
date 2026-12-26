@@ -40,7 +40,7 @@ func (p *Peer) observe(event runrecord.Event) (observed bool, resultErr error) {
 	if err != nil {
 		return false, err
 	}
-	effect := publicEffect{command: op.Process}
+	effect := publicEffect{command: op.Process, mkdir: op.Name == "create_directory"}
 	if hasEvidence {
 		effect.evidence = &evidence
 	}

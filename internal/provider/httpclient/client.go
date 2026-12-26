@@ -39,7 +39,7 @@ func NewClient(connection modelconn.Connection, key string) (*Client, error) {
 		return nil, faults.Errorf(diagcatalog.HttpclientThisProviderRequiresAnAPIKey)
 	}
 	parsed.CredentialRef = connection.CredentialRef
-	return &Client{contextLength: modelconn.DefaultContextLength, connection: parsed, transport: transport.New(key, parsed.Kind)}, nil
+	return &Client{connection: parsed, transport: transport.New(key, parsed.Kind)}, nil
 }
 
 // Close releases this adapter's idle HTTP connections after its task owner has joined.

@@ -5,16 +5,38 @@
 package workspace
 
 import (
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
+	"context"
 	"os"
+	"path/filepath"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func (l *Lease) Check(paths []string, directories bool) error {
+// ReserveDirectory serializes sibling mkdir calls only when they would
+// create the same missing ancestor. The peer still owns just its claim.
+func (w *Access) ReserveDirectory(ctx context.Context, path string, obsolete <-chan struct{}, waiting func() error) (*Lease, error) {
+	for {
+		parent := filepath.Dir(path)
+		if parent == path {
+			break
+		}
+		if _, err := os.Lstat(parent); !os.IsNotExist(err) {
+			break
+		}
+		path = parent
+	}
+	return w.ReserveFiles(ctx, []string{path}, obsolete, waiting)
+}
+
+// Check permits only the exact file or the chain of missing directories
+// ending at the original canonical mkdir target.
+func (l *Lease) Check(paths []string, directory string) error {
 	if l == nil {
 		return nil
+	}
+	if directory != "" && len(paths) > 0 && paths[len(paths)-1] != directory {
+		return changedReservation()
 	}
 	w := l.workspace
 	w.mu.Lock()
@@ -30,7 +52,7 @@ func (l *Lease) Check(paths []string, directories bool) error {
 		actual := canonical(path)
 		covered := false
 		for _, key := range held {
-			if actual.path == key.path || directories && overlap(actual, key) {
+			if actual.path == key.path || directory != "" && containsPath(key.path, actual.path) && containsPath(actual.path, directory) {
 				covered = true
 				break
 			}

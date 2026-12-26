@@ -66,7 +66,10 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 		if ctx.Err() != nil {
 			return prepared, ctx.Err()
 		}
-		info = connection.ModelInfo{ID: model, ImageInput: info.ImageInput, Notice: "Serving limits unavailable: " + discoveryErr.Error()}
+		info = connection.ModelInfo{ID: model, ImageInput: info.ImageInput, Notice: "Model discovery unavailable: " + discoveryErr.Error()}
+		if connectionValue.Kind == connection.OpenAI {
+			info = connection.WithChatCapabilities(connectionValue.Kind, info)
+		}
 	}
 	if defaults.ContextLength != 0 {
 		if err := client.SetContextLength(defaults.ContextLength); err != nil {

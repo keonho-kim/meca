@@ -87,7 +87,7 @@ func TestStreamingResponseDoesNotReplay(t *testing.T) {
 				if r.URL.Path == "/tokenize" {
 					measurements.Add(1)
 					w.Header().Set("Content-Type", "application/json")
-					fmt.Fprint(w, "{\"count\":196000,\"max_model_len\":262144}")
+					fmt.Fprint(w, "{\"count\":196000,\"max_model_len\":524288}")
 					return
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -130,7 +130,7 @@ func TestStreamingResponseDoesNotReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(client.Close)
-			info := modelconn.ModelInfo{ID: "stream-fixture", ContextWindow: 262144}
+			info := modelconn.ModelInfo{ID: "stream-fixture", ContextWindow: 524288}
 			if err := client.BindModel(info); err != nil {
 				t.Fatal(err)
 			}
