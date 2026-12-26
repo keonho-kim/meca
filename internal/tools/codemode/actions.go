@@ -131,12 +131,12 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	out.WriteString("/** ")
 	switch name {
 	case "io":
-		out.WriteString("Read value.text by 1-based range or startLine:-N for the last N lines. ")
+		out.WriteString("Read value.path and value.text. Lines are 1-based or startLine:-N for the tail. ")
 		if has("patch_file") {
 			out.WriteString(`Prefer full lines with diff:"@@\n context\n-old\n+new" (space keeps, - removes, + adds). Use "@@ text\n-old\n+new" for one unique phrase or @@ EOF with +lines to append. Write creates parents. Write/patch give value.characters and value.lineCount.`)
 		}
 	case "command":
-		out.WriteString("Inspect value.exitCode, value.stdout and value.stderr. Use background to overlap finite jobs with independent work, service for temporary servers without workspace writes. Keep only on request.")
+		out.WriteString("Run programs. Check value.exitCode. Return relevant parts of value.stdout or value.stderr. Use background for overlap and service for temporary servers without workspace writes. Keep only on request.")
 	case "skill":
 		out.WriteString("Omit query to list. Load by id or ./path for the next decision. Read references by relative path.")
 	case "web":
@@ -147,7 +147,21 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 			out.WriteString("Open interactive pages and inspect before interacting.")
 		}
 	case "swarm":
-		out.WriteString("Use task numbers. For a correction, resume with task and message in the same session. from starts a new session. Omit team for Single or set 2+ peers. after and afterReport use 1-based positions for completion and evidence. Wait and stop end the script.")
+		if has("delegate") {
+			out.WriteString("Delegate distinct outcomes. One task can own a cohesive change. Omit team for Single or choose 2+ peers. Batches join automatically. ")
+			if hasReportDependency(tools) {
+				out.WriteString("after and afterReport use 1-based positions for completion and evidence. ")
+			}
+		}
+		if has("resume_task") {
+			out.WriteString("Resume by task number to continue in the same session. ")
+		}
+		if has("swarm_wait") {
+			out.WriteString("wait ends the script for an early result.")
+		}
+		if has("stop") {
+			out.WriteString(" stop ends the script.")
+		}
 	case "team":
 		out.WriteString(`messages: unread by default, sequence or thread to open, index for older IDs. Public discuss: to mentions, forward by number. Edits reserve paths. Wait by name for a dependency. A running command can block suspension.`)
 	}

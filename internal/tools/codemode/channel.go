@@ -21,23 +21,33 @@ const (
 	Parent Role = iota + 1
 	Child
 )
-const roster = `Record<number,{state:string;mode:"single"|"team";members:string[];batch?:number[];activity?:string;progress?:string;receivedThrough?:Record<string,string>}>`
-const receipt = `ToolResult<{ref?:string;count:number;current?:` + roster + `},"queued"|"unavailable">`
+
+func (r Role) declarations() string {
+	if r != Parent && r != Child {
+		return ""
+	}
+	return `type SwarmRoster=Record<number,{state:string;mode:"single"|"team";members:string[];batch?:number[];activity?:string;progress?:string;receivedThrough?:Record<string,string>}>;
+`
+}
+
+const receipt = `ToolResult<{ref?:string;count:number;current?:SwarmRoster},"queued"|"unavailable">`
 
 type channelAction struct{ args, result, help string }
 
 var (
-	statusAction   = channelAction{`{action:"status";task?:number}`, "ToolResult<" + roster + ">", "Parent: active tasks or one task. Child: own status with batch task numbers when grouped."}
-	instructAction = channelAction{`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Update active work by task or agent. Grant shell or report refs with share. queued means sent. Check receivedThrough for receipt."}
-	reportAction   = channelAction{`{action:"report";message:string;share?:string[]}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Share own shell and report refs via share. Intermediate evidence only. Target a sibling task or omit task for the parent. Use decision:true for blockers. Return final results in your answer."}
+	instructAction = channelAction{`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Update a task or named agents. Grant shell or report refs via share. queued means sent. Check receivedThrough for receipt."}
+	reportAction   = channelAction{`{action:"report";message:string;share?:string[]}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Send evidence to a sibling task or omit task for the parent. Use decision:true for blockers. Grant your shell or report refs via share. Answer with final results."}
 )
 
 func (r Role) actions() []channelAction {
+	status := channelAction{args: `{action:"status";task?:number}`, result: "ToolResult<SwarmRoster>"}
 	switch r {
 	case Parent:
-		return []channelAction{statusAction, instructAction}
+		status.help = "Active tasks or one by number."
+		return []channelAction{status, instructAction}
 	case Child:
-		return []channelAction{statusAction, reportAction}
+		status.help = "Your task only, with batch task numbers when grouped."
+		return []channelAction{status, reportAction}
 	}
 	return nil
 }

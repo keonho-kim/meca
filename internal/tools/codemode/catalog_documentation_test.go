@@ -109,3 +109,31 @@ func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
 		t.Fatal(string(got.Value), err)
 	}
 }
+
+func TestSwarmCatalogIncludesRoleAndStatus(t *testing.T) {
+	for _, tc := range []struct {
+		role       codemode.Role
+		own, other string
+	}{{codemode.Parent, "instruct", "report"}, {codemode.Child, "report", "instruct"}} {
+		catalog := codemode.Catalog{Shared: tc.role}
+		program := codemode.Program{Role: tc.role, Code: `
+ const [{value: all}, {value: matches}] = await Promise.all([catalog.search(), catalog.search("receivedThrough")]);
+ if (!all.entries.includes("tools.swarm")) throw Error("missing Swarm channel");
+ const {value: help} = await catalog.describe(matches.entries[0]);
+ const roster: SwarmRoster = (await tools.swarm({action:"status"})).value;
+ if (roster[1]?.receivedThrough?.Rin !== "b2") throw Error("missing receipt");
+ return help.text;`, Channel: func(context.Context, int, codemode.Request) (any, error) {
+			return codemode.OK(json.RawMessage(`{"1":{"state":"running","mode":"single","members":["Rin"],"receivedThrough":{"Rin":"b2"}}}`)), nil
+		}}
+		result, err := program.Run(t.Context(), nil, nil)
+		var help string
+		if err != nil || json.Unmarshal(result.Value, &help) != nil {
+			t.Fatalf("%s: %s %v", tc.own, result.Value, err)
+		}
+		for _, text := range []string{catalog.SizedDefinition(catalog.DefinitionBytes()).Description, help} {
+			if !strings.Contains(text, "members") || !strings.Contains(text, `action:"`+tc.own+`"`) || strings.Contains(text, `action:"`+tc.other+`"`) {
+				t.Fatalf("incomplete or wrong Swarm contract for %s", tc.own)
+			}
+		}
+	}
+}

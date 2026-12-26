@@ -33,12 +33,12 @@ func (c *coordinator) definition() tool.Definition {
 		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "contract applies once to all tasks. Set root only for a new project. Child paths are relative to their working directory."
+	description := "Send shared constraints in contract and a self-contained objective per child. Set root for new projects only. Omit directory for shared files and name each owner’s paths."
 	if n := len(c.base.Images); n > 0 {
 		description += fmt.Sprintf(" Forward selected attachments with share:[\"image:1\"] using image numbers 1–%d. Children receive only selected images.", n)
 	}
 	if len(c.jobs) > len(c.activeIDs) {
-		description += " Hand off a settled task with from."
+		description += " from starts a new session with the settled report."
 	}
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,

@@ -57,6 +57,7 @@ func lookupName(value string) string {
 func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 	remaining := MaxCalls
 	var searchText, params []string
+	var channelText string
 	return func(args []any) (any, error) {
 		if len(args) != 2 {
 			return nil, fault.New(diag.InvalidArgument, diag.CodeInvalidBridge)
@@ -85,6 +86,9 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 			return nil, fault.New(diag.InvalidArgument, diag.CodeUnknownTool, q)
 		}
 		if searchText == nil {
+			if shared != 0 {
+				channelText = strings.ToLower(shared.declarations() + shared.types())
+			}
 			searchText = make([]string, len(defs))
 			params = make([]string, len(defs))
 			for i, d := range defs {
@@ -100,14 +104,18 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 				params[i] = strings.ToLower(text.String())
 			}
 		}
-		query := searchmatch.NewToolQuery[string](q, len(defs)+1)
+		limit := len(defs) + 1 // History is always available.
+		if shared != 0 {
+			limit++
+		}
+		query := searchmatch.NewToolQuery[string](q, limit)
 		for i := range defs {
 			f := primary(&defs[i])
 			query.Consider(f, f, searchText[i], params[i])
 		}
 		query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
 		if shared != 0 {
-			query.Consider("swarm", "swarm", shared.types(), "")
+			query.Consider("swarm", "swarm", channelText, "")
 		}
 		unique := query.Matches[:0]
 		seen := map[string]bool{}

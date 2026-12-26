@@ -17,6 +17,11 @@ func (s *execution) awaitChildren(ctx context.Context) error {
 	if err != nil || body == "" {
 		return err
 	}
+	// A child posts its evidence before settling. Admit those messages
+	// first so the child's final report remains its latest observation.
+	if err := s.admitChannel(ctx); err != nil {
+		return err
+	}
 	// The context projection treats system observations as untrusted evidence.
 	return s.save(ctx, model.Message{Role: "system", ToolName: "swarm", Content: body})
 }

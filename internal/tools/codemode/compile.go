@@ -60,6 +60,7 @@ func declarations(defs []tool.Definition, shared Role) string {
 	var out strings.Builder
 	out.WriteString(hostTypes)
 	out.WriteString(pageTypes + "declare const agent: {readonly name:string};\n")
+	out.WriteString(shared.declarations())
 	writeDeclarations(&out, defs, "")
 	groups := actionTypes(&out, defs, shared)
 	out.WriteString(`type ActionResult<C,A> = C extends [{action:infer V},infer R] ? A extends V ? R : never : never;`)

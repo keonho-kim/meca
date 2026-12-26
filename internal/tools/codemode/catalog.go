@@ -23,7 +23,7 @@ const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
 const executionContract = `One async TypeScript body. Use declared APIs only. No imports or direct I/O.
-Each group is a function. Pass action inside its argument object. Destructure {status,value}. Use Promise.all for independent calls. Return selected facts.
+Each group is a function. Pass action inside its argument object. Destructure {status,value}. Return selected facts. Batch independent calls with Promise.all.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -38,16 +38,7 @@ func (c Catalog) SizedDefinition(size int64) toolapi.Definition {
 func (c Catalog) writeDefinition(description catalogWriter) {
 	tools := c.Tools
 	description.WriteString(executionContract)
-	if c.Assigning {
-		if !hasReportDependency(tools) {
-			description.WriteString("Delegate new work, or resume a saved task for a follow-up.\n")
-		} else {
-			description.WriteString(`For new work, share fixed interfaces once. If a detail is undecided, let one worker provide it:
-const {status,value}=await tools.swarm({action:"delegate",contract:"Shared format and names",tasks:[{objective:"Publish the remaining detail early."},{objective:"Use the detail.",afterReport:1}]})
-Omit afterReport for independent work. MECA waits for the batch.
-`)
-		}
-	} else {
+	if !c.Assigning {
 		description.WriteString(`TS7 checks ES2023 before execution. No type suppression. Pages support for await. agent.name identifies you.
 catalog.search(query) finds tools. catalog.describe(path) gives details. ` + historyHelp + "\n")
 	}
@@ -58,6 +49,9 @@ catalog.search(query) finds tools. catalog.describe(path) gives details. ` + his
 func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, only string) {
 	out.WriteString(pageTypes)
 	writeDeclarations(out, tools, only)
+	if only == "" || only == "swarm" {
+		out.WriteString(shared.declarations())
+	}
 	out.WriteString("declare const tools: {\n")
 	if only == "" || only == "history" {
 		if only != "" {
@@ -185,9 +179,6 @@ func writeInputTypes(out catalogWriter, d toolapi.Definition) {
 		writeFields(out, p.Fields, true)
 		if d.Name == "delegate" && hasField(p, "afterReport") {
 			out.WriteString("&({after?:never}|{afterReport?:never})")
-		}
-		if d.Name == "delegate" && hasField(p, "from") {
-			out.WriteString("&({from?:never}|{session?:never})")
 		}
 		out.WriteString(";\n")
 	}
