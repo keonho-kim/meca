@@ -90,7 +90,7 @@ func (r *Room) workSnapshot() decisionSnapshot {
 				if task := r.tasks[live.workID]; task != nil {
 					member.status = task.status
 				}
-				if len(live.waiting) > 0 {
+				if live.waitMember != "" || len(live.waiting) > 0 {
 					member.status = "waiting"
 				}
 				members = append(members, member)

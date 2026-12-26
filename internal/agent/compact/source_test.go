@@ -75,3 +75,32 @@ func TestSourceSameEndingDoesNotHideChanges(t *testing.T) {
 		t.Fatal("distinct sources with a common ending were collapsed")
 	}
 }
+
+func TestLongHistoryRetainsConstraintsDecisionsAndEffects(t *testing.T) {
+	b := sourceBuffer{limit: 65536, optional: 8192}
+	add := func(role, text string) {
+		t.Helper()
+		if err := b.add(Record{Role: role, Text: text}, func(s string) string { return s }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("user", "preserve README")
+	add("outcome", "changed main.go r4")
+	add("assistant", "use the existing API")
+	for i := range 80 {
+		add("failure", strings.Repeat("diagnostic ", 120)+string(rune('a'+i)))
+	}
+	add("outcome", "latest test succeeded")
+	if b.bytes > b.required+b.optional || b.omitted == 0 {
+		t.Fatalf("unbounded source: %d", b.bytes)
+	}
+	var buf strings.Builder
+	for _, entry := range b.packet() {
+		buf.Write(entry)
+	}
+	for _, s := range []string{"preserve README", "main.go r4", "existing API", "diagnostic", "latest test succeeded"} {
+		if !strings.Contains(buf.String(), s) {
+			t.Fatal("missing", s)
+		}
+	}
+}

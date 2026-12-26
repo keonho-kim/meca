@@ -84,6 +84,7 @@ func (p *Projection) retireEvidence(messages []model.Message, redact func(string
 				entry.reason = reason
 				entry.retired = redact(string(receipt))
 			}
+			entry.visibleBytes += len(entry.retired) - len(m.Content)
 			saved += len(m.Content) - len(entry.retired)
 			m.Content = entry.retired
 		}

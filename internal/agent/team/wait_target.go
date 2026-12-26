@@ -1,10 +1,11 @@
 // Purpose: Resolve one dependency selector against the live room without guessing ownership.
 // Pattern: Locked snapshot projection.
-// Usage: The Team wait tool resolves a target before WaitFor rechecks it at suspension.
+// Usage: The Team wait tool resolves and registers its dependency atomically.
 // Related: internal/agent/team/dependencies.go, internal/tools/team/coordination.go.
 package team
 
 import (
+	"context"
 	"slices"
 
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
@@ -17,10 +18,26 @@ type WaitTarget struct {
 	Next       string  `json:"next,omitempty"`
 }
 
-func (p *Peer) WaitTarget(ref int64, member, path string) WaitTarget {
+func (p *Peer) Wait(ref int64, member, path string) (WaitTarget, func(context.Context) (string, error), error) {
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	target := p.waitTargetLocked(ref, member, path)
+	if target.Status != "" {
+		return target, nil, nil
+	}
+	var refs []int64
+	if target.Sequence != 0 {
+		refs = []int64{target.Sequence}
+		member = ""
+	}
+	state, resume, err := p.waitLocked(refs, member)
+	target.Status = state
+	return target, resume, err
+}
+
+func (p *Peer) waitTargetLocked(ref int64, member, path string) WaitTarget {
+	r := p.room
 	if path != "" {
 		var refs []int64
 		for _, scope := range r.work.Snapshot() {
@@ -39,10 +56,18 @@ func (p *Peer) WaitTarget(ref int64, member, path string) WaitTarget {
 			ref = refs[0]
 		}
 	} else if member != "" {
-		if live := r.active[member]; live != nil {
+		if live := r.active[member]; live != nil && !live.closed && !live.leaving {
 			ref = live.workID
-		}
-		if ref == 0 {
+			if ref == 0 {
+				ref = r.work.Scope(member).Sequence
+			}
+			if ref == 0 {
+				if r.wouldWaitOnLocked(p.ID, member, nil) {
+					return blockedWait(0)
+				}
+				return WaitTarget{}
+			}
+		} else {
 			for seq, task := range r.tasks {
 				if task.owner == member && seq > ref {
 					ref = seq
@@ -55,7 +80,11 @@ func (p *Peer) WaitTarget(ref int64, member, path string) WaitTarget {
 		return WaitTarget{Status: "unassigned", Next: "Inspect current files or ask the producer for a handoff. Do not poll."}
 	}
 	if task.owner == p.ID || r.wouldCycleLocked(p.ID, ref, nil) {
-		return WaitTarget{Status: "blocked", Sequence: ref, Next: "This wait would create a cycle. Complete or release your own work before waiting."}
+		return blockedWait(ref)
 	}
 	return WaitTarget{Sequence: ref}
+}
+
+func blockedWait(ref int64) WaitTarget {
+	return WaitTarget{Status: "blocked", Sequence: ref, Next: "This wait would create a cycle. Complete or release your own work before waiting."}
 }

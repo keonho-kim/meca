@@ -33,6 +33,8 @@ func (r *Room) launch(live *participant) error {
 	member := live.member
 	if err := r.notice(member.ID, "joined"); err != nil {
 		r.mu.Lock()
+		live.closed = true
+		r.settleLocked(live, "failed")
 		delete(r.active, member.ID)
 		r.invalidateWorkLocked()
 		r.mu.Unlock()

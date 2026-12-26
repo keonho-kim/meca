@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 )
 
 func TestWorkWaitReleasesOnCancellationAndFailedHandoff(t *testing.T) {
@@ -24,14 +25,11 @@ func TestWorkWaitReleasesOnCancellationAndFailedHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target := a.WaitTarget(0, "", "/p/tests"); target.Sequence != other.Sequence || target.Status != "" {
-		t.Fatal(target)
+	target, resume, err := a.Wait(0, "", "/p/tests")
+	if target.Sequence != other.Sequence || target.Status != "waiting" || err != nil || resume == nil {
+		t.Fatal(target, err)
 	}
-	_, resume, err := a.WaitFor([]int64{other.Sequence})
-	if err != nil || resume == nil {
-		t.Fatal(err)
-	}
-	if target := b.WaitTarget(0, "Hana", ""); target.Status != "blocked" {
+	if target, _, err := b.Wait(0, "Hana", ""); err != nil || target.Status != "blocked" {
 		t.Fatal("cycle not explained", target)
 	}
 	if _, _, err = b.WaitFor([]int64{first.Sequence}); err == nil {
@@ -54,6 +52,59 @@ func TestWorkWaitReleasesOnCancellationAndFailedHandoff(t *testing.T) {
 	}
 	if status, err := resume(r.ctx); err != nil || status != "failed" {
 		t.Fatal(status, err)
+	}
+}
+
+func TestWaitForUnclaimedPeerReceivesFeedbackAndFinalAnswer(t *testing.T) {
+	synctest.Test(t, waitForUnclaimedPeer)
+}
+
+func waitForUnclaimedPeer(t *testing.T) {
+	r := testRoom(t)
+	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	target, resume, err := a.Wait(0, b.ID, "")
+	if err != nil || resume == nil || target.Status != "waiting" {
+		t.Fatal(target, err)
+	}
+	if target, _, err := b.Wait(0, a.ID, ""); err != nil || target.Status != "blocked" {
+		t.Fatal("mutual wait", target, err)
+	}
+	if _, err := b.Discuss(r.ctx, "Reviewing the contract", 0, []string{a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := resume(r.ctx); err != nil || status != "notified" {
+		t.Fatal(status, err)
+	}
+	if _, err := a.Inbox(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	a.BeginDecision()
+	_, resume, err = a.Wait(0, b.ID, "")
+	if err != nil || resume == nil {
+		t.Fatal("cannot wait for another event", err)
+	}
+	done := make(chan string, 1)
+	go func() {
+		status, err := resume(r.ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- status
+	}()
+	synctest.Wait()
+	select {
+	case status := <-done:
+		t.Fatal("replayed feedback already reviewed", status)
+	default:
+	}
+	if again, err := b.AfterAnswer(r.ctx, "The contract is valid"); err != nil || again {
+		t.Fatal(again, err)
+	}
+	if status := <-done; status != "notified" {
+		t.Fatal(status)
+	}
+	if batch, err := a.Inbox(r.ctx); err != nil || !batch.Reconsider || len(batch.Messages) != 1 {
+		t.Fatal(batch, err)
 	}
 }
 

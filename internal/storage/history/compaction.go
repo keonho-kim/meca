@@ -1,120 +1,89 @@
-// Purpose: Project conversation and actual outcomes into concise compaction inputs without duplicate audit events.
-// Pattern: Pure history projection.
-// Usage: SQLite passes ordered pages; originals remain untouched in session storage.
+// Purpose: Keep dialogue and execution facts separate from recoverable tool bodies.
+// Pattern: Typed projection with no raw arguments, tool results or diagnostics.
+// Usage: SQLite supplies selected speech and event metadata in timeline order.
 // Related: internal/agent/compact/types.go, internal/storage/sqlite/memory_sources.go.
 package history
 
 import (
-	"encoding/json"
-	"fmt"
+	"strconv"
 	"strings"
 
-	"github.com/keonho-kim/meca/internal/agent/channel"
+	"github.com/keonho-kim/meca/internal/agent/compact"
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-
-	"github.com/keonho-kim/meca/internal/agent/compact"
 )
 
-func Compaction(page []Record) ([]compact.Record, error) {
-	var records []compact.Record
-	for _, record := range page {
-		role, text := "", ""
-		if record.Kind == "message" {
-			m := record.Message
-			role, text = memoryMessage(m)
-			if role == "observation" {
-				text = toolExcerpt(text)
+// Speech preserves instructions, responses and actual public discussions.
+func Speech(sequence int64, m model.Message) compact.Record {
+	r := compact.Record{Sequence: sequence}
+	switch m.Role {
+	case "user", "assistant":
+		r.Role = m.Role
+		if m.Role == "assistant" && m.Incomplete {
+			r.Role = "unfinished_assistant_draft"
+		}
+	case "system":
+		if m.Source == nil || (m.Source.Kind != "team_message" && m.Source.Kind != "team_discussion") {
+			return r
+		}
+		r.Role = "peer"
+	default:
+		return r
+	}
+	r.Text = m.Content
+	return r
+}
+
+// ExecutionFact is the complete allowlist of tool metadata available to compaction.
+type ExecutionFact struct {
+	Name, Status, Code, Process, CommandID string
+	ExitCode                               int
+	Changes                                []struct{ Action, Path, Destination string }
+	Reference                              int64
+	Path                                   string
+}
+
+func (f ExecutionFact) Record(sequence int64) compact.Record {
+	r := compact.Record{Sequence: sequence, Role: "outcome"}
+	var out strings.Builder
+	out.WriteString(f.Name)
+	if f.Status != "tool_succeeded" && f.Status != "command_finished" {
+		r.Role = "failure"
+		out.WriteString(" " + f.Status)
+	}
+	if f.Code != "" {
+		r.Role = "failure"
+		out.WriteString(" " + f.Code)
+	}
+	if f.Process != "" {
+		if tool.CommandActive(f.Process) {
+			out.WriteString(" " + f.Process)
+			if f.CommandID != "" {
+				out.WriteString(" command_id=" + f.CommandID)
 			}
 		} else {
-			event := record.Event
-			if op := event.Operation; op != nil {
-				role = "outcome"
-				text = op.Name + " " + op.Status
-				if op.Process != nil {
-					text += "; process=" + op.Process.Status
-					if op.Process.CommandID != "" {
-						text += "; command_id=" + op.Process.CommandID
-					}
-					if !tool.CommandActive(op.Process.Status) {
-						text += fmt.Sprintf(" exit=%d", op.Process.ExitCode)
-					}
-				}
-				if op.Command != "" {
-					text += "\nCommand: " + op.Command
-				}
-				for _, change := range op.Changes {
-					text += "\n" + change.Action + " " + change.Path
-					if change.Destination != "" {
-						text += " -> " + change.Destination
-					}
-				}
-				if op.Failure != nil {
-					text += "\nFailure: " + op.Failure.Code + ": " + op.Failure.Detail
-					if op.Failure.Next != "" {
-						text += "\nNext: " + op.Failure.Next
-					}
-				}
-				if op.Process != nil && op.Process.Diagnostic != "" {
-					text += "\nDiagnostic: " + op.Process.Diagnostic
-				}
-				if op.Result != "" {
-					text += "\nResult: " + op.Result
-				}
-				if event.Kind == "command_finished" {
-					if output := toolExcerpt(string(event.Output)); output != "" {
-						text += "\nOutput: " + output
-					}
-				}
-			} else if event.Kind == "tool_failed" || event.Kind == "tool_interrupted" {
-				role, text = "failure", event.Text
-			} else if cp := event.Checkpoint; cp != nil && (cp.Status == "stopped" || cp.Status == diagcatalog.Interrupted) {
-				role, text = "failure", string(cp.Status)+": "+cp.Blocker+" "+cp.Observation
+			out.WriteString(" exit=" + strconv.Itoa(f.ExitCode))
+			if f.ExitCode != 0 {
+				r.Role = "failure"
 			}
 		}
-		if strings.TrimSpace(text) != "" {
-			records = append(records, compact.Record{Sequence: record.Sequence, Role: role, Text: text})
+	}
+	for _, change := range f.Changes {
+		out.WriteByte(' ')
+		if change.Action != f.Name {
+			out.WriteString(change.Action + " ")
+		}
+		out.WriteString(change.Path)
+		if change.Destination != "" {
+			out.WriteString(" -> " + change.Destination)
 		}
 	}
-	return records, nil
-}
-
-// Keep useful read/command observations, not JSON envelopes or write arguments.
-func toolExcerpt(text string) string {
-	var fields map[string]json.RawMessage
-	if json.Unmarshal([]byte(text), &fields) != nil {
-		return text
-	}
-	if nested := fields["Output"]; len(nested) > 0 {
-		if json.Unmarshal(nested, &fields) != nil {
-			return ""
+	if f.Reference > 0 {
+		out.WriteString(" r" + strconv.FormatInt(f.Reference, 10))
+		if f.Path != "" && len(f.Changes) == 0 {
+			out.WriteString(" " + f.Path)
 		}
 	}
-	var parts []string
-	for _, key := range []string{"Content", "text", "Stdout", "Stderr"} {
-		var value string
-		if json.Unmarshal(fields[key], &value) == nil && strings.TrimSpace(value) != "" {
-			parts = append(parts, key+": "+value)
-		}
-	}
-	return strings.Join(parts, "\n")
-}
-
-func memoryMessage(message model.Message) (string, string) {
-	if channel.IsPeer(message) {
-		return "peer", message.Content
-	}
-	switch message.Role {
-	case "user", "assistant":
-		if message.Incomplete {
-			return "unfinished_assistant_draft", message.Content
-		}
-		return message.Role, message.Content
-	case "tool":
-		if !message.TransientObservation {
-			return "observation", message.Content
-		}
-	}
-	return "", ""
+	r.Text = strings.TrimSpace(out.String())
+	return r
 }

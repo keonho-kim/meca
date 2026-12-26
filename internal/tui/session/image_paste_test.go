@@ -16,6 +16,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
+	"github.com/keonho-kim/meca/internal/media/imagefile"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -135,9 +136,12 @@ func TestTerminalRasterPaste(t *testing.T) {
 	if len(a.compose.images) != 1 || a.compose.editor.String() != "Review " || !bytes.Equal(a.compose.images[0].Data, b.Bytes()) {
 		t.Fatal("lost paste")
 	}
-	caption, data := splitRasterPaste("Review " + wrapped + "\n\nDetails")
+	caption, data := imagefile.SplitRasterPaste("Review " + wrapped + "\n\nDetails")
 	if caption != "Review \n\nDetails" || len(data) != 1 || data[0] != wrapped {
 		t.Fatal("caption or image lost")
+	}
+	if summary := imagefile.HistoricalCaption("Review " + wrapped + "\n\nDetails"); !strings.Contains(summary, "Review") || !strings.Contains(summary, "Details") || strings.Contains(summary, wrapped) {
+		t.Fatal("the summary must retain the caption without the raster payload")
 	}
 	if !a.attachEncodedPaste(value + "\n\n" + wrapped) {
 		t.Fatal("multiple images left as text")
@@ -148,6 +152,9 @@ func TestTerminalRasterPaste(t *testing.T) {
 	}
 	// A bad final image must leave the whole paste recoverable and visibly fail.
 	broken := value + "\n\n" + value[:24] + "!"
+	if imagefile.HistoricalCaption(broken) != broken {
+		t.Fatal("ambiguous data was discarded")
+	}
 	if !a.attachEncodedPaste(broken) {
 		t.Fatal("invalid raster interpreted as ordinary text")
 	}
@@ -155,11 +162,11 @@ func TestTerminalRasterPaste(t *testing.T) {
 	if len(a.compose.images) != 3 || a.compose.editor.String() != "Review "+broken || a.status == "" {
 		t.Fatal("partial image admission or lost original")
 	}
-	if _, raw := splitRasterPaste("`" + value + "`"); raw != nil {
+	if _, raw := imagefile.SplitRasterPaste("`" + value + "`"); raw != nil {
 		t.Fatal("literal image decoded")
 	}
-	_, literal := splitRasterPaste("const x = " + wrapped)
-	if literal != nil || rasterHeader("a long\ntext") {
+	_, literal := imagefile.SplitRasterPaste("const x = " + wrapped)
+	if literal != nil {
 		t.Fatal("literal paste treated as media")
 	}
 }

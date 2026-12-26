@@ -7,6 +7,7 @@ package team
 import (
 	"context"
 	"errors"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
@@ -71,16 +72,9 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var reviewedThrough int64
-	if live.workID == 0 {
-		scope := r.work.Scope(p.ID)
-		if done := r.tasks[scope.Sequence]; done != nil && done.status == "ready" && scope.Summary == text {
-			reviewedThrough = scope.Sequence
-		}
-	}
 	r.work.Release(p.ID)
-	r.settleLocked(live, "ready")
 	live.leaving = true
+	r.settleLocked(live, "ready")
 	if r.completedPeers == nil {
 		r.completedPeers = make(map[string]bool)
 	}
@@ -89,8 +83,8 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 	// Streamed progress normally needs no reply. The remaining peer must
 	// have seen the handoff before publishing a final answer.
 	if r.remainingLocked() == 1 {
-		for _, other := range r.active {
-			if !other.closed && !other.leaving && (reviewedThrough == 0 || other.reviewed < reviewedThrough) {
+		for id, other := range r.active {
+			if !other.closed && !other.leaving && !slices.Contains(message.Omit, id) {
 				other.attention = saved.Sequence
 			}
 		}
@@ -99,8 +93,31 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 }
 
 func (p *Peer) answerMessage(text string, final bool) channel.Message {
-	p.room.mu.Lock()
-	basedOn := p.DecisionCursor
-	p.room.mu.Unlock()
-	return channel.Message{Presentation: p.presentation, From: p.ID, Text: text, FromStream: true, Final: final, Note: &runrecord.TeamNote{BasedOn: basedOn}}
+	var digest [32]byte
+	if !final {
+		digest = progressPart(text)
+	}
+	r := p.room
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	message := channel.Message{Presentation: p.presentation, From: p.ID, Text: text, FromStream: true, Final: final, Note: &runrecord.TeamNote{BasedOn: p.DecisionCursor}}
+	if final || r.active[p.ID].workID != 0 {
+		return message
+	}
+	// Keep the full contribution in the public log. Skip a duplicate body
+	// and another decision only for peers that already reviewed this handoff.
+	scope := r.work.Scope(p.ID)
+	done := r.tasks[scope.Sequence]
+	ready := done != nil && done.status == "ready" && scope.Sequence > r.latestUser && scope.Summary == text
+	for id, other := range r.active {
+		if id == p.ID || other.closed || other.leaving {
+			continue
+		}
+		note := other.received
+		repeated := note.from == p.ID && note.sequence > max(r.latestUser, scope.Sequence) && note.digest == digest && other.reviewed >= note.sequence
+		if repeated || ready && other.reviewed >= scope.Sequence {
+			message.Omit = append(message.Omit, id)
+		}
+	}
+	return message
 }

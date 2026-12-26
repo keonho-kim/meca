@@ -107,11 +107,7 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 			}
 			path = paths[0]
 		}
-		target := e.Peer.WaitTarget(op.input.WorkRef, op.input.WaitMember, path)
-		if target.Status != "" {
-			return resultfmt.Encode(target, target.Status)
-		}
-		return op.wait([]int64{target.Sequence}, target.Sequence)
+		return waitResult(e.Peer.Wait(op.input.WorkRef, op.input.WaitMember, path))
 	case "set_work":
 		paths, err := e.canonicalPaths(op.input.Paths, true)
 		if err != nil {
@@ -138,9 +134,9 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 			Domains  []source.WorkDomain `json:"domains,omitzero"`
 		}{"acquired", work.Member, work.Paths, work.Sequence, work.Domains}, "Team contribution updated")
 		if err == nil && len(plan.DependsOn) > 0 {
-			wait, waitErr := op.wait(plan.DependsOn, work.Sequence)
-			if waitErr != nil || wait.Await != nil || wait.Summary != "ready" {
-				return wait, waitErr
+			state, resume, err := e.Peer.WaitFor(plan.DependsOn)
+			if err != nil || state != "ready" {
+				return waitResult(agentteam.WaitTarget{Status: state, Sequence: work.Sequence}, resume, err)
 			}
 		}
 		result.Source = &source.Public{Sequence: work.Sequence, Author: e.Peer.ID, Kind: "team_work"}
@@ -150,16 +146,11 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 	return toolapi.Result{}, faults.Errorf(diagcatalog.CatalogUnknownCooperativeTool)
 }
 
-func (op *coordinationOperation) wait(refs []int64, sequence int64) (toolapi.Result, error) {
-	state, resume, err := op.executor.Peer.WaitFor(refs)
+func waitResult(response agentteam.WaitTarget, resume func(context.Context) (string, error), err error) (toolapi.Result, error) {
 	if err != nil {
 		return toolapi.Result{}, err
 	}
-	response := struct {
-		Status   string `json:"status"`
-		Sequence int64  `json:"sequence"`
-	}{state, sequence}
-	result, err := resultfmt.Encode(response, state)
+	result, err := resultfmt.Encode(response, response.Status)
 	if resume != nil {
 		result.Await = func(ctx context.Context) (json.RawMessage, error) {
 			status, err := resume(ctx)

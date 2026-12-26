@@ -7,6 +7,7 @@ package run
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/tools/codemode"
@@ -33,15 +34,9 @@ func (f *codeFallback) collect(output codeObservation) error {
 		}
 	}
 	if output.Saved != "" && len(output.Value) > inlineOutputBytes {
-		value, err := json.Marshal(struct {
-			Preview   string `json:"preview"`
-			Truncated bool   `json:"truncated"`
-		}{resultPreview(output.Value), true})
-		if err != nil {
+		if err := output.preview(inlineOutputBytes / 8); err != nil {
 			return err
 		}
-		output.Value = value
-		output.shellPreview = false
 	}
 	// Keep metadata mutable until all effects have settled. Overflow can
 	// evict bytes but must not freeze a read before a later write supersedes it.
@@ -71,6 +66,59 @@ func (f *codeFallback) collect(output codeObservation) error {
 	f.pending = append(f.pending, output)
 	return nil
 }
+
+func (o *codeObservation) preview(edge int) error {
+	value, err := json.Marshal(struct {
+		Preview   string `json:"preview"`
+		Truncated bool   `json:"truncated"`
+	}{codemode.PreviewEdges(o.Value, o.Value, edge), true})
+	if err == nil && len(value) < len(o.Value) {
+		o.Value, o.shellPreview = value, false
+	}
+	return err
+}
+
+// A preview of the outer JSON would lose small observations in the middle.
+// Keep those intact and divide the remaining preview space among larger
+// recoverable responses. Sort pointers so delivery order stays unchanged.
+func (f *codeFallback) previewBatch() error {
+	if len(f.pending) < 2 || f.held <= inlineOutputBytes {
+		return nil
+	}
+	total, saved := 0, 0
+	for _, o := range f.pending {
+		total += len(o.Value) + len(o.Saved) + len(o.Tool)
+		if o.Saved != "" {
+			saved++
+		}
+	}
+	if total <= inlineOutputBytes || saved == 0 {
+		return nil
+	}
+	remaining := inlineOutputBytes / 4 // Two edges, as in resultPreview.
+	items := make([]*codeObservation, 0, saved)
+	for i := range f.pending {
+		o := &f.pending[i]
+		if o.Saved == "" {
+			remaining -= len(o.Value)
+		} else {
+			items = append(items, o)
+		}
+	}
+	slices.SortFunc(items, func(a, b *codeObservation) int { return len(a.Value) - len(b.Value) })
+	for i, o := range items {
+		share := remaining / (len(items) - i)
+		if len(o.Value) > share {
+			// Allow for JSON string escaping when embedding both edges.
+			if err := o.preview(share / 4); err != nil {
+				return err
+			}
+		}
+		remaining -= len(o.Value)
+	}
+	return nil
+}
+
 func (f *codeFallback) flush() error {
 	for _, o := range f.pending {
 		if f.bytes+3 >= codemode.MaxFallbackBytes {

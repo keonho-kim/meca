@@ -34,6 +34,13 @@ func (s *execution) compactMemory(ctx context.Context, budget modelapi.InputBudg
 		}
 	}()
 	memory.ActiveRequest = s.checkpoint.Objective
+	memory.ProjectedSpan = func(count int) (int64, bool) {
+		if s.context.insertedPin {
+			count++
+		}
+		return s.context.projection.PrefixBytes(count, memory.ActiveRequest)
+	}
+	defer func() { memory.ProjectedSpan = nil }()
 	started := func(input modelapi.ContextMeasurement) error {
 		before = input
 		if discard != nil {

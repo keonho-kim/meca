@@ -7,6 +7,7 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 )
 
 func TestMemoryCountersAndOriginalHistory(t *testing.T) {
@@ -82,16 +84,66 @@ func TestMemoryProjectsStepChanges(t *testing.T) {
 	if err = store.RecordEvent(ctx, session.ID, runrecord.Event{Kind: "tool_succeeded", Operation: &op}); err != nil {
 		t.Fatal(err)
 	}
+	check := toolapi.Operation{Name: "execute_command", Status: "tool_succeeded", Command: "go test ./...",
+		Process: &toolapi.ProcessOutcome{Status: "exited", ExitCode: 1, Diagnostic: "validation failed"}}
+	if err = store.RecordEvent(ctx, session.ID, runrecord.Event{Kind: "command_finished", Operation: &check, ErrorCode: diag.ProcessFailed, Output: json.RawMessage(`{"stderr":"raw log"}`)}); err != nil {
+		t.Fatal(err)
+	}
 	mark, err := store.MemoryWatermark(ctx, session.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	records, _, err := store.MemoryRecords(ctx, session.ID, 0, mark.Timeline)
-	if err != nil || len(records) != 1 {
+	if err != nil || len(records) != 2 {
 		t.Fatalf("projection: %+v %v", records, err)
 	}
-	if !strings.Contains(records[0].Text, "src/session.go") {
-		t.Fatal("step changed-file facts lost")
+	failure := records[1]
+	if !strings.Contains(records[0].Text, "src/session.go") || failure.Role != "failure" || !strings.Contains(failure.Text, diag.ProcessFailed) ||
+		!strings.Contains(failure.Text, "exit=1") || strings.Contains(failure.Text, "validation failed") || strings.Contains(failure.Text, "go test") || strings.Contains(failure.Text, "raw log") {
+		t.Fatal("lost the changed file or subsequent command failure", records)
+	}
+}
+
+func TestCompactionSelectsComputedResultsAndKeepsOriginals(t *testing.T) {
+	store, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx, id := t.Context(), store.Session().ID
+	large := `{"result":"` + strings.Repeat("large output", 8000) + `"}`
+	var ref runrecord.EventReference
+	for _, tc := range []struct{ call, status, body string }{
+		{"empty", "value", `{"result":null}`},
+		{"receipt", "undefined", `{"fallback":{"outputs":[]}}`},
+		{"console", "undefined", `{"console":["computed value"]}`},
+		{"small", "value", `{"result":"verified condition"}`},
+		{"bulk", "value", large},
+	} {
+		c := toolapi.Call{ID: tc.call, Name: "codemode", Arguments: json.RawMessage(`{"code":"return value"}`)}
+		m := modelapi.Message{Role: "tool", ToolName: c.Name, ToolCallID: c.ID, Content: tc.body}
+		e := runrecord.Event{Kind: "tool_succeeded", CallID: c.ID, Call: &c, Output: json.RawMessage(tc.body),
+			CodeStats: &runrecord.CodeStats{Status: "completed", ReturnStatus: tc.status}}
+		if err := store.Commit(ctx, id, []runrecord.Entry{{Message: &m}, {Event: &e, Receipt: &ref}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark, err := store.MemoryWatermark(ctx, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, size, err := store.CompactionSpan(ctx, id, 0, mark.Timeline)
+	if err != nil || count != 5 || size < int64(len(large)) {
+		t.Fatal(count, size, err)
+	}
+	page, _, err := store.MemoryRecords(ctx, id, 0, mark.Timeline)
+	if err != nil || len(page) != 3 || strings.Contains(page[0].Text, "computed value") || strings.Contains(page[1].Text, "verified condition") ||
+		!strings.Contains(page[2].Text, "r"+strconv.FormatInt(ref.Sequence, 10)) || strings.Contains(page[2].Text, "large output") {
+		t.Fatalf("selected=%d err=%v", len(page), err)
+	}
+	body, err := store.ReadToolOutput(ctx, ref)
+	if err != nil || string(body) != large {
+		t.Fatal("original result lost", err)
 	}
 }
 

@@ -5,8 +5,9 @@
 package context
 
 import (
-	"encoding/json"
 	"strings"
+
+	json "github.com/goccy/go-json"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -107,6 +108,7 @@ func archivedReceipt(body string, sequence int64) []byte {
 			} `json:"outputs"`
 			Truncated bool `json:"truncated"`
 		} `json:"fallback"`
+		Preview string
 		Console json.RawMessage `json:"console"`
 		Files   []string        `json:"written_files"`
 		Result  json.RawMessage `json:"result"`
@@ -118,6 +120,9 @@ func archivedReceipt(body string, sequence int64) []byte {
 	if json.Unmarshal([]byte(body), &v) != nil || v.Error != "" || v.Status != "" || len(v.Failure)+len(v.Events)+len(v.Console) > 0 || v.Fallback.Truncated {
 		return nil
 	}
+	if v.Preview != "" && sequence == 0 {
+		return nil
+	}
 	if len(v.Result) == 0 && len(v.Refs) == 0 {
 		for _, o := range v.Fallback.Outputs {
 			if o.Saved == "" || (o.Tool != "io.read" && o.Tool != "read") {
@@ -126,7 +131,7 @@ func archivedReceipt(body string, sequence int64) []byte {
 			v.Refs = append(v.Refs, o.Saved)
 		}
 	}
-	if len(v.Refs) == 0 {
+	if len(v.Refs) == 0 && (sequence == 0 || len(v.Result) == 0) {
 		return nil
 	}
 	for _, ref := range v.Refs {
@@ -137,15 +142,53 @@ func archivedReceipt(body string, sequence int64) []byte {
 	// The inner tool references do not restore a computed return value.
 	// Keep the value intact unless its own committed event is reachable.
 	var restore string
-	if len(v.Result) > inlineEvidenceBytes && sequence > 0 {
+	if (len(v.Result) > inlineEvidenceBytes || v.Preview != "") && sequence > 0 {
 		restore = tool.HistoryCall(sequence)
 		v.Result = nil
 	}
 	small, _ := json.Marshal(struct {
-		Refs    []string        `json:"saved_outputs"`
+		Refs    []string        `json:"saved_outputs,omitempty"`
 		Files   []string        `json:"written_files,omitempty"`
 		Result  json.RawMessage `json:"result,omitempty"`
 		Restore string          `json:"saved_result,omitempty"`
 	}{v.Refs, v.Files, v.Result, restore})
 	return small
+}
+
+// PrefixBytes measures projected text and native calls, not the larger storage
+// rows. A retained instruction is outside the removable range. Attachment
+// occupancy cannot be inferred from its encoded size.
+func (p *Projection) PrefixBytes(count int, active string) (int64, bool) {
+	if count < 0 || count > len(p.entries) {
+		return 0, false
+	}
+	var size int64
+	for i := range p.entries[:count] {
+		e := &p.entries[i]
+		if len(e.message.Images) != 0 {
+			return 0, false
+		}
+		if e.source.Role == "user" && e.source.Content == active {
+			continue
+		}
+		size += int64(e.visibleBytes)
+	}
+	return size, true
+}
+
+// Keep a large computed value intact for its consuming decision. Only the
+// matching committed script can restore it. Inner tool outputs are distinct.
+func (e *projectedMessage) consumedResult() string {
+	if e.condensed != "" {
+		return e.condensed
+	}
+	m := &e.message
+	if !e.paired || e.source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 || (e.source.Evidence != nil && !successful(e.source.Evidence.Checks)) {
+		return m.Content
+	}
+	e.condensed = m.Content
+	if short := archivedReceipt(m.Content, e.source.ResultSequence); len(short) > 0 && len(short) < len(m.Content) {
+		e.condensed = string(short)
+	}
+	return e.condensed
 }

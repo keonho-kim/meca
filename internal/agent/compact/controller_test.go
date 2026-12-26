@@ -178,8 +178,8 @@ func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
 
 type lowYieldHistory struct{ *repository }
 
-func (lowYieldHistory) CompactionBytes(context.Context, string, int64, int64) (int64, error) {
-	return 100, nil
+func (lowYieldHistory) CompactionSpan(context.Context, string, int64, int64) (int, int64, error) {
+	return 1, 100, nil
 }
 
 func TestOptionalSummaryDefersSmallSavings(t *testing.T) {
@@ -218,5 +218,35 @@ func TestMultimodalProjectionUsesMeasuredOccupancy(t *testing.T) {
 	input[0].Images = nil
 	if o.Estimate(input, 8) != 0 {
 		t.Fatal("reused measurement after attachment changed")
+	}
+}
+
+func TestCompactionUsesVisibleHistory(t *testing.T) {
+	for _, local := range []bool{true, false} {
+		repo := lowYieldHistory{&repository{mark: Watermark{Tokens: 230000, Timeline: 1, Usage: 3}, records: []Record{{Sequence: 1, Role: "outcome", Text: "created result.txt r7"}}}}
+		c := Controller{Repository: repo, Settings: Defaults(), Prompt: prompt.Defaults().Compaction, Redact: func(s string) string { return s }}
+		c.ProjectedSpan = func(count int) (int64, bool) {
+			if local {
+				return 16000, true
+			}
+			return 24, true
+		}
+		calls := 0
+		for range 2 {
+			_, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+				calls++
+				return emit(modelapi.Event{Delta: summary(), Done: true})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if local {
+			if calls != 0 || repo.installed != 1 || !strings.Contains(repo.memory.Markdown, "result.txt r7") {
+				t.Fatalf("lost local evidence: %v calls, %v", calls, repo.memory)
+			}
+		} else if calls != 1 || repo.installed != 0 {
+			t.Fatalf("expanded memo installed or billed twice: calls=%d commits=%d", calls, repo.installed)
+		}
 	}
 }

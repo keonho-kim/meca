@@ -72,6 +72,7 @@ func (s *execution) restoreHistory(ctx context.Context) error {
 
 func (s *execution) loadContext(ctx context.Context, through int64) error {
 	s.context.messages = nil
+	s.context.insertedPin = false
 	s.context.historyBytes = 0
 	s.context.projection = contextbuild.Projection{}
 	if err := s.reserveContext(0); err != nil {
@@ -95,6 +96,7 @@ func (s *execution) loadContext(ctx context.Context, through int64) error {
 				return err
 			}
 			messages = slices.Insert(messages, 0, pin)
+			s.context.insertedPin = true
 		}
 	}
 	s.context.messages = messages

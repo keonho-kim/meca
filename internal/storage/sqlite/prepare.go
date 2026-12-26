@@ -21,15 +21,15 @@ type payloadLookup interface {
 }
 
 type preparedRecord struct {
-	source                 runrecord.Entry
-	streamText             bool
-	body, refs, display    []byte
-	referenceSlots         map[string]string
-	size, memoryBytes      int
-	memoryRole, memoryText string
-	memorySource           int64
-	payloads               []*preparedPayload
-	state                  *preparedState
+	source              runrecord.Entry
+	streamText          bool
+	body, refs, display []byte
+	referenceSlots      map[string]string
+	size, memoryBytes   int
+	memoryRole          string
+	memorySource        int64
+	payloads            []*preparedPayload
+	state               *preparedState
 }
 
 type journalEncoder struct {
@@ -114,7 +114,7 @@ func (p *journalEncoder) prepare(entry runrecord.Entry) (preparedRecord, error) 
 	}
 	value.payloads = p.referenced
 	p.referenced = nil
-	p.retained += len(value.body) + len(value.refs) + len(value.display) + len(value.memoryText) + cap(value.payloads)*int(unsafe.Sizeof((*preparedPayload)(nil)))
+	p.retained += len(value.body) + len(value.refs) + len(value.display) + cap(value.payloads)*int(unsafe.Sizeof((*preparedPayload)(nil)))
 	for path, slot := range value.referenceSlots {
 		p.retained += 96 + len(path) + len(slot)
 	}

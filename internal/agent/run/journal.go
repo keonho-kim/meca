@@ -25,6 +25,12 @@ func (s *execution) save(ctx context.Context, m modelapi.Message, events ...runr
 	for i := range events {
 		records[eventIndex+i] = runrecord.Entry{Event: &events[i]}
 	}
+	if m.ToolName == "codemode" && len(events) > 0 {
+		e := &events[0]
+		if e.Kind == "tool_succeeded" && len(e.Output) > 0 && e.Call != nil && e.Call.Name == m.ToolName && e.Call.ID == m.ToolCallID {
+			records[eventIndex].Receipt = new(runrecord.EventReference)
+		}
+	}
 	return s.saveEntries(ctx, records)
 }
 
@@ -52,8 +58,11 @@ func (s *execution) saveEntries(ctx context.Context, records []runrecord.Entry) 
 	if err := s.commitBoard(ctx, records); err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
-	for _, record := range records {
+	for i, record := range records {
 		if record.Message != nil {
+			if i+1 < len(records) && records[i+1].Receipt != nil && records[i+1].Receipt.Session == s.runner.Session {
+				record.Message.ResultSequence = records[i+1].Receipt.Sequence
+			}
 			s.context.historyBytes += int64(record.Message.ContextBytes())
 			s.context.messages = append(s.context.messages, *record.Message)
 		}

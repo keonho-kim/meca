@@ -91,7 +91,7 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 	if value.Observation && len(value.ChangedPaths) > 0 && value.Reference != nil && effect.command == nil || effect.progress {
 		r.mu.Lock()
 		for id, live := range r.active {
-			if id == value.From || live.closed || live.leaving || len(live.waiting) != 0 {
+			if id == value.From || live.closed || live.leaving || live.waitMember != "" || len(live.waiting) != 0 {
 				continue
 			}
 			if task := r.tasks[live.workID]; task != nil && len(task.depends) != 0 {
@@ -115,7 +115,13 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 	for id, live := range r.active {
 		if notifyEvidence && !live.closed && !live.leaving && r.needsAttentionLocked(value, id, effect) {
 			live.attention = value.Sequence
+			if value.Discussion && (live.waitMember == value.From || value.Note != nil && (len(value.Note.Mentions) != 0 || value.Note.ReplyAuthor == id)) {
+				live.feedback = value.Sequence
+			}
 			wake(live)
+		}
+		if live.waitMember == value.From && effect.plan != nil && effect.plan.Finish != "" {
+			live.feedback = value.Sequence
 		}
 	}
 	if work != nil {

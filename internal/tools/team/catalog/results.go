@@ -18,7 +18,7 @@ func resultType(name string) string {
 	case "finish_work":
 		return `ToolResult<{changed:boolean;sequence:number},"ready"|"failed">|ToolResult<{changed:false},"unassigned">`
 	case "wait":
-		return `ToolResult<{sequence:number},"ready"|"failed"|"notified">|ToolResult<{sequence?:number;candidates?:number[];next:string},"unassigned"|"ambiguous"|"blocked">`
+		return `ToolResult<{sequence:number},"ready"|"failed">|ToolResult<{sequence?:number},"notified"|"superseded">|ToolResult<{sequence?:number;candidates?:number[];next:string},"unassigned"|"ambiguous"|"blocked">`
 	case "discuss":
 		return "ToolResult<{sequence:number}>"
 

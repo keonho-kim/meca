@@ -52,6 +52,42 @@ func TestActiveInvitationDoesNotPublishOrRestart(t *testing.T) {
 		t.Fatal("active peer received another instruction")
 	}
 }
+
+func TestOnlyReviewedDiscussionCanCoverFinalHandoff(t *testing.T) {
+	for _, tc := range []struct {
+		answer               string
+		reviewed, reconsider bool
+	}{
+		{"Review passed", true, false},
+		{"Review passed", false, true},
+		{"Review failed", true, true},
+	} {
+		r := testRoom(t)
+		a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+		if _, err := a.Discuss(r.ctx, "Review passed", 0, []string{b.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Inbox(r.ctx); err != nil {
+			t.Fatal(err)
+		}
+		if tc.reviewed {
+			b.BeginDecision()
+		}
+		if again, err := a.AfterAnswer(r.ctx, tc.answer); err != nil || again {
+			t.Fatal(again, err)
+		}
+		batch, err := b.Inbox(r.ctx)
+		if err != nil || batch.Reconsider != tc.reconsider || (len(batch.Messages) != 0) != tc.reconsider {
+			t.Fatal(tc, batch, err)
+		}
+		if notes, _, err := b.ReadMessages(r.ctx, 0); err != nil || len(notes) != 2 || notes[1].Text != tc.answer {
+			t.Fatal("handoff lost from public history", notes, err)
+		}
+		if again, err := b.AfterAnswer(r.ctx, "Combined findings"); err != nil || again != tc.reconsider {
+			t.Fatal(tc, again, err)
+		}
+	}
+}
 func TestSlowDeliveryDoesNotHoldMembershipState(t *testing.T) {
 	r := testRoom(t)
 	entered, release := make(chan struct{}), make(chan struct{})

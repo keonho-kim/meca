@@ -87,13 +87,16 @@ func (s *Store) CompactionBoundary(ctx context.Context, session string, through 
 	}
 }
 
-// CompactionBytes estimates removable history from stored sizes before
-// hydrating any source. User constraints are protected, not counted as savings.
-func (s *Store) CompactionBytes(ctx context.Context, session string, after, through int64) (int64, error) {
+// CompactionSpan maps an eligible timeline range to the request's message
+// prefix. The byte estimate excludes user constraints, which must survive.
+func (s *Store) CompactionSpan(ctx context.Context, session string, after, through int64) (int, int64, error) {
 	if err := s.checkSession(session); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	var n int64
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(sum(m.content_bytes),0) FROM timeline t JOIN messages m ON t.kind='message' AND t.source_sequence=m.sequence WHERE t.sequence>? AND t.sequence<=? AND m.role!='user'`, after, through).Scan(&n)
-	return n, err
+	var messages int
+	var removable int64
+	err := s.db.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(m.content_bytes) FILTER (WHERE m.role!='user'),0)
+ FROM timeline t JOIN messages m ON t.kind='message' AND t.source_sequence=m.sequence
+ WHERE t.sequence>? AND t.sequence<=?`, after, through).Scan(&messages, &removable)
+	return messages, removable, err
 }

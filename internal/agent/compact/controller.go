@@ -1,4 +1,4 @@
-// Purpose: Compact a bounded projection of archived dialogue in one model call and atomically publish a validated memory revision.
+// Purpose: Compact a bounded projection of archived dialogue locally or with one summary and atomically publish a validated memory revision.
 // Pattern: Use Case.
 // Usage: The runtime refreshes at decision boundaries and receives a start notification before preparation.
 // Related: internal/agent/compact/types.go, internal/agent/compact/context.go, internal/storage/sqlite/memory.go.
@@ -17,6 +17,8 @@ import (
 type Controller struct {
 	Occupancy                                   Occupancy
 	ProjectedInput                              int64
+	ProjectedSpan                               func(int) (int64, bool)
+	unproductiveThrough                         int64
 	CachedInput, LastInput, LastOutput          int64
 	InputRate, CacheRate, OutputRate, WriteRate float64
 	ContextWindow                               int
@@ -146,18 +148,9 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	if err != nil {
 		return false, err
 	}
-	if mode == thresholdCompaction && input.Input > 0 && c.KeepPrefix(input.Input, window) {
-		if estimator, ok := c.Repository.(interface {
-			CompactionBytes(context.Context, string, int64, int64) (int64, error)
-		}); ok {
-			amount, e := estimator.CompactionBytes(ctx, c.Session, next.Through, boundary)
-			if e != nil {
-				return false, e
-			}
-			if c.deferSummary(amount, budget, input) {
-				return false, nil
-			}
-		}
+	visible, measured, deferCall, err := c.assess(ctx, mode, boundary, budget, input)
+	if err != nil || deferCall {
+		return false, err
 	}
 	if started != nil {
 		input.Window = window
@@ -171,53 +164,27 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 			return false, err
 		}
 	}
-	sources := sourceBuffer{limit: budget.sourceBytes}
-	if next.Pinned != 0 {
-		old, err := c.Pinned(ctx)
-		if err != nil {
-			return false, err
-		}
-		if old != c.ActiveRequest {
-			// Older pinned instructions remain in their source journal. A single
-			// archived request cannot crowd every later instruction out of the packet.
-			if err := sources.addArchived(old, c.Redact); err != nil {
-				return false, err
-			}
-			next.Pinned = 0
-		}
-	}
-	cursor := next.Through
-	for cursor < boundary {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
-		records, through, err := c.Repository.MemoryRecords(ctx, c.Session, cursor, boundary)
-		if err != nil {
-			return false, err
-		}
-		if through <= cursor || through > boundary {
-			return false, faults.Errorf(diagcatalog.CompactInvalidCompactionSourceCursor)
-		}
-		for _, record := range records {
-			// The active request is pinned by context.Build outside the memo.
-			if record.Role == "user" && record.Text == c.ActiveRequest {
-				next.Pinned = record.Sequence
-				continue
-			}
-			if err := sources.add(record, c.Redact); err != nil {
-				return false, err
-			}
-		}
-		cursor = through
-	}
-	if sources.entries.Len() == 0 {
-		return false, nil
-	}
-
-	next.Markdown, err = c.summarizeSources(ctx, generate, previous, &sources, budget)
-	if err != nil {
+	sources := sourceBuffer{limit: budget.sourceBytes, optional: budget.observations(window)}
+	if err := c.collect(ctx, &next, boundary, &sources); err != nil {
 		return false, err
 	}
+	if sources.entries.Len() == 0 {
+		c.unproductiveThrough = boundary
+		return false, nil
+	}
+	if measured && sources.fitsLocally(previous, visible, c.Settings.MaxSummaryBytes, window) {
+		next.Markdown = sources.memo(previous)
+	} else {
+		next.Markdown, err = c.summarizeSources(ctx, generate, previous, &sources, budget)
+		if err != nil {
+			return false, err
+		}
+		if measured && mode == thresholdCompaction && int64(len(next.Markdown)) >= visible+int64(len(previous)) {
+			c.unproductiveThrough = boundary
+			return false, nil
+		}
+	}
+	c.unproductiveThrough = 0
 	next.Revision++
 	next.Through = boundary
 	next.UsageThrough = mark.Usage

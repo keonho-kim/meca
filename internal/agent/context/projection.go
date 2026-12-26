@@ -18,10 +18,11 @@ import (
 )
 
 type projectedMessage struct {
-	source, message modelapi.Message
-	paired          bool
-	bytes           int
-	retired, reason string
+	source, message     modelapi.Message
+	paired              bool
+	bytes, visibleBytes int
+	condensed           string
+	retired, reason     string
 }
 
 // Messages and their call/state bytes are immutable after entering execution
@@ -149,14 +150,27 @@ func (p *Projection) projectHistory(input Input) error {
 func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]modelapi.Message, int) {
 	total := 0
 	history := len(messages)
+	// Work in message positions so a truncated or replaced suffix restores
+	// pending observations naturally and leaves replayed native pairs intact.
+	consumed := len(p.entries) - 1
+	for consumed >= 0 && !p.entries[consumed].source.AcknowledgesObservations() {
+		consumed--
+	}
 
 	for i := range p.entries {
 		entry := &p.entries[i]
 		if entry.message.Role == "" {
+			entry.visibleBytes = 0
 			continue
 		}
-		messages = append(messages, entry.message)
-		total += entry.bytes
+		m := entry.message
+		entry.visibleBytes = entry.bytes
+		if i >= p.archived && i < consumed && m.Role == "tool" && len(m.Content) > 4<<10 {
+			m.Content = entry.consumedResult()
+			entry.visibleBytes += len(m.Content) - len(entry.message.Content)
+		}
+		messages = append(messages, m)
+		total += entry.visibleBytes
 	}
 	if !input.PreservePrefix || total >= input.MaxBytes {
 		total -= p.retireEvidence(messages[history:], input.Redact)

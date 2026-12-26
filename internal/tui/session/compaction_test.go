@@ -41,7 +41,7 @@ func TestCompactionContext(t *testing.T) {
 	if err := a.opts.Store.AddContextTokens(ctx, a.opts.Session.ID, compact.TokenCount{Amount: 196608, Kind: "request"}); err != nil {
 		t.Fatal(err)
 	}
-	const summaryMemo = "- Request: Update src/auth.go.\n- Result: No code changes yet.\n- Next: Continue the requested implementation."
+	const summaryMemo = "Update src/auth.go next."
 	var calls atomic.Int64
 	var decisions atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -46,7 +46,12 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		if cause == nil && status == "completed" {
 			state.fallback.previewCommands(ctx, s.runner.Redact)
 		}
-		if (cause != nil || state.lastFailure != nil || len(state.commandAlerts) > 0) && state.fallback.held > inlineOutputBytes {
+		failed := cause != nil || state.lastFailure != nil || len(state.commandAlerts) > 0
+		if !failed && status == "completed" && len(state.observations) == 0 {
+			if err := state.fallback.previewBatch(); err != nil {
+				return errors.Join(errRuntimeRecord, err)
+			}
+		} else if failed && state.fallback.held > inlineOutputBytes {
 			for i := range state.fallback.pending {
 				o := &state.fallback.pending[i]
 				if o.Saved != "" && o.readPath != "" {

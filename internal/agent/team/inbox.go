@@ -15,6 +15,13 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/run"
 )
 
+// Only an opinion actually delivered to this peer can cover a later handoff.
+type discussionReceipt struct {
+	from     string
+	sequence int64
+	digest   [32]byte
+}
+
 func (r *Room) admitUser() error {
 	if r.options.PollSteering == nil {
 		return nil
@@ -46,6 +53,7 @@ func (p *Peer) Inbox(ctx context.Context) (run.ContextBatch, error) {
 	view := r.workSnapshot()
 	through := view.through
 	batch := run.ContextBatch{}
+	var received discussionReceipt
 	bytes := 0
 receive:
 	for p.Cursor < through {
@@ -70,6 +78,9 @@ receive:
 				}
 				batch.Messages = append(batch.Messages, value)
 				bytes += cost
+				if message.Discussion {
+					received = discussionReceipt{message.From, message.Sequence, progressPart(message.Text)}
+				}
 				if message.From == "user" {
 					batch.Objective = message.Text
 					p.UserSequence = message.Sequence
@@ -91,6 +102,9 @@ receive:
 		batch.Reconsider = true
 	}
 	if live := r.active[p.ID]; live != nil {
+		if received.sequence > 0 {
+			live.received = received
+		}
 		batch.Reconsider = batch.Reconsider || live.attention > p.DecisionCursor && live.attention <= p.Cursor
 	}
 	if r.latestUser <= p.Cursor {

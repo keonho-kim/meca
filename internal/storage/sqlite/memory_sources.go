@@ -6,10 +6,10 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
-	"github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
@@ -17,31 +17,54 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
+// Keep a private reference to a computed result, never the value itself.
+const selectedResult = `(e.kind='tool_succeeded' AND json_extract(e.body,'$.call.name')='codemode' AND (
+ json_type(e.body,'$.output.console') IS NOT NULL OR
+ (json_extract(e.body,'$.code_stats.return_status')='value' AND
+ (json_type(e.body,'$.output.result')<>'null' OR json_extract(e.refs,'$."[\"output\"]"') IS NOT NULL))))`
+
 func (s *Store) MemoryRecords(ctx context.Context, session string, after, through int64) (records []compact.Record, cursor int64, err error) {
 	if err := s.checkSession(session); err != nil {
 		return nil, 0, err
 	}
-	const query = `SELECT t.sequence,t.kind,m.body,m.refs,e.memory_role,
- CASE WHEN e.memory_bytes>=? THEN '' ELSE e.memory_text END,
- COALESCE(m.content_bytes,e.memory_bytes,0),COALESCE(e.memory_source,0),t.source_sequence,
- CASE WHEN ` + outputScope + ` THEN coalesce(json_extract(e.display_args,'$.path'),'') END,
+	// Legacy memory_text can contain complete commands and logs. Select only
+	// typed facts for both old and new journals, before payload hydration.
+	const query = `SELECT t.sequence,t.kind,
+ json_remove(m.body,'$.calls','$.images','$.reasoning','$.reasoning_state'),m.refs,
+ coalesce(m.content_bytes,CASE WHEN e.memory_source>0 THEN e.memory_bytes ELSE 0 END),
+ coalesce(e.memory_source,0),
+ coalesce(nullif(json_extract(e.body,'$.operation.Name'),''),json_extract(e.body,'$.call.name'),''),
+ coalesce(nullif(json_extract(e.body,'$.operation.Status'),''),json_extract(e.body,'$.checkpoint.status'),e.kind,''),
+ coalesce(json_extract(e.body,'$.error_code'),json_extract(e.body,'$.operation.Failure.code'),''),
+ coalesce(json_extract(e.body,'$.operation.Process.Status'),''),
+ coalesce(json_extract(e.body,'$.operation.Process.CommandID'),''),
+ coalesce(json_extract(e.body,'$.operation.Process.ExitCode'),0),
+ json_extract(e.body,'$.operation.Changes'),
+ CASE WHEN (` + readableHistory + ` OR (e.kind='tool_succeeded' AND json_extract(e.body,'$.call.name')='codemode'))
+ AND coalesce(json_array_length(e.body,'$.operation.Changes'),0)=0 THEN e.sequence ELSE 0 END,
+ coalesce(json_extract(e.display_args,'$.path'),''),
  json_extract(e.refs,'$."[\"output\"]"')
  FROM timeline t
  LEFT JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence
  LEFT JOIN tool_events e ON t.kind='event' AND e.sequence=t.source_sequence
- WHERE t.sequence>? AND t.sequence<=? AND NOT (` + transientObservationSQL + `)
+ WHERE t.sequence>? AND t.sequence<=? AND (
+ (e.memory_source>0 AND json_extract(e.body,'$.source.kind') IN ('team_message','team_discussion')) OR
+ (e.memory_source=0 AND (
+   (e.kind='tool_succeeded' AND (json_type(e.body,'$.operation')='object' OR ` + selectedResult + `))
+   OR e.kind IN ('command_finished','tool_failed')
+   OR (e.kind='tool_interrupted' AND (json_type(e.body,'$.code_stats') IS NULL OR json_extract(e.body,'$.error_code') IS NOT NULL))
+   OR (e.kind='run_checkpoint' AND json_extract(e.body,'$.checkpoint.status') IN ('stopped','interrupted')))) OR
+ (m.content_bytes>0 AND (m.role IN ('user','assistant')
+ OR (m.role='system' AND json_extract(m.body,'$.source.kind') IN ('team_message','team_discussion')))))
  ORDER BY t.sequence LIMIT 64`
-	rows, err := s.db.QueryContext(ctx, query, largeObservationBytes, after, through)
+	rows, err := s.db.QueryContext(ctx, query, after, through)
 	if err != nil {
 		return nil, after, err
 	}
 	type entry struct {
-		record     storedRecord
-		role, text string
-		outputPath *string
-		public     int64
-		source     int64
-		textBytes  int
+		record storedRecord
+		fact   history.ExecutionFact
+		public int64
 	}
 	var page []entry
 	// Within this page advertise only the newest reference to an identical
@@ -52,33 +75,34 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 	cursor = after
 	for rows.Next() {
 		var e entry
-		var role, text, payload *string
+		var payload *string
+		var changes []byte
 		var contentBytes int
-		if err = rows.Scan(&e.record.sequence, &e.record.kind, &e.record.body, &e.record.refs, &role, &text, &contentBytes, &e.public, &e.source, &e.outputPath, &payload); err != nil {
+		fact := &e.fact
+		if err = rows.Scan(&e.record.sequence, &e.record.kind, &e.record.body, &e.record.refs, &contentBytes, &e.public,
+			&fact.Name, &fact.Status, &fact.Code, &fact.Process, &fact.CommandID, &fact.ExitCode,
+			&changes, &fact.Reference, &fact.Path, &payload); err != nil {
 			break
 		}
-		if role != nil {
-			e.role = *role
-		}
-		if text != nil {
-			e.text = *text
+		if len(changes) != 0 {
+			if err = json.Unmarshal(changes, &fact.Changes); err != nil {
+				break
+			}
 		}
 		if contentBytes < 0 || contentBytes > content.MaxBytes {
 			err = faults.New(diagcatalog.IntegrityFailed, diagcatalog.ContentStoredPayloadIntegrityCheckFailed)
 			break
 		}
-		e.textBytes = contentBytes
-
 		if bytes+contentBytes > 16*1024*1024 && cursor > after {
 			break
 		}
-		if payload != nil && e.outputPath != nil && e.public == 0 && e.role == "outcome" {
+		if payload != nil && fact.Reference > 0 && fact.Path != "" && fact.Status == "tool_succeeded" {
 			if latest == nil {
 				latest = make(map[identity]int)
 			}
-			key := identity{*payload, *e.outputPath}
+			key := identity{*payload, fact.Path}
 			if prev, ok := latest[key]; ok {
-				page[prev].outputPath = nil
+				page[prev].fact.Reference = 0
 			}
 			latest[key] = len(page)
 		}
@@ -100,18 +124,6 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 			return nil, cursor, err
 		}
 	}
-	for i := range page {
-		e := &page[i]
-		if e.record.kind != "event" || e.public > 0 || e.role == "" || e.textBytes < largeObservationBytes {
-			continue
-		}
-		if err := s.db.QueryRowContext(ctx, "SELECT memory_text FROM tool_events WHERE sequence=?", e.source).Scan(&e.text); err != nil {
-			return nil, cursor, err
-		}
-		if len(e.text) != e.textBytes {
-			return nil, cursor, faults.New(diagcatalog.IntegrityFailed, diagcatalog.ContentStoredPayloadIntegrityCheckFailed)
-		}
-	}
 	var shared map[string]string
 	if s.room != nil {
 		messages := make([]storedRecord, 0, len(page))
@@ -125,7 +137,7 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 			return nil, cursor, err
 		}
 	}
-	fields := map[string]bool{"source": true, "id": true, "role": true, "tool_name": true, "content": true, "incomplete": true}
+	fields := map[string]bool{"source": true, "role": true, "content": true, "incomplete": true}
 	var sequences []any
 	for _, e := range page {
 		if e.public > 0 {
@@ -145,25 +157,17 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 			if err != nil {
 				return nil, cursor, err
 			}
-			projected, err := history.Compaction([]history.Record{{Sequence: e.record.sequence, Kind: "message", Message: message}})
-			if err != nil {
-				return nil, cursor, err
+			if speech := history.Speech(e.record.sequence, message); speech.Text != "" {
+				records = append(records, speech)
 			}
-			records = append(records, projected...)
 		} else if e.public > 0 {
 			text, ok := authored[e.public]
 			if !ok {
 				return nil, cursor, faults.Errorf(diagcatalog.SqliteAuthoredPublicNoteIsMissing, e.public)
 			}
 			records = append(records, compact.Record{Sequence: e.record.sequence, Role: "peer", Text: text})
-		} else if e.role != "" && e.text != "" {
-			if e.outputPath != nil {
-				e.text += "\nSaved output: " + tool.HistoryCall(e.source)
-				if *e.outputPath != "" {
-					e.text += " " + *e.outputPath
-				}
-			}
-			records = append(records, compact.Record{Sequence: e.record.sequence, Role: e.role, Text: e.text})
+		} else if fact := e.fact.Record(e.record.sequence); fact.Text != "" {
+			records = append(records, fact)
 		}
 	}
 	return records, cursor, nil

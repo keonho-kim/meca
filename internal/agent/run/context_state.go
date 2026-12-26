@@ -22,6 +22,7 @@ type contextState struct {
 	webFetchAllowance      int
 	webFetchUserInput      string
 	historyLoaded          bool
+	insertedPin            bool
 	system                 string
 	definitions            []toolapi.Definition
 	codeDefinition         toolapi.Definition

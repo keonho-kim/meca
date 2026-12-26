@@ -26,6 +26,7 @@ import (
 
 type participant struct {
 	waiting         []int64
+	waitMember      string
 	workID          int64
 	member          identity.Member
 	invited         source.WorkDomain
@@ -35,7 +36,9 @@ type participant struct {
 	leaving, closed bool
 	reviewed        int64
 	attention       int64
+	feedback        int64
 	discussion      discussionPreview
+	received        discussionReceipt
 	status          commandStatus
 	statuses        map[string]commandStatus
 }

@@ -34,7 +34,9 @@ func TestSummaryMeasuredCapacityRefitsOnce(t *testing.T) {
 					t.Errorf("first output budget=%d, want 4587", request.MaxOutput)
 				}
 				firstBytes = size
-				return &modelapi.ContextLimitError{Input: size, Capacity: 32768}
+				// Model the measured overflow independently of how many optional
+				// receipts the projection included.
+				return &modelapi.ContextLimitError{Input: 36000, Capacity: 32768}
 			}
 			if request.MaxOutput != 2293 {
 				t.Errorf("refitted output budget=%d, want 2293", request.MaxOutput)

@@ -15,7 +15,6 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	recordcontent "github.com/keonho-kim/meca/internal/storage/content"
-	"github.com/keonho-kim/meca/internal/storage/history"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -107,20 +106,12 @@ func (p *journalEncoder) event(value *preparedRecord) error {
 	if err != nil {
 		return err
 	}
-	role, text := "", ""
-	projected, err := history.Compaction([]history.Record{{Kind: "event", Event: event}})
-	if err != nil {
-		return err
-	}
-	if len(projected) > 0 {
-		role, text = projected[0].Role, projected[0].Text
-	}
-	memoryBytes := len(text)
+	// Keep public speech by reference. Private facts come from the event itself.
 	if ref, size, err := s.publicMemoryReference(p.ctx, event); err != nil {
 		return err
 	} else if ref != 0 {
 		value.memorySource = ref
-		role, text, memoryBytes = "peer", "", size
+		value.memoryRole, value.memoryBytes = "peer", size
 	}
 	displayArgs := []byte("{}")
 	if event.Call != nil {
@@ -134,7 +125,6 @@ func (p *journalEncoder) event(value *preparedRecord) error {
 		}
 	}
 	value.body, value.referenceSlots, value.size, value.display = packed, refs, size, displayArgs
-	value.memoryRole, value.memoryText, value.memoryBytes = role, text, memoryBytes
 	return nil
 }
 
@@ -147,7 +137,7 @@ func (s *Store) writeEvent(ctx context.Context, tx *sql.Tx, session string, valu
 	if value.body == nil {
 		return nil
 	}
-	inserted, err := tx.ExecContext(ctx, "INSERT INTO tool_events(body,refs,raw_bytes,kind,memory_role,memory_text,memory_bytes,memory_source,display_args,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)", value.body, value.refs, value.size, value.source.Event.Kind, value.memoryRole, value.memoryText, value.memoryBytes, value.memorySource, value.display, now)
+	inserted, err := tx.ExecContext(ctx, "INSERT INTO tool_events(body,refs,raw_bytes,kind,memory_role,memory_bytes,memory_source,display_args,created_at) VALUES(?,?,?,?,?,?,?,?,?)", value.body, value.refs, value.size, value.source.Event.Kind, value.memoryRole, value.memoryBytes, value.memorySource, value.display, now)
 	if err != nil {
 		return err
 	}

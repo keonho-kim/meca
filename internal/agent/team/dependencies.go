@@ -87,6 +87,14 @@ func (r *Room) commitPlanLocked(scope contribution.Scope, seq int64, plan WorkPl
 // claim fails its waiters instead of silently transferring them to another task.
 func (r *Room) settleLocked(live *participant, status string) {
 	a := r.tasks[live.workID]
+	if a == nil && !live.leaving && !live.closed {
+		return
+	}
+	// A peer without a claim can still have waiters for its final answer.
+	if r.workChanged != nil {
+		close(r.workChanged)
+		r.workChanged = nil
+	}
 	if a == nil {
 		return
 	}
@@ -95,10 +103,6 @@ func (r *Room) settleLocked(live *participant, status string) {
 	}
 	a.status = status
 	a.depends = nil
-	if r.workChanged != nil {
-		close(r.workChanged)
-		r.workChanged = nil
-	}
 	live.workID = 0
 }
 
@@ -129,21 +133,32 @@ func (r *Room) wouldCycleLocked(member string, ref int64, seen map[string]bool) 
 	if task == nil || task.status == "ready" || task.status == "failed" {
 		return false
 	}
-	if task.owner == member {
+	return r.wouldWaitOnLocked(member, task.owner, seen)
+}
+
+func (r *Room) wouldWaitOnLocked(member, owner string, seen map[string]bool) bool {
+	if owner == member {
 		return true
 	}
-	other := r.active[task.owner]
-	if other == nil || seen[task.owner] {
+	other := r.active[owner]
+	if other == nil || seen[owner] {
 		return false
 	}
 	if seen == nil {
 		seen = make(map[string]bool)
 	}
-	seen[task.owner] = true
+	seen[owner] = true
+	if other.waitMember != "" && r.wouldWaitOnLocked(member, other.waitMember, seen) {
+		return true
+	}
 	for _, next := range other.waiting {
 		if r.wouldCycleLocked(member, next, seen) {
 			return true
 		}
+	}
+	task := r.tasks[other.workID]
+	if task == nil {
+		return false
 	}
 	for _, next := range task.depends {
 		if r.wouldCycleLocked(member, next, seen) {
@@ -179,6 +194,11 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return p.waitLocked(refs, "")
+}
+
+func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Context) (string, error), error) {
+	r := p.room
 	live := r.active[p.ID]
 	if live == nil || live.leaving || live.closed {
 		return "", nil, fault.Errorf(diag.TeamThisTeamMemberIsNoLongerActive)
@@ -191,9 +211,11 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 			return "", nil, err
 		}
 	}
-	if _, state := r.blockedLocked(refs); state == "ready" || state == "failed" {
+	if _, state := r.blockedLocked(refs); member == "" && state != "waiting" {
 		return state, nil, nil
 	}
+	producer := r.active[member]
+	live.waitMember = member
 	live.waiting = slices.Clone(refs)
 	r.invalidateWorkLocked()
 	if r.userChanged == nil {
@@ -204,12 +226,25 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 		defer func() {
 			r.mu.Lock()
 			live.waiting = nil
+			live.waitMember = ""
 			r.invalidateWorkLocked()
 			r.mu.Unlock()
 		}()
 		for {
 			r.mu.Lock()
 			_, state := r.blockedLocked(live.waiting)
+			if producer != nil {
+				state = "waiting"
+				if producer.leaving || producer.closed || r.active[member] != producer || producer.discussion.sequence > p.DecisionCursor {
+					state = "notified"
+				}
+			}
+			if state == "waiting" && live.feedback > p.DecisionCursor {
+				state = "notified"
+			}
+			if r.latestUser > p.DecisionUserSequence {
+				state = "superseded"
+			}
 			if state == "waiting" && r.workChanged == nil {
 				r.workChanged = make(chan struct{})
 			}
@@ -227,6 +262,8 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 				return "notified", nil
 			case <-changed:
 				return "superseded", nil
+			case <-live.wake:
+				// Buffered signals may predate this decision. Check the cursor.
 			case <-done:
 			}
 		}

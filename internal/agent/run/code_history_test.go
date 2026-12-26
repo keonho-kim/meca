@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -143,17 +144,14 @@ func TestResultHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	linked := false
-	var lookups int
+	reference := regexp.MustCompile(`\br[1-9][0-9]*\b`)
+	var lookups []string
 	for _, r := range records {
-		if strings.Contains(r.Text, "tools.history(") && strings.Contains(r.Text, "data.txt") {
-			lookups++
-		}
-		if strings.Contains(r.Text, receipt.Refs[1]) && strings.Contains(r.Text, "data.txt") {
-			linked = true
+		if r.Role == "outcome" && strings.Contains(r.Text, "data.txt") {
+			lookups = append(lookups, reference.FindAllString(r.Text, -1)...)
 		}
 	}
-	if !linked || lookups != 2 {
+	if len(lookups) != 2 || lookups[0] == lookups[1] {
 		t.Fatal("compaction should preserve one lookup per distinct file result", lookups)
 	}
 	if err = os.Remove(path); err != nil {
@@ -162,8 +160,7 @@ func TestResultHistory(t *testing.T) {
 	g.replies = append(g.replies, codeCall(`
  const read=(ref:string)=>tools.history({action:"read",ref});
  try {await read("0")} catch {}
- const files=(await tools.history({action:"list"})).value.entries.filter(entry=>entry.target==="data.txt");
- return [(await read(files[0].ref)).value.text, (await read(files[files.length-1].ref)).value.text!.slice(-4), (`+receipt.Refs[1]+`).value.text!.slice(-4)];
+ return [(await read("`+lookups[1]+`")).value.text, (await read("`+lookups[0]+`")).value.text!.slice(-4), (`+receipt.Refs[1]+`).value.text!.slice(-4)];
  `), "done")
 	var usage tool.HistoryUsage
 	if _, err = runner.Run(ctx, "retrieve", func(e record.Event) error {
@@ -174,7 +171,7 @@ func TestResultHistory(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(latestCodeOutput(g.requests[7]), `["kept in journal","MARK","MARK"]`) || usage.Reads != 4 || usage.Lists != 1 || usage.Failed != 1 || usage.Bytes == 0 {
+	if !strings.Contains(latestCodeOutput(g.requests[7]), `["kept in journal","MARK","MARK"]`) || usage.Reads != 4 || usage.Lists != 0 || usage.Failed != 1 || usage.Bytes == 0 {
 		t.Fatal("direct recovery or lookup accounting failed", usage, latestCodeOutput(g.requests[7]))
 	}
 	// An oversized original must deliver text pages, including when a nested

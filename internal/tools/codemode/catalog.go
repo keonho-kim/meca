@@ -22,8 +22,8 @@ type Catalog struct {
 const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
-const executionContract = `Write one async TypeScript body. Use declared APIs only. No imports or direct I/O.
-Call each built-in as a function with one action object. Destructure {status, value}. Return only findings. Group independent calls with Promise.all.
+const executionContract = `One async TypeScript body. Use declared APIs only. No imports or direct I/O.
+Each group is a function. Pass action inside its argument object. Destructure {status,value}. Use Promise.all for independent calls. Return selected facts.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -49,9 +49,8 @@ Omit afterReport for independent work.
 `)
 		}
 	} else {
-		description.WriteString(`TS7 checks before execution. ES2022 with Intl and text codecs. No wrappers or type suppression.
-Use for await on a page to scan it. Check effects before retrying.
-Discover via catalog.search(query) and catalog.describe(path). Your name is agent.name. ` + historyHelp + "\n")
+		description.WriteString(`TS7 checks ES2022 before execution. No type suppression. Pages support for await. agent.name identifies you.
+catalog.search(query) finds tools. catalog.describe(path) gives details. ` + historyHelp + "\n")
 	}
 	writeSurface(description, tools, c.Shared, "")
 }
@@ -77,17 +76,27 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 		if only != "" && only != name {
 			continue
 		}
-		if a := route(d); a.Group != "" {
-			if !slices.Contains(seen, name) {
-				groupHelp(out, name, tools)
-				seen = append(seen, name)
+		if route(d).Group != "" {
+			if slices.Contains(seen, name) {
+				continue
 			}
-			if d.Name == "delegate" {
-				out.WriteString("/** " + d.Description + " */\n")
+			seen = append(seen, name)
+			groupHelp(out, name, tools)
+			// Keep overloads adjacent even when the runtime registers them in
+			// a different order. External functions retain their own contract.
+			for j := i; j < len(tools); j++ {
+				member := &tools[j]
+				if route(member).Group != name {
+					continue
+				}
+				if member.Name == "delegate" {
+					out.WriteString("/** " + member.Description + " */\n")
+				}
+				writeSignature(out, *member, name)
 			}
-		} else {
-			writeToolDocumentation(out, *d, only != "" || inlineHelp(*d))
+			continue
 		}
+		writeToolDocumentation(out, *d, only != "" || inlineHelp(*d))
 		writeSignature(out, *d, name)
 	}
 	out.WriteString("};")
