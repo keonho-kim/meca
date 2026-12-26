@@ -42,6 +42,9 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 	beginAttempt := func() error {
 		resetOutput()
 		retained = draft.output.bytes()
+		if tail := draft.continuation; tail != nil && tail.anchor != "" {
+			retained += int64(len(tail.text))
+		}
 		attemptBytes = 0
 		replay = replyReplay{catchingUp: draft.output.visible(hideThinking) != (replyOutput{})}
 		if s.replyMemory != nil {
@@ -151,7 +154,16 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 		}
 	}
 	answer := reply.String()
-	if tail := draft.continuation; tail != nil {
+	if tail := draft.continuation; tail != nil && tail.anchor != "" {
+		if err != nil {
+			return modelapi.Response{}, err
+		}
+		if err = s.joinCode(tail, calls, request.Tools); err != nil {
+			return modelapi.Response{}, err
+		}
+		continuation = nil
+		attemptBytes = output.bytes() + int64(len(calls[0].Arguments))
+	} else if tail != nil {
 		output, err = tail.finish(ctx, s, draft, output, err)
 		if err != nil {
 			return modelapi.Response{}, err

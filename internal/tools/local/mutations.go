@@ -46,7 +46,7 @@ func (op *fileOperation) mutate(ctx context.Context) (toolapi.Result, error) {
 	change := toolapi.FileChange{Action: op.spec.Name, Path: op.source.absolute, Lines: op.editSpans}
 	change.BeforeDigest = versionValue(op.original)
 	change.AfterDigest = fmt.Sprintf("%x", sha256.Sum256(op.replacement))
-	op.executor.observed.remember(op.source, "", change.AfterDigest)
+	op.executor.observed.remember(op.source, "", change.AfterDigest, op.executionID)
 	result.Versions = map[string]string{change.Path: change.AfterDigest}
 	result.Changes = []toolapi.FileChange{change}
 	return result, nil

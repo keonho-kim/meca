@@ -30,6 +30,7 @@ func (s *execution) countRequest(ctx context.Context, request modelapi.Request, 
 	if usage != nil {
 		memory := s.runner.Memory
 		memory.CachedInput = usage.CacheRead
+		memory.WriteRate = s.runner.Pricing.Write
 		memory.InputRate, memory.CacheRate, memory.OutputRate = s.runner.Pricing.Input, s.runner.Pricing.Cached, s.runner.Pricing.Output
 	}
 	if usage != nil && inputTokens == 0 {

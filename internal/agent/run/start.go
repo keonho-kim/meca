@@ -55,10 +55,10 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 		return nil, nil, err
 	}
 	if r.Board != nil {
-		system += "\n\nYou are MECA, The Coding Agent. Your name here is " + r.Board.Name + "."
 		if r.Board.Branch != "" {
 			system += "\n\n" + prompt.Delegated
 		}
+		system += "\n\nYour name here is " + r.Board.Name + "."
 	}
 	if support, ok := r.Generator.(interface{ ImageInputSupported() bool }); ok {
 		r.ImageInput = r.ImageInput && support.ImageInputSupported()
@@ -75,7 +75,7 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 		allowed := definitions[:0]
 		for _, def := range definitions {
 			switch def.Name {
-			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "write_file", "edit_file", "create_directory", "view_image", toolapi.BrowserAction, toolapi.BrowserInspect:
+			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "write_file", "edit_file", "append_file", "patch_file", "create_directory", "view_image", toolapi.BrowserAction, toolapi.BrowserInspect:
 				allowed = append(allowed, def)
 			}
 		}

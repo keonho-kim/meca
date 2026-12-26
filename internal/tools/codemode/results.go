@@ -74,7 +74,7 @@ func modelOutput(name string, raw json.RawMessage, saved bool) (json.RawMessage,
 		}
 		return json.Marshal(OK(guide))
 	case "", "view_image", "read_file", "list_directory", "read_skill_file", "search_skills",
-		"write_file", "edit_file", "create_directory", "keep_command", "wait_command", "execute_command", "cancel_command",
+		"write_file", "edit_file", "append_file", "patch_file", "create_directory", "keep_command", "wait_command", "execute_command", "cancel_command",
 		"add_team_member", "list_team_members", "read_team_messages", "set_work", "finish_work", "wait", "discuss",
 		tool.BrowserAction, tool.BrowserInspect, tool.WebFetch:
 	default:
@@ -124,7 +124,7 @@ func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
 			}
 		}
 		switch name {
-		case "write_file", "edit_file", "create_directory":
+		case "write_file", "edit_file", "append_file", "patch_file", "create_directory":
 			if field != "changed" && field != "path" {
 				continue
 			}

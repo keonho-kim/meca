@@ -127,7 +127,7 @@ func groupHelp(out catalogWriter, name string) {
 	case "team":
 		out.WriteString("Members are in value.entries. Discuss publicly. Use to for mentions and replyTo for replies. Invite only for uncovered work.")
 	case "work":
-		out.WriteString("Write/edit reserve one file automatically. Claim your full scope for handoffs or shell outputs. Proceed if status is acquired. On conflict check value.owner. Wait alone by path, member or workRef (one only).")
+		out.WriteString("File changes reserve one path automatically. Claim your full scope for handoffs or shell outputs. Proceed if status is acquired. On conflict check value.owner. Wait alone by path, member or workRef (one only).")
 	}
 	out.WriteString(" */\n")
 }

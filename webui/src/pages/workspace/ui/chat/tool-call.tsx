@@ -62,7 +62,12 @@ const ToolEntry = memo(function ToolEntry({ event, target }: ToolProps & { event
     [open, setOpen] = useState(false);
   const status = toolStatus(event),
     reference = event.tool?.reference,
-    name = event.tool?.name ?? t('toolResult');
+    name =
+      event.tool?.name === 'append_file'
+        ? t('toolAppend')
+        : event.tool?.name === 'patch_file'
+          ? t('toolPatch')
+          : (event.tool?.name ?? t('toolResult'));
   return (
     <VStack
       data-testid="tool-entry"

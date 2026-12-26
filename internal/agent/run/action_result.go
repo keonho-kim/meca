@@ -10,6 +10,7 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -69,6 +70,11 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 	}
 	if err := s.commitEvents(ctx, events, receipt); err != nil {
 		return err
+	}
+	// A script may combine several file effects in one provider call. Track
+	// their byte counts separately without inventing a token charge per effect.
+	if (v.call.Name == "read_file" || toolapi.FileMutation(v.call.Name)) && diagnostics.Enabled(ctx, diagcatalog.RuntimePhase) {
+		diagnostics.Log(ctx, diagcatalog.RuntimePhase, "phase", "file_io", "call_id", v.call.ParentExecutionID, "operation", v.call.Name, "argument_bytes", len(v.call.Arguments), "result_bytes", len(outcome.Content))
 	}
 	if receipt != nil && receipt.Sequence > 0 {
 		operation.Reference = receipt

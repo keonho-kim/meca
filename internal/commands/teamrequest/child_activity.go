@@ -94,7 +94,7 @@ func (a *childActivity) observe(e record.Event) {
 			}
 			// Only project the prepared workspace target; never the command body.
 			switch name {
-			case "read_file", "write_file", "edit_file", "create_directory", "list_directory":
+			case "read_file", "write_file", "edit_file", "append_file", "patch_file", "create_directory", "list_directory":
 				_, target, _ := strings.Cut(e.Text, " ")
 				if target != "" {
 					c.progress(a.slot, agent, board.Title(c.base.Vault.Redact(target)), "")

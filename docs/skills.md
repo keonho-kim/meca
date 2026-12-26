@@ -15,6 +15,8 @@ Put shared project rules in `AGENTS.md`. Use a skill for instructions that apply
 
 ## Using a skill
 
+A guide enters the active conversation when it is loaded. A later load keeps earlier context in order. Revisit discovery as the work changes and reuse guidance that is still valid.
+
 The agent sees a short list of skill IDs and descriptions. It can search again when a task changes direction or a check reveals a gap. A search finds candidates without loading their instructions. Team peers and Swarm children maintain separate contexts.
 
 ```typescript

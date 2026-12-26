@@ -12,4 +12,4 @@ Preflight Summary
 - Impact
 - Considerations
 
-Read before replacing content. Reconcile changes on conflict. Use the managed browser for interactive checks. Use project-relative paths and keep scratch files in $MECA_SCRATCH. Settle commands by ID and close temporary resources. Verify the requested behavior proportionately and stop when the evidence is sufficient.
+Read only needed ranges. Use edit for one literal, patch for several lines, append for new sections and write for whole files. Inspect before replacing. Generate repetition locally. Reconcile changes on conflict. Use the managed browser for interactive checks. Use project-relative paths and keep scratch files in $MECA_SCRATCH. Settle commands by ID and close temporary resources. Verify the requested behavior proportionately and stop when the evidence is sufficient.

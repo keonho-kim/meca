@@ -40,6 +40,8 @@ Each peer has a name. Use the [public discussion](codemode.md#sharing-a-result) 
 
 MECA reserves individual file changes automatically. Use an explicit [claim](codemode.md#team-coordination) to coordinate a longer contribution, handoff or shell output. Competing changes stop before publication. Check the latest state before continuing and reuse any completed checks.
 
+A single file change uses a short reservation. For several edits in the same file, MECA can apply [ordered line changes](codemode.md#changing-files) together. A long document can be extended one section at a time. After a stop, check the latest saved section before continuing.
+
 ### Swarm mode
 
 The parent can answer from context. For fresh inspection or implementation it delegates one or more assignments and combines the results. A child works alone or with equal Team peers. Each child can use skills you selected with `#`. The parent specifies the initial Team size when delegating collaborative work.
@@ -94,7 +96,7 @@ The terminal header and the WebUI composer show conversation totals. The complet
 
 Type `!usage` in the terminal to see the combined cost, input and output tokens, and cache read share of all saved conversations. Switch between all conversations and the current one with Tab or Left/Right. Press Enter to refresh, scroll the model breakdown with Up/Down or the mouse wheel, and press Esc to return to chat.
 
-When space permits, the dashboard separates plain input from cache reads and writes. A dash means cache coverage is missing or partial. A measured zero remains zero. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Inference and compaction show separate counts and charges. Child work and retries are subsets of those amounts and may overlap. A retried child call counts once toward total spending. Counts in this breakdown cover attempts with reported usage. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
+When space permits, the dashboard separates plain input from cache reads and writes. A dash means cache coverage is missing or partial. A measured zero remains zero. Cache hit rate is the share of input tokens read from cache. Writes have a separate count and can cost more than ordinary input. Compare the total cost for a completed task, including retries and compaction. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Inference and compaction show separate counts and charges. Child work and retries are subsets of those amounts and may overlap. A retried child call counts once toward total spending. Counts in this breakdown cover attempts with reported usage. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
 
 The charts cover the last 14 UTC days of completed requests. A narrow terminal prioritizes the cost chart. Totals include settled calls, so an unfinished request can contribute to the total before it appears in the charts. Bars in the model list show each provider and model’s share of known spending.
 

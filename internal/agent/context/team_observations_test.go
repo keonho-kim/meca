@@ -63,3 +63,31 @@ func TestTeamWorkFollowsCredentialChanges(t *testing.T) {
 		t.Fatal("removed observation still present", err)
 	}
 }
+
+func TestTeamUpdatesPreserveDecisionOrderAndRelease(t *testing.T) {
+	var p Projection
+	in := Input{TeamUpdates: true, Projection: &p, MaxBytes: 4096, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, System: "Policy", Objective: "Task", Messages: []modelapi.Message{{Role: "user", Content: "Task"}}}
+	var history []modelapi.Message
+	for _, status := range []string{"starting", "working", "settled"} {
+		in.Observations = status
+		next, err := Build(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, m := range history {
+			if next.Messages[i].Content != m.Content {
+				t.Fatal("earlier turn moved")
+			}
+		}
+		history = next.Messages
+		if history[len(history)-1].Content != status {
+			t.Fatal("stale status")
+		}
+		in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "decision"})
+	}
+	in.TeamUpdates = false
+	next, err := Build(in)
+	if err != nil || len(next.Messages) != len(in.Messages)+2 || p.WorkBytes() != 0 {
+		t.Fatal("retained transient state", err)
+	}
+}

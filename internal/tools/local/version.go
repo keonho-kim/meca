@@ -29,6 +29,10 @@ func snapshot(path target) (captured version, err error) {
 
 // capture owns its source bytes; version-only checks retain only a bounded hash buffer.
 func capture(path target, keepContent bool) (captured version, content []byte, err error) {
+	return captureWithSpace(path, keepContent, 0)
+}
+
+func captureWithSpace(path target, keepContent bool, extra int) (captured version, content []byte, err error) {
 	info, err := path.root.Stat(path.relative)
 	if errors.Is(err, os.ErrNotExist) {
 		return version{}, nil, nil
@@ -43,7 +47,7 @@ func capture(path target, keepContent bool) (captured version, content []byte, e
 	if !info.Mode().IsRegular() {
 		return captured, nil, faults.Errorf(diagcatalog.LocalOnlyRegularFilesAndDirectoriesAreSupported)
 	}
-	if info.Size() > fileops.MaxBytes {
+	if info.Size() > fileops.MaxBytes-int64(extra) {
 		return captured, nil, faults.Errorf(diagcatalog.LocalFileExceedsModificationSizeLimit)
 	}
 	file, err := path.root.Open(path.relative)
@@ -56,7 +60,7 @@ func capture(path target, keepContent bool) (captured version, content []byte, e
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var read int64
 	if keepContent {
-		content = make([]byte, int(info.Size())+1)
+		content = make([]byte, int(info.Size())+1, int(info.Size())+max(1, extra))
 		n, readErr := io.ReadFull(file, content)
 		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 			return captured, nil, readErr

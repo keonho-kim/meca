@@ -31,7 +31,7 @@ func (f Formatter) output(event runrecord.Event) toolOutput {
 		output = f.processOutput(event, fields)
 	case "list_command_runs":
 		output = f.commandList(body)
-	case "write_file", "edit_file", "create_directory":
+	case "write_file", "edit_file", "append_file", "patch_file", "create_directory":
 		output = f.fileOutput(event, body)
 	}
 	if output.text == "" {

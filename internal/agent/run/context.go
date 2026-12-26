@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/agent/compact"
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -59,6 +60,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 			}
 		}
 	}
+	teamUpdates := s.runner.OnAnswer != nil
 	observations := ""
 	if s.runner.ContextObservations != nil {
 		observations = s.runner.ContextObservations(s.context.messages)
@@ -71,6 +73,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 			}
 		}
 		if len(ids) > 0 {
+			teamUpdates = false
 			active := strings.Join(ids, ", ")
 			if s.commandReview != "" {
 				observations += "\n" + diag.Text(diag.CommandReview, active, toolapi.CommandManagementHint)
@@ -86,7 +89,11 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	if err := s.reserveContext(retained + int64(len(observations)+len(continuations))); err != nil {
 		return modelapi.Request{}, err
 	}
-	return contextbuild.Build(contextbuild.Input{
+	stable := false
+	if m := s.runner.Memory; m != nil {
+		stable = m.CachedInput > 0 && m.CacheRate < m.InputRate && m.ContextWindow > 0 && m.ProjectedInput < int64(compact.Threshold(m.ContextWindow))
+	}
+	return contextbuild.Build(contextbuild.Input{PreservePrefix: stable, TeamUpdates: teamUpdates && stable,
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: s.runner.ProjectRoot,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,

@@ -20,6 +20,8 @@
   "Command ID": {"other": "Befehls-ID"},
   "Wait seconds": {"other": "Maximale Wartezeit in Sekunden"},
   "write_file": {"other": "Datei schreiben"},
+  "append_file": {"other": "Text anhängen"},
+  "patch_file": {"other": "Patch anwenden"},
   "edit_file": {"other": "Datei bearbeiten"},
   "create_directory": {"other": "Ordner erstellen"},
   "Running": {"other": "Wird ausgeführt"},

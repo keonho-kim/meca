@@ -115,6 +115,9 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		d := total.Breakdown
 		line := func(text string) { c.put(0, y, c.width, text, muted); y++ }
 		if measuredCache {
+			if cards < 4 {
+				line(lang.Text("Cache hit") + " " + hit)
+			}
 			line(fmt.Sprintf("%s %s  ·  %s ↓ %s  ↑ %s", lang.Text("Plain input"), usageCount(total.Input-total.CacheRead-total.CacheWrite), lang.Text("Usage cache"), usageCount(total.CacheRead), usageCount(total.CacheWrite)))
 		} else {
 			line(lang.Text("Usage cache") + " —")

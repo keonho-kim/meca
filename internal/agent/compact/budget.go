@@ -84,11 +84,15 @@ func (c *Controller) deferSummary(sourceBytes int64, b summaryBudget, in modelap
 	if c.InputRate <= 0 || c.CachedInput <= 0 || c.CacheRate >= c.InputRate {
 		return false
 	}
-	preserved := min(in.Input, c.CachedInput)
-	saving := float64(estimated) * c.InputRate
-	rebuild := float64(preserved) * (c.InputRate - c.CacheRate)
-	// The configured ceiling is a reservation. A prior memo is the best
-	// observed estimate of its replacement. No guessed output price on first use.
-	output := float64(min(int64(b.outputTokens), EstimateBytes(int64(len(c.memory.Markdown))).Amount)) * c.OutputRate
-	return saving <= rebuild+output
+	// Compare one cached reuse with the marginal summary and prefix cost.
+	// The removable part does not need to be written back after compression.
+	cached := min(in.Input, c.CachedInput)
+	retained := max(int64(0), cached-estimated)
+	rebuild := float64(retained) * (max(c.WriteRate, c.InputRate) - c.CacheRate)
+	summary := float64(min(int64(b.outputTokens), EstimateBytes(int64(len(c.memory.Markdown))).Amount))
+	// The source is priced as uncached input unless the provider says otherwise.
+	source := float64(min(estimated, EstimateBytes(int64(b.sourceBytes)).Amount))
+	cost := rebuild + source*c.InputRate + summary*c.OutputRate
+	// Even a full subsequent uncached replay could not pay for this pass.
+	return float64(estimated)*c.InputRate <= cost
 }

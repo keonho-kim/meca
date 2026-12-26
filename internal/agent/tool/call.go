@@ -23,6 +23,15 @@ const (
 // LargeScriptBytes controls only replay of successful file mutations.
 const LargeScriptBytes = 8 << 10
 
+// FileMutation identifies the operations that publish one prepared file.
+func FileMutation(name string) bool {
+	switch name {
+	case "write_file", "edit_file", "append_file", "patch_file":
+		return true
+	}
+	return false
+}
+
 type Call struct {
 	// ExecutionID is assigned by the runtime, separately from the provider's ID.
 	ExecutionID string `json:"execution_id,omitempty"`

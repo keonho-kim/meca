@@ -50,7 +50,7 @@ func (f Formatter) fileOutput(event runrecord.Event, body []byte) toolOutput {
 	if !*result.Changed {
 		return toolOutput{text: indentTool(f.Language.Text("No changes"))}
 	}
-	label := map[string]string{"write_file": "File saved", "edit_file": "Edited"}[event.Call.Name]
+	label := map[string]string{"write_file": "File saved", "edit_file": "Edited", "append_file": "Edited", "patch_file": "Edited"}[event.Call.Name]
 	if event.Operation != nil {
 		for _, change := range event.Operation.Changes {
 			if change.BeforeDigest != "" && change.BeforeDigest == change.AfterDigest {

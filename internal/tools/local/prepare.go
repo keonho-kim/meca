@@ -57,7 +57,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 	// a pending job must not block the dispatcher before it has a command ID.
 	if spec.Effect == policy.Change {
 		acquire := workspacegate.Acquire
-		if executor.scoped && (spec.Name == "write_file" || spec.Name == "edit_file" || spec.Name == "create_directory") {
+		if executor.scoped && (toolapi.FileMutation(spec.Name) || spec.Name == "create_directory") {
 			if executor.ActiveCommand() != "" {
 				return nil, faults.Errorf(diagcatalog.LocalCommandsAreStillRunningWaitCommandOr)
 			}
@@ -143,7 +143,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		op.preparation.Target = op.source.absolute
 		op.preparation.Paths = []string{op.source.absolute}
 		return op, nil
-	case "write_file", "edit_file":
+	case "write_file", "edit_file", "append_file", "patch_file":
 		op := &fileOperation{}
 		initialize(&op.operation)
 		op.source, err = executor.resolve(scope, input.Path)

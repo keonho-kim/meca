@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"syscall"
 	"unicode/utf8"
 
@@ -28,11 +29,12 @@ type inspection struct {
 	resolved string
 }
 
-// Reuse only complete masked files. The executor drops this slot at request end.
+// Reuse only a complete masked selection, bound to one version and range. The executor drops this slot at request end.
 type recentFile struct {
-	revision string
-	mask     int
-	page     filePage
+	revision    string
+	first, last int
+	mask        int
+	page        filePage
 }
 
 type filePage struct {
@@ -111,7 +113,7 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 			page.Status = "changed"
 			return page, nil
 		}
-		e.observed.remember(target, "", "")
+		e.observed.remember(target, "", "", "")
 		page.Status = "missing"
 		return page, nil
 	}
@@ -134,11 +136,11 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 		page.Status = "changed"
 		return page, nil
 	}
-	whole := e.redactionVersion != nil && in.StartLine == 0 && in.EndLine == 0 && in.Cursor == "" && size <= int64(limit)
+	reuse := e.redactionVersion != nil && in.Cursor == "" && (size <= int64(limit) || in.EndLine > 0)
 	mask := 0
-	if whole {
+	if reuse {
 		mask = e.redactionVersion()
-		if entry := e.lastRead.Load(); entry != nil && entry.revision == revision && entry.mask == mask {
+		if entry := e.lastRead.Load(); entry != nil && entry.revision == revision && entry.mask == mask && entry.first == in.StartLine && entry.last == in.EndLine {
 			same, err := op.confirm(path, target, info, revision)
 			if err != nil {
 				return page, err
@@ -149,7 +151,7 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 			}
 			page = entry.page
 			page.Path = e.redact(path)
-			e.observed.remember(target, revision, "")
+			e.observed.remember(target, revision, "", "")
 			return page, nil
 		}
 	}
@@ -237,10 +239,13 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 		page.Content = e.redact(text[lo:hi])
 	}
 	if err == nil {
-		if whole && mask == e.redactionVersion() {
-			e.lastRead.Store(&recentFile{revision, mask, page})
+		if reuse && !more && mask == e.redactionVersion() {
+			if len(page.Content)*2 < len(data) {
+				page.Content = strings.Clone(page.Content)
+			}
+			e.lastRead.Store(&recentFile{revision: revision, first: in.StartLine, last: in.EndLine, mask: mask, page: page})
 		}
-		e.observed.remember(target, revision, "")
+		e.observed.remember(target, revision, "", "")
 	}
 	return page, err
 }

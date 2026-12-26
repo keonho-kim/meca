@@ -44,7 +44,7 @@ func resultType(name string) string {
 		return "ToolResult<Record<string,{command:string;state:string;kept?:boolean;exitCode?:number}>>"
 	case "view_image":
 		return "never"
-	case "create_directory", "write_file", "edit_file":
+	case "create_directory", "write_file", "edit_file", "append_file", "patch_file":
 		return "ToolResult<{path:string;changed:boolean}>"
 	case toolapi.BrowserAction:
 		return "ToolResult<{url?:string;text?:string;reused?:boolean;untrusted?:boolean}>"

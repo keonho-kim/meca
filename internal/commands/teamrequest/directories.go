@@ -77,10 +77,10 @@ func (c *coordinator) directoryBusy(path string) bool {
 
 func scopedTool(name string) bool {
 	switch name {
-	case "read_file", "list_directory", "view_image", "web_fetch", "write_file", "edit_file", "create_directory":
+	case "read_file", "list_directory", "view_image", "web_fetch", "create_directory":
 		return true
 	}
-	return false
+	return tool.FileMutation(name)
 }
 
 // The parent owns common files. Never infer a command's write set from shell text.
@@ -97,8 +97,7 @@ func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) err
 		}
 		return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
 	}
-	switch call.Name {
-	case "write_file", "edit_file", "create_directory":
+	if tool.FileMutation(call.Name) || call.Name == "create_directory" {
 		if len(prepared.Paths) == 0 {
 			return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
 		}

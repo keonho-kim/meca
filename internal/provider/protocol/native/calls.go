@@ -19,9 +19,9 @@ import (
 type Calls struct{ values map[int]*Draft }
 
 type Draft struct {
-	ID, Name  string
-	Freeform  bool
-	Arguments strings.Builder
+	ID, Name            string
+	Freeform, Confirmed bool
+	Arguments           strings.Builder
 }
 
 // Bytes observes retained identity and argument growth without rescanning the
@@ -116,6 +116,9 @@ func (d *Draft) Append(text string) error {
 	if d.Arguments.Len()+len(text) > toolapi.MaxArgumentsBytes {
 		return &modelapi.ToolCallError{Detail: diagcatalog.Text(diagcatalog.NativeToolArgumentsExceedSizeLimit)}
 	}
+	// Reserve once per incoming fragment. Builder grows geometrically and
+	// transfers the completed string without another payload copy.
+	d.Arguments.Grow(len(text))
 	d.Arguments.WriteString(text)
 	return nil
 }
@@ -154,6 +157,18 @@ func (s *Calls) Complete() ([]toolapi.Call, error) {
 		calls = append(calls, call)
 	}
 	return calls, nil
+}
+
+// UnfinishedCode deliberately excludes JSON fragments and unconfirmed streams.
+func (s *Calls) UnfinishedCode() string {
+	if len(s.values) == 1 {
+		for _, d := range s.values {
+			if d.Freeform && d.Confirmed && d.Name == "codemode" {
+				return d.Arguments.String()
+			}
+		}
+	}
+	return ""
 }
 
 func (s *Calls) Count() int              { return len(s.values) }

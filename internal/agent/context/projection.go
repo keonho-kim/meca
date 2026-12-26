@@ -21,7 +21,7 @@ type projectedMessage struct {
 	source, message modelapi.Message
 	paired          bool
 	bytes           int
-	retired         string
+	retired, reason string
 	classified      bool
 }
 
@@ -29,16 +29,21 @@ type projectedMessage struct {
 // history. This cache retains references, not another copy of large bodies.
 type Projection struct {
 	entries           []projectedMessage
-	skills            []summarySnapshot
+	skills            []guideSnapshot
 	version           int
 	model             string
 	system            instructionSnapshot
 	memory            summarySnapshot
 	work              summarySnapshot
 	workThrough       int
+	updates           []workStep
+	updateBytes       int
 	UnchangedMessages int
 	catalog           summarySnapshot
 }
+
+// WorkBytes accounts for prior Team snapshots still contributing to a request.
+func (p *Projection) WorkBytes() int { return p.updateBytes }
 
 // ForgetMessage releases a retired tool page while keeping the unaffected prefix reusable.
 func (p *Projection) ForgetMessage(index int) {
@@ -124,7 +129,7 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 	if len(previous) > len(p.entries) {
 		clear(previous[len(p.entries):])
 	}
-	total -= p.retireEvidence(messages[len(messages)-len(input.Messages):], input.Redact)
+	total -= p.retireEvidence(messages[len(messages)-len(input.Messages):], input.Redact, input.PreservePrefix && total < input.MaxBytes)
 	return messages, total, nil
 }
 

@@ -15,7 +15,7 @@ import (
 )
 
 func (s *execution) contextBaseBytes() int64 {
-	return int64(len(s.context.system) + len(s.context.skillCatalog) + len(s.context.memoryContext) + len(s.checkpoint.Objective) + s.context.guidance.bytes)
+	return int64(s.context.projection.WorkBytes() + len(s.context.system) + len(s.context.skillCatalog) + len(s.context.memoryContext) + len(s.checkpoint.Objective) + s.context.guidance.bytes)
 }
 
 func contextMessageBytes(messages []modelapi.Message) int64 {
@@ -125,7 +125,8 @@ func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
 // Rebuild at most once per pressure event. A rejected request may originate
 // either in the provider or in local tokenization.
 func (s *execution) shedOptionalContext() bool {
-	changed := s.context.skillCatalog != ""
+	changed := s.context.skillCatalog != "" || s.context.projection.WorkBytes() > 0
+	s.context.projection.ReleaseObservations()
 	s.context.skillCatalog = ""
 	return s.dropDuplicateObservations() || changed
 }

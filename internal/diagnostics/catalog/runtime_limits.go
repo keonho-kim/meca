@@ -5,6 +5,8 @@
 package catalog
 
 const (
+	PatchFormat               Message = "Use ordered non-overlapping @@ hunks. Prefix each line with space, - or +. Include at least one original nonempty line per hunk."
+	PatchAnchor               Message = "Each hunk must match one exact original line range. Check the current file and include enough unchanged context."
 	PromptContractMismatch    Message = "The custom system prompt references a tool or action outside the current declaration. Review the active profile in ~/.meca/prompts. Your edits are preserved."
 	CommandKeepUnavailable    Message = "Only an active running command can be kept in an open session. Inspect its current status."
 	CommandReview             Message = "Commands still owned by this request: %s. Choose how to settle each before answering. Another unresolved final reply stops request-owned work. %s"

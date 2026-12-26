@@ -170,7 +170,7 @@ func (e *Executor) planBatch(ctx context.Context, scope policy.Scope, calls []to
 		}
 		retained += cost
 		largestTemporary = max(largestTemporary, temporary)
-		prepareFiles = prepareFiles && (call.Name == "write_file" || call.Name == "edit_file")
+		prepareFiles = prepareFiles && (toolapi.FileMutation(call.Name))
 		prior = append(prior, current...)
 	}
 	return plan(end, nil)

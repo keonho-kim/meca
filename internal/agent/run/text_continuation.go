@@ -1,4 +1,4 @@
-// Purpose: Prepare one measured text-only continuation of a truncated answer.
+// Purpose: Admit a bounded continuation for truncated prose or confirmed raw code.
 // Pattern: Decision-owned bounded recovery.
 // Usage: drive admits it after a provider token limit; askResponse joins only validated text.
 // Related: internal/agent/run/decision_request.go, internal/agent/run/generate.go.
@@ -14,6 +14,7 @@ import (
 )
 
 type textContinuation struct {
+	anchor   string
 	text     string
 	revision uint64
 	cause    error
@@ -24,9 +25,13 @@ func (c *textContinuation) prepare(s *execution, r *modelapi.Request) error {
 		return c.cause
 	}
 	// Borrow the already masked draft. Message roles keep model output separate from the instruction.
-	r.Tools = nil
-	r.Messages = append(r.Messages, modelapi.Message{Role: "assistant", Content: c.text},
-		modelapi.Message{Role: "user", Content: "Continue the unfinished answer with only the missing text. Preserve whitespace at the boundary."})
+	instruction := "Continue the unfinished answer with only the missing text. Preserve whitespace at the boundary."
+	if c.anchor == "" {
+		r.Tools = nil
+	} else {
+		instruction = "The preceding TypeScript draft hit the output limit. Nothing ran. Send one codemode call starting with this exact overlap, then finish the script. MECA verifies the overlap before compiling the full script.\n" + c.anchor
+	}
+	r.Messages = append(r.Messages, modelapi.Message{Role: "assistant", Content: c.text}, modelapi.Message{Role: "user", Content: instruction})
 	size := modelapi.TextBytes(*r)
 	if size > int64(s.limits.MaxContextBytes) {
 		return c.cause
@@ -35,6 +40,9 @@ func (c *textContinuation) prepare(s *execution, r *modelapi.Request) error {
 }
 
 func (c *textContinuation) fits(b modelapi.InputBudget, revision uint64) bool {
+	if c.anchor != "" && b.InputTokens == 0 {
+		return revision == c.revision && b.Window > 0 && b.OutputTokens > 0 && len(c.text)+len(c.anchor) <= b.Window-b.OutputTokens
+	}
 	return revision == c.revision && b.InputTokens > 0 && b.OutputTokens > 0 && b.InputTokens <= b.Window-b.OutputTokens
 }
 

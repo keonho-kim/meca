@@ -81,6 +81,9 @@ func (s *Decoder) finish(response response, kind string, state *native.State, em
 				limit.TokenLimit = false
 				return state.EmitFailedUsage(errors.Join(limit, err), emit)
 			}
+			if state.Calls.Count() == 1 && len(response.Output) > 0 {
+				limit.UnfinishedCode = state.Calls.UnfinishedCode()
+			}
 			if err := s.EmitPartial(state.Streaming, emit); err != nil {
 				return err
 			}
@@ -173,8 +176,17 @@ func (s *Decoder) finishItem(index int, wire []byte, state *native.State, partia
 		return false, s.text.observeItem(index, item)
 	case "function_call", "custom_tool_call":
 		if partial {
-			_, err := state.Calls.At(index)
-			return false, err
+			d, err := state.Calls.At(index)
+			if err != nil {
+				return false, err
+			}
+			if item.Type == "custom_tool_call" && item.Name == "codemode" && item.CallID != "" && item.Input != "" {
+				if err = s.call(state, index, item.functionItem, true); err != nil {
+					return false, err
+				}
+				d.Confirmed = true
+			}
+			return false, nil
 		}
 		return true, s.call(state, index, item.functionItem, true)
 	default:

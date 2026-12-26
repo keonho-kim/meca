@@ -35,7 +35,10 @@ type lease struct {
 	holds    int
 	paths    []string
 }
-type waiter struct{ owner *lease }
+type waiter struct {
+	owner *lease
+	actor *admission.Actor
+}
 
 func Bind(ctx context.Context, gate *Gate) (context.Context, func()) {
 	return BindPaths(ctx, gate, nil)
@@ -80,7 +83,7 @@ func Acquire(ctx context.Context) (func(), error) {
 		g.next++
 		l.id = g.next
 	}
-	ticket := &waiter{owner: l}
+	ticket := &waiter{owner: l, actor: admission.Current(ctx)}
 	queued := false
 	var waiting time.Time
 	remove := func() {
@@ -102,7 +105,7 @@ func Acquire(ctx context.Context) (func(), error) {
 			remove()
 			return nil, context.Canceled
 		}
-		blocker := g.blocker(l, ticket)
+		blocker, prior := g.blocker(l, ticket)
 		if blocker == nil {
 			if queued {
 				diagnostics.Phase(ctx, "workspace_wait", waiting)
@@ -161,6 +164,9 @@ func Acquire(ctx context.Context) (func(), error) {
 		changed := g.changed
 		var waits []*admission.Wait
 		yield := make(chan struct{}, 1)
+		if prior != nil {
+			waits = append(waits, admission.WorkspaceWait(ctx, prior, yield))
+		}
 		for actor := range blocker.actors {
 			waits = append(waits, admission.WorkspaceWait(ctx, actor, yield))
 		}
@@ -184,16 +190,16 @@ func Acquire(ctx context.Context) (func(), error) {
 	}
 }
 
-func (g *Gate) blocker(owner *lease, ticket *waiter) *lease {
+func (g *Gate) blocker(owner *lease, ticket *waiter) (*lease, *admission.Actor) {
 	if _, held := g.owners[owner]; held {
-		return nil
+		return nil, nil
 	}
 	for active := range g.owners {
 		if overlaps(owner.paths, active.paths) {
 			for command := range active.commands {
 				command.Signal()
 			}
-			return active
+			return active, nil
 		}
 	}
 	for _, waiting := range g.waiting {
@@ -201,10 +207,10 @@ func (g *Gate) blocker(owner *lease, ticket *waiter) *lease {
 			break
 		}
 		if overlaps(owner.paths, waiting.owner.paths) {
-			return waiting.owner
+			return waiting.owner, waiting.actor
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 func overlaps(first, second []string) bool {

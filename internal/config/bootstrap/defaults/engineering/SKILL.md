@@ -16,3 +16,7 @@ Choose a reference for the current decision. Follow another link if new evidence
 - Explain — [documentation](references/documentation.md)
 
 Keep one observable check per risk. Use a unit test for isolated logic, an integration test for a boundary and a browser journey only for behavior that needs it. Reuse a peer’s result when its inputs still match. Recheck the affected path after a relevant change.
+
+## File changes
+
+Group code by responsibility. Keep a single file when the task requires it. Generate repeated sections from local data. Use a focused read, then one exact edit or several ordered line hunks in one patch. For a long document, append complete sections at natural boundaries. Check the actual tail on resumption, including whitespace. Never repeat a committed section just because its acknowledgement was interrupted.

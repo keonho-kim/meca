@@ -28,6 +28,7 @@ function createMeasurementFormatters(locale: string) {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const decimals = new Intl.NumberFormat(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -68,8 +69,16 @@ function createMeasurementFormatters(locale: string) {
     const reasoning = BigInt(u.reasoning ?? 0);
     const plain = BigInt(u.input ?? 0) - BigInt(u.cacheRead ?? 0) - BigInt(u.cacheWrite ?? 0);
     const parts = [];
-    if (u.input)
-      parts.push(`${t('usagePlain')} ${u.measuredInput === u.input ? counts.format(plain) : '—'}`);
+    if (u.input && u.input !== '0') {
+      const complete = u.measuredInput === u.input && plain >= 0n;
+      const hit = complete ? percent.format(Number(u.cacheRead ?? 0) / Number(u.input)) : '—';
+      parts.push(`${t('usagePlain')} ${complete ? counts.format(plain) : '—'}`);
+      parts.push(`${t('cacheHitRate')} ${hit}`);
+      if (complete)
+        parts.push(
+          `${t('usageCache')} ↓ ${displayCount(u.cacheRead ?? '0')} ↑ ${displayCount(u.cacheWrite ?? '0')}`
+        );
+    }
     if (measured > 0n)
       parts.push(
         `${t('usageReasoning')} ${counts.format(reasoning)} · ${t('usageOther')} ${counts.format(measured - reasoning)}`

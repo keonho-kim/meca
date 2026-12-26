@@ -22,8 +22,8 @@ type Catalog struct {
 const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
-const executionContract = `Write one async TypeScript body using only declared APIs. No imports or direct filesystem or network access.
-Destructure each tool or catalog result into {status, value}. Read fields on value. Return only needed results. Combine independent calls with Promise.all. A write supersedes its earlier read.
+const executionContract = `Write one async TypeScript body. Use declared APIs only. No imports or direct I/O.
+Destructure results as const {status, value} = await tools.history({action:"list"}). Compute locally, return only findings. Group independent calls with Promise.all.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -49,8 +49,8 @@ Omit afterReport for independent work.
 `)
 		}
 	} else {
-		description.WriteString(`TS7 checks the whole script before effects. workerd runs ES2022 with Intl and text codecs. No wrappers or type suppression.
-One path per file call. Destructure Promise.all by position with aliases like [{value: files}, {value: file}]. Use files.entries and file.text. For full scans keep the page, destructure from it, then iterate the page with for await. Check effects before retrying.
+		description.WriteString(`TS7 checks before execution. ES2022 with Intl and text codecs. No wrappers or type suppression.
+One path per call. Use [{value: files}, {value: file}] for list/read in Promise.all. For full scans use for await on the page. Check effects before retrying.
 Discover via catalog.search(query) and catalog.describe(path). Your name is agent.name. ` + historyHelp + "\n")
 	}
 	description.WriteString(pageTypes)
@@ -79,7 +79,20 @@ Discover via catalog.search(query) and catalog.describe(path). Your name is agen
 
 func writeEntry(description catalogWriter, tool toolapi.Definition, f binding, detailed bool) {
 	if f.positional > 0 {
-		writeFunctionHelp(description, f, tool.Parameters)
+		if detailed {
+			description.WriteString("/** " + resultBinding + Reference(f.name) + "(")
+			for i, param := range tool.Parameters[:min(f.positional, len(tool.Parameters))] {
+				if !param.Required {
+					break
+				}
+				if i > 0 {
+					description.WriteString(", ")
+				}
+				description.WriteString(publicKey(param.Name))
+			}
+			description.WriteString(") */\n")
+		}
+		writeFunctionHelp(description, f)
 	} else {
 		writeToolDocumentation(description, tool, detailed)
 	}

@@ -21,7 +21,7 @@ func (e *Executor) checkFileCommand() error {
 	return nil
 }
 
-func autoFile(name string) bool { return name == "write_file" || name == "edit_file" }
+func autoFile(name string) bool { return toolapi.FileMutation(name) }
 
 func (e *Executor) reserve(ctx context.Context, call toolapi.Call) (*workspace.Lease, []string, error) {
 	if err := ctx.Err(); err != nil {

@@ -20,6 +20,8 @@
   "Command ID": {"other": "コマンド ID"},
   "Wait seconds": {"other": "最大待機秒数"},
   "write_file": {"other": "ファイルを保存"},
+  "append_file": {"other": "テキストを追記"},
+  "patch_file": {"other": "パッチを適用"},
   "edit_file": {"other": "ファイルを編集"},
   "create_directory": {"other": "フォルダーを作成"},
   "Running": {"other": "実行中"},

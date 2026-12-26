@@ -33,7 +33,7 @@ func (op *fileOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 		if err := op.validatePublication(ctx); err != nil {
 			return toolapi.Result{}, err
 		}
-		op.executor.observed.remember(op.source, "", versionValue(op.original))
+		op.executor.observed.remember(op.source, "", versionValue(op.original), op.executionID)
 		result, err := resultfmt.Encode(struct {
 			Path    string `json:"path"`
 			Changed bool   `json:"changed"`

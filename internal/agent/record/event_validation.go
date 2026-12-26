@@ -12,6 +12,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -79,9 +80,7 @@ func (event Event) Check() error {
 		if event.Kind != "tool_succeeded" || event.Call == nil || len(event.ChangePreview) > MaxChangePreviewBytes || !utf8.ValidString(event.ChangePreview) {
 			return faults.Errorf(diagcatalog.RecordInvalidAppliedChangePreview)
 		}
-		switch event.Call.Name {
-		case "write_file", "edit_file":
-		default:
+		if !toolapi.FileMutation(event.Call.Name) {
 			return faults.Errorf(diagcatalog.RecordUnexpectedChangePreviewTool)
 		}
 	}

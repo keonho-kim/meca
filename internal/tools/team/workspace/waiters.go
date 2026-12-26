@@ -14,6 +14,7 @@ import (
 )
 
 type waiter struct {
+	actor   *admission.Actor
 	keys    []target
 	command bool
 	changed chan struct{}
@@ -114,11 +115,19 @@ func (w *Access) reserve(ctx context.Context, paths []string, command bool, obso
 		}
 		fresh := pending == nil
 		if fresh {
-			pending = &waiter{keys: slices.Clone(keys), command: command, changed: make(chan struct{}, 1)}
+			pending = &waiter{actor: admission.Current(ctx), keys: slices.Clone(keys), command: command, changed: make(chan struct{}, 1)}
 			w.waiters = append(w.waiters, pending)
 		}
 		yield := make(chan struct{}, 1)
 		var edges []*admission.Wait
+		for _, prior := range w.waiters {
+			if prior == pending {
+				break
+			}
+			if conflicts(prior.keys, keys) {
+				edges = append(edges, admission.WorkspaceWait(ctx, prior.actor, yield))
+			}
+		}
 		for lease, held := range w.writes {
 			if conflicts(held, keys) || (!command && !lease.command && w.files >= 16) {
 				edges = append(edges, admission.WorkspaceWait(ctx, lease.actor, yield))

@@ -20,6 +20,8 @@
   "Command ID": {"other": "Command ID"},
   "Wait seconds": {"other": "Wait seconds"},
   "write_file": {"other": "Write file"},
+  "append_file": {"other": "Append text"},
+  "patch_file": {"other": "Apply patch"},
   "edit_file": {"other": "Edit file"},
   "create_directory": {"other": "Create directories"},
   "Running": {"other": "Running"},

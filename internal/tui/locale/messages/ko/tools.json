@@ -20,6 +20,8 @@
   "Command ID": {"other": "명령 ID"},
   "Wait seconds": {"other": "최대 대기 초"},
   "write_file": {"other": "파일 저장"},
+  "append_file": {"other": "내용 추가"},
+  "patch_file": {"other": "패치 적용"},
   "edit_file": {"other": "파일 수정"},
   "create_directory": {"other": "폴더 생성"},
   "Running": {"other": "실행 중"},

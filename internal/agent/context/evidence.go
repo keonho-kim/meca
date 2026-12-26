@@ -11,7 +11,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/model"
 )
 
-func (p *Projection) retireEvidence(messages []model.Message, redact func(string) string) int {
+func (p *Projection) retireEvidence(messages []model.Message, redact func(string) string, stable bool) int {
 	var writes, passed map[string]bool
 	archived, answered, changed := false, false, false
 	saved := 0
@@ -22,6 +22,9 @@ func (p *Projection) retireEvidence(messages []model.Message, redact func(string
 		}
 		if answered && m.Role == "assistant" && len(m.Calls) == 0 && !p.entries[i].source.Incomplete && !p.entries[i].source.PreserveObservations {
 			archived = true
+		}
+		if stable && !archived {
+			continue
 		}
 		if m.Role != "tool" || m.ToolName != "codemode" || !p.entries[i].paired || len(m.Images) > 0 {
 			continue
@@ -65,23 +68,30 @@ func (p *Projection) retireEvidence(messages []model.Message, redact func(string
 				}
 			}
 		}
+		// Keep a cacheable active turn intact. Later writes already carry
+		// the changed paths. Retire old results together at the next task boundary.
 		if reason != "" && len(e.Sources) > 0 {
-			var exits []int
-			for _, check := range e.Checks {
-				exits = append(exits, check.Exit)
+			entry := &p.entries[i]
+			if entry.reason != reason {
+				var exits []int
+				for _, check := range e.Checks {
+					exits = append(exits, check.Exit)
+				}
+				receipt, _ := json.Marshal(struct {
+					Status string   `json:"evidence"`
+					Refs   []string `json:"saved_outputs"`
+					Checks []int    `json:"exit_codes,omitempty"`
+					Files  []string `json:"written_files,omitempty"`
+				}{reason, e.Sources, exits, e.Writes})
+				entry.reason = reason
+				entry.retired = redact(string(receipt))
 			}
-			receipt, _ := json.Marshal(struct {
-				Status string   `json:"evidence"`
-				Refs   []string `json:"saved_outputs"`
-				Checks []int    `json:"exit_codes,omitempty"`
-				Files  []string `json:"written_files,omitempty"`
-			}{reason, e.Sources, exits, e.Writes})
-			original := len(m.Content)
-			m.Content = redact(string(receipt))
-			saved += original - len(m.Content)
+			saved += len(m.Content) - len(entry.retired)
+			m.Content = entry.retired
 		} else if archived && len(m.Content) > 1024 {
 			item := &p.entries[i]
-			if !item.classified {
+			if item.reason != "" || !item.classified {
+				item.reason = ""
 				item.classified = true
 				item.retired = archivedReceipt(m.Content)
 			}
@@ -98,7 +108,15 @@ func (p *Projection) retireEvidence(messages []model.Message, redact func(string
 // that its inputs are recoverable. Never infer success from arbitrary text.
 func archivedReceipt(body string) string {
 	var v struct {
-		Refs    []string        `json:"saved_outputs"`
+		Refs     []string `json:"saved_outputs"`
+		Fallback struct {
+			Outputs []struct {
+				Saved string `json:"saved_output"`
+				Tool  string `json:"tool"`
+			} `json:"outputs"`
+			Truncated bool `json:"truncated"`
+		} `json:"fallback"`
+		Console json.RawMessage `json:"console"`
 		Files   []string        `json:"written_files"`
 		Result  json.RawMessage `json:"result"`
 		Status  string          `json:"status"`
@@ -106,7 +124,21 @@ func archivedReceipt(body string) string {
 		Failure json.RawMessage `json:"last_tool_failure"`
 		Events  json.RawMessage `json:"observations"`
 	}
-	if json.Unmarshal([]byte(body), &v) != nil || len(v.Refs) == 0 || len(v.Result) == 0 || v.Error != "" || v.Status != "" || len(v.Failure)+len(v.Events) > 0 {
+	if json.Unmarshal([]byte(body), &v) != nil || v.Error != "" || v.Status != "" || len(v.Failure)+len(v.Events) > 0 {
+		return ""
+	}
+	if len(v.Console) > 0 || v.Fallback.Truncated {
+		return ""
+	}
+	if len(v.Result) == 0 && len(v.Refs) == 0 {
+		for _, o := range v.Fallback.Outputs {
+			if o.Saved == "" || o.Tool != "read" {
+				return ""
+			}
+			v.Refs = append(v.Refs, o.Saved)
+		}
+	}
+	if len(v.Refs) == 0 {
 		return ""
 	}
 	for _, ref := range v.Refs {
@@ -117,7 +149,7 @@ func archivedReceipt(body string) string {
 	small, _ := json.Marshal(struct {
 		Refs    []string `json:"saved_outputs"`
 		Files   []string `json:"written_files,omitempty"`
-		Preview string   `json:"earlier_result_excerpt"`
+		Preview string   `json:"earlier_result_excerpt,omitempty"`
 	}{v.Refs, v.Files, excerptJSON(v.Result)})
 	if len(small) >= len(body) {
 		return ""

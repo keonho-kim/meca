@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	cacheThreshold = 64 * 1024
+	cacheThreshold = 16 * 1024
 	cacheCapacity  = 16 * 1024 * 1024
 )
 

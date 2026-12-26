@@ -251,3 +251,65 @@ func TestShellReadDirectorySearchAndMove(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestIncrementalFilePublication(t *testing.T) {
+	e, root := testExecutor(t)
+	p := filepath.Join(root, "notes")
+	if err := os.WriteFile(p, []byte("A\r\nB\r\nC\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var execution string
+	prepare := func(name, field, value string) (toolapi.Execution, error) {
+		args, _ := json.Marshal(map[string]string{"path": "notes", field: value})
+		c := call(name, string(args))
+		c.ExecutionID = execution
+		op, err := e.Prepare(t.Context(), policy.System, c)
+		if err == nil {
+			t.Cleanup(func() { toolapi.Release(op) })
+		}
+		return op, err
+	}
+	if _, err := prepare("patch_file", "diff", "@@\n-A\n+a\n@@\n-missing\n+x"); err == nil {
+		t.Fatal("accepted partial patch")
+	}
+	op, err := prepare("patch_file", "diff", "@@\n-A\n+a\n@@\n-C\n+c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = op.Execute(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, execution = range []string{"first", "second"} {
+		op, err = prepare("append_file", "content", "D\r\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = op.Execute(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = op.Execute(t.Context()); err == nil {
+			t.Fatal("replayed effect")
+		}
+	}
+	if _, err = prepare("append_file", "content", "D\r\n"); err == nil {
+		t.Fatal("accepted duplicate execution after publication")
+	}
+	execution = "third"
+	got, err := os.ReadFile(p)
+	if err != nil || string(got) != "a\r\nB\r\nc\r\nD\r\nD\r\n" {
+		t.Fatal(string(got), err)
+	}
+	if _, err = prepare("patch_file", "diff", "@@\n-D\n+d"); err == nil {
+		t.Fatal("ambiguous hunk")
+	}
+	op, err = prepare("append_file", "content", "E")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(p, []byte("external"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = op.Execute(t.Context()); err == nil {
+		t.Fatal("lost external edit")
+	}
+}

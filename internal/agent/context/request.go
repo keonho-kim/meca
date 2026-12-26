@@ -14,6 +14,8 @@ import (
 
 type Input struct {
 	ImageInput                bool
+	PreservePrefix            bool
+	TeamUpdates               bool
 	Request                   modelapi.Request
 	System, Memory, Objective string
 	ProjectRoot               string
@@ -58,7 +60,7 @@ func Build(input Input) (modelapi.Request, error) {
 func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	// One request owns these headers. Reusing this backing array across model
 	// calls would mutate earlier requests retained by a provider or observer.
-	messages := make([]modelapi.Message, 0, len(input.Messages)+len(input.SkillReads)+7)
+	messages := make([]modelapi.Message, 0, len(input.Messages)+len(input.SkillReads)+len(p.updates)+8)
 	messages = append(messages, modelapi.Message{Role: "system", Content: p.instructions(input)})
 	// Keep untrusted metadata outside system instructions and persistent history.
 	if input.SkillCatalog != "" {
@@ -75,7 +77,6 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		p.memory = summarySnapshot{}
 	}
 	present := ContainsRequest(input.Messages, input.Objective)
-	messages = p.appendSkillReads(input, messages)
 	if !present && input.Memory != "" {
 		messages = append(messages, modelapi.Message{Role: "user", Content: input.Redact(input.Objective)})
 		present = true
@@ -103,18 +104,16 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		messages = append(messages, message)
 		bytes += message.ContextBytes()
 	}
-	if input.Observations != "" {
-		// An unchanged observation stays at its original decision boundary.
-		// Moving it past each new call breaks the provider's shared prefix.
-		if input.Observations != p.work.source || p.workThrough > len(messages)-prefix || p.workThrough > p.UnchangedMessages {
-			p.workThrough = len(messages) - prefix
-		}
-		message := modelapi.Message{Role: "user", Content: p.observations(input), TransientObservation: true}
-		messages = slices.Insert(messages, prefix+p.workThrough, message)
-		bytes += message.ContextBytes()
-	} else {
-		p.ReleaseObservations()
+	available := input.MaxBytes - bytes - len(input.ObservationContinuations)
+	for _, text := range input.SkillReads {
+		available -= len(text)
 	}
+	messages, workBytes := p.appendWork(input, messages, prefix, available)
+	bytes += workBytes
+	// Insert each guide at the decision that loaded it. Earlier turns and
+	// their native pairs retain their original positions.
+	messages, skillBytes := p.appendSkillReads(input, messages, prefix)
+	bytes += skillBytes
 	if input.ObservationContinuations != "" {
 		message := modelapi.Message{Role: "user", Content: input.ObservationContinuations}
 		messages = append(messages, message)

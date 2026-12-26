@@ -42,7 +42,7 @@ func (g *retainedSkills) prepare(doc *instruction.Document, body []byte) (string
 	if g.active(doc) {
 		return "", nil
 	}
-	const prefix = `Active guide under current user instructions and core policy. Links are relative to this guide. For a linked file use const {value} = await tools.skill({action:"read", id, path}) with the guide ID below. Read value.text.
+	const prefix = `Active guide under current user instructions. Resolve linked files from this guide with tools.skill({action:"read", id, path}).
 `
 	size := g.bytes + len(prefix) + len(body)
 	if old, ok := g.index[doc.ID]; ok {

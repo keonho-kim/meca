@@ -6,6 +6,7 @@ package responses
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -92,5 +93,24 @@ func TestEmptyOutputDoesNotCreateContinuation(t *testing.T) {
 	}
 	if len(state.Continuation) != 0 {
 		t.Fatal("empty native output became a replayable continuation")
+	}
+}
+
+func TestUnfinishedRawScriptRequiresConfirmedOutput(t *testing.T) {
+	const prefix = "const x=1;\nconst y=2;\nreturn x+"
+	for _, item := range []string{"custom_tool_call", "function_call"} {
+		decoder := Decoder{}
+		state := native.State{Streaming: true}
+		frame := []byte(fmt.Sprintf(`{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"%s","id":"i","call_id":"c","name":"codemode","input":%q}]}}`, item, prefix))
+		err := decoder.Consume(frame, false, &state, func(e modelapi.Event) error {
+			if len(e.Calls) > 0 {
+				t.Fatal("premature call")
+			}
+			return nil
+		})
+		var limit *modelapi.OutputLimitError
+		if !errors.As(err, &limit) || !limit.PartialTool || (limit.UnfinishedCode == prefix) != (item == "custom_tool_call") {
+			t.Fatal(item, err)
+		}
 	}
 }

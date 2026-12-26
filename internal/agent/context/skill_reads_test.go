@@ -5,6 +5,7 @@
 package context
 
 import (
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"strings"
 	"testing"
 )
@@ -37,5 +38,31 @@ func TestSkillCatalogYieldsToRequiredContext(t *testing.T) {
 	request, err := Build(Input{System: "Policy", Objective: "Task", SkillCatalog: "Available skills", MaxBytes: 10, Redact: func(s string) string { return s }})
 	if err != nil || len(request.Messages) != 2 || request.Messages[1].Content != "Task" {
 		t.Fatalf("optional catalog displaced the request: %+v %v", request.Messages, err)
+	}
+}
+
+func TestAdditionalGuideKeepsEarlierTurns(t *testing.T) {
+	var projection Projection
+	in := Input{System: "policy", Objective: "goal", Messages: []model.Message{{Role: "user", Content: "goal"}}, Projection: &projection, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, MaxBytes: 65536}
+	prior, err := Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, guide := range []string{"backend", "frontend"} {
+		in.Messages = append(in.Messages, model.Message{Role: "assistant", Content: "next step"})
+		in.SkillReads = append(in.SkillReads, guide)
+		current, err := Build(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(current.Messages) != len(prior.Messages)+2 || current.Messages[len(current.Messages)-1].Content != guide {
+			t.Fatal(current.Messages)
+		}
+		for i, m := range prior.Messages {
+			if current.Messages[i].Content != m.Content {
+				t.Fatal("moved earlier context")
+			}
+		}
+		prior = current
 	}
 }

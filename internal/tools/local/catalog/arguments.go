@@ -132,7 +132,7 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.WaitSeconds = &n
 		case "path":
 			input.Path = value.(string)
-		case "content":
+		case "content", "diff":
 			input.Content = value.(string)
 		case "old_text":
 			input.OldText = value.(string)

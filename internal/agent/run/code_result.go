@@ -61,7 +61,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 				state.delegated = true
 			}
 			for _, change := range outcome.Changes {
-				if change.Action == "write_file" || change.Action == "edit_file" {
+				if toolapi.FileMutation(change.Action) {
 					state.written = append(state.written, s.runner.Redact(change.Path))
 					state.fallback.supersede(change.Path)
 				}

@@ -18,10 +18,12 @@ type binding struct {
 }
 
 var workspace = map[string]binding{
-	"read_file":        {"read", "Missing files return status=\"missing\". Read value.text when status=\"ok\". Lines start at 1.", 1},
+	"read_file":        {"read", "Check status before using value.text. Prefer a focused range. Lines start at 1.", 1},
 	"list_directory":   {"list", "List one directory (default root). Use value.entries or iterate the result.", 1},
-	"write_file":       {"write", "Write complete UTF-8 text as supplied, creating missing parents.", 2},
-	"edit_file":        {"edit", "Replace one exact match from the read value.text. Empty newText deletes it.", 3},
+	"write_file":       {"write", "Write complete UTF-8 text. Creates parents.", 2},
+	"append_file":      {"append", "Add only the new text at EOF of an existing file. Include line breaks.", 2},
+	"patch_file":       {"patch", "Ordered unique line hunks: @@ alone then -old, +new or space-prefixed context. No line numbers.", 2},
+	"edit_file":        {"edit", "Replace one unique literal. Empty newText deletes it.", 3},
 	"create_directory": {"mkdir", "Create a directory and missing parents.", 1},
 	"execute_command":  {"shell", "Check value.exitCode, value.stdout and value.stderr. Use {service:true} for a temporary server without workspace writes, {background:true} for finite background work.", 1},
 }
@@ -82,22 +84,8 @@ func primary(d *tool.Definition) binding {
 	return binding{name: d.Name}
 }
 
-func writeFunctionHelp(out catalogWriter, f binding, params []tool.Parameter) {
-	out.WriteString("/** " + resultBinding)
-	out.WriteString(Reference(f.name))
-	out.WriteString("(")
-	for i, p := range params[:min(len(params), f.positional)] {
-		if !p.Required {
-			break
-		}
-		if i != 0 {
-			out.WriteString(", ")
-		}
-		out.WriteString(publicKey(p.Name))
-	}
-	out.WriteString(") — ")
-	out.WriteString(f.help)
-	out.WriteString(" */\n")
+func writeFunctionHelp(out catalogWriter, f binding) {
+	out.WriteString("/** " + f.help + " */\n")
 }
 
 // CallHint corrects bare names and internal host names without making them callable.

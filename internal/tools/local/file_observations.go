@@ -16,25 +16,31 @@ type fileObservations struct {
 }
 
 type fileObservation struct {
-	target   string
-	revision string
-	written  string
+	target    string
+	revision  string
+	written   string
+	execution string
 }
 
-func (o *fileObservations) remember(t target, revision, written string) {
+func (o *fileObservations) remember(t target, revision, written, execution string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.files == nil {
 		o.files = make(map[string]fileObservation)
 	}
-	entry := fileObservation{target: t.absolute, revision: revision, written: written}
+	// Keep the last publication identity across intervening reads. A new
+	// execution may intentionally append exactly the same content.
+	if execution == "" {
+		execution = o.files[t.absolute].execution
+	}
+	entry := fileObservation{target: t.absolute, revision: revision, written: written, execution: execution}
 	o.files[t.absolute] = entry
 	if t.requested != t.absolute {
 		o.files[t.requested] = entry
 	}
 }
 
-func (o *fileObservations) matches(t target, v version) bool {
+func (o *fileObservations) matches(t target, v version, execution string) bool {
 	o.mu.Lock()
 	path, seen := o.files[t.requested]
 	prior, known := o.files[t.absolute]
@@ -46,6 +52,9 @@ func (o *fileObservations) matches(t target, v version) bool {
 		return true
 	}
 	// The replacement digest is already calculated for the journal.
+	if execution != "" && prior.execution == execution {
+		return false
+	}
 	if prior.written != "" {
 		return v.exists && versionValue(v) == prior.written
 	}

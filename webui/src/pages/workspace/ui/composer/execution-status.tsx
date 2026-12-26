@@ -93,12 +93,8 @@ export function ExecutionStatus({
         )
       : []),
     ...(details ? usageDetails(totals, t) : []),
-    totals?.input && details
-      ? `Cache ↓ ${totals.measuredInput === totals.input ? (totals.cacheRead ?? '0') : '—'}`
-      : totals?.cacheRead
-        ? `Cache ↓ ${totals.cacheRead}`
-        : '',
-    totals?.cacheWrite ? `Cache ↑ ${totals.cacheWrite}` : '',
+    !details && totals?.cacheRead ? `${t('usageCache')} ↓ ${totals.cacheRead}` : '',
+    !details && totals?.cacheWrite ? `${t('usageCache')} ↑ ${totals.cacheWrite}` : '',
     speed || (average ? `${t('averageRate')} ${average}` : task ? '— tok/s' : ''),
     task && stats?.pendingUsage ? `${t('pendingUsage')} ${stats.pendingUsage}` : '',
     details && stats?.modelWaitMillis ? `${t('modelQueue')} ${stats.modelWaitMillis} ms` : '',

@@ -43,7 +43,9 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 		return faults.Errorf(diagcatalog.MecaNoninteractiveOutputRequired)
 	}
 	started := time.Now()
-	screen, err := tcell.NewScreen()
+	// Without terminal identification avoid waiting for unanswered probes.
+	// TCELL_NEGOTIATE=auto or disable is applied by tcell after these defaults.
+	screen, err := tcell.NewScreen(tcell.OptNegotiation(os.Getenv("TERM_PROGRAM") != "" || os.Getenv("COLORTERM") != ""))
 	if err != nil {
 		return err
 	}

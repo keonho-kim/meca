@@ -15,20 +15,20 @@ import (
 )
 
 type Controller struct {
-	Occupancy                        Occupancy
-	ProjectedInput                   int64
-	CachedInput                      int64
-	InputRate, CacheRate, OutputRate float64
-	ContextWindow                    int
-	Inference                        *inference.Settings
-	Repository                       Repository
-	Session, Model, Prompt           string
-	Settings                         Settings
-	Redact                           func(string) string
-	ActiveRequest                    string
-	pinnedText                       string
-	memory                           Memory
-	loaded                           bool
+	Occupancy                                   Occupancy
+	ProjectedInput                              int64
+	CachedInput                                 int64
+	InputRate, CacheRate, OutputRate, WriteRate float64
+	ContextWindow                               int
+	Inference                                   *inference.Settings
+	Repository                                  Repository
+	Session, Model, Prompt                      string
+	Settings                                    Settings
+	Redact                                      func(string) string
+	ActiveRequest                               string
+	pinnedText                                  string
+	memory                                      Memory
+	loaded                                      bool
 }
 
 type compactionMode uint8

@@ -10,6 +10,9 @@ type OutputLimitError struct {
 	Reason      string
 	TokenLimit  bool
 	PartialTool bool
+	// A provider-confirmed raw script prefix is private to this decision.
+	// It is never logged, persisted, or interpreted as a completed call.
+	UnfinishedCode string `json:"-"`
 }
 
 func (e *OutputLimitError) Error() string {

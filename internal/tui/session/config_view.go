@@ -55,9 +55,9 @@ func (a *app) configLines(info *configDetails) []string {
 	if stats.FirstOutputMillis != nil {
 		rate += fmt.Sprintf("  ·  TTFT %d ms", *stats.FirstOutputMillis)
 	}
-	cache := "Cache    —"
+	cache := a.language.Text("Cache hit") + "  —"
 	if tokens.Input > 0 && tokens.Breakdown.MeasuredInput == tokens.Input {
-		cache = fmt.Sprintf("Cache    %d read  ·  %d written", tokens.CacheRead, tokens.CacheWrite)
+		cache = fmt.Sprintf("%s  %.1f%%  ·  ↓ %d  ↑ %d", a.language.Text("Cache hit"), 100*float64(tokens.CacheRead)/float64(tokens.Input), tokens.CacheRead, tokens.CacheWrite)
 	}
 	used, limit := processmemory.Reservations()
 	return []string{

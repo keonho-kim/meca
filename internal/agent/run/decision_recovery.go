@@ -33,6 +33,12 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 	}
 	var limit *modelapi.OutputLimitError
 	if errors.As(askErr, &limit) {
+		if decision.request.MaxOutput == 0 && limit.TokenLimit && limit.PartialTool && draft.output.text == "" && decision.instructionRevision == s.instructionRevision {
+			if tail := s.resumeCode(limit, askErr); tail != nil {
+				draft.continuation = tail
+				return nil
+			}
+		}
 		return askErr
 	}
 	var malformed *modelapi.ToolCallError

@@ -5,6 +5,7 @@
 package run
 
 import (
+	"bytes"
 	"encoding/json"
 	"unicode/utf8"
 
@@ -22,6 +23,15 @@ type codeFallback struct {
 // Keep small observations until the script chooses its own return. A large
 // committed result needs only the preview already available at this boundary.
 func (f *codeFallback) collect(output codeObservation) error {
+	// A fresh native read still receives its full value. Avoid sending the
+	// very same unmodified observation twice in one implicit response.
+	if output.readPath != "" && len(f.pending) > 0 {
+		last := &f.pending[len(f.pending)-1]
+		if last.readPath == output.readPath && last.Saved != "" && output.Saved != "" && bytes.Equal(last.Value, output.Value) {
+			last.Saved = output.Saved
+			return nil
+		}
+	}
 	if output.Saved != "" && len(output.Value) > inlineOutputBytes {
 		value, err := json.Marshal(struct {
 			Preview   string `json:"preview"`

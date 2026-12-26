@@ -16,7 +16,7 @@ import (
 
 type History func(context.Context, string, string, int, board.Query) ([]byte, error)
 
-const historyHelp = "Use " + resultBinding + `tools.history({action:"read", ref}) for past results. Destructure supplied saved_outputs expressions. Use only supplied refs or refs from value.entries of a history list. Never guess them.`
+const historyHelp = `For originals use tools.history({action:"read", ref}) with supplied refs or refs from value.entries. Never guess refs.`
 const historyAPI = `history(args:{action:"list";query?:string;author?:string;cursor?:string}):Promise<Page<Entries<HistoryEntry>,HistoryEntry>>;
 history(args:{action:"read";ref:string;cursor?:string}):Promise<Page<SavedValue,string|DirectoryEntry,string>>;
 `

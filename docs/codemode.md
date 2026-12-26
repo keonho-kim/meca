@@ -55,6 +55,8 @@ A local Cloudflare workerd process runs the emitted JavaScript in V8. It support
 
 OpenAI Responses accepts the script as raw TypeScript when supported. If the provider explicitly rejects the custom tool type before streaming, MECA retries with a JSON function and remembers that format on the connection for the selected model. The JSON input has one field, `code`.
 
+An output limit can interrupt a raw script before execution. With automatic output sizing, MECA can request a continuation when the provider confirms the draft and a unique line boundary is available. The overlap must match exactly. MECA rechecks the joined body and compiles it before any effect. Partial JSON, unmatched drafts and incomplete network streams never execute. A draft lives only within its decision. A resumed task uses committed outcomes.
+
 Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
 
 The journal retains original results. Context can replace superseded reads, repeated checks and older results with recovery references. A changed workspace invalidates earlier successful checks. Unresolved failures remain available.
@@ -73,7 +75,7 @@ On a successful write MECA records the changed paths. When an earlier read of th
 | --- | --- |
 | Run and monitor commands | `shell`, `command` (list, status, wait, stop, keep) |
 | Inspect files and directories | `read`, `list` |
-| Edit project files | `mkdir`, `write`, `edit` |
+| Edit project files | `mkdir`, `write`, `append`, `edit`, `patch` |
 | Inspect images | `view_image` with a compatible model |
 | Read instructions | `skill` (search, load, read) |
 | Use enabled servers | `mcp` |
@@ -206,13 +208,31 @@ Each operation accepts one path. Use independent calls for unrelated files.
 | --- | --- |
 | `tools.write(path, content)` | Write a complete UTF-8 file with the supplied line endings, creating missing parents. |
 | `tools.edit(path, oldText, newText)` | Replace one unique nonempty literal match. An empty replacement deletes it. Missing or ambiguous matches leave the file intact. |
+| `tools.append(path, content)` | Add exactly the supplied text to an existing UTF-8 file. Supply the line endings. |
+| `tools.patch(path, diff)` | Apply one or more ordered full-line replacements in one file. All hunks must match before publication. |
 | `tools.mkdir(path)` | Create a directory and any missing parents. |
 
-Read an existing file before replacing it. MECA tracks the last file read or written at each path by this executor. Both `write` and `edit` check for changes during preparation and again before publication. On `file_changed`, read the current file and reconcile changes before retrying. Shell commands do not establish a file version.
+Read an existing file before replacing it. MECA tracks the last file read or written at each path by this executor. All file changes check for changes during preparation and again before publication. On `file_changed`, read the current file and reconcile changes before retrying. Shell commands do not establish a file version.
+
+For a literal inside a line, use `edit`. For multiple line changes, start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint and in file order. Omit filenames and line numbers.
+
+```ts
+const { status, value } = await tools.patch("settings.ts", [
+  "@@",
+  "-const retries = 2",
+  "+const retries = 3",
+  "@@",
+  "-const logging = false",
+  "+const logging = true",
+].join("\n"))
+return { status, value }
+```
+
+Write complete sections in order when extending a document. Append publishes a verified replacement atomically. Each successful section is visible independently. Inspect the current tail after interruption. A new append containing the same text intentionally repeats it. Generate repeated structures locally and use `Promise.all` only for independent paths.
 
 ## Team coordination
 
-Peers share work numbers for the current request, including within a Swarm Team child. Use `tools.write` and `tools.edit` directly for individual changes. MECA holds a short file reservation through the committed outcome. It respects existing claims without changing your work number. An identical replacement returns `value.changed === false` after rechecking the file.
+Peers share work numbers for the current request, including within a Swarm Team child. Use the file operations directly for individual changes. MECA holds a short file reservation through the committed outcome. It respects existing claims without changing your work number. An identical replacement returns `value.changed === false` after rechecking the file.
 
 Use `tools.work({action:"claim", summary, paths})` to reserve planned work, declare shell outputs or arrange a handoff. Supply the complete intended scope. A successful change replaces your previous declaration and can fail outstanding dependencies on it. Check the returned `status`.
 

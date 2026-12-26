@@ -7,6 +7,7 @@ package local
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -23,7 +24,12 @@ func (op *fileOperation) preparePreview(before, after []byte) error {
 		op.preparation.Unchanged = true
 		return nil
 	}
-	preview := diff.Preview(op.source.absolute, before, after, op.original.exists, true)
+	var preview string
+	if op.spec.Name == "patch_file" && len(op.editSpans) > 0 && bytes.HasSuffix(before, []byte("\n")) {
+		preview = op.patchPreview()
+	} else {
+		preview = diff.Preview(op.source.absolute, before, after, op.original.exists, true)
+	}
 	op.preparation.Preview = op.executor.redact(preview)
 	op.preparation.Diff = true
 	oldEndings, newEndings := textformat.LineEndings(before), textformat.LineEndings(after)
@@ -32,4 +38,29 @@ func (op *fileOperation) preparePreview(before, after []byte) error {
 		op.preparation.Preview += fmt.Sprintf("\nFile format: %s -> %s; final newline: %t -> %t\n", oldEndings, newEndings, oldFinal, newFinal)
 	}
 	return nil
+}
+
+// The verified hunks already describe the changes. Do not diff the
+// intervening unchanged file again or allocate an array for all its lines.
+func (op *fileOperation) patchPreview() string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "--- %s\n+++ %s\n", op.source.absolute, op.source.absolute)
+	index, shift := 0, 0
+	for line := range strings.SplitSeq(strings.TrimSuffix(op.input.Content, "\n"), "\n") {
+		if strings.TrimSuffix(line, "\r") != "@@" {
+			out.WriteString(line)
+			out.WriteByte('\n')
+			continue
+		}
+		span := op.editSpans[index]
+		index++
+		old := span.OldEndLine - span.OldStartLine + 1
+		start, count := span.NewStartLine, span.NewEndLine-span.NewStartLine+1
+		if span.Removed {
+			start, count = span.OldStartLine+shift-1, 0
+		}
+		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", span.OldStartLine, old, start, count)
+		shift += count - old
+	}
+	return out.String()
 }
