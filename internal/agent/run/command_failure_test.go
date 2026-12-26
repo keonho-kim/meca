@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/policy"
@@ -123,5 +126,54 @@ func TestCommandOutcomeKeepsDistinctInput(t *testing.T) {
 	}
 	if !strings.Contains(text.String(), "failed-case") || !strings.Contains(text.String(), "passing-case") {
 		t.Fatal(text.String())
+	}
+}
+
+// The process finishes while the model is preparing a wait for its ID.
+func TestBackgroundCompletionAndWaitShareOneObservation(t *testing.T) {
+	r, project, _, _ := historyRunner(t)
+	payload := strings.Repeat("fresh evidence ", 150)
+	if err := os.WriteFile(filepath.Join(project, "sample"), []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := &generator{replies: []string{codeCall(`const {value}=await tools.command({action:"run",command:"while [ ! -e ready ]; do sleep 0.01; done; cat sample",mode:"background"});return value.id`), "", "done"}}
+	collected := make(chan struct{})
+	r.Generator = statisticsModel(func(ctx context.Context, req modelapi.Request, emit func(modelapi.Event) error) error {
+		if len(g.requests) == 1 {
+			var job struct{ Result string }
+			if err := json.Unmarshal([]byte(latestCodeOutput(req)), &job); err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(project, "ready"), nil, 0600); err != nil {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-collected:
+			}
+			g.replies[1] = codeCall(`const {value}=await tools.command({action:"wait",id:"` + job.Result + `"});return value.stdout`)
+		}
+		return g.Generate(ctx, req, emit)
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	result, err := r.Run(ctx, "run and collect", func(e runrecord.Event) error {
+		if e.Kind == "command_finished" {
+			close(collected)
+		}
+		return nil
+	})
+	if err != nil || result.HadToolFailure || len(g.requests) != 3 {
+		t.Fatal(result.Status, err, len(g.requests))
+	}
+	copies := 0
+	for _, m := range g.requests[2].Messages {
+		if strings.Contains(m.Content, payload) {
+			copies++
+		}
+	}
+	if copies != 1 || !strings.Contains(latestCodeOutput(g.requests[2]), payload) {
+		t.Fatalf("got %d copies of command output", copies)
 	}
 }

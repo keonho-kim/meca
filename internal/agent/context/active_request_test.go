@@ -215,6 +215,17 @@ func TestCompareReadsSurviveAlternationUntilTheEdit(t *testing.T) {
 			t.Fatalf("comparison %d exposes %d and %d copies", i, a, b)
 		}
 	}
+	// A successful command and a file comparison have different lifetimes.
+	log := strings.Repeat("ok", tool.InlineOutputBytes/2-32)
+	add("check", `{"result":"`+log+`"}`, &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: "check"}}})
+	if !strings.Contains(req.Messages[len(req.Messages)-1].Content, log) {
+		t.Fatal("latest check not delivered")
+	}
+	add("handoff", "{}", nil)
+	if !strings.Contains(req.Messages[3].Content, left) || !strings.Contains(req.Messages[5].Content, right) ||
+		strings.Contains(req.Messages[len(req.Messages)-3].Content, log) {
+		t.Fatal("consumed command displaced file comparison")
+	}
 	add("write", "{}", &modelapi.Evidence{Writes: []string{"b"}})
 	for _, m := range req.Messages {
 		if strings.Contains(m.Content, left) || strings.Contains(m.Content, right) {

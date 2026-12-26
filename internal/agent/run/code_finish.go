@@ -157,6 +157,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	if err := s.save(recordCtx, message, event, checkpoint); err != nil {
 		return err
 	}
+	if status == "completed" && cause == nil && state.lastFailure == nil {
+		s.acknowledgeCompletions(state.completions)
+	}
 	if message.AcknowledgesInput {
 		s.acknowledgeObservations(state.observedThrough)
 	}

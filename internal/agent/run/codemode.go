@@ -68,6 +68,7 @@ type codeExecution struct {
 	evidence            modelapi.Evidence
 	fallback            codeFallback
 	commandAlerts       []codeObservation
+	completions         []commandReceipt
 }
 
 func (s *execution) executeModelCall(ctx context.Context, reply modelapi.Response, call validatedCall, observedThrough int) error {

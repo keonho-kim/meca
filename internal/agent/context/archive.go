@@ -184,17 +184,18 @@ func (p *Projection) selectReceipts(input Input) int {
 	}
 	last := p.UnchangedMessages + p.omitted
 	tail := 0
-	// Consecutive observations can be compared across decisions. Budget them
-	// as a single script, charging a referenced original only once.
+	// Consecutive file views share a comparison budget. A command must
+	// neither evict a file nor be retained as a file. Its successful output
+	// uses the same prefix cost calculation as other computed values.
 	remaining := min(input.MaxBytes, tool.InlineOutputBytes)
 	for i := len(p.entries) - 1; i >= p.archived; i-- {
 		e := &p.entries[i]
 		facts := p.sources[i].Evidence
-		if p.sources[i].Role == "user" && p.sources[i].Source == nil || facts != nil && len(facts.Writes) > 0 {
+		if (p.sources[i].Role == "user" && p.sources[i].Source == nil) || (facts != nil && len(facts.Writes) > 0) {
 			remaining = 0
 		}
-		observation := facts != nil && len(facts.Writes) == 0 && (len(facts.Reads) > 0 || len(facts.Checks) > 0)
-		if observation && remaining > 0 {
+		fileView := facts != nil && len(facts.Writes) == 0 && len(facts.Reads) > 0
+		if fileView && remaining > 0 {
 			view := e
 			if e.repeatOf != 0 {
 				view = &p.entries[e.repeatOf-1]
@@ -210,7 +211,7 @@ func (p *Projection) selectReceipts(input Input) int {
 			displaced := 0
 			// Compare cache costs for other computed results. Observations
 			// outside the working set must not keep growing the prefix.
-			preserve := input.PreservePrefix && !observation
+			preserve := input.PreservePrefix && !fileView
 			if i < last && preserve {
 				displaced = tail
 				if p.workThrough > i-p.omitted {

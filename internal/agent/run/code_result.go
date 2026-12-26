@@ -128,6 +128,9 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		source = toolapi.HistoryCall(ref.Sequence)
 		state.sources = append(state.sources, source)
 		state.observedBytes += len(content)
+		if v.definition.Native && v.call.Name == "wait_command" {
+			s.linkCompletion(outcome.Process, content, source)
+		}
 	}
 	if state != nil && (outcome.Await != nil || len(outcome.Images) != 0) {
 		if outcome.Await != nil {
