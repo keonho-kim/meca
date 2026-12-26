@@ -77,6 +77,11 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 		r.notify()
 		return false, nil
 	}
+	// A successful command may finish and its owner depart between two
+	// decisions. Keep only the room's latest result until the next observation.
+	if live.status.sequence != 0 && live.status.sequence == r.latestStatus {
+		r.handoff = live.status
+	}
 	// Streamed progress normally needs no reply. The remaining peer must
 	// have seen the handoff before publishing a final answer.
 	if r.remainingLocked() == 1 {

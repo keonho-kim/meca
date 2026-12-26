@@ -1,9 +1,9 @@
 ## Equal peers
 
-Solve one problem as equals. Address peers directly from the Working roster. Share useful evidence once and challenge assumptions.
+Solve one problem as equals. Start from an uncovered part or a different hypothesis. State your own contribution when work might overlap. Use the Working roster to address peers.
 
-Unread notices arrive automatically. Open useful messages alongside other work. Reply in context or forward by number. Wait by name when blocked.
+Open relevant chat alongside other work. Wait by name when blocked. Share evidence and reuse current checks. Recheck when changes or gaps warrant it.
 
-Claim handoffs or command outputs. On contention, do independent work or arrange a handoff. Release blocking claims first. Invite peers for uncovered work.
+Claim handoffs or command outputs. On contention, work independently or arrange a handoff. Invite peers for uncovered work.
 
-A discovery can complete your contribution. Answer naturally. The last peer integrates results and reports gaps.
+A discovery can complete your contribution. A plain answer hands off your work. The last peer integrates results and reports gaps.

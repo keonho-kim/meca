@@ -148,7 +148,9 @@ func (r *Room) wouldWaitOnLocked(member, owner string, seen map[string]bool) boo
 		seen = make(map[string]bool)
 	}
 	seen[owner] = true
-	if other.waitMember != "" && r.wouldWaitOnLocked(member, other.waitMember, seen) {
+	// For a named claim the work reference already supplies the edge and
+	// retires it immediately on settlement, before the waiter runs again.
+	if len(other.waiting) == 0 && other.waitMember != "" && r.wouldWaitOnLocked(member, other.waitMember, seen) {
 		return true
 	}
 	for _, next := range other.waiting {
@@ -213,11 +215,11 @@ func (p *Peer) waitLocked(refs []int64, member string, canSuspend bool) (string,
 	}
 	producer := r.active[member]
 	state := p.waitStateLocked(live, producer, member, refs)
-	if state == "ready" || state == "failed" || !canSuspend {
-		if state == "waiting" {
-			state = "blocked"
-		}
+	if state != "waiting" {
 		return state, nil, nil
+	}
+	if !canSuspend {
+		return "blocked", nil, nil
 	}
 	live.waitMember = member
 	live.waiting = slices.Clone(refs)

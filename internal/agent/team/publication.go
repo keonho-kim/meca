@@ -132,7 +132,7 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 		r.work.Commit(*work, value.Sequence)
 		r.workView = nil
 	}
-	if value.Discussion && value.Note != nil && len(value.Note.Mentions) == 0 {
+	if value.Discussion && !fact.Notice.Direct {
 		if live := r.active[value.From]; live != nil {
 			live.publicNote = value.Sequence
 		}

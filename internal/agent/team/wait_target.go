@@ -35,7 +35,6 @@ func (p *Peer) Wait(ref int64, member, path, commandID string) (WaitTarget, func
 	var refs []int64
 	if target.Sequence != 0 {
 		refs = []int64{target.Sequence}
-		member = ""
 	}
 	state, resume, err := p.waitLocked(refs, member, commandID == "")
 	target.Status = state
@@ -51,18 +50,20 @@ func (p *Peer) waitStateLocked(live, producer *participant, member string, refs 
 		return "superseded"
 	}
 	_, state := r.blockedLocked(refs)
+	// A named wait follows both the original claim and the producer's replies.
+	// Settlement takes precedence over feedback delivered in the same interval.
+	notify := live.feedback > p.DecisionCursor
 	if producer != nil {
-		state = "waiting"
-		if !producer.working() || r.active[member] != producer || producer.publicNote > p.DecisionCursor {
-			state = "notified"
+		if len(refs) == 0 {
+			state = "waiting"
+		}
+		notify = notify || !producer.working() || r.active[member] != producer || producer.publicNote > p.DecisionCursor
+		if notify {
+			p.mail.awaited = member
 		}
 	}
-	if state == "waiting" && live.feedback > p.DecisionCursor {
-		state = "notified"
-	}
-	if state == "notified" && producer != nil {
-		// A named wait opts into the matching reply at the next decision.
-		p.mail.awaited = member
+	if state == "waiting" && notify {
+		return "notified"
 	}
 	return state
 }

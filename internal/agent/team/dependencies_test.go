@@ -178,3 +178,91 @@ func TestWorkProgressKeepsOriginalWaiters(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+func TestNamedWaitKeepsReplyWithClaim(t *testing.T) {
+	r := testRoom(t)
+	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	work, err := b.SetWork("Check API", []string{"/p/api"}, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Inbox(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	a.BeginDecision()
+	checkReply := func(text string) {
+		t.Helper()
+		batch, err := a.Inbox(r.ctx)
+		if err != nil || len(batch.Messages) != 1 || !strings.Contains(batch.Messages[0].Content, text) {
+			t.Fatal("awaited reply missing", batch, err)
+		}
+		a.BeginDecision()
+	}
+	if _, err := b.Discuss(r.ctx, "API is unchanged", 0, []string{a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	target, resume, err := a.Wait(0, b.ID, "", "")
+	if err != nil || target.Sequence != work.Sequence || target.Status != "notified" || resume != nil {
+		t.Fatal("an available reply interrupted the script", target, err)
+	}
+	checkReply("API is unchanged")
+	target, resume, err = a.Wait(0, b.ID, "", "")
+	if err != nil || target.Sequence != work.Sequence || target.Status != "waiting" || resume == nil {
+		t.Fatal("lost pending assignment", target, err)
+	}
+	if _, err := b.Discuss(r.ctx, "Tests pass", 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := resume(r.ctx); err != nil || status != "notified" {
+		t.Fatal(status, err)
+	}
+	checkReply("Tests pass")
+	if unread, _, err := a.Messages(r.ctx, 0, false, ""); err != nil || len(unread) != 0 {
+		t.Fatal("already received replies still unread", unread, err)
+	}
+}
+
+func TestNamedWaitReturnsSettledClaimBeforeFeedback(t *testing.T) {
+	for _, status := range []string{"ready", "failed"} {
+		r := testRoom(t)
+		a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+		work, err := b.SetWork("Check API", []string{"/p/api"}, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target, resume, err := a.Wait(0, b.ID, "", "")
+		if err != nil || target.Sequence != work.Sequence || resume == nil {
+			t.Fatal(target, err)
+		}
+		if _, err := b.Discuss(r.ctx, "Latest check", 0, []string{a.ID}); err != nil {
+			t.Fatal(err)
+		}
+		settled, err := b.SetWork("Done", nil, "", 0, WorkPlan{Finish: status})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The producer can wait on the consumer as soon as its work settles,
+		// even if the consumer hasn't resumed its script yet.
+		reverse, stop, err := b.Wait(0, a.ID, "", "")
+		if err != nil || stop == nil || reverse.Status != "waiting" {
+			t.Fatal("settled claim left a false dependency cycle", reverse, err)
+		}
+		ctx, cancel := context.WithCancel(r.ctx)
+		cancel()
+		if _, err := stop(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		if got, err := resume(r.ctx); err != nil || got != status {
+			t.Fatal("feedback hid a settled handoff", got, err)
+		}
+		if target, again, err := a.Wait(0, b.ID, "", ""); err != nil || target.Sequence != settled.Sequence || target.Status != status || again != nil {
+			t.Fatal("settled handoff suspended the script", target, err)
+		}
+		if _, err := a.Inbox(r.ctx); err != nil {
+			t.Fatal(err)
+		}
+		if unread, _, err := a.Messages(r.ctx, 0, false, ""); err != nil || len(unread) != 0 {
+			t.Fatal("the handoff left its awaited reply unread", unread, err)
+		}
+	}
+}

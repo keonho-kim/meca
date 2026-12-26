@@ -29,8 +29,10 @@ func (v *workProjection) render(covered []bool, notice string) model.WorkView {
 			size += cost
 		}
 	}
-	for _, status := range v.statuses {
-		size += len(status.from) + len(status.text) + 32
+	for i, status := range v.statuses {
+		if !coveredAt(covered, len(v.scopes)+i) {
+			size += len(status.from) + len(status.text) + 32
+		}
 	}
 	var out overviewBuffer
 	out.body.Grow(min(size, teamOverviewBytes))
@@ -46,7 +48,7 @@ func (v *workProjection) render(covered []bool, notice string) model.WorkView {
 			out.WriteByte('\n')
 		}
 	}
-	writeCommandStatuses(&out, v.statuses)
+	v.writeCommandStatuses(&out, covered)
 	if notice == "" {
 		out.WriteString("No unread chat.\n")
 	} else {
@@ -93,18 +95,24 @@ func (p *Peer) ContextObservations(messages []model.Message) model.WorkView {
 	}
 	view := snapshot.view
 	notice := p.mail.notice()
-	if view.base == nil || notice == "" && (len(view.sources) == 0 || len(messages) == 0) {
+	if view.base == nil || notice == "" && (len(view.sources)+len(view.statuses) == 0 || len(messages) == 0) {
 		p.releaseContext()
 		return view.fullOverview()
 	}
-	count := len(view.scopes)
+	count := len(view.scopes) + len(view.statuses)
 	if cap(p.coverageScratch) < count {
 		p.coverageScratch = make([]bool, count)
 	}
 	covered := p.coverageScratch[:count]
 	clear(covered)
 	anyCovered := false
-	for i := len(messages) - 1; i >= 0 && count > 0; i-- {
+	for i, status := range view.statuses {
+		if status.from == p.ID && status.coveredBy(messages) {
+			covered[len(view.scopes)+i] = true
+			anyCovered = true
+		}
+	}
+	for i := len(messages) - 1; i >= 0 && len(view.sources) > 0; i-- {
 		sequence, _ := channel.Sequence(messages[i])
 
 		if sequence == 0 {

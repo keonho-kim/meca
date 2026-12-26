@@ -67,6 +67,7 @@ type Room struct {
 	firstMessage                        int64
 	latestPublic                        int64
 	latestStatus                        int64
+	handoff                             commandStatus
 	public                              channel.History
 	work                                contribution.State
 	workView                            *workProjection

@@ -5,6 +5,8 @@
 package team
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -127,6 +129,40 @@ func TestNamedWaitIgnoresConcurrentMentionsFromOtherPeers(t *testing.T) {
 	}
 	if left, _, err := a.Messages(ctx, 0, false, ""); err != nil || len(left) != 0 {
 		t.Fatal(left, err)
+	}
+}
+
+func TestNamedWaitIgnoresReplyToSomeoneElseAndReleasesOnCancel(t *testing.T) {
+	r := testRoom(t)
+	r.reserve(identity.Member{ID: "Arjun"}, nil)
+	a, b, c := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}, &Peer{ID: "Arjun", room: r}
+	question, err := c.Discuss(r.ctx, "Ready for review?", 0, []string{b.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SetWork("Review", []string{"/p/api"}, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	_, resume, err := a.Wait(0, b.ID, "", "")
+	if err != nil || resume == nil {
+		t.Fatal("cannot wait for reviewer", err)
+	}
+	if _, err := b.Discuss(r.ctx, "I can review", question, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(r.ctx)
+	cancel()
+	if state, err := resume(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal("another peer's reply satisfied the wait", state, err)
+	}
+	if _, err := b.Inbox(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	b.BeginDecision()
+	if target, again, err := b.Wait(0, a.ID, "", ""); err != nil || again == nil || target.Status != "waiting" {
+		t.Fatal("cancelled wait retained a dependency", target, err)
+	} else if _, err := again(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
 

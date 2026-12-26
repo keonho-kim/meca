@@ -98,6 +98,9 @@ func (r *Room) workSnapshot() decisionSnapshot {
 		base = &workBase{key: baseKey, members: members, scopes: r.work.Snapshot()}
 	}
 	var statuses []commandStatus
+	if r.handoff.sequence != 0 && !r.active[r.handoff.from].working() {
+		statuses = append(statuses, r.handoff)
+	}
 	for _, member := range base.members {
 		live := r.active[member.name]
 		if len(live.statuses) > 0 {
