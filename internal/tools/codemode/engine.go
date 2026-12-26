@@ -74,7 +74,11 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 		}
 		return result, fault.New(diag.ExecutionFailed, diag.CodeWorkerStart, err)
 	}
-	defer w.Close()
+	defer func() {
+		if w != nil {
+			w.Close()
+		}
+	}()
 	w.SetReadLimit(4 * MaxArgumentBytes)
 	s := session{worker: w, observe: p.Observe, defs: defs, result: &result, remaining: MaxEvaluationTime, active: make(map[int]bool),
 		handlers: map[string]func([]any) (any, error){"catalog": lookup(defs, p.Role), "history": p.History.binding(ctx, &result.History)}}
@@ -90,6 +94,15 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 	if dispatch == nil || len(calls) == 0 {
 		return result, fault.New(diag.FailedPrecondition, diag.CodeInvalidBridge)
 	}
+	// TS7 proved there is no value consumer or continuation. Close the VM
+	// before a potentially blocking admission, without replaying any call.
+	if compiled.TerminalBatch {
+		w.Close()
+		w = nil
+		s.worker = nil
+		release()
+		result.Value = json.RawMessage("null")
+	}
 	err = dispatch(ctx, calls, func(id int, reply Reply) ([]Call, error) {
 		if !s.active[id] || s.done {
 			return nil, fault.New(diag.Internal, diag.CodeDispatchMismatch)
@@ -97,6 +110,14 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 		delete(s.active, id)
 		if len(reply.Value) > MaxToolResultBytes {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool result size")
+		}
+		if compiled.TerminalBatch {
+			if reply.Error != "" {
+				result.ToolRejected = true
+				return nil, runtimeError(reply.Error)
+			}
+			s.done = len(s.active) == 0
+			return nil, nil
 		}
 		// The journal and bounded observation already own a discarded result.
 		if compiled.ObserveOnly && reply.Error == "" {

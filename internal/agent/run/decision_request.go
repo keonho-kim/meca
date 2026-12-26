@@ -65,15 +65,20 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 		}
 		return err
 	}
-	if provider, ok := s.runner.Generator.(requestPreparer); ok {
+	return s.prepareWire(ctx, d)
+}
 
-		err = s.observeModelIO(ctx, func(ctx context.Context, _ func(modelapi.Event) error) error {
-			prepared, err := provider.Prepare(ctx, request)
+// Count a model call only after a prepared request can actually be sent.
+// Agent decisions and summaries share tokenization and command observation.
+func (s *execution) prepareWire(ctx context.Context, d *decisionRequest) error {
+	if provider, ok := s.runner.Generator.(requestPreparer); ok {
+		return s.observeModelIO(ctx, func(ctx context.Context, _ func(modelapi.Event) error) error {
+			prepared, err := provider.Prepare(ctx, d.request)
 			d.prepared = prepared
 			return err
 		}, nil)
 	}
-	return err
+	return nil
 }
 
 func (s *execution) modelIdleTimeout() time.Duration {

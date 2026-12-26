@@ -48,8 +48,7 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 	}
 	var capacity *modelapi.ContextLimitError
 	if !retry.capacity && errors.As(askErr, &capacity) && !capacity.Partial {
-		if s.context.skillCatalog != "" {
-			s.context.skillCatalog = ""
+		if s.shedOptionalContext() {
 			return nil
 		}
 		retry.capacity = true

@@ -1,4 +1,4 @@
-// Purpose: Recognize a complete raster payload pasted as terminal text.
+// Purpose: Recognize one complete wrapped raster pasted as terminal text.
 // Pattern: Clipboard adapter at the bracketed paste boundary.
 // Usage: Keep inline data, code blocks and ordinary text in the composer.
 // Related: internal/tui/session/image_paste.go, internal/media/imagefile/decode.go.
@@ -15,8 +15,8 @@ import (
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 )
 
-// Only a standalone, wrapped clipboard value is a candidate. Source code,
-// explicit data URLs and literal text supplied over the API are unchanged.
+// Only a wrapped clipboard value is eligible. Image signatures and dimensions
+// are checked before handing the data to the bounded decoder.
 func encodedRaster(text string) []byte {
 	text = strings.TrimSpace(text)
 	if !strings.Contains(text, "\n") {
@@ -43,13 +43,43 @@ func encodedRaster(text string) []byte {
 	return data
 }
 
+// A terminal may paste an image alone or with surrounding prose. Consume
+// only a complete paragraph ending, leaving separators and the caption intact.
+func splitRasterPaste(text string) (string, []byte) {
+	if !strings.Contains(text, "\n") || strings.Contains(text, "```") || strings.Contains(text, "~~~") {
+		return text, nil
+	}
+	offset := 0
+	for part := range strings.SplitAfterSeq(text, "\n\n") {
+		block := strings.TrimSpace(part)
+		head, _, wrapped := strings.Cut(block, "\n")
+		if wrapped {
+			i := strings.LastIndexAny(head, " \t") + 1
+			if i == 0 || !strings.ContainsAny(head[:i], "`=\"'<>:") {
+				if data := encodedRaster(block[i:]); data != nil {
+					if len(block) == len(strings.TrimSpace(text)) && i == 0 {
+						return "", data
+					}
+					start := offset + strings.Index(part, block)
+					return text[:start+i] + text[start+len(block):], data
+				}
+			}
+		}
+		offset += len(part)
+	}
+	return text, nil
+}
+
 func (a *app) attachEncodedPaste(text string) bool {
 	if strings.Count(a.compose.editor.String(), "```")%2 != 0 {
 		return false
 	}
-	data := encodedRaster(text)
+	caption, data := splitRasterPaste(text)
 	if data == nil {
 		return false
+	}
+	if !a.imagePasteBusy && caption != "" {
+		a.compose.editor.Insert(caption)
 	}
 	a.readAttachment(func(ctx context.Context) (media.Image, error) {
 		return imagefile.Decode(ctx, "clipboard", data)

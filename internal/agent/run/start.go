@@ -56,7 +56,7 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 	if r.Board != nil {
 		system += "\n\nYou are MECA, The Coding Agent. Your name here is " + r.Board.Name + "."
 		if r.Board.Branch != "" {
-			system += " Work independently and apply parent updates before further changes. Report requested milestones or decisions with tools.swarm. Continue without polling or sleeping. Finish with evidence. MECA delivers your answer."
+			system += " Apply parent updates before further changes. Your answer is delivered automatically. Use tools.swarm only for earlier evidence or decisions. Continue without polling."
 		}
 	}
 	if support, ok := r.Generator.(interface{ ImageInputSupported() bool }); ok {

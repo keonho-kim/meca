@@ -12,6 +12,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"github.com/keonho-kim/meca/internal/tools/searchbin"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
@@ -24,29 +25,16 @@ type Command struct {
 	Env                    []string
 }
 
-func (r *Registry) Start(ctx context.Context, command Command, identity CallIdentity) (string, error) {
-	id, j, err := r.register(ctx, command, identity, nil, true)
-	if err != nil {
-		return id, err
-	}
-	<-j.launched
-	return id, j.state.Failure
-}
-
-// StartAdmitted includes resource admission in the observable command lifetime.
-func (r *Registry) StartAdmitted(ctx context.Context, command Command, identity CallIdentity, admit func(context.Context) (func(), error)) (string, error) {
-	id, _, err := r.register(ctx, command, identity, admit, false)
-	return id, err
-}
-
-func (r *Registry) register(ctx context.Context, command Command, identity CallIdentity, admit func(context.Context) (func(), error), waitStart bool) (string, *job, error) {
+// Start assigns an observable ID before acquiring any resource. A peer
+// reservation or contested workspace may still be pending when Start returns.
+func (r *Registry) Start(ctx context.Context, command Command, identity CallIdentity, admit func(context.Context) (func(), error)) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", nil, err
+		return "", err
 	}
 	r.mu.Lock()
 	if r.availableLocked() == 0 {
 		r.mu.Unlock()
-		return "", nil, faults.Errorf(diagcatalog.ProcessCommandCapacityReachedActiveUseListCommand, MaxActive)
+		return "", faults.Errorf(diagcatalog.ProcessCommandCapacityReachedActiveUseListCommand, MaxActive)
 	}
 	owner := r.owner
 	if owner == nil {
@@ -54,13 +42,13 @@ func (r *Registry) register(ctx context.Context, command Command, identity CallI
 	}
 	if err := owner.Err(); err != nil {
 		r.mu.Unlock()
-		return "", nil, err
+		return "", err
 	}
 	child, cancelCause := context.WithCancelCause(owner)
 	cancel := func() { cancelCause(context.Cause(owner)) }
 	id := "cmd_" + rand.Text()
 	j := &job{service: command.Service, state: State{Service: command.Service, ID: id, CallID: identity.CallID, ExecutionID: identity.ExecutionID, ParentExecutionID: identity.ParentExecutionID, BatchID: identity.BatchID, Command: command.Text, Directory: command.Directory, Status: "waiting"}, started: time.Now(), done: make(chan struct{}), cancel: cancel}
-	if waitStart {
+	if admit == nil && !command.Search {
 		j.launched = make(chan struct{})
 	}
 	j.stdout = &cappedOutput{directory: r.CaptureDirectory}
@@ -75,7 +63,13 @@ func (r *Registry) register(ctx context.Context, command Command, identity CallI
 	save := r.Save
 	r.mu.Unlock()
 	go r.launch(child, id, j, command, admit, save)
-	return id, j, nil
+	if j.launched == nil {
+		return id, nil
+	}
+	<-j.launched
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return id, j.state.Failure
 }
 
 func (r *Registry) launch(ctx context.Context, id string, j *job, command Command, admit func(context.Context) (func(), error), save func(string, string, Output, error) error) {
@@ -87,6 +81,13 @@ func (r *Registry) launch(ctx context.Context, id string, j *job, command Comman
 		}
 	}
 	defer launched()
+	if j.launched != nil {
+		parent := ctx
+		ctx = admission.Observe(ctx, func(reason string) {
+			launched()
+			admission.Waiting(parent, reason)
+		})
+	}
 	var release func()
 	defer func() {
 		if release != nil {
@@ -199,7 +200,7 @@ func (r *Registry) availableLocked() int {
 	return max(0, MaxActive-active)
 }
 
-// Available is a planning hint; StartAdmitted performs authoritative admission.
+// Available is a planning hint; Start performs authoritative admission.
 func (r *Registry) Available() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()

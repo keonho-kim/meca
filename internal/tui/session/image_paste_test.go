@@ -134,7 +134,12 @@ func TestTerminalRasterPaste(t *testing.T) {
 	if len(a.compose.images) != 1 || a.compose.editor.String() != "Review " || !bytes.Equal(a.compose.images[0].Data, b.Bytes()) {
 		t.Fatal("lost paste")
 	}
-	if encodedRaster("const x="+wrapped) != nil || encodedRaster("a long\ntext") != nil {
+	caption, data := splitRasterPaste("Review " + wrapped + "\n\nDetails")
+	if caption != "Review \n\nDetails" || !bytes.Equal(data, b.Bytes()) {
+		t.Fatal("caption or image lost")
+	}
+	_, literal := splitRasterPaste("const x = " + wrapped)
+	if literal != nil || encodedRaster("a long\ntext") != nil {
 		t.Fatal("literal paste treated as media")
 	}
 }

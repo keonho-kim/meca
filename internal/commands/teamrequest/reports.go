@@ -70,6 +70,12 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 		if stop >= 0 {
 			j := &c.jobs[stop]
 			if j.status == "queued" {
+				if c.reader != nil && j.id > 0 {
+					if err := c.reader.CancelQueued(ctx, j.id); err != nil {
+						c.mu.Unlock()
+						return tool.Result{}, err
+					}
+				}
 				c.completed = append(c.completed, c.finish(stop, report{Task: stop + 1, Mode: j.mode, Status: "cancelled"}))
 				c.schedule(ctx)
 			} else if j.cancel != nil {

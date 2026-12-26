@@ -26,7 +26,7 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 		if scope == "" && root == "" {
 			for j := range b.owner.jobs {
 				old := &b.owner.jobs[j]
-				if t.Session != "" && old.session == t.Session || t.Session == "" && old.session == "" && old.key == t.key {
+				if old.id == 0 && old.session == "" && old.key == t.key {
 					t.Directory, t.shared = old.directory, old.task.shared
 					break
 				}

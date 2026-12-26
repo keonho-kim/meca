@@ -30,7 +30,7 @@ type channelAction struct{ args, result, help string }
 var (
 	statusAction   = channelAction{`{action:"status";task?:number}`, "ToolResult<" + roster + ">", "Omit task for active assignments as parent, or your own assignment as child. Only parents can inspect other tasks."}
 	instructAction = channelAction{`{action:"instruct";message:string}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Change active work by task number or agent name. queued means sent, receivedThrough on each task in the status result confirms receipt."}
-	reportAction   = channelAction{`{action:"report";message:string}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Send evidence directly to another assignment by task number. Omit task to report to the parent, decision:true only for blockers. Completion is automatic."}
+	reportAction   = channelAction{`{action:"report";message:string}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Intermediate evidence only. Target a sibling task or omit task for the parent. Use decision:true for blockers. Return final results in your answer."}
 )
 
 func (r Role) actions() []channelAction {

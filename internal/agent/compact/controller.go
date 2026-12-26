@@ -164,7 +164,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 			return false, faults.Errorf(diagcatalog.CompactInvalidCompactionSourceCursor)
 		}
 		for _, record := range records {
-			// ActiveRequest is already in the fixed envelope. Keep it there once.
+			// The active request is pinned by context.Build outside the memo.
 			if record.Role == "user" && record.Text == c.ActiveRequest {
 				continue
 			}

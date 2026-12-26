@@ -83,7 +83,7 @@ CREATE TABLE timeline (
 );
 ` + schemaRevisionTableV29 + `
 ` + visibleTimelineTableV29 + `
-` + payloadBlocksTableV29 + jobsTable + costCoverage + swarmCosts + boardSchema + channelSchema + taskSchema + `
+` + payloadBlocksTableV29 + jobsTable + costCoverage + swarmCosts + boardSchema + channelSchema + taskSchema + planSchema + `
 CREATE TABLE session_options(
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), title TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
  ` + modeColumn + `

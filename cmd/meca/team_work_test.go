@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,7 +138,7 @@ func TestTeamRecoversFromDuplicateScopeAndSharesActualResult(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	writes, conflicts := 0, 0
-	result, err := service.Run(ctx, agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Session: store.Session(), Selection: connection.Selection{Model: "fixture"}, Vault: vault}, Text: "Implement shared.txt and independent checks.txt together.", Generator: g}, func(event runrecord.Event) error {
+	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Session: store.Session(), Selection: connection.Selection{Model: "fixture"}, Vault: vault}, Text: "Implement shared.txt and independent checks.txt together.", Generator: g}, func(event runrecord.Event) error {
 		if event.Agent == names[0] && event.Kind == "tool_succeeded" && event.Call != nil && event.Call.Name == "set_work" {
 			close(g.claimed)
 		}

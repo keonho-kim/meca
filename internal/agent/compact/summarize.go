@@ -72,12 +72,18 @@ func (c *Controller) summarize(ctx context.Context, generate Generate, messages 
 	return text, nil
 }
 func (c *Controller) summaryMessages(previous string, source []json.RawMessage, omitted int) ([]modelapi.Message, error) {
+	// A long active instruction is already present in the next decision.
+	// Never let it displace the very history we are trying to summarize.
+	active := c.ActiveRequest
+	if len(active) > min(c.Settings.MaxInputBytes, c.contextWindow())/4 {
+		active = ""
+	}
 	quoted, err := json.Marshal(struct {
 		ActiveRequest       string
 		PreviousSummary     string
 		NextSource          []json.RawMessage
 		OmittedObservations int
-	}{c.Redact(c.ActiveRequest), previous, source, omitted})
+	}{c.Redact(active), previous, source, omitted})
 	if err != nil {
 		return nil, err
 	}

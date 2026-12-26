@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,7 +107,7 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	unclaimedRejected := false
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	result, err := service.Run(ctx, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create a.txt and b.txt together; coordinate separate contributions.", Generator: model}, func(event runrecord.Event) error {
+	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create a.txt and b.txt together; coordinate separate contributions.", Generator: model}, func(event runrecord.Event) error {
 		if event.Kind == "tool_interrupted" && event.ErrorCode == "team_work_conflict" {
 			unclaimedRejected = true
 		}

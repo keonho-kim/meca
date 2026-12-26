@@ -1,7 +1,7 @@
-// Purpose: Turn saved interrupted work into normal scheduler admissions.
-// Pattern: Request-local task index over the parent journal.
-// Usage: Only the parent may select a saved task. Mode and scope belong to storage.
-// Related: internal/storage/sqlite/tasks.go, internal/commands/teamrequest/delegation.go.
+// Purpose: Map durable tasks to live slots and reopen only unfinished prerequisites.
+// Pattern: Scheduler adapter over a transactional task ledger.
+// Usage: Parent decisions reference task numbers, never storage session IDs.
+// Related: internal/runtime/task/plan.go, internal/commands/teamrequest/delegation.go.
 package teamrequest
 
 import (
@@ -15,18 +15,43 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/runtime/task"
 )
 
-type taskReader interface {
-	TaskObjective(context.Context, string) (string, error)
-	SuspendedTasks(context.Context) ([]work.Task, error)
+func (b *batch) plan(ctx context.Context) error {
+	c := b.owner
+	if c.reader == nil || b.resume {
+		return nil
+	}
+	tasks := make([]work.Task, len(b.Tasks))
+	for i, t := range b.Tasks {
+		tasks[i] = work.Task{ID: t.id, Mode: t.Mode, Members: t.Members, Directory: t.Directory,
+			Objective: c.base.Vault.Redact(t.Objective), Share: t.Share,
+			Predecessor: max(t.After, t.AfterReport), AfterReport: t.AfterReport != 0}
+		if t.From > 0 {
+			tasks[i].Handoff = c.jobs[t.From-1].id
+		}
+	}
+	if err := c.reader.Plan(ctx, tasks); err != nil {
+		return err
+	}
+	for i, t := range tasks {
+		b.Tasks[i].id = t.ID
+	}
+	return nil
 }
 
 func (c *coordinator) resumeTool() tool.Definition {
+	maxID := 0
+	for _, t := range c.saved {
+		if t.State != "admitted" {
+			maxID = max(maxID, t.ID)
+		}
+	}
 	return tool.Definition{Name: "resume_task", Native: true, Effect: policy.Command,
-		Description: "Resume an unfinished saved task by number. Reuses session, scope, mode and peers.",
-		ResultType:  c.definition(false).ResultType,
-		Parameters: []tool.Parameter{{Name: "task", Kind: tool.Integer, Required: true, Min: 1, Max: c.saved[len(c.saved)-1].ID},
+		Description: "Resume a saved task with its unfinished prerequisites.",
+		ResultType:  assignmentResult,
+		Parameters: []tool.Parameter{{Name: "task", Kind: tool.Integer, Required: true, Min: 1, Max: maxID},
 			{Name: "message", Kind: tool.Text, Description: "New direction, if any.", MaxBytes: tool.MaxArgumentsBytes}}}
 }
 
@@ -34,46 +59,92 @@ func (c *coordinator) savedTasks(b *strings.Builder) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, t := range c.saved {
-		if t.Session != "" {
-			fmt.Fprintf(b, "\nUnfinished saved task %d (%s). Use resume with this task number to continue. Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
+		if t.State == "admitted" || t.State == "reported" {
+			continue
+		}
+		fmt.Fprintf(b, "\nUnfinished saved task %d (%s). Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
+		if t.Predecessor > 0 {
+			fmt.Fprintf(b, " (after saved task %d)", t.Predecessor)
 		}
 	}
 }
 
 func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Execution, error) {
-	if len(c.saved) > 0 {
-		args, err := tool.ValidateArguments(c.resumeTool(), call.Arguments)
-		if err != nil {
-			return nil, err
+	args, err := tool.ValidateArguments(c.resumeTool(), call.Arguments)
+	if err != nil {
+		return nil, err
+	}
+	id := args["task"].(int)
+	if c.reader == nil || !c.canResume(id) {
+		return nil, fault.Errorf(diag.SwarmStale)
+	}
+	path, err := task.Recover(ctx, c.reader, id)
+	if err != nil {
+		return nil, err
+	}
+	op := &batch{owner: c, round: c.submitted, resume: true}
+	for i, old := range path {
+		if !c.canResume(old.ID) {
+			return nil, fault.Errorf(diag.SwarmBusy)
 		}
-		for _, old := range c.saved {
-			if old.ID != args["task"] || old.Session == "" {
-				continue
+		t := assignment{id: old.ID, attempt: old.Attempt, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Directory == "", slot: -1, Objective: old.Objective, Share: old.Share}
+		if i > 0 {
+			if old.AfterReport {
+				t.AfterReport = i
+			} else {
+				t.After = i
 			}
-			objective, err := c.reader.TaskObjective(ctx, old.Session)
-			if err != nil {
-				return nil, err
+		}
+		if old.Session == "" {
+			for _, source := range []int{old.Predecessor, old.Handoff} {
+				if source == 0 || i > 0 && source == path[i-1].ID {
+					continue
+				}
+				parent, err := c.reader.LoadTask(ctx, source)
+				if err != nil {
+					return nil, err
+				}
+				if parent.Report > 0 {
+					t.Share = append(t.Share, fmt.Sprintf("%s%d", board.RefPrefix, parent.Report))
+				}
 			}
-			t := assignment{Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Directory == "", slot: -1, Objective: objective}
+		}
+		for j := range c.jobs {
+			if c.jobs[j].id == old.ID {
+				t.slot = j
+				break
+			}
+		}
+		if old.ID == id {
 			if msg, _ := args["message"].(string); msg != "" {
 				t.Objective += "\nUpdated direction: " + msg
 			}
-			t.key = objectiveKey(t.Objective)
-			op := &batch{owner: c, round: c.submitted, Tasks: []assignment{t}}
-			if t.Directory != "" {
-				if c.service.Workspace == nil {
-					return nil, fault.Errorf(diag.SwarmProjectUnavailable)
-				}
+		}
+		t.key = objectiveKey(t.Objective)
+		if t.Directory != "" {
+			if c.service.Workspace == nil {
+				return nil, fault.Errorf(diag.SwarmProjectUnavailable)
+			}
+			if op.workspace == nil {
 				op.workspace, err = c.service.Workspace()
 				if err != nil {
 					return nil, err
 				}
-				if err = op.checkDirectory(t.Directory); err != nil {
-					return nil, err
-				}
 			}
-			return op, nil
+			if err = op.checkDirectory(t.Directory); err != nil {
+				return nil, err
+			}
+		}
+		op.Tasks = append(op.Tasks, t)
+	}
+	return op, nil
+}
+
+func (c *coordinator) canResume(id int) bool {
+	for _, t := range c.saved {
+		if t.ID == id && t.State != "admitted" {
+			return true
 		}
 	}
-	return nil, fault.Errorf(diag.SwarmStale)
+	return false
 }

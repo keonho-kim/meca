@@ -24,7 +24,7 @@ func TestRegistryDoneWaitsForArchiveAndSurvivesAcknowledgement(t *testing.T) {
 	unblock := func() { once.Do(func() { close(release) }) }
 	t.Cleanup(func() { unblock(); registry.End() })
 	registry.Save = func(string, string, Output, error) error { close(archiving); <-release; return nil }
-	id, err := registry.Start(ctx, Command{Directory: t.TempDir(), Text: "printf finished", Env: os.Environ()}, CallIdentity{CallID: "call"})
+	id, err := registry.Start(ctx, Command{Directory: t.TempDir(), Text: "printf finished", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestRegistryWaitDoesNotCancel(t *testing.T) {
 	registry.Begin(context.Background())
 	t.Cleanup(func() { registry.End() })
 	registry.Save = func(string, string, Output, error) error { return nil }
-	id, err := registry.Start(context.Background(), Command{Directory: root, Text: "printf started; while [ ! -f release ]; do sleep 0.02; done; printf finished", Env: os.Environ()}, CallIdentity{CallID: "call_1"})
+	id, err := registry.Start(context.Background(), Command{Directory: root, Text: "printf started; while [ ! -f release ]; do sleep 0.02; done; printf finished", Env: os.Environ()}, CallIdentity{CallID: "call_1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,11 +95,11 @@ func TestRegistryOwnsCancellationAndCapacity(t *testing.T) {
 	registry.Save = func(string, string, Output, error) error { return nil }
 	t.Cleanup(func() { registry.End() })
 	for range 16 {
-		if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}); err != nil {
+		if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "true", Env: os.Environ()}, CallIdentity{CallID: "extra"}); err == nil {
+	if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "true", Env: os.Environ()}, CallIdentity{CallID: "extra"}, nil); err == nil {
 		t.Fatal("unbounded commands accepted")
 	}
 	if _, err := registry.Wait(context.Background(), "1", 0); err == nil {
@@ -124,7 +124,7 @@ func TestRegistryWatcherCancellationLeavesCommandRunning(t *testing.T) {
 	registry.Begin(context.Background())
 	registry.Save = func(string, string, Output, error) error { return nil }
 	t.Cleanup(func() { registry.End() })
-	id, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"})
+	id, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

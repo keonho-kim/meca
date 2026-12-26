@@ -99,11 +99,15 @@ func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
 	if window <= 0 || b.InputTokens < compact.Threshold(window) && b.OutputTokens <= window-b.InputTokens {
 		return false
 	}
-	if s.context.skillCatalog != "" {
-		s.context.skillCatalog = ""
-		return true
-	}
-	return s.dropDuplicateObservations()
+	return s.shedOptionalContext()
+}
+
+// Rebuild at most once per pressure event. A rejected request may originate
+// either in the provider or in local tokenization.
+func (s *execution) shedOptionalContext() bool {
+	changed := s.context.skillCatalog != ""
+	s.context.skillCatalog = ""
+	return s.dropDuplicateObservations() || changed
 }
 
 // Drop only exact duplicates at the compaction boundary. Preserve both native

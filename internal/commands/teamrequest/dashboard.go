@@ -59,11 +59,9 @@ func (b *batch) publishBatch() {
 	at := now.Format("15:04:05")
 	for i := range b.Tasks {
 		t := &b.Tasks[i]
-		if t.Session != "" {
-			for k := range c.saved {
-				if c.saved[k].Session == t.Session {
-					c.saved[k] = work.Task{ID: c.saved[k].ID}
-				}
+		for k := range c.saved {
+			if t.id != 0 && c.saved[k].ID == t.id {
+				c.saved[k].State = "admitted"
 			}
 		}
 		if t.slot < 0 {
@@ -73,6 +71,7 @@ func (b *batch) publishBatch() {
 			c.jobs = append(c.jobs, job{session: t.Session, objective: title, key: t.key, mode: t.Mode})
 		}
 		j := &c.jobs[t.slot]
+		j.id = t.id
 		if j.key != t.key || j.objective != t.Objective {
 			j.key, j.objective = t.key, c.base.Vault.Redact(t.Objective)
 			rows[t.slot].Title = j.objective
@@ -97,12 +96,12 @@ func (b *batch) publishBatch() {
 		row := &rows[t.slot]
 		row.SourceTask = uint32(t.From)
 		row.Revision++
-		row.Attempt++
+		row.Attempt = max(row.Attempt, uint32(t.attempt)) + 1
 		row.QueuedMillis = c.base.Meter.ElapsedMillis(now)
 		row.LaunchedMillis, row.FinishedMillis = nil, nil
 		row.Recipients, row.ChangedFiles = 0, 0
 		if c.base.Board.Shared() {
-			c.base.Board.Group.Queue(t.slot + 1)
+			c.base.Board.Group.QueueSaved(t.slot+1, t.id)
 		}
 		row.Updated = at
 		row.Author, row.Notify = "", ""

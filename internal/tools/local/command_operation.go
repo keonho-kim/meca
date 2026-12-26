@@ -41,15 +41,6 @@ func (op *commandOperation) Execute(ctx context.Context) (toolapi.Result, error)
 	op.environment, op.search = env, search
 	return op.command(ctx)
 }
-func (op *commandOperation) admitCommand(ctx context.Context) (func(), error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if op.admit != nil {
-		return op.admit(ctx)
-	}
-	return nil, nil
-}
 func (op *commandOperation) prepareCommand() {
 	op.preparation.Target = op.input.Command
 	if op.admit != nil {

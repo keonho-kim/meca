@@ -97,7 +97,7 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 			return c.CheckParent(tool.Call{Name: "write_file"}, tool.Preparation{Paths: []string{filepath.Join(project, path)}})
 		}
 		offered := func(name string) bool {
-			defs, _ := c.ParentTools([]tool.Definition{{Name: name}}, false)
+			defs, _ := c.ParentTools([]tool.Definition{{Name: name}})
 			return slices.ContainsFunc(defs, func(d tool.Definition) bool { return d.Name == name })
 		}
 		if !offered("write_file") || offered("execute_command") || write("index.html") != nil || write("projects/api/main.go") == nil || c.CheckParent(tool.Call{Name: "execute_command"}, tool.Preparation{}) == nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/runtime/task"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
@@ -44,7 +45,7 @@ type coordinator struct {
 	pressure     func() (bool, error)
 	jobs         []job
 	saved        []work.Task
-	reader       taskReader
+	reader       task.Ledger
 	service      *Service
 	base         agentrequest.Options
 	gate         workspacegate.Gate
@@ -60,7 +61,7 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 	}
 	o.Config.SwarmConcurrency = limit
 	parent := &coordinator{service: s}
-	if repo, ok := o.Store.(taskReader); ok {
+	if repo, ok := o.Store.(task.Ledger); ok {
 		tasks, err := repo.SuspendedTasks(ctx)
 		if err != nil {
 			return session.Request{}, err
@@ -94,6 +95,7 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 }
 
 type job struct {
+	id                               int
 	session, objective, mode, status string
 	key                              [32]byte
 	task                             assignment
@@ -125,7 +127,7 @@ func (c *coordinator) free() int {
 
 // ParentTools takes one snapshot for the model, compiler and dispatcher.
 // CheckParent still enforces ownership at the point of execution.
-func (c *coordinator) ParentTools(available []tool.Definition, previous bool) ([]tool.Definition, bool) {
+func (c *coordinator) ParentTools(available []tool.Definition) ([]tool.Definition, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	initial := c.submitted == 0
@@ -135,9 +137,11 @@ func (c *coordinator) ParentTools(available []tool.Definition, previous bool) ([
 	}
 	tools := make([]tool.Definition, 0, capacity)
 	if c.free() > 0 {
-		tools = append(tools, c.definition(previous || len(c.jobs) > len(c.activeSlots)))
+		tools = append(tools, c.definition())
 		if len(c.saved) > 0 {
-			tools = append(tools, c.resumeTool())
+			if d := c.resumeTool(); d.Parameters[0].Max > 0 {
+				tools = append(tools, d)
+			}
 		}
 	}
 	// A script can create work before its final wait. Check the live state

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -186,7 +187,7 @@ func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 		model := &teamModel{expectedSkill: description, steps: map[string]int{}, names: names, invitations: expandedTeamSize - 2, restore: round > 0}
 		var events []runrecord.Event
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		result, err := service.Run(ctx, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create independent contributions inside the project.", Generator: model}, func(event runrecord.Event) error { events = append(events, event); return nil })
+		result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create independent contributions inside the project.", Generator: model}, func(event runrecord.Event) error { events = append(events, event); return nil })
 		cancel()
 		if err != nil || result.Status != runrecord.Answered || result.Text == "" {
 			t.Fatalf("round %d result=%+v error=%v", round, result, err)

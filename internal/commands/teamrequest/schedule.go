@@ -7,10 +7,11 @@ package teamrequest
 import (
 	"context"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/board"
-	"github.com/keonho-kim/meca/internal/config"
 	"slices"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -36,12 +37,7 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 	c.children.Go(func() {
 		result := report{Task: i + 1, Mode: t.Mode, Status: "failed", Session: t.Session}
 		err := fault.Guard(func() error {
-			objective, err := c.service.withReports(ctx, t.Objective, inputs)
-			if err != nil {
-				return err
-			}
-			t.Objective = objective
-			return c.executeChild(ctx, options, i, t, &result)
+			return c.executeChild(ctx, options, i, t, inputs, &result)
 		})
 		if ctx.Err() != nil {
 			if result.Status != "suspended" {
@@ -85,6 +81,10 @@ func (c *coordinator) finish(i int, r report) report {
 	c.activeSlots = slices.Delete(c.activeSlots, at, at+1)
 	if c.base.Board.Shared() {
 		r.Received = c.base.Board.Group.Finish(i + 1)
+	}
+	if (r.Status == "failed" || r.Status == "blocked") && j.id > 0 && c.reader != nil {
+		r.Saved = j.id
+		c.saved = append(c.saved, work.Task{ID: j.id, Objective: board.Title(j.objective), Mode: j.mode, Session: r.Session, State: "reported"})
 	}
 	j.status = r.Status
 	j.task = assignment{shared: j.task.shared}
@@ -174,6 +174,9 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 				reports = append(reports, c.finish(i, report{Task: i + 1, Mode: t.Mode, Status: "blocked"}))
 				continue
 			}
+		}
+		if limit := c.base.Config.SwarmConcurrency; limit > 0 && running >= limit {
+			continue
 		}
 		if running > 0 && c.directoryBusy(t.Directory) {
 			c.phase(i, "dependency", "", "")

@@ -49,7 +49,7 @@ For example, one child can define an API and share the contract with another bui
 - **Capacity** — Each queued or running assignment uses one slot, including a Team. The [global limit](configuration.md#resource-limits) is 1–16, initially four. Slots become available as work settles.
 - **Coordination** — Routine progress updates the board. A child can ask for a decision or send findings directly to another assignment. The parent normally waits for the batch. Send a message to request a status update or redirect work.
 - **Workspace** — When all active children have separate directories, the parent can edit shared files outside those scopes. Shell commands and browser actions become available to the parent after the children finish.
-- **Stopping and continuing** — Esc from the terminal input or **Stop** in the WebUI interrupts running work. Ask the parent to continue unfinished work in the same conversation to reuse the saved child sessions. The parent selects which tasks to resume. A new attempt keeps prior results and rechecks partial effects. A process that exited is not restarted automatically.
+- **Stopping and continuing** — Esc from the terminal input or **Stop** in the WebUI interrupts running work. Ask the parent to continue unfinished work in the same conversation to reuse the saved child sessions. The parent selects which tasks to resume. Queued assignments retain their instructions and dependencies. Resuming a dependent task also reopens its unfinished prerequisites. Lowering concurrency serializes the work that no longer fits side by side. A confirmed handoff keeps the original session separate. A new attempt keeps prior results and rechecks partial effects. A process that exited is not restarted automatically.
 
 ### Swarm board
 
@@ -116,7 +116,7 @@ Use Up and Down to navigate lists. In `!model`, Tab moves to the next field or f
 
 In `!dir`, use Enter or Right to open a folder and Left to return. Space selects a path. Home and End move within the current page. Page Up and Page Down switch pages. Shift+Tab switches between files and the draft. On a file, Tab opens a split preview and Enter opens it full screen. Esc closes the preview. Shift+R switches Markdown between rendered and raw text. References supply paths. The agent reads the content it needs.
 
-Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider. In a terminal, a standalone line-wrapped Base64 raster pasted into the composer is also recognized as an attachment. To work on the literal encoding, paste it inside a fenced code block. CLI and API text remains literal.
+Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider. In a terminal, the composer can recognize a line-wrapped Base64 image pasted alone or at the end of a caption paragraph. It keeps the surrounding text. To work on the literal encoding, paste it inside a fenced code block. CLI and API text remains literal.
 
 ## Find and manage saved conversations
 

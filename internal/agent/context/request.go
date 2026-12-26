@@ -31,6 +31,21 @@ type Input struct {
 	RepresentToolResult func(string) string
 }
 
+// ContainsRequest tests the precise user instruction, not a quoted copy in a
+// tool result, summary or another agent's message.
+func ContainsRequest(history []modelapi.Message, objective string) bool {
+	if objective == "" {
+		return true
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		m := &history[i]
+		if m.Role == "user" && m.Content == objective {
+			return true
+		}
+	}
+	return false
+}
+
 func Build(input Input) (modelapi.Request, error) {
 	if input.Projection != nil && input.RedactionVersion != nil {
 		return input.Projection.build(input)
@@ -59,11 +74,7 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	} else {
 		p.memory = summarySnapshot{}
 	}
-	present := input.Objective == ""
-	for i := len(input.Messages) - 1; i >= 0 && !present; i-- {
-		m := &input.Messages[i]
-		present = m.Role == "user" && m.Content == input.Objective
-	}
+	present := ContainsRequest(input.Messages, input.Objective)
 	messages = p.appendSkillReads(input, messages)
 	if !present && input.Memory != "" {
 		messages = append(messages, modelapi.Message{Role: "user", Content: input.Redact(input.Objective)})

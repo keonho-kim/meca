@@ -1,6 +1,6 @@
 // Purpose: Dispatch an execution mode and assemble equal peers for a team request.
 // Pattern: Request-scoped application composition.
-// Usage: Service.Run snapshots prompts and dispatches independent peer lifetimes through team.Run.
+// Usage: Execute snapshots prompts and dispatches independent peer lifetimes through team.Run.
 // Related: internal/commands/teamrequest/service.go, internal/commands/teamrequest/peer.go.
 package teamrequest
 
@@ -43,13 +43,26 @@ func Execute(ctx context.Context, s *Service, mode work.Mode, options agentreque
 		options.Board = client
 		defer client.Close()
 	}
+	return executeMode(ctx, s, mode, options, emit, s.track)
+}
+
+// Root and delegated work share one mode dispatch. Only roots discover a
+// previous interruption. Children have an explicit durable task identity.
+func executeMode(ctx context.Context, s *Service, mode work.Mode, options agentrequest.Options, emit func(runrecord.Event) error, track func(string, commandSource)) (run.Result, error) {
 	switch mode {
 	case work.Single:
 		return session.Execute(ctx, agentrequest.New(options), emit)
 	case work.Team:
 		if s != nil {
-			r, err := s.Run(ctx, options, emit)
-			return run.Result{Status: r.Status, Text: r.Text, End: r.End}, err
+			if !options.Delegated && options.Store != nil {
+				last, err := options.Store.LatestRun(ctx, options.Session.ID)
+				if err != nil {
+					return run.Result{}, err
+				}
+				options.RestoreTeam = last != nil && (last.Status == runrecord.Interrupted || last.Status == runrecord.Stopped)
+			}
+			r, err := s.run(ctx, options, emit, track)
+			return run.Result{Status: r.Status, Text: r.Text, End: r.End, MessageRef: r.MessageRef}, err
 		}
 	case work.Swarm:
 		if s != nil && s.Spawn != nil {
@@ -75,10 +88,6 @@ type request struct {
 	instructions        sync.Once
 	projectInstructions string
 	instructionsErr     error
-}
-
-func (s *Service) Run(ctx context.Context, options agentrequest.Options, emit func(runrecord.Event) error) (team.Result, error) {
-	return s.run(ctx, options, emit, s.track)
 }
 
 func (s *Service) run(ctx context.Context, options agentrequest.Options, emit func(runrecord.Event) error, track func(string, commandSource)) (team.Result, error) {

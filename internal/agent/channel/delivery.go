@@ -36,7 +36,8 @@ type Inbox struct {
 	initial                bool
 }
 
-func (g *Group) Queue(task int) {
+func (g *Group) Queue(task int) { g.QueueSaved(task, 0) }
+func (g *Group) QueueSaved(task, id int) {
 	g.delivery.Lock()
 	defer g.delivery.Unlock()
 	g.mu.Lock()
@@ -45,6 +46,9 @@ func (g *Group) Queue(task int) {
 		g.pending = make(map[int]string)
 	}
 	g.pending[task] = ""
+	if id > 0 {
+		g.pending[task] = "task/" + strconv.Itoa(id)
+	}
 }
 
 func (g *Group) Finish(task int) map[string]string {

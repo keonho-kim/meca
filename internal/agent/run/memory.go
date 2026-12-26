@@ -7,6 +7,9 @@ package run
 import (
 	"context"
 	"errors"
+	"time"
+
+	"github.com/keonho-kim/meca/internal/processmemory"
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -85,5 +88,25 @@ func (s *execution) generateCompaction(ctx context.Context, request modelapi.Req
 		return err
 	}
 	request = parameters.ApplyThinking(request, s.runner.ThinkingSupported)
-	return s.generate(ctx, request, inference.Compaction, nil, emit)
+	request.IdleTimeout = s.modelIdleTimeout()
+	if err = s.acquireModel(ctx); err != nil {
+		return err
+	}
+	defer s.releaseModel()
+	prepared := decisionRequest{request: request, wire: processmemory.NewContextLease()}
+	defer prepared.close()
+	if err = prepared.wire.Resize(contextMessageBytes(request.Messages)); err != nil {
+		return err
+	}
+	started := time.Now()
+	err = s.prepareWire(ctx, &prepared)
+	s.statistics.AddTiming(0, time.Since(started))
+	if err != nil {
+		return err
+	}
+	b := prepared.prepared.Budget
+	if b.InputTokens > 0 && b.Window > 0 && request.MaxOutput > b.Window-b.InputTokens {
+		return &modelapi.ContextLimitError{Input: b.InputTokens, Capacity: b.Window, RequestedOutput: request.MaxOutput, Tokenized: true}
+	}
+	return s.generate(ctx, request, inference.Compaction, prepared.prepared.Send, emit)
 }

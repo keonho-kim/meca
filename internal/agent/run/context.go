@@ -41,7 +41,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	if d := s.runner.Delegation; d != nil {
 		// Use the same capability snapshot for the model, TS7 and dispatch.
 		var initial bool
-		s.parentTools, initial = d.ParentTools(s.context.definitions, s.runner.PreviousRun != nil)
+		s.parentTools, initial = d.ParentTools(s.context.definitions)
 		catalog := codemode.Catalog{Shared: s.channelRole(), Tools: s.parentTools, Assigning: initial}
 		size := catalog.DefinitionBytes()
 		if err := s.reserveCatalog(size); err != nil {

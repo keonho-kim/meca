@@ -14,18 +14,9 @@ import (
 )
 
 func (op *commandOperation) command(ctx context.Context) (toolapi.Result, error) {
-	var id string
-	var err error
 	command := process.Command{Service: op.input.Service, Directory: op.executor.project, Text: op.input.Command, Stdin: op.input.Stdin, Env: op.environment, Search: op.search}
 	identity := process.CallIdentity{CallID: op.callID, ExecutionID: op.executionID, ParentExecutionID: op.parentExecutionID, BatchID: op.batchID}
-	if op.admit == nil {
-		if _, err = op.admitCommand(ctx); err != nil {
-			return toolapi.Result{}, err
-		}
-		id, err = op.executor.commands.Start(ctx, command, identity)
-	} else {
-		id, err = op.executor.commands.StartAdmitted(ctx, command, identity, op.admitCommand)
-	}
+	id, err := op.executor.commands.Start(ctx, command, identity, op.admit)
 	if err != nil {
 		if id != "" {
 			state, waitErr := op.executor.commands.Wait(context.Background(), id, 0)

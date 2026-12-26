@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -20,7 +21,17 @@ func (s *execution) startConversation(ctx context.Context, input string) error {
 		commands.BeginCommands(ctx)
 	}
 	if previous := r.PreviousRun; previous != nil && (previous.Status == runrecord.Interrupted || previous.Status == runrecord.Stopped) {
-		note := "Previous request: " + previous.Objective + "\nLast observed outcome: " + previous.Observation
+		if err := s.restoreHistory(ctx); err != nil {
+			return err
+		}
+		// Restore a missing checkpoint instruction, never duplicate a retained one.
+		note := "Previous run interrupted. Check partial effects before continuing."
+		if previous.Objective != s.checkpoint.Objective && !contextbuild.ContainsRequest(s.context.messages, previous.Objective) {
+			note += "\nPrevious request: " + previous.Objective
+		}
+		if previous.Observation != "" {
+			note += "\nLast observed outcome: " + previous.Observation
+		}
 		if previous.Blocker != "" {
 			note += "\nObserved blocker: " + previous.Blocker
 		}

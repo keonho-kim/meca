@@ -18,7 +18,7 @@ func TestCommandWaveUsesRemainingCapacity(t *testing.T) {
 	e.BeginCommands(t.Context())
 	defer e.StopCommands()
 	for range process.MaxActive - 1 {
-		if _, err := e.commands.Start(t.Context(), process.Command{Directory: e.project, Text: "sleep 60", Env: os.Environ()}, process.CallIdentity{CallID: "active"}); err != nil {
+		if _, err := e.commands.Start(t.Context(), process.Command{Directory: e.project, Text: "sleep 60", Env: os.Environ()}, process.CallIdentity{CallID: "active"}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

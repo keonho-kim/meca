@@ -19,4 +19,5 @@ message Result {
   bool syntax = 6;
   int32 line = 7;
   int32 column = 8;
+  bool terminal_batch = 9;
 }

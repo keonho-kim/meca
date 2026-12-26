@@ -29,28 +29,32 @@ func (c *codeExecution) projectResult(m *model.Message, body []byte, status stri
 	// An explicit return or console output is the script's selected evidence.
 	// Raw automatic observations and images last until the next completed decision.
 	explicit := c.returnStatus == "value" || len(c.console) > 0
-	if !explicit && len(c.written) == 0 {
+	if !explicit && (len(c.written) == 0 || c.paged && len(c.sources) > 0) {
 		c.retireAfterDecision(m)
 	}
-	if len(body) <= inlineOutputBytes || !c.bulk || len(c.written) > 0 {
+	if len(body) <= inlineOutputBytes || !c.bulk || explicit && len(c.written) > 0 {
 		return
 	}
-	short, err := json.Marshal(struct {
-		Refs    []string `json:"saved_outputs"`
-		Preview string   `json:"preview"`
-	}{c.sources, resultPreview(body)})
+	short, err := c.receipt(false, resultPreview(body))
 	if err == nil && len(short) < len(body) {
-		m.Content = string(short)
-		m.TransientObservation = false
-		m.ObservationReceipt = ""
+		m.Content = short
 	}
+}
+
+func (c *codeExecution) receipt(read bool, preview string) (string, error) {
+	body, err := json.Marshal(struct {
+		Read    bool     `json:"read,omitempty"`
+		Refs    []string `json:"saved_outputs"`
+		Written []string `json:"written_files,omitempty"`
+		Preview string   `json:"preview,omitempty"`
+	}{read, c.sources, c.written, preview})
+	return string(body), err
 }
 
 func (c *codeExecution) retireAfterDecision(m *model.Message) {
 	m.TransientObservation = c.paged
 	if c.paged && len(c.sources) > 0 {
-		refs, _ := json.Marshal(c.sources)
-		m.ObservationReceipt = `{"read":true,"saved_outputs":` + string(refs) + "}"
+		m.ObservationReceipt, _ = c.receipt(true, "")
 	}
 }
 

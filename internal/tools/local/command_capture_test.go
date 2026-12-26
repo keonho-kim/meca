@@ -88,7 +88,7 @@ func TestCommandArchiveFailureBecomesAcknowledgedCompletion(t *testing.T) {
 	e, project := testExecutor(t)
 	e.BeginCommands(t.Context())
 	e.commands.Save = func(string, string, process.Output, error) error { return errors.New("injected archive failure") }
-	id, err := e.commands.Start(t.Context(), process.Command{Directory: project, Text: "printf harmless", Env: os.Environ()}, process.CallIdentity{CallID: "old", ExecutionID: "old_execution"})
+	id, err := e.commands.Start(t.Context(), process.Command{Directory: project, Text: "printf harmless", Env: os.Environ()}, process.CallIdentity{CallID: "old", ExecutionID: "old_execution"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

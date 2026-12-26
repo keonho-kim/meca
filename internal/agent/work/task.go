@@ -5,7 +5,10 @@
 package work
 
 type Task struct {
-	ID                                  int
+	ID, Attempt, Predecessor, Handoff   int
+	State                               string
+	Report                              int64
+	AfterReport                         bool
 	Session, Mode, Objective, Directory string
 	Members                             int
 	Share                               []string

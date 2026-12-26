@@ -30,7 +30,7 @@ import (
 
 type swarmModel struct {
 	recoverChild bool
-	failedID     string
+	failedID     int
 	team         *teamModel
 	decisions    int
 	progress     chan struct{}
@@ -119,8 +119,9 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 				}
 			}
 			var reports []struct {
-				Status, Session string
-				Failure         *struct {
+				Status  string
+				Saved   int `json:"savedTask"`
+				Failure *struct {
 					Code     string
 					Tool     string `json:"last_failed_tool"`
 					ToolCode string `json:"last_tool_code"`
@@ -131,27 +132,27 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			if err := json.Unmarshal([]byte(last.Content), &reports); err != nil || len(reports) == 0 {
 				return fmt.Errorf("missing reports %.180s", last.Content)
 			}
-			if reports[0].Failure == nil || reports[0].Failure.Code == "" || reports[0].Session == "" {
+			if reports[0].Failure == nil || reports[0].Failure.Code == "" || reports[0].Saved == 0 {
 				return fmt.Errorf("missing failure %.320s", last.Content)
 			}
 			if f := reports[0].Failure; f.Tool != "" || f.ToolCode != "" || f.ExitCode != 7 || f.Count != 0 {
 				return fmt.Errorf("expected exit 7 without a tool failure: %+v", f)
 			}
-			g.failedID = reports[0].Session
+			g.failedID = reports[0].Saved
 			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "inspect", Arguments: json.RawMessage(`{"command":"pwd"}`)}})
 		case 4:
 			if last.Role != "tool" || strings.Contains(last.Content, "error") {
 				return fmt.Errorf("inspection failed %.350s", last.Content)
 			}
-			e.Calls = modeltest.Calls([]tool.Call{{Name: "delegate", ID: "resume", Arguments: json.RawMessage(fmt.Sprintf(`{"tasks":[{"objective":"Continue A","session":%q}]}`, g.failedID))}})
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "resume_task", ID: "resume", Arguments: json.RawMessage(fmt.Sprintf(`{"task":%d,"message":"Continue A"}`, g.failedID))}})
 		default:
-			if !strings.Contains(last.Content, g.failedID) || !strings.Contains(last.Content, "completed") {
+			if !strings.Contains(last.Content, "completed") {
 				return fmt.Errorf("resume failed %.200s", last.Content)
 			}
 			e.Delta = "integrated"
 		}
 	} else {
-		if g.recoverChild && g.failedID == "" {
+		if g.recoverChild && g.failedID == 0 {
 			if !strings.Contains(fmt.Sprint(r.Messages), "Check #not-a-skill and #fff") {
 				return fmt.Errorf("lost literal hash in objective")
 			}
@@ -309,7 +310,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 		}
 	}
 	usage, err := store.TokenUsage(ctx, store.Session().ID)
-	if rows := service.Assignments(); recoverChild && (len(rows) != 1 || rows[0].Attempt != 2 || rows[0].Title != "Continue A" || rows[0].Status != "completed") {
+	if rows := service.Assignments(); recoverChild && (len(rows) != 1 || rows[0].Attempt != 2 || !strings.Contains(rows[0].Title, "Continue A") || rows[0].Status != "completed") {
 		t.Fatal(rows)
 	}
 	if err != nil || usage.Input <= 40 || summary == nil || summary.Usage == nil || !usage.Equal(*summary.Usage) || (!recoverChild && !usage.CostPartial) {

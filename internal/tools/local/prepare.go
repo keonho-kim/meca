@@ -53,7 +53,9 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			spec.Effect = policy.Read
 		}
 	}
-	if spec.Name == "execute_command" || spec.Effect == policy.Change {
+	// Commands reserve the workspace once in the process registry. Preparing
+	// a pending job must not block the dispatcher before it has a command ID.
+	if spec.Effect == policy.Change {
 		acquire := workspacegate.Acquire
 		if executor.scoped && (spec.Name == "write_file" || spec.Name == "edit_file" || spec.Name == "create_directory") {
 			if executor.ActiveCommand() != "" {

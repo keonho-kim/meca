@@ -17,7 +17,7 @@ func TestWaitingCommandReturnsWithinObservationWindowAndCancels(t *testing.T) {
 	r.Begin(t.Context())
 	defer r.End()
 	entered := make(chan struct{})
-	id, err := r.StartAdmitted(t.Context(), Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) {
+	id, err := r.Start(t.Context(), Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) {
 		close(entered)
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -41,7 +41,7 @@ func TestWaitingCommandInitialWindowIncludesAdmission(t *testing.T) {
 		var r Registry
 		r.Begin(t.Context())
 		defer r.End()
-		id, err := r.StartAdmitted(t.Context(), Command{Directory: "/project", Text: "printf never", Env: nil}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) { <-ctx.Done(); return nil, ctx.Err() })
+		id, err := r.Start(t.Context(), Command{Directory: "/project", Text: "printf never", Env: nil}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) { <-ctx.Done(); return nil, ctx.Err() })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestWaitingCommandEndJoinsAdmissionCleanup(t *testing.T) {
 	var r Registry
 	r.Begin(t.Context())
 	released := make(chan struct{})
-	_, err := r.StartAdmitted(t.Context(), Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) {
+	_, err := r.Start(t.Context(), Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, CallIdentity{CallID: "queued"}, func(ctx context.Context) (func(), error) {
 		<-ctx.Done()
 		return func() { close(released) }, ctx.Err()
 	})

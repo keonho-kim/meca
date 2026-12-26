@@ -30,7 +30,7 @@ protoc -I "$wire" --go_out="$wire" --go_opt=paths=source_relative compiler.proto
 go -C devtools run ./cmd/tsbundle
 ```
 
-The compiler sees an in-memory program with the active declarations. Derive hints from resolved symbols. Preserve full responses for scripts with bindings, nested calls, control flow or computed results. Verify inference, diagnostic locations and tool signatures when changing the compiler.
+The compiler sees an in-memory program with the active declarations. Derive hints from resolved symbols. Preserve full responses for scripts with bindings, nested calls, control flow or computed results. Verify inference, diagnostic locations and tool signatures when changing the compiler. For a single discarded batch of direct calls, the runtime closes workerd and returns its memory reservation before host operations wait. A script that needs a reply keeps its isolate through the continuation.
 
 The `tui` and `server` build tags isolate adapters for development checks without frontend assets. Release builds use `godbus_no_tcp` and embed the WebUI.
 
@@ -76,6 +76,12 @@ Use local fixtures for providers and remote tools. Keep timings and allocation c
 Set `MECA_LOG_LEVEL=debug` and group JSON events by `swarm_id`. Sort by UTC `time`. Assignment 0 is the parent. Use `assignment` and `run_id` to distinguish children, peers and resumed attempts. Join `swarm_phase` send and receive events by `message_id`. The receive event follows the durable context write. `superseded` indicates that a pending decision was discarded before tool execution.
 
 Compare model slot waits, request preparation, generation, tool events, report waits and completion on the same timeline. A successful wait tool admission precedes the actual `wait_start` and `wait_end`. For automatic waits use `collect_start` and `collect_end`. To estimate wall time, reconstruct each generation interval from its end and duration, sort by start and merge overlaps. Separate queueing and first output from the rest of each call. Debug runtime phases include bootstrap, session restoration, first paint, context projection, encoding, response headers, workspace and execution waits. For context projection, count measures unchanged historical messages and bytes measures retained history. Compare provider cache reads independently. Logging is bounded and can drop events under load. Check for gaps against session usage. Coordination diagnostics contain identifiers and counts only.
+
+### Task ownership
+
+The parent commits the batch and dependency edges before launching workers. A saved task number belongs to the conversation. A live number addresses one row of the current board. Recovery follows only unfinished predecessors. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
+
+Commands acquire the workspace in the process registry after receiving an ID. A queued command can be inspected or stopped. A declared nonmutating service releases its claim after launch. Other shell commands hold it through exit. File writes retain their own prepare-to-commit protection.
 
 ### Tool input acceptance
 

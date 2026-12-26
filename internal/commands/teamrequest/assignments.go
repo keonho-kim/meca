@@ -7,19 +7,18 @@ package teamrequest
 import (
 	"context"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"path/filepath"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
-	session "github.com/keonho-kim/meca/internal/agent/session"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
@@ -34,7 +33,8 @@ type Worker struct {
 type report struct {
 	Received map[string]string `json:"received_through,omitempty"`
 	Task     int               `json:"task"`
-	Session  string            `json:"session,omitempty"`
+	Session  string            `json:"-"`
+	Saved    int               `json:"savedTask,omitempty"`
 	Mode     string            `json:"mode"`
 	Status   string            `json:"status"`
 	Report   string            `json:"report,omitempty"`
@@ -48,6 +48,16 @@ type report struct {
 	seenPaths map[string]bool
 }
 
+// A saved path has only one initially runnable root. A lower setting may
+// serialize its descendants without making the saved outcome unreachable.
+func (b *batch) stale() bool {
+	slots := len(b.Tasks)
+	if b.resume {
+		slots = 1
+	}
+	return b.round != b.owner.submitted || slots > b.owner.free()
+}
+
 func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return tool.Result{}, err
@@ -55,7 +65,7 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	// Swarm controls run serially. Reject a stale operation even if it was prepared twice.
 	c := b.owner
 	c.mu.Lock()
-	stale := b.round != c.submitted || len(b.Tasks) > c.free()
+	stale := b.stale()
 	c.mu.Unlock()
 	if stale {
 		return tool.Result{}, fault.New(diag.FailedPrecondition, diag.SwarmBusy)
@@ -66,6 +76,14 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 		}
 	}
 	c.mu.Lock()
+	if b.stale() {
+		c.mu.Unlock()
+		return tool.Result{}, fault.New(diag.FailedPrecondition, diag.SwarmBusy)
+	}
+	if err := b.plan(ctx); err != nil {
+		c.mu.Unlock()
+		return tool.Result{}, err
+	}
 	if c.done == nil {
 		shareSkillPreview(ctx, &c.base)
 		if c.requestCtx == nil {
@@ -88,7 +106,7 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	return encodeReports(reports)
 }
 
-func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, i int, t assignment, out *report) (err error) {
+func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, i int, t assignment, inputs []handoff, out *report) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -102,7 +120,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	o.Delegated = true
 	o.TeamSize = t.Members
 	o.RestoreTeam = t.Session != ""
-	w, err := c.service.Spawn(ctx, work.Task{Session: t.Session, Mode: t.Mode, Objective: o.Vault.Redact(t.Objective), Directory: t.Directory, Members: t.Members, Share: t.Share})
+	w, err := c.service.Spawn(ctx, work.Task{ID: t.id, Attempt: t.attempt, Session: t.Session, Mode: t.Mode, Objective: o.Vault.Redact(t.Objective), Directory: t.Directory, Members: t.Members, Share: t.Share})
 	if err != nil {
 		return err
 	}
@@ -124,7 +142,11 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	o.Meter = c.base.Meter.Child()
 	out.Session = w.Session.ID
 	ctx = host.PeerScope(ctx, w.Session.ID, w.Session.ID)
-	o.Session, o.Store, o.Text = w.Session, w.Store, t.Objective
+	o.Session, o.Store = w.Session, w.Store
+	o.Text, err = c.service.withReports(ctx, t.Objective, inputs)
+	if err != nil {
+		return err
+	}
 	var scope string
 	if t.Directory != "" {
 		rel, cause := filepath.Rel(c.base.Session.ProjectRoot, t.Directory)
@@ -175,16 +197,9 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		live.observe(e)
 		return ctx.Err()
 	}
-	var text string
-	var status record.Status
-	if t.Mode == "team" {
-		res, cause := w.Service.run(ctx, o, emit, func(peer string, source commandSource) {
-			c.service.track(w.Session.ID+"/"+peer, source)
-		})
-		text, status, err = res.Text, res.Status, cause
-		out.ref = res.MessageRef
-
-	} else {
+	mode := work.Team
+	if t.Mode == "single" {
+		mode = work.Single
 		local, cause := w.Service.NewTools(LocalOptions{Directory: t.Directory, Host: o.Host, Skills: o.Skills, Images: make(chan struct{}, 1)})
 		if cause != nil {
 			return cause
@@ -197,10 +212,10 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		c.service.track(w.Session.ID, local)
 		defer c.service.track(w.Session.ID, nil)
 		o.Tools = local
-		res, cause := session.Execute(ctx, agentrequest.New(o), emit)
-		text, status, err = res.Text, res.Status, cause
-		out.ref = res.MessageRef
 	}
+	res, err := executeMode(ctx, w.Service, mode, o, emit, func(peer string, source commandSource) { c.service.track(w.Session.ID+"/"+peer, source) })
+	text, status := res.Text, res.Status
+	out.ref = res.MessageRef
 	if status == record.Answered && err == nil {
 		out.Status = "completed"
 	}

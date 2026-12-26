@@ -27,7 +27,7 @@ func Test128CommandsRunAndJoinWithoutGlobalQueue(t *testing.T) {
 		r := &registries[i]
 		r.Begin(ctx)
 		for range 16 {
-			if _, err := r.Start(ctx, Command{Directory: root, Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}); err != nil {
+			if _, err := r.Start(ctx, Command{Directory: root, Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil); err != nil {
 				t.Fatal(err)
 			}
 		}
