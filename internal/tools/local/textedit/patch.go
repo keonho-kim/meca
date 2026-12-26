@@ -69,45 +69,35 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 		sep = "\r\n"
 	}
 	var hunks []hunk
-	invalid := fault.New(diag.InvalidArgument, diag.PatchFormat)
+	line := 1
 	if delta == "" {
-		return nil, nil, invalid
+		return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, line)
 	}
 	for number := 1; delta != ""; number++ {
 		header, rest, ok := strings.Cut(delta, "\n")
 		header = strings.TrimSuffix(header, "\r")
-		if !ok || (header != "@@" && header != "@@ text") {
-			return nil, nil, invalid
+		text := header == "@@ text"
+		if !ok || (header != "@@" && !text) {
+			return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, line)
 		}
-		if header == "@@ text" {
-			minus, rest, ok := strings.Cut(rest, "\n")
-			plus, remaining, _ := strings.Cut(rest, "\n")
-			minus, plus = strings.TrimSuffix(minus, "\r"), strings.TrimSuffix(plus, "\r")
-			if !ok || len(minus) < 2 || minus[0] != '-' || !strings.HasPrefix(plus, "+") || strings.ContainsRune(minus, '\r') || strings.ContainsRune(plus, '\r') {
-				return nil, nil, invalid
-			}
-			delta = remaining
-			if minus[1:] == plus[1:] {
-				continue
-			}
-			at, err := uniqueAnchor(src, []byte(minus[1:]), true, number)
-			if err != nil {
-				return nil, nil, err
-			}
-			hunks = append(hunks, hunk{start: at, end: at + len(minus) - 1, oldLines: 1, newLines: 1, text: plus[1:], fragment: true})
-			continue
-		}
+		headerLine := line
+		line++
 		delta = rest
 		var before, after strings.Builder
-		oldCount, newCount := 0, 0
+		oldCount, newCount, context := 0, 0, 0
 		for delta != "" {
 			row, tail, _ := strings.Cut(delta, "\n")
 			row = strings.TrimSuffix(row, "\r")
 			if row == "@@" || row == "@@ text" {
 				break
 			}
-			if row == "" || (row[0] != ' ' && row[0] != '+' && row[0] != '-') {
-				return nil, nil, invalid
+			if row == "" || (text && strings.ContainsRune(row, '\r')) {
+				return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, line)
+			}
+			if row[0] == ' ' {
+				context++
+			} else if row[0] != '+' && row[0] != '-' {
+				return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, line)
 			}
 			if row[0] != '+' {
 				before.WriteString(row[1:])
@@ -119,31 +109,40 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 				after.WriteString(sep)
 				newCount++
 			}
+			line++
 			delta = tail
 		}
+		if text && context == oldCount && context == newCount {
+			return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, headerLine)
+		}
+		// Require both sides without context so a truncated fragment cannot delete a line.
+		if text && context == 0 && (!strings.HasPrefix(rest, "-") || newCount == 0) {
+			return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, headerLine)
+		}
+		fragment := text && context == 0 && oldCount == 1 && newCount == 1
 		old := strings.TrimSuffix(before.String(), sep)
 		if strings.Trim(old, "\r\n") == "" {
-			return nil, nil, invalid
+			return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, headerLine)
 		}
 		// An identity replacement has no effect and needs no anchor.
 		if before.String() == after.String() {
 			continue
 		}
-		at, err := uniqueAnchor(src, []byte(old), false, number)
+		at, err := uniqueAnchor(src, []byte(old), fragment, number)
 		if err != nil {
 			return nil, nil, err
 		}
 		end := at + len(old)
 		next := after.String()
-		if end == len(src) {
+		if fragment || end == len(src) {
 			next = strings.TrimSuffix(next, sep)
 		} else {
 			if !bytes.HasPrefix(src[end:], []byte(sep)) {
-				return nil, nil, invalid
+				return nil, nil, fault.New(diag.InvalidArgument, diag.PatchFormat, headerLine)
 			}
 			end += len(sep)
 		}
-		hunks = append(hunks, hunk{start: at, end: end, oldLines: oldCount, newLines: newCount, text: next})
+		hunks = append(hunks, hunk{start: at, end: end, oldLines: oldCount, newLines: newCount, text: next, fragment: fragment})
 	}
 	if len(hunks) == 0 {
 		return src, nil, nil
@@ -208,7 +207,7 @@ func IsTail(diff string) bool {
 func appendLines(src []byte, delta string) ([]byte, error) {
 	_, rest, _ := strings.Cut(delta, "\n")
 	if rest == "" {
-		return nil, fault.New(diag.InvalidArgument, diag.PatchFormat)
+		return nil, fault.New(diag.InvalidArgument, diag.PatchFormat, 2)
 	}
 	sep := "\n"
 	if textformat.LineEndings(src) == "crlf" {
@@ -218,9 +217,11 @@ func appendLines(src []byte, delta string) ([]byte, error) {
 	if len(out) > 0 && out[len(out)-1] != '\n' {
 		out = append(out, sep...)
 	}
+	n := 1
 	for line := range strings.SplitSeq(strings.TrimSuffix(rest, "\n"), "\n") {
+		n++
 		if !strings.HasPrefix(line, "+") {
-			return nil, fault.New(diag.InvalidArgument, diag.PatchFormat)
+			return nil, fault.New(diag.InvalidArgument, diag.PatchFormat, n)
 		}
 		out = append(out, strings.TrimSuffix(line[1:], "\r")...)
 		out = append(out, sep...)

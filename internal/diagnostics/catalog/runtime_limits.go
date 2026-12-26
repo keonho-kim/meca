@@ -5,7 +5,7 @@
 package catalog
 
 const (
-	PatchFormat               Message = "Use @@ with space, - and + lines, or @@ text followed by one -old and one +new fragment. To append use @@ EOF with +lines."
+	PatchFormat               Message = "Invalid patch at line %d. Send only hunks. Use @@ for lines (space for context, - to remove, + to add), @@ text for a -old/+new fragment or @@ EOF for +lines."
 	PatchAnchor               Message = "Hunk %d does not match the original."
 	PatchAmbiguous            Message = "Hunk %d matches more than once (first two matches on lines %d and %d)."
 	PatchRefine               Message = "Check the relevant lines. Use a unique @@ text fragment or include unchanged context in @@."
@@ -23,7 +23,6 @@ const (
 	TeamNoDependency          Message = "Work %d is unknown or yours. No peer has active work. Inspect available files or ask the peer for a handoff instead of retrying wait."
 	TeamDependencyCycle       Message = "Waiting on work %d would create a cycle. Complete or release your own contribution first."
 	TeamDependencyPending     Message = "Work %d is %s. For failed inputs, inspect the handoff and declare fresh work without that dependency before continuing."
-	TeamWaitRunning           Message = "Settle your active commands before waiting or releasing work."
 	TeamWorkFinish            Message = "No matching active claim. Use tools.team({action:\"finish\", status}) only after acquiring work. Do not change the status of released work."
 	BranchNoTurn              Message = "no completed answer at this position in the active conversation"
 	ResourceCycle             Message = "Workspace cycle detected. The pending operation was released before execution. Settle outstanding commands first."

@@ -75,14 +75,34 @@ func TestFragmentAndLineEditsShareOriginalCoordinates(t *testing.T) {
 	}
 }
 
+func TestMultilineTextHunksMatchWholeLines(t *testing.T) {
+	before := []byte("prefix one\r\nold\r\none\r\nold\r\nitem\r\nlast word")
+	diff := "@@ text\n-word\n+line\n@@ text\n one\n-old\n+new\n@@ text\n-item\n+first\n+second\n+third"
+	want := "prefix one\r\nold\r\none\r\nnew\r\nfirst\r\nsecond\r\nthird\r\nlast line"
+	got, spans, err := Patch(before, strings.ReplaceAll(diff, "\n", "\r\n"))
+	if err != nil || string(got) != want || len(spans) != 3 || spans[0].OldStartLine != 3 || spans[2].NewStartLine != 8 {
+		t.Fatal(string(got), spans, err)
+	}
+	if got, _, err := Patch(before, "@@ text\n-old\n+new\n+extra"); got != nil || err == nil || faults.FailureOf(err).Code != "ambiguous_text" {
+		t.Fatal(string(got), err)
+	}
+}
+
 func TestInvalidFragmentsNeverApplyAnotherChange(t *testing.T) {
 	before := []byte("title\nbanana and plum\n")
 	for _, bad := range []struct{ diff, code string }{
 		{"@@ text\n-ana\n+X", "ambiguous_text"},
 		{"@@ text\n-cherry\n+X", "text_not_found"},
 		{"@@ text\n-plum\n+X\n@@ text\n-lum\n+Y", "invalid_argument"},
-		{"@@ text\n-plum", "invalid_argument"},
+		{"@@ text\n-banana and plum", "invalid_argument"},
+		{"@@ text\n banana and plum", "invalid_argument"},
+		{"@@ text\n-\n+X", "invalid_argument"},
+		{"@@ text\n+X\n-banana and plum", "invalid_argument"},
+		{"@@ text\n title\n+X", "invalid_argument"},
+		{"@@ text\n and plum\n+X", "text_not_found"},
+		{"@@ text\n-plum\n+X\n+Y", "text_not_found"},
 		{"@@\n-plum\n+Y", "text_not_found"},
+		{"@@\n-banana and plum\n+pear\n*** End Patch", "invalid_argument"},
 	} {
 		got, _, err := Patch(before, "@@\n-title\n+new title\n"+bad.diff)
 		if err == nil || (faults.Code(err) != bad.code && faults.FailureOf(err).Code != bad.code) || got != nil || string(before) != "title\nbanana and plum\n" {
