@@ -234,3 +234,18 @@ func TestThrownMessagesAreBounded(t *testing.T) {
 		t.Fatalf("unbounded thrown message: %d bytes", len(err.Error()))
 	}
 }
+
+func TestConcurrentPeersKeepTheirOwnScriptEnvironment(t *testing.T) {
+	bindings := (Catalog{Tools: catalogtest.Only("execute_command")}).Bind()
+	for _, name := range []string{"Aiko", "Rina"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := Program{AgentName: name, Directory: "/" + name, Code: `return [agent.name, process.cwd()]`}
+			result, err := bindings.Run(t.Context(), p, nil)
+			var got []string
+			if err != nil || json.Unmarshal(result.Value, &got) != nil || len(got) != 2 || got[0] != name || got[1] != p.Directory {
+				t.Fatalf("peer %s received %s, error %v", name, result.Value, err)
+			}
+		})
+	}
+}

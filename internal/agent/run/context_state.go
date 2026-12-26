@@ -10,6 +10,7 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 type contextState struct {
@@ -26,6 +27,7 @@ type contextState struct {
 	system                 string
 	definitions            []toolapi.Definition
 	codeDefinition         toolapi.Definition
+	bindings               *codemode.Bindings
 	messages               []modelapi.Message
 	skillCatalog           string
 	guidance               retainedSkills

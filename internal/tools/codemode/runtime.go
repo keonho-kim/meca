@@ -5,10 +5,56 @@
 package codemode
 
 import (
+	"context"
 	"runtime"
+	"sync"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
+
+type operation struct {
+	ID, Index    int
+	Kind, Body   string
+	Args         []any
+	Continuation bool
+}
+type turn struct {
+	Calls                                         []operation
+	Output                                        [][]any
+	Done, Failed, Rejected, Unresolved, Unawaited bool
+	Kind, Error, Stack                            string
+	Value                                         *string
+}
+type response struct {
+	ID    int    `json:"id"`
+	Value any    `json:"value"`
+	Error string `json:"error,omitempty"`
+	Tool  bool   `json:"tool,omitempty"`
+}
+
+// Bindings keeps the compiler and worker projections of one immutable tool
+// selection together. It never captures a program, worker, directory or agent.
+type Bindings struct {
+	catalog Catalog
+	once    sync.Once
+	types   string
+	entries []bindingEntry
+}
+
+// Bind is lazy. Callers replace the binding when capabilities or roles change.
+func (c Catalog) Bind() *Bindings { return &Bindings{catalog: c} }
+
+func (b *Bindings) prepare() {
+	b.once.Do(func() {
+		b.types = declarations(b.catalog.Tools, b.catalog.Shared)
+		b.entries = bindings(b.catalog.Tools)
+	})
+}
+
+// Run uses a one-call selection for dynamic capabilities such as Swarm controls.
+func (p Program) Run(ctx context.Context, defs []toolapi.Definition, dispatch Dispatch) (Result, error) {
+	return Catalog{Tools: defs, Shared: p.Role}.Bind().Run(ctx, p, dispatch)
+}
 
 type options struct {
 	Bindings                         []bindingEntry
@@ -27,7 +73,7 @@ type bindingEntry struct {
 	Fields    map[string]string `json:",omitempty"`
 }
 
-func (p Program) options(definitions []toolapi.Definition) options {
+func bindings(definitions []toolapi.Definition) []bindingEntry {
 	exposed := make([]bindingEntry, 0, len(definitions))
 
 	for i := range definitions {
@@ -50,5 +96,9 @@ func (p Program) options(definitions []toolapi.Definition) options {
 		}
 		exposed = append(exposed, item)
 	}
-	return options{exposed, p.Channel != nil, MaxResultBytes, MaxPending, maxConsoleBytes, runtime.GOOS, runtime.GOARCH, p.Directory, p.AgentName}
+	return exposed
+}
+
+func (b *Bindings) options(p Program) options {
+	return options{b.entries, p.Channel != nil, MaxResultBytes, MaxPending, maxConsoleBytes, runtime.GOOS, runtime.GOARCH, p.Directory, p.AgentName}
 }

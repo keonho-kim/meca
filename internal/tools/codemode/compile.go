@@ -103,11 +103,12 @@ func declarations(defs []tool.Definition, shared Role) string {
 	return out.String()
 }
 
-func compile(ctx context.Context, code string, defs []tool.Definition, shared Role) (*wire.Result, *Problem, error) {
+func (b *Bindings) compile(ctx context.Context, code string) (*wire.Result, *Problem, error) {
 	if len(code) > MaxCodeBytes || strings.TrimSpace(code) == "" || !utf8.ValidString(code) {
 		return nil, nil, fault.New(diag.InvalidArgument, diag.CodeInvalidInput, MaxCodeBytes)
 	}
-	r, err := tscompiler.Compile(ctx, code, declarations(defs, shared))
+	b.prepare()
+	r, err := tscompiler.Compile(ctx, code, b.types)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -121,13 +122,13 @@ func compile(ctx context.Context, code string, defs []tool.Definition, shared Ro
 		p.Phase, p.Kind = "parse", "syntax"
 	case r.Missing != "":
 		p.Kind = "ReferenceError"
-		if hint := CallHint(defs, r.Missing); hint != "" {
+		if hint := CallHint(b.catalog.Tools, r.Missing); hint != "" {
 			message += " Use " + hint + "."
 		} else {
 			message += "\n" + executionContract
 		}
 	case r.Tool != "":
-		if hint := CallHint(defs, r.Tool); hint != "" {
+		if hint := CallHint(b.catalog.Tools, r.Tool); hint != "" {
 			p.Kind = "invalid_argument"
 			message += "\nExpected " + hint + "."
 		}

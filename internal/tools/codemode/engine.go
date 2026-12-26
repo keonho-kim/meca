@@ -7,37 +7,17 @@ package codemode
 import (
 	"context"
 	"encoding/json"
-	"github.com/keonho-kim/meca/internal/diagnostics"
 	"time"
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/tools/codemode/workerd"
 )
-
-type operation struct {
-	ID, Index    int
-	Kind, Body   string
-	Args         []any
-	Continuation bool
-}
-type turn struct {
-	Calls                                         []operation
-	Output                                        [][]any
-	Done, Failed, Rejected, Unresolved, Unawaited bool
-	Kind, Error, Stack                            string
-	Value                                         *string
-}
-type response struct {
-	ID    int    `json:"id"`
-	Value any    `json:"value"`
-	Error string `json:"error,omitempty"`
-	Tool  bool   `json:"tool,omitempty"`
-}
 
 type session struct {
 	observe   func(string, json.RawMessage) error
@@ -52,11 +32,14 @@ type session struct {
 	last      int
 }
 
-func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispatch) (result Result, err error) {
+// Run creates an isolated worker and binds only the current owner's endpoints.
+func (b *Bindings) Run(ctx context.Context, p Program, dispatch Dispatch) (result Result, err error) {
+	defs := b.catalog.Tools
+	p.Role = b.catalog.Shared
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	compiled, problem, err := compile(ctx, p.Code, defs, p.Role)
+	compiled, problem, err := b.compile(ctx, p.Code)
 	if err != nil {
 		return Result{Problem: problem}, err
 	}
@@ -87,7 +70,7 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 	}
 	s.output.redact = p.Redact
 	defer func() { result.Console = s.output.encode(MaxResultBytes - len(result.Value)) }()
-	calls, err := s.advance(ctx, p.options(defs))
+	calls, err := s.advance(ctx, b.options(p))
 	if err != nil || s.done {
 		return result, err
 	}
