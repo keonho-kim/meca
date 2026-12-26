@@ -12,18 +12,31 @@ import (
 )
 
 func LineEndings(body []byte) string {
-	crlf := bytes.Count(body, []byte("\r\n"))
-	lf := bytes.Count(body, []byte("\n")) - crlf
-	switch {
-	case crlf > 0 && lf > 0:
-		return "mixed"
-	case crlf > 0:
-		return "crlf"
-	case lf > 0:
-		return "lf"
-	default:
+	if bytes.IndexByte(body, '\n') < 0 {
 		return "none"
 	}
+	if bytes.IndexByte(body, '\r') < 0 {
+		return "lf"
+	}
+	// Only the byte immediately preceding an LF determines its style.
+	crlf, lf := false, false
+	for i, b := range body {
+		if b != '\n' {
+			continue
+		}
+		if i > 0 && body[i-1] == '\r' {
+			crlf = true
+		} else {
+			lf = true
+		}
+		if crlf && lf {
+			return "mixed"
+		}
+	}
+	if crlf {
+		return "crlf"
+	}
+	return "lf"
 }
 
 // Preserve only appends a missing terminator; it never trims blanks or normalizes a whole file.

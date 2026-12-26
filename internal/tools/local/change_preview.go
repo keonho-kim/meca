@@ -25,7 +25,7 @@ func (op *fileOperation) preparePreview(before, after []byte) error {
 		return nil
 	}
 	var preview string
-	if op.spec.Name == "patch_file" && len(op.editSpans) > 0 && bytes.HasSuffix(before, []byte("\n")) {
+	if len(op.editSpans) > 0 {
 		preview = op.patchPreview(before, after)
 	} else {
 		preview = diff.Preview(op.source.absolute, before, after, op.original.exists, true)
@@ -48,33 +48,81 @@ func (op *fileOperation) patchPreview(before, after []byte) string {
 	oldLine, newLine := 1, 1
 	for _, span := range op.editSpans {
 		skip := span.OldStartLine - oldLine
-		before = previewLines(nil, before, skip, 0)
-		after = previewLines(nil, after, skip, 0)
+		same, _ := firstLines(before, skip)
 		old := span.OldEndLine - span.OldStartLine + 1
-		start, count := span.NewStartLine, span.NewEndLine-span.NewStartLine+1
-		if span.Removed {
-			start, count = newLine+skip-1, 0
+		count := 0
+		if !span.Removed {
+			count = span.NewEndLine - span.NewStartLine + 1
 		}
-		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", span.OldStartLine, old, start, count)
-		before = previewLines(&out, before, old, '-')
-		after = previewLines(&out, after, count, '+')
+		// Removing an unterminated tail also removes the preceding
+		// separator. Include that changed line in the displayed hunk.
+		if len(same) > len(after) {
+			same = same[:bytes.LastIndexByte(same[:len(same)-1], '\n')+1]
+			skip--
+			old++
+			count++
+		}
+		// Both versions share the gap. Walk it only once.
+		var removed, added []byte
+		removed, before = firstLines(before[len(same):], old)
+		added, after = firstLines(after[len(same):], count)
+		start := newLine + skip
+		if len(added) == 0 {
+			start--
+			count = 0
+		}
+		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", oldLine+skip, old, start, count)
+		out.Grow(len(removed) + len(added) + old + count)
+		previewLines(&out, removed, '-')
+		previewLines(&out, added, '+')
 		oldLine += skip + old
 		newLine += skip + count
 	}
 	return out.String()
 }
 
-// The span path is only used for files with a final newline. Scan forward
-// without allocating a line index or re-diffing unrelated content.
-func previewLines(out *strings.Builder, data []byte, count int, prefix byte) []byte {
+// Count separators in expanding blocks. Narrow the block that holds
+// the boundary and find the final LF.
+func firstLines(data []byte, count int) ([]byte, []byte) {
+	end := 0
+	step := count
+	for count > 1 && end < len(data) {
+		step = min(step, len(data)-end)
+		n := bytes.Count(data[end:end+step], []byte{'\n'})
+		if n >= count {
+			step /= 2
+			continue
+		}
+		end += step
+		count -= n
+		step *= 2
+	}
 	for range count {
-		line, rest, _ := bytes.Cut(data, []byte("\n"))
-		if out != nil {
-			out.WriteByte(prefix)
-			out.Write(bytes.TrimSuffix(line, []byte("\r")))
-			out.WriteByte('\n')
+		n := bytes.IndexByte(data[end:], '\n')
+		if n < 0 {
+			return data, nil
+		}
+		end += n + 1
+	}
+	return data[:end], data[end:]
+}
+
+func previewLines(out *strings.Builder, data []byte, prefix byte) {
+	for len(data) > 0 {
+		line, rest, terminated := bytes.Cut(data, []byte("\n"))
+		if terminated {
+			line = bytes.TrimSuffix(line, []byte("\r"))
+		}
+		out.WriteByte(prefix)
+		if bytes.IndexByte(line, '\r') >= 0 {
+			out.WriteString(strings.ReplaceAll(string(line), "\r", "\\r"))
+		} else {
+			out.Write(line)
+		}
+		out.WriteByte('\n')
+		if !terminated {
+			out.WriteString("\\ No newline at end of file\n")
 		}
 		data = rest
 	}
-	return data
 }

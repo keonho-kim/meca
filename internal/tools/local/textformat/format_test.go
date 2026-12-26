@@ -24,6 +24,10 @@ func TestPreserve(t *testing.T) {
 		{"old\n", "", "", false},
 		{"", "new", "new", false},
 		{"old\r\n", "new\n", "", true},
+		{"one\r\ntwo\n", "new\n", "", true},
+		{"one\ntwo\r\n", "new\r\n", "", true},
+		{"one\rtwo\n", "new\n", "new\n", false},
+		{"one\rtwo", "new", "new", false},
 	} {
 		got, err := Preserve([]byte(tc.before), []byte(tc.after))
 		if (err != nil) != tc.fail || !tc.fail && string(got) != tc.want {
