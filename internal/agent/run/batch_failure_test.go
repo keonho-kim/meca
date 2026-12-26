@@ -72,7 +72,7 @@ func (j *uncertainSkipJournal) Commit(ctx context.Context, session string, entri
 
 func TestCodeDoesNotRetryUncertainSkippedResult(t *testing.T) {
 	g := &generator{replies: []string{codeCall(`return await Promise.all([
-		tools.inspect_fixture({path:"a"}), tools.io({action:"write",path:"b",content:"must not run"})
+		tools.app({action:"inspect_fixture",args:{path:"a"}}), tools.io({action:"write",path:"b",content:"must not run"})
 	]);`)}}
 	e := &executor{outcomes: []toolapi.Result{{Failed: true, Content: []byte(`{}`)}}}
 	j := &uncertainSkipJournal{journal: &journal{}}

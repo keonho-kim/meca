@@ -125,3 +125,51 @@ func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
 		t.Fatal("rechecked original not found")
 	}
 }
+
+func TestRecalledResultsStayTogetherForComparison(t *testing.T) {
+	r, _, _, _ := historyRunner(t)
+	g := &generator{replies: []string{
+		codeCall(`return "before".repeat(800)+"x".repeat(600)`),
+		codeCall(`return "after".repeat(800)+"x".repeat(600)`),
+		codeCall("return 1"), "done",
+	}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "record", emit); err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	for _, m := range g.requests[3].Messages {
+		var receipt struct {
+			Restore string `json:"saved_result"`
+		}
+		if m.Role == "tool" && json.Unmarshal([]byte(m.Content), &receipt) == nil && receipt.Restore != "" {
+			reads = append(reads, receipt.Restore)
+		}
+	}
+	if len(reads) != 2 {
+		t.Fatalf("expected two saved calculations, got %d", len(reads))
+	}
+	original := codeCall("const {value}=" + reads[0] + "; return value.result")
+	g.replies = append(g.replies, original, codeCall("return ("+reads[1]+").value.result"), original,
+		codeCall("return ("+reads[0]+").value.result"),
+		codeCall("return String(("+reads[0]+").value.result).slice(-600)"),
+		codeCall("return String(("+reads[1]+").value.result).slice(-600)"), "done")
+	if _, err := r.Run(t.Context(), "compare", emit); err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range g.requests[6:] {
+		var before, after int
+		for _, m := range req.Messages {
+			before += strings.Count(m.Content, strings.Repeat("before", 800))
+			after += strings.Count(m.Content, strings.Repeat("after", 800))
+		}
+		if before != 1 || after != 1 {
+			t.Fatalf("expected one visible copy of each selection, got %d and %d", before, after)
+		}
+	}
+	for _, req := range g.requests[len(g.requests)-2:] {
+		if !strings.Contains(latestCodeOutput(req), strings.Repeat("x", 600)) {
+			t.Fatal("a new selection or a distinct source was folded into an earlier read")
+		}
+	}
+}

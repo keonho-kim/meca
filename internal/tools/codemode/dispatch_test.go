@@ -62,7 +62,7 @@ func TestFastResultStartsContinuationBeforeSlowSibling(t *testing.T) {
 		const value = await fast;
 		await tools.read({id: value});
 		return await slow;
-	`}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, func(_ context.Context, calls []Call, deliver Deliver) error {
+	`}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, func(_ context.Context, calls []Call, deliver Deliver) error {
 		if len(calls) != 2 {
 			t.Fatalf("initial calls=%+v", calls)
 		}
@@ -87,7 +87,7 @@ func TestPendingLimitIncludesAlreadyDispatchedCalls(t *testing.T) {
 		await pending[0];
 		pending.push(tools.read({}), tools.read({}));
 		return await Promise.all(pending);
-	`}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, func(_ context.Context, calls []Call, deliver Deliver) error {
+	`}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, func(_ context.Context, calls []Call, deliver Deliver) error {
 		_, err := deliver(calls[0].ID, Reply{Value: json.RawMessage(`true`)})
 		return err
 	})

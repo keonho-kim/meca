@@ -60,7 +60,7 @@ func TestPromisesBatchIndependentCallsAndFreezeArguments(t *testing.T) {
 		const a = tools.read(args); args.id = 9;
 		const b = tools.read({id: 2});
 		return await Promise.all([a, b]);
-	`}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+	`}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
 		if len(calls) != 2 || string(calls[0].Arguments) != `{"id":1}` || string(calls[1].Arguments) != `{"id":2}` {
 			t.Fatalf("calls=%+v", calls)
 		}
@@ -93,14 +93,14 @@ func TestReturnValueDistinguishesUndefinedFromJSONValues(t *testing.T) {
 }
 
 func TestToolFailureCanBeHandledButHostTerminationCannot(t *testing.T) {
-	result, err := (Program{Code: `try { await tools.read({}); } catch (e) { return e.output; }`}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
+	result, err := (Program{Code: `try { await tools.read({}); } catch (e) { return e.output; }`}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
 		return []Reply{{Value: json.RawMessage(`{"partial":true}`), Error: "read failed"}}, nil
 	}))
 	if err != nil || string(result.Value) != `{"partial":true}` {
 		t.Fatalf("%s %v", result.Value, err)
 	}
 	// A script can handle the tool rejection and then fail independently.
-	result, err = (Program{Code: `try { await tools.read({}); } catch (e) { throw new Error(e.message); }`}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
+	result, err = (Program{Code: `try { await tools.read({}); } catch (e) { throw new Error(e.message); }`}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
 		return []Reply{{Error: "read failed"}}, nil
 	}))
 	if err == nil || result.ToolRejected {
@@ -108,7 +108,7 @@ func TestToolFailureCanBeHandledButHostTerminationCannot(t *testing.T) {
 	}
 	stopped := errors.New("host execution stopped")
 	calls := 0
-	_, err = (Program{Code: `try { await tools.read({}); } catch {} await tools.read({}); return true;`}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
+	_, err = (Program{Code: `try { await tools.read({}); } catch {} await tools.read({}); return true;`}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
 		calls++
 		return nil, stopped
 	}))
@@ -146,7 +146,7 @@ func TestInvalidOrUnawaitedProgramsDoNotExecuteTools(t *testing.T) {
 		`await tools.read({value: 1n});`,
 	} {
 		t.Run(code, func(t *testing.T) {
-			_, err := (Program{Code: code}).Run(t.Context(), []toolapi.Definition{{Name: "read"}}, replyScript(func(context.Context, []Call) ([]Reply, error) { t.Fatal("unexpected effect"); return nil, nil }))
+			_, err := (Program{Code: code}).Run(t.Context(), []toolapi.Definition{{Name: "read", Native: true}}, replyScript(func(context.Context, []Call) ([]Reply, error) { t.Fatal("unexpected effect"); return nil, nil }))
 			if err == nil {
 				t.Fatal("invalid program succeeded")
 			}
@@ -156,7 +156,7 @@ func TestInvalidOrUnawaitedProgramsDoNotExecuteTools(t *testing.T) {
 
 func TestRuntimeFailureRetainsOneCompletedHostCall(t *testing.T) {
 	committed := 0
-	result, err := (Program{Code: `await tools.write({value:1}); throw new Error("after write");`}).Run(t.Context(), []toolapi.Definition{{Name: "write"}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
+	result, err := (Program{Code: `await tools.write({value:1}); throw new Error("after write");`}).Run(t.Context(), []toolapi.Definition{{Name: "write", Native: true}}, replyScript(func(context.Context, []Call) ([]Reply, error) {
 		committed++
 		return []Reply{{Value: json.RawMessage(`{"changed":true}`)}}, nil
 	}))
@@ -169,7 +169,8 @@ func TestUnboundToolFeedbackRespectsAvailableCapabilities(t *testing.T) {
 	defs := catalogtest.Only("load_skill")
 	for _, tc := range []struct{ code, hint string }{
 		{`return await load_skill("meca:backend")`, "tools.skill("},
-		{`return describe("load_skill")`, "catalog.describe"},
+		{`return describe("load_skill")`, `tools.catalog({action:"describe"`},
+		{`return catalog.search()`, "tools.catalog("},
 		{`return await write_file({})`, ""},
 	} {
 		result, err := (Program{Code: tc.code}).Run(t.Context(), defs, nil)

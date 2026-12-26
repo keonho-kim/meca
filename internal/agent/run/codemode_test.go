@@ -27,7 +27,7 @@ func codeCall(code string) string {
 }
 
 func TestCodeComposesToolsAndRetainsOriginalsOutsideModelContext(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`const r = await tools.inspect_fixture({path:"a"}); await tools.io({action:"write",path:"b",content:(r.value as {selected:string}).selected}); return {written:"b"};`), "Done"}}
+	g := &generator{replies: []string{codeCall(`const r = await tools.app({action:"inspect_fixture",args:{path:"a"}}); await tools.io({action:"write",path:"b",content:(r.value as {selected:string}).selected}); return {written:"b"};`), "Done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"selected":"chosen","unneeded":"private-large-intermediate"}`)}}}
 	j := &journal{}
 	r := fixture(g, e, j)
@@ -61,7 +61,7 @@ func TestCodeComposesToolsAndRetainsOriginalsOutsideModelContext(t *testing.T) {
 
 func TestCodeExceptionPreservesReceiptAndDiscardsLocals(t *testing.T) {
 	g := &generator{replies: []string{
-		codeCall(`const previous = await tools.inspect_fixture({path:"a"}); throw Error("stopped");`),
+		codeCall(`const previous = await tools.app({action:"inspect_fixture",args:{path:"a"}}); throw Error("stopped");`),
 		codeCall(`await tools.io({action:"write",path:"b",content: String(previous)});`),
 		"Stopped without writing.",
 	}}
@@ -90,9 +90,9 @@ func TestCodeStopsAfterUncertainResultCommit(t *testing.T) {
 func TestCodeSyntaxFailureCanBeCorrectedWithoutEffects(t *testing.T) {
 	g := &generator{}
 	for i := range repeatLimit {
-		g.replies = append(g.replies, codeCall(fmt.Sprintf("await Promise.all([tools.inspect_fixture({path:`file%d`}));", i)))
+		g.replies = append(g.replies, codeCall(fmt.Sprintf("await Promise.all([tools.app({action:'inspect_fixture',args:{path:`file%d`}}));", i)))
 	}
-	g.replies = append(g.replies, codeCall(`return await tools.inspect_fixture({path:"a"});`), "Done")
+	g.replies = append(g.replies, codeCall(`return await tools.app({action:"inspect_fixture",args:{path:"a"}});`), "Done")
 	e, j := &executor{}, &journal{}
 	r := fixture(g, e, j)
 	result, err := r.Run(t.Context(), "read", emit)
@@ -107,7 +107,7 @@ func TestCodeSyntaxFailureCanBeCorrectedWithoutEffects(t *testing.T) {
 func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T) {
 	g := &generator{replies: []string{
 		codeCall(`await tools.io({action:"write",path:"a",content:"one"}); return await inspect_fixture({path:"a"});`),
-		codeCall(`await tools.io({action:"write",path:"a",content:"one"}); return await tools.inspect_fixture({path:"a"});`),
+		codeCall(`await tools.io({action:"write",path:"a",content:"one"}); return await tools.app({action:"inspect_fixture",args:{path:"a"}});`),
 		"Done",
 	}}
 	e := &executor{}
@@ -118,7 +118,7 @@ func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T)
 		t.Fatalf("calls=%v err=%v", e.calls, err)
 	}
 	for _, message := range g.requests[1].Messages {
-		if message.Role == "tool" && strings.Contains(message.Content, "ReferenceError") && strings.Contains(message.Content, "tools.inspect_fixture(") {
+		if message.Role == "tool" && strings.Contains(message.Content, "ReferenceError") && strings.Contains(message.Content, "tools.app(") {
 			return
 		}
 	}
@@ -166,7 +166,7 @@ func (e deniedCodeTools) Prepare(ctx context.Context, scope policy.Scope, call t
 }
 
 func TestCodeCannotCatchAPolicyDenialAndContinueEffects(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`try { await tools.inspect_fixture({path:"blocked"}); } catch {} await tools.io({action:"write",path:"a",content:"not allowed"});`)}}
+	g := &generator{replies: []string{codeCall(`try { await tools.app({action:"inspect_fixture",args:{path:"blocked"}}); } catch {} await tools.io({action:"write",path:"a",content:"not allowed"});`)}}
 	e, j := &executor{}, &journal{}
 	r := fixture(g, e, j)
 	r.Tools = deniedCodeTools{e}

@@ -30,6 +30,7 @@ type HistoryItem struct {
 	Reply  bool   `json:"isReply,omitempty"`
 	Ref    string `json:"ref"`
 	Tool   string `json:"tool"`
+	Action string `json:"action,omitempty"`
 	Target string `json:"target,omitempty"`
 	Status string `json:"status,omitempty"`
 }

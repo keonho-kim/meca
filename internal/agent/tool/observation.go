@@ -18,6 +18,7 @@ func IsBrowserTool(name string) bool      { return name == BrowserAction || IsPa
 
 type ObservationCursor struct {
 	Tool   string `json:"tool"`
+	Action string `json:"action,omitempty"`
 	Cursor string `json:"cursor"`
 }
 

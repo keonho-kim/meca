@@ -31,10 +31,10 @@ export default {
       if (length) output.push([err, text]);
       return true;
     }
-    function invoke(kind, args, index, body, continuation) {
+    function invoke(kind, args, index, body, continuation, action) {
       if (pending.size >= options.Pending) throw new RangeError("Too many pending operations");
       const id = ++sequence;
-      calls.push({id, kind, args, index, body, continuation});
+      calls.push({id, kind, args, index, body, continuation, action});
       return new Promise((resolve, reject) => pending.set(id, {resolve, reject}));
     }
     function fail(error) {

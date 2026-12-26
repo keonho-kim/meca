@@ -19,6 +19,14 @@ type validatedCall struct {
 	definition   toolapi.Definition
 }
 
+func (v *validatedCall) operation() operationLabel {
+	if v.definition.Name == "" {
+		return operationLabel{Tool: v.call.Name}
+	}
+	name, action := codemode.Operation(&v.definition)
+	return operationLabel{Tool: name, Action: action}
+}
+
 func toolDefinition(tools []toolapi.Definition, name string) *toolapi.Definition {
 	for i := range tools {
 		if tools[i].Name == name {
@@ -44,8 +52,9 @@ func (s *execution) validateCall(original toolapi.Call) (validatedCall, error) {
 	if definition == nil {
 		return validatedCall{}, faults.Errorf(diagcatalog.RunUnknownToolSelectADeclaredNativeFunction)
 	}
+	v := validatedCall{call: call, definition: *definition}
 	if len(call.Arguments) > s.limits.MaxArgumentBytes {
-		return validatedCall{}, faults.Errorf(diagcatalog.RunArgumentsExceedTheConfiguredByteLimitNarrow, s.limits.MaxArgumentBytes)
+		return v, faults.Errorf(diagcatalog.RunArgumentsExceedTheConfiguredByteLimitNarrow, s.limits.MaxArgumentBytes)
 	}
 	var err error
 	if s.runner.Delegation != nil && codemode.IsSwarmControl(call.Name) {
@@ -60,10 +69,10 @@ func (s *execution) validateCall(original toolapi.Call) (validatedCall, error) {
 		if errors.As(err, &invalid) {
 			codemode.DescribeArguments(definition, invalid)
 		}
-		return validatedCall{}, faults.Errorf(diagcatalog.RunArgumentValidationFailed, err)
+		return v, faults.Errorf(diagcatalog.RunArgumentValidationFailed, err)
 	}
 
-	return validatedCall{call: call, definition: *definition}, nil
+	return v, nil
 }
 
 func invalidArguments(cause error) *faults.Failure {

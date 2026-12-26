@@ -78,7 +78,7 @@ func TestSharedEvidence(t *testing.T) {
 		}
 		return text
 	}
-	observed := execute(child, worker, `await Promise.all([catalog.search(),tools.history({action:"list"})]);`)
+	observed := execute(child, worker, `await Promise.all([tools.catalog({action:"search"}),tools.history({action:"list"})]);`)
 	if !strings.Contains(observed, "tools.history") || !strings.Contains(observed, "entries") {
 		t.Fatal(observed)
 	}

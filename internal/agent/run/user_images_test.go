@@ -53,7 +53,7 @@ func TestToolImagesShareOneCollectionLimit(t *testing.T) {
 	for range media.MaxImages + 1 {
 		e.outcomes = append(e.outcomes, tool.Result{Images: []media.Image{image}})
 	}
-	code := fmt.Sprintf(`return await Promise.all(Array.from({length:%d}, (_,i)=>tools.inspect_fixture({path:String(i)})));`, media.MaxImages+1)
+	code := fmt.Sprintf(`return await Promise.all(Array.from({length:%d}, (_,i)=>tools.app({action:"inspect_fixture",args:{path:String(i)}})));`, media.MaxImages+1)
 	g := &generator{replies: []string{codeCall(code), "Review the admitted images"}}
 	r := fixture(g, e, &journal{})
 	r.ImageInput = true

@@ -7,18 +7,25 @@ package team
 import (
 	"fmt"
 	"path/filepath"
-
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func operationObservation(member, projectRoot string, event runrecord.Event) channel.Message {
 	op := event.Operation
 	var text strings.Builder
-	text.WriteString(op.Name)
+	if a := codemode.NativeAction(op.Name); a.Group != "" {
+		text.WriteString("tool=" + a.Group)
+		if a.Verb != "" {
+			text.WriteString(" action=" + a.Verb)
+		}
+	} else {
+		text.WriteString(op.Name)
+	}
 	// Report the actual process exit below. Starting the command can succeed even if it fails.
 	if op.Process == nil || op.Status != "tool_succeeded" {
 		text.WriteString(" " + op.Status)

@@ -34,10 +34,11 @@ func bindDirectory(values tool.Values, key, base string) (string, bool) {
 			return "", false
 		}
 		path = relative
-		if key == "root" && path == "." {
-			path = ""
-		}
 		values[key] = path
+	}
+	if path == "." {
+		values[key] = ""
+		return "", true
 	}
 	return path, relativeDirectory(path)
 }
@@ -89,13 +90,18 @@ func (t *assignment) matches(key [32]byte, directory string) bool {
 
 // Overlap is temporary. Let the normal completion queue wake the next
 // owner. Only explicit after dependencies propagate a predecessor failure.
-func (c *coordinator) directoryBusy(path string) bool {
-	if path == "" {
+func (c *coordinator) directoryBusy(t *assignment) bool {
+	if t.Directory == "" {
 		return false
 	}
 	for _, i := range c.activeIDs {
 		j := c.jobs[i]
-		if j.status == "running" && j.directory != "" && contribution.Overlaps(j.directory, path) {
+		// The common root sets the working directory, not an exclusive claim.
+		// Each file effect still acquires its normal workspace lease.
+		if j.shared && t.shared && j.directory == t.Directory {
+			continue
+		}
+		if j.status == "running" && j.directory != "" && contribution.Overlaps(j.directory, t.Directory) {
 			return true
 		}
 	}

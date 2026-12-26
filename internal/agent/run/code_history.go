@@ -57,7 +57,8 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			item := &page.Items[i]
 			item.Title = s.runner.Redact(item.Title)
 			item.Target = excerpt(s.runner.Redact(item.Target), 256)
-			item.Tool = s.runner.Redact(codemode.HistoryName(item.Tool, s.runner.Board != nil))
+			item.Tool, item.Action = codemode.HistoryOperation(item.Tool, s.runner.Board != nil)
+			item.Tool = s.runner.Redact(item.Tool)
 		}
 		for {
 			data, err := json.Marshal(codemode.OK(struct {
@@ -127,6 +128,13 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 	}
 	if s.runner.RedactionVersion != nil && version != s.runner.RedactionVersion() {
 		return nil, fault.Errorf(diag.HistoryCursor)
+	}
+	// Record only validated pages, in the order the script read them.
+	if c := s.code; c != nil && ref != "" {
+		if c.recall == nil {
+			c.recall = new([32]byte)
+		}
+		*c.recall = callSignature(ref, []byte(cursor), c.recall[:])
 	}
 	return body, nil
 }

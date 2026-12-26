@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
@@ -27,6 +28,49 @@ import (
 type savedDirectory struct {
 	task.Ledger
 	path string
+}
+
+func TestSharedRootDoesNotSerializeIndependentTasks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root, home := t.TempDir(), t.TempDir()
+		started := make(chan string, 3)
+		s := &Service{
+			Workspace: func() (*filesystem.Boundary, error) {
+				return filesystem.New(root, home, filepath.Join(home, ".meca"))
+			},
+			Spawn: func(ctx context.Context, task work.Task) (Worker, error) {
+				started <- task.Directory
+				<-ctx.Done()
+				return Worker{}, ctx.Err()
+			},
+		}
+		c := &coordinator{service: s, pressure: func() (bool, error) { return false, nil }}
+		c.base.Config.SwarmConcurrency = 3
+		c.base.Vault = &credentials.Vault{}
+		c.base.Session.ProjectRoot = root
+		ctx, cancel := context.WithCancel(t.Context())
+		defer c.Close()
+		defer cancel()
+		op, err := c.Prepare(ctx, policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"library","tasks":[
+			{"objective":"Create the index"},
+			{"objective":"Write the introduction","directory":"."},
+			{"objective":"Revise the appendix","directory":"appendix"}
+		]}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := op.Execute(ctx); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		want, err := filesystem.Canonical(filepath.Join(root, "library"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(started) != 2 || <-started != want || <-started != want || s.Assignments()[2].Phase != "dependency" {
+			t.Fatal("expected parallel shared work and an exclusive subtree waiting", s.Assignments())
+		}
+	})
 }
 
 func (s savedDirectory) LoadTask(context.Context, int) (work.Task, error) {

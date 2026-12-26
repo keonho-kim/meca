@@ -13,10 +13,10 @@ import (
 )
 
 type operation struct {
-	ID, Index    int
-	Kind, Body   string
-	Args         []any
-	Continuation bool
+	ID, Index          int
+	Kind, Body, Action string
+	Args               []any
+	Continuation       bool
 }
 type turn struct {
 	Calls                                         []operation
@@ -91,7 +91,7 @@ func bindings(definitions []toolapi.Definition) []bindingEntry {
 				}
 			}
 		}
-		if a.Group != "" {
+		if d.Native && a.Group != "" {
 			item.Operation = d.Name
 		}
 		exposed = append(exposed, item)

@@ -19,7 +19,7 @@ go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 
 Run [tsbundle](../devtools/cmd/tsbundle/main.go) before the first Go build or test and after changes to the worker, toolchain or pins. It generates ignored assets for the current target. Pass `-all` for all release targets. Downloads use the OS user cache under `meca-build`.
 
-- **TypeScript 7** — The builder verifies the pinned [Microsoft compiler](https://github.com/microsoft/TypeScript/tree/release-7.0/tsc) module checksum and builds [the worker](../devtools/cmd/tsbundle/worker.go) in a disposable copy. Keep the product and compiler pins aligned for `x/text`, `x/sync` and Protobuf.
+- **TypeScript 7** — The builder verifies the pinned [Microsoft compiler](https://github.com/microsoft/TypeScript/tree/release-7.0/tsc) module checksum and builds [the worker](../devtools/cmd/tsbundle/worker.go) with its [diagnostic formatter](../devtools/cmd/tsbundle/worker_diagnostics.go) in a disposable copy. Keep the product and compiler pins aligned for `x/text`, `x/sync` and Protobuf.
 - **Native executables** — The [workerd](../devtools/cmd/tsbundle/workerd.go), [search](../devtools/cmd/tsbundle/search.go) and [RTK OSS](../devtools/cmd/tsbundle/rtk.go) builders verify release archives against pinned SHA-256 digests. Check targets, licenses and notices when updating a pin.
 
 The host exchanges a single [compiler request and result](../internal/tools/codemode/tscompiler/wire/compiler.proto) over stdin and stdout. After a schema change, regenerate the binding with the pinned `protoc-gen-go` and rebuild the bundles.

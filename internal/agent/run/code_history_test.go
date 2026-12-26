@@ -69,7 +69,7 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 	if err := registry.Remember("sample-122"); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`const {value}=`+result.Saved+`; return value.stdout;`), "done")
+	g.replies = append(g.replies, codeCall(`const response=`+result.Saved+`; if ("stdout" in response) throw Error("stream outside value"); return response.value.stdout;`), "done")
 	if _, err := runner.Run(t.Context(), "recover", emit); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestResultHistory(t *testing.T) {
 	}
 	g.replies = append(g.replies, codeCall(`
  const [item]=(await tools.history({action:"list",query:"IO.read"})).value.entries;
- if(item.tool!=="io.read" || item.target!=="data.txt" || item.status) throw Error("Unexpected entry");
+ if(item.tool!=="io" || item.action!=="read" || item.target!=="data.txt" || item.status) throw Error("Unexpected entry");
 
  const old=await tools.history({action:"read",ref:item.ref});
  if(old.value.truncated)throw Error("Unexpected continuation");
@@ -260,7 +260,7 @@ func TestHistoryDiagnostics(t *testing.T) {
  const {value: page} = await tools.history({action:"list"});
  return Promise.all(page.entries.map(async i=>{
     const {value}=await tools.history({action:"read",ref:i.ref});
-    return [i.tool,i.status,i.target,value.text];
+    return [i.tool,i.action,i.status,i.target,value.text];
  }));
  `), "done"}}
 	runner.Generator = g
@@ -268,7 +268,7 @@ func TestHistoryDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := latestCodeOutput(g.requests[1])
-	if !strings.Contains(out, `["command.run","interrupted",null,"Diagnostic [redacted]"]`) || !strings.Contains(out, `["command.run","rejected",null,"Diagnostic [redacted]"]`) || strings.Contains(out, "private") {
+	if !strings.Contains(out, `["command","run","interrupted",null,"Diagnostic [redacted]"]`) || !strings.Contains(out, `["command","run","rejected",null,"Diagnostic [redacted]"]`) || strings.Contains(out, "private") {
 		t.Fatal(out)
 	}
 }

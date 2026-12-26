@@ -24,11 +24,16 @@ import (
 
 var errCodeBoundary = faults.New(diag.FailedPrecondition, diag.CodeModelBoundary)
 
+type operationLabel struct {
+	Tool   string `json:"tool"`
+	Action string `json:"action,omitempty"`
+}
+
 type codeObservation struct {
+	operationLabel
 	readPath     string
 	readKey      [32]byte
 	shellPreview bool
-	Tool         string          `json:"tool"`
 	Saved        string          `json:"saved_output,omitempty"`
 	Value        json.RawMessage `json:"response"`
 	Source       *source.Public  `json:"source,omitempty"`
@@ -41,7 +46,7 @@ type codeExecution struct {
 	problem             *codemode.Problem
 	awaitIndex          int
 	awaitName           string
-	notExecuted         []string
+	notExecuted         []operationLabel
 	await               func(context.Context) (json.RawMessage, error)
 	toolRejected        bool
 	observed            int
@@ -61,6 +66,7 @@ type codeExecution struct {
 	sources             []string
 	observedBytes       int
 	history             *toolapi.HistoryUsage
+	recall              *[32]byte
 	observedThrough     int
 	lastFailure         *codeObservation
 	coordination        bool
@@ -103,12 +109,12 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	}
 	input.Directory = s.runner.ProjectRoot
 	input.History = s.history
-	input.Observe = func(name string, raw json.RawMessage) error {
+	input.Observe = func(name, action string, raw json.RawMessage) error {
 		safe, err := redaction.RedactJSON(raw, s.runner.Redact)
 		if err != nil {
 			return err
 		}
-		return state.fallback.collect(codeObservation{Tool: name, Value: safe})
+		return state.fallback.collect(codeObservation{operationLabel: operationLabel{name, action}, Value: safe})
 	}
 	if b := s.runner.Board; b != nil {
 		input.AgentName = b.Name

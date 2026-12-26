@@ -104,7 +104,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		Result json.RawMessage `json:"result,omitempty"`
 		Error  string          `json:"error,omitempty"`
 
-		NotExecuted     []string          `json:"not_executed,omitempty"`
+		NotExecuted     []operationLabel  `json:"not_executed,omitempty"`
 		Observations    []codeObservation `json:"observations,omitempty"`
 		LastToolFailure *codeObservation  `json:"last_tool_failure,omitempty"`
 		Fallback        *codeFallback     `json:"fallback,omitempty"`
@@ -135,7 +135,8 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	if message.Content != "" || state.fallback.Truncated || state.returnStatus == "undefined" && state.observedBytes > inlineOutputBytes {
 		state.evidence.ReadKey = nil
 	}
-	if cause == nil && state.lastFailure == nil && len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0) {
+	hasSources := len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0)
+	if cause == nil && state.lastFailure == nil && (hasSources || state.evidence.ReadKey != nil) {
 		// Explicit script values and console output may be computed from their
 		// sources. Only automatically assembled observations can be retired
 		// using inner references alone.

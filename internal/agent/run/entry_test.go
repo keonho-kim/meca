@@ -41,7 +41,7 @@ func TestNativeEntryRejectsUnknownToolAndExtraArguments(t *testing.T) {
 func TestNativeEntryRedirectsInnerToolToCodeMode(t *testing.T) {
 	g := &generator{replies: []string{
 		`native:{"name":"inspect_fixture","arguments":{"path":"a"}}`,
-		codeCall(`return await tools.inspect_fixture({path:"a"})`), "Done",
+		codeCall(`return await tools.app({action:"inspect_fixture",args:{path:"a"}})`), "Done",
 	}}
 	e := &executor{}
 	result, err := fixture(g, e, &journal{}).Run(t.Context(), "inspect", emit)
@@ -49,7 +49,7 @@ func TestNativeEntryRedirectsInnerToolToCodeMode(t *testing.T) {
 		t.Fatalf("result=%+v calls=%+v err=%v", result, e.calls, err)
 	}
 	for _, m := range g.requests[1].Messages {
-		if m.Role == "tool" && strings.Contains(m.Content, "codemode") && strings.Contains(m.Content, "tools.inspect_fixture(") {
+		if m.Role == "tool" && strings.Contains(m.Content, "codemode") && strings.Contains(m.Content, "tools.app(") {
 			return
 		}
 	}

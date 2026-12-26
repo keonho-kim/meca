@@ -1,6 +1,6 @@
 // Purpose: Map one public action to one existing operation and its typed arguments.
 // Pattern: Shared projection for the catalog, compiler, VM and call diagnostics.
-// Usage: Only native definitions participate. External tools keep their own contracts.
+// Usage: Native operations and app tools share the action selector. Apps own their nested arguments.
 // Related: internal/tools/codemode/functions.go, internal/tools/codemode/runtime.go.
 package codemode
 
@@ -57,7 +57,7 @@ func route(d *tool.Definition) Action {
 	if d.Native {
 		return NativeAction(d.Name)
 	}
-	return Action{}
+	return Action{Group: "app", Verb: d.Name}
 }
 
 func (a Action) field(key string) string {
@@ -71,6 +71,13 @@ func (a Action) field(key string) string {
 }
 
 func (a Action) hint() string {
+	if a.Group == "app" {
+		var out strings.Builder
+		out.WriteString("tools.app({action:")
+		writeLiteral(&out, a.Verb)
+		out.WriteString(",args:{...}})")
+		return out.String()
+	}
 	if a.Verb == "" {
 		return Reference(a.Group) + "({action: ...})"
 	}
@@ -88,7 +95,9 @@ func (a Action) signature(out catalogWriter, d tool.Definition) {
 }
 
 func writeActionResult(out catalogWriter, d *tool.Definition) {
-	if d.ResultType == "" {
+	if !d.Native {
+		out.WriteString("ToolResult<Record<string,unknown>>")
+	} else if d.ResultType == "" {
 		out.WriteString("unknown")
 	} else {
 		writeReturnType(out, d)
@@ -97,6 +106,20 @@ func writeActionResult(out catalogWriter, d *tool.Definition) {
 
 func (a Action) arguments(out catalogWriter, d tool.Definition) {
 	switch {
+	case !d.Native:
+		out.WriteString(`{action:`)
+		writeLiteral(out, d.Name)
+		out.WriteString(";args")
+		if optionalFields(d.Parameters) {
+			out.WriteByte('?')
+		}
+		out.WriteByte(':')
+		if len(d.Parameters) == 0 {
+			out.WriteString("Record<string,never>")
+		} else {
+			writeFields(out, d.Parameters, false)
+		}
+		out.WriteByte('}')
 	case d.Name == "execute_command":
 		out.WriteString(`{action:"run";command:string;stdin?:string;mode?:"background"|"service"}`)
 	case d.Name == "wait_command":
@@ -130,13 +153,22 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	}
 	out.WriteString("/** ")
 	switch name {
+	case "app":
+		out.WriteString("Use the registered tool name as action. Pass its original fields inside args.")
 	case "io":
-		out.WriteString("Read value.path and value.text. Lines are 1-based or startLine:-N for the tail. ")
+		if has("list_directory") {
+			out.WriteString(`const {value}=await tools.io({action:"list"}); return value.entries; `)
+		}
+		if has("read_file") {
+			out.WriteString("Read returns value.path and value.text. Lines are 1-based or startLine:-N for the tail. ")
+		}
 		if has("patch_file") {
 			out.WriteString(`Prefer full lines with diff:"@@\n context\n-old\n+new" (space keeps, - removes, + adds). Use "@@ text\n-old\n+new" for one unique phrase or @@ EOF with +lines to append. Write creates parents. Write/patch give value.characters and value.lineCount.`)
 		}
 	case "command":
-		out.WriteString("Run programs. Check value.exitCode. Return relevant parts of value.stdout or value.stderr. Use background for overlap and service for temporary servers without workspace writes. Keep only on request.")
+		if has("execute_command") {
+			out.WriteString(`const {value}=await tools.command({action:"run",command:"pwd"}); return value.stdout; Check value.exitCode and value.stderr. Use background for overlap and service for temporary servers without workspace writes. Keep only on request.`)
+		}
 	case "skill":
 		out.WriteString("Omit query to list. Load by id or ./path for the next decision. Read references by relative path.")
 	case "web":
@@ -148,7 +180,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 		}
 	case "swarm":
 		if has("delegate") {
-			out.WriteString("Delegate distinct outcomes. One task can own a cohesive change. Omit team for Single or choose 2+ peers. Batches join automatically. ")
+			out.WriteString("Independent tasks in one delegate call run concurrently and join automatically. Omit team for Single or choose 2+ peers. ")
 			if hasReportDependency(tools) {
 				out.WriteString("after and afterReport use 1-based positions for completion and evidence. ")
 			}
@@ -170,7 +202,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 
 func (a Action) options(d *tool.Definition) []string {
 	if a.Verb != "" {
-		if d.Name == "wait_command" {
+		if d.Native && d.Name == "wait_command" {
 			return []string{a.Verb, "status"}
 		}
 		return []string{a.Verb}
@@ -190,6 +222,9 @@ func (a Action) options(d *tool.Definition) []string {
 }
 
 func (a Action) searchKeys(d *tool.Definition) string {
+	if !d.Native {
+		return d.Name + " "
+	}
 	if a.Group == "" {
 		return ""
 	}

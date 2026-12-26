@@ -23,7 +23,7 @@ const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
 const executionContract = `One async TypeScript body. Use declared APIs only. No imports or direct I/O.
-Each group is a function. Pass action inside its argument object. Destructure {status,value}. Return selected facts. Batch independent calls with Promise.all.
+Call tools functions with one action object. Omit unused fields. Results wrap data in value. Destructure {status,value} and return selected facts. Batch independent calls with Promise.all.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -40,7 +40,7 @@ func (c Catalog) writeDefinition(description catalogWriter) {
 	description.WriteString(executionContract)
 	if !c.Assigning {
 		description.WriteString(`TS7 checks ES2023 before execution. No type suppression. Pages support for await. agent.name identifies you.
-catalog.search(query) finds tools. catalog.describe(path) gives details. ` + historyHelp + "\n")
+Search tools by query or describe a path ("runtime" for script APIs). ` + historyHelp + "\n")
 	}
 	writeSurface(description, tools, c.Shared, "")
 }
@@ -52,7 +52,13 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 	if only == "" || only == "swarm" {
 		out.WriteString(shared.declarations())
 	}
+	if only == "" || only == "catalog" {
+		out.WriteString("type SearchKey = `tools.${string}`;\n")
+	}
 	out.WriteString("declare const tools: {\n")
+	if only == "" || only == "catalog" {
+		out.WriteString(catalogAPI)
+	}
 	if only == "" || only == "history" {
 		if only != "" {
 			out.WriteString("/** " + historyHelp + " */\n")
@@ -76,20 +82,22 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 			seen = append(seen, name)
 			groupHelp(out, name, tools)
 			// Keep overloads adjacent even when the runtime registers them in
-			// a different order. External functions retain their own contract.
+			// a different order. Each app action documents its own fields.
 			for j := i; j < len(tools); j++ {
 				member := &tools[j]
 				if route(member).Group != name {
 					continue
 				}
-				if member.Name == "delegate" {
+				if !member.Native {
+					writeToolDocumentation(out, *member, only != "" || inlineHelp(*member))
+				} else if member.Name == "delegate" {
 					out.WriteString("/** " + member.Description + " */\n")
 				}
 				writeSignature(out, *member, name)
 			}
 			continue
 		}
-		writeToolDocumentation(out, *d, only != "" || inlineHelp(*d))
+		writeToolDocumentation(out, *d, only != "")
 		writeSignature(out, *d, name)
 	}
 	out.WriteString("};")
@@ -139,7 +147,7 @@ func writeSignature(description catalogWriter, tool toolapi.Definition, name str
 
 func hasReportDependency(tools []toolapi.Definition) bool {
 	for _, d := range tools {
-		if d.Name != "delegate" {
+		if !d.Native || d.Name != "delegate" {
 			continue
 		}
 		for _, p := range d.Parameters {
@@ -156,7 +164,7 @@ func hasField(p toolapi.Parameter, name string) bool {
 }
 
 // Only native list fields have public aliases. The model, TS7 and
-// catalog.describe all use the same live schema, including handoff fields.
+// catalog lookup all use the same live schema, including handoff fields.
 func itemType(d toolapi.Definition, p toolapi.Parameter) string {
 	if d.Native && p.Kind == toolapi.ObjectList {
 		switch d.Name {

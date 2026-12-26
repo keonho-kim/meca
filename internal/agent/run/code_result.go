@@ -19,10 +19,7 @@ import (
 )
 
 func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, cause error, ref *record.EventReference) error {
-	name := v.call.Name
-	if v.definition.Native {
-		name = codemode.PublicName(name)
-	}
+	op := v.operation()
 	content := outcome.Content
 	if len(content) == 0 {
 		content = json.RawMessage(`null`)
@@ -99,7 +96,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 				return err
 			}
 			state.coordination = failure != nil && diag.IsCoordination(failure.Code)
-			state.lastFailure = &codeObservation{Tool: name, Value: body, Source: outcome.Source}
+			state.lastFailure = &codeObservation{operationLabel: op, Value: body, Source: outcome.Source}
 		}
 		code := faults.Code(cause)
 		if outcome.Failure != nil && diag.Priority(outcome.Failure.Code) >= diag.Priority(code) {
@@ -138,7 +135,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			state.await = outcome.Await
 			state.awaitIndex = len(state.observations)
 		}
-		state.observations = append(state.observations, codeObservation{Tool: name, Value: content, Source: outcome.Source})
+		state.observations = append(state.observations, codeObservation{operationLabel: op, Value: content, Source: outcome.Source})
 		state.images = append(state.images, outcome.Images...)
 	} else if state != nil {
 		if p := outcome.Process; p != nil && (p.Status != "exited" || p.ExitCode != 0) {
@@ -154,9 +151,9 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			if err != nil {
 				return err
 			}
-			state.commandAlerts = append(state.commandAlerts, codeObservation{Tool: name, Value: receipt})
+			state.commandAlerts = append(state.commandAlerts, codeObservation{operationLabel: op, Value: receipt})
 		}
-		o := codeObservation{Tool: name, Value: content, Source: outcome.Source, Saved: source}
+		o := codeObservation{operationLabel: op, Value: content, Source: outcome.Source, Saved: source}
 		if p := outcome.Process; p != nil && v.definition.Native && v.call.Name == "execute_command" && source != "" {
 			o.shellPreview = p.Status == "exited" && p.ExitCode == 0 && !p.Truncated
 		}

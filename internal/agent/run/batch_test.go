@@ -23,7 +23,7 @@ func (g *batchGenerator) Generate(_ context.Context, request modelapi.Request, e
 		return emit(modelapi.Event{Delta: "Correct the invalid operation", Done: true})
 	}
 	// Exercise runtime validation on a value whose type is only known at execution.
-	args, _ := json.Marshal(map[string]string{"code": `const value=JSON.parse('{}'); return await Promise.all([tools.io({action:"write",path:"a",content:"first"}),tools.io({action:"write",path:"b",content:value.content}),tools.inspect_fixture({path:value})])`})
+	args, _ := json.Marshal(map[string]string{"code": `const value=JSON.parse('{}'); return await Promise.all([tools.io({action:"write",path:"a",content:"first"}),tools.io({action:"write",path:"b",content:value.content}),tools.app({action:"inspect_fixture",args:{path:value}})])`})
 	return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{{ID: "pair", Name: "codemode", Arguments: args}}})
 }
 func TestNativeBatchRejectsInvalidArgumentsBeforeAnyPreparation(t *testing.T) {
@@ -46,7 +46,8 @@ func TestNativeBatchRejectsInvalidArgumentsBeforeAnyPreparation(t *testing.T) {
 		t.Fatalf("misattributed paired rejection: %v", results)
 	}
 	report := latestCodeOutput(g.requests[1])
-	if !strings.Contains(report, `tools.io({action:\"write\", ...}) content`) || !strings.Contains(report, "tools.inspect_fixture(...) path") {
+	if !strings.Contains(report, `"tool":"io","action":"write"`) || !strings.Contains(report, `"tool":"app","action":"inspect_fixture"`) ||
+		!strings.Contains(report, `tools.io({action:\"write\", ...}) content`) || !strings.Contains(report, `tools.app({action:\"inspect_fixture\",args:{...}}) args.path`) {
 		t.Fatal("missing parallel correction", report)
 	}
 }

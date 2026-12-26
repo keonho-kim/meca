@@ -199,7 +199,7 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 		if limit := c.base.Config.SwarmConcurrency; limit > 0 && running >= limit {
 			continue
 		}
-		if running > 0 && c.directoryBusy(t.Directory) {
+		if running > 0 && c.directoryBusy(&t) {
 			c.phase(j.row, "dependency", "", "")
 			continue
 		}

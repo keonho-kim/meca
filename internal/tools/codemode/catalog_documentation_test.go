@@ -23,25 +23,26 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 	definitions = append(definitions, tool.Definition{
 		Name: "9lookup", Description: "First line */\nSecond line",
 		Parameters: []tool.Parameter{{Name: "items", Kind: tool.ObjectList, Required: true, Max: 2, Fields: []tool.Parameter{
-			{Name: "value", Description: "Choose */ an item", Kind: tool.Text, Required: true, MaxBytes: 32, Values: []string{"a*/b", "other"}},
+			{Name: "value", Description: "Choose */ a gemstone", Kind: tool.Text, Required: true, MaxBytes: 32, Values: []string{"a*/b", "other"}},
 		}}},
 	})
 	catalog := codemode.Catalog{Tools: definitions}
 	description := catalog.SizedDefinition(catalog.DefinitionBytes()).Description
 	result, err := (codemode.Program{Code: `
  const first = async (query:string) => {
-   const {value} = await catalog.search(query);
+   const {value} = await tools.catalog({action:"search",query});
    return value.entries[0];
  };
  const help = async (path:string) => {
-   const {value} = await catalog.describe(path);
+   const {value} = await tools.catalog({action:"describe",path});
    return value.text;
  };
  const past = await first("history");
- const {value: toolsPage} = await catalog.search();
+ const {value: toolsPage} = await tools.catalog({action:"search"});
  const paths = toolsPage.entries;
+ if (!paths.includes("tools.catalog") || Reflect.has(globalThis, "catalog")) throw Error("ambiguous catalog");
  if (past !== "tools.history" || !paths.includes(past)) throw Error("Cannot discover previous outputs");
- const {value: empty}=await catalog.search("noMatchedToolForThisTask");
+ const {value: empty}=await tools.catalog({action:"search",query:"noMatchedToolForThisTask"});
  if (empty.entries.length) throw Error("expected empty search");
  if (new Set(paths).size!==paths.length) throw Error("repeated function");
  for (const path of paths) {
@@ -55,9 +56,10 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
  }
  if (await first("modify file") !== "tools.io") throw Error("Wrong mutation group");
  const work = await first("claim");
- const {value: workHelp} = await catalog.describe("tools.team");
+ const {value: workHelp} = await tools.catalog({action:"describe",path:"tools.team"});
  if (await help(work) !== workHelp.text) throw Error("Tool help disagrees with search");
  const app = await first("9lookup");
+ if (app !== "tools.app" || await first("gemstone") !== app || !(await help(app)).includes("args.items[].value")) throw Error("Missing app schema");
  return [work, app];
  `}).Run(t.Context(), definitions, nil)
 	var paths []string
@@ -67,7 +69,7 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 	// Use the returned paths as a model would, including a numeric app name.
 	for i, want := range []string{"set_work", "9lookup"} {
 		var name string
-		out, err := (codemode.Program{Code: "return await " + paths[i] + []string{`({action:"claim",summary:"Read",paths:[]})`, `({items:[]})`}[i]}).Run(t.Context(), definitions, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
+		out, err := (codemode.Program{Code: "return await " + paths[i] + []string{`({action:"claim",summary:"Read",paths:[]})`, `({action:"9lookup",args:{items:[]}})`}[i]}).Run(t.Context(), definitions, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
 			name = calls[0].Name
 			_, err := deliver(calls[0].ID, codemode.Reply{})
 			return err
@@ -79,6 +81,61 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 
 	if !strings.Contains(description, "items[].value") || !strings.Contains(description, `"a*/b"`) {
 		t.Fatal("nested input or literal alternatives lost")
+	}
+}
+
+func TestAppActionsPreserveHostArguments(t *testing.T) {
+	defs := []tool.Definition{
+		{Name: "9lookup", Parameters: []tool.Parameter{
+			{Name: "action", Kind: tool.Text, Required: true, Values: []string{"get", "list"}},
+			{Name: "row_id", Kind: tool.Integer, Required: true},
+			{Name: "display.name", Kind: tool.Text},
+		}},
+		{Name: "preview", Parameters: []tool.Parameter{{Name: "cursor", Kind: tool.Text}}},
+		{Name: "ping"},
+	}
+	for _, code := range []string{
+		`tools["9lookup"]({action:"get",row_id:1})`,
+		`tools.app({action:"9lookup"})`,
+		`tools.app({action:"9lookup",args:{action:"list"}})`,
+		`tools.app({action:"9lookup",args:{action:"get",rowId:1}})`,
+		`tools.app({action:"9lookup",args:{action:"drop",row_id:1}})`,
+		`tools.app({action:"preview",args:{row_id:1}})`,
+		`tools.app({action:"ping",args:{extra:true}})`,
+		`tools.app(JSON.parse('{"action":"preview","cursor":"misplaced"}'))`,
+		`tools.app(JSON.parse('{"action":"ping","args":null}'))`,
+	} {
+		got, err := (codemode.Program{Code: "await " + code}).Run(t.Context(), defs, nil)
+		if err == nil || got.Calls != 0 || got.Problem == nil {
+			t.Fatalf("invalid app call reached dispatch: %s %v", code, err)
+		}
+	}
+	program := codemode.Program{Code: `
+ const {value:found} = await tools.catalog({action:"search"});
+ if (found.entries.filter(path=>path==="tools.app").length!==1) throw Error("Duplicate app path");
+ const [lookup] = await Promise.all([
+   tools.app({action:"9lookup",args:{action:"get",row_id:3,"display.name":"A"}}),
+   tools.app({action:"preview"}),
+   tools.app({action:"ping"})
+ ]);
+ return lookup.value.row_id;`}
+	got, err := program.Run(t.Context(), defs, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
+		if len(calls) != 3 {
+			t.Fatal(calls)
+		}
+		for i, call := range calls {
+			if call.Name != []string{"9lookup", "preview", "ping"}[i] ||
+				string(call.Arguments) != []string{`{"action":"get","row_id":3,"display.name":"A"}`, "{}", "{}"}[i] {
+				t.Fatal("app input changed", call.Name, string(call.Arguments))
+			}
+			if _, err := deliver(call.ID, codemode.Reply{Value: codemode.ExternalOutput(json.RawMessage(`{"row_id":3}`))}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil || got.Calls != 3 || string(got.Value) != "3" {
+		t.Fatal(got, err)
 	}
 }
 
@@ -117,9 +174,9 @@ func TestSwarmCatalogIncludesRoleAndStatus(t *testing.T) {
 	}{{codemode.Parent, "instruct", "report"}, {codemode.Child, "report", "instruct"}} {
 		catalog := codemode.Catalog{Shared: tc.role}
 		program := codemode.Program{Role: tc.role, Code: `
- const [{value: all}, {value: matches}] = await Promise.all([catalog.search(), catalog.search("receivedThrough")]);
+ const [{value: all}, {value: matches}] = await Promise.all([tools.catalog({action:"search"}), tools.catalog({action:"search",query:"receivedThrough"})]);
  if (!all.entries.includes("tools.swarm")) throw Error("missing Swarm channel");
- const {value: help} = await catalog.describe(matches.entries[0]);
+ const {value: help} = await tools.catalog({action:"describe",path:matches.entries[0]});
  const roster: SwarmRoster = (await tools.swarm({action:"status"})).value;
  if (roster[1]?.receivedThrough?.Rin !== "b2") throw Error("missing receipt");
  return help.text;`, Channel: func(context.Context, int, codemode.Request) (any, error) {

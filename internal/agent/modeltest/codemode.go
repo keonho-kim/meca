@@ -38,8 +38,11 @@ func Calls(calls []tool.Call) []tool.Call {
 // Fixtures describe the host operation; the simulated model uses its public signature.
 func expression(call tool.Call) string {
 	route := codemode.NativeAction(call.Name)
+	if call.Name == "mcp" {
+		return fmt.Sprintf("tools.mcp(%s)", call.Arguments)
+	}
 	if route.Group == "" {
-		return fmt.Sprintf("tools[%q](%s)", call.Name, call.Arguments)
+		return fmt.Sprintf("tools.app({action:%q,args:%s})", call.Name, call.Arguments)
 	}
 	args := map[string]json.RawMessage{}
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {

@@ -63,12 +63,13 @@ func declarations(defs []tool.Definition, shared Role) string {
 	out.WriteString(shared.declarations())
 	writeDeclarations(&out, defs, "")
 	groups := actionTypes(&out, defs, shared)
-	out.WriteString(`type ActionResult<C,A> = C extends [{action:infer V},infer R] ? A extends V ? R : never : never;`)
-	out.WriteString("\ntype MecaTools = {\n")
-	out.WriteString(historyAPI)
+	out.WriteString(`type ActionResult<C,A> = C extends [{action:infer V},infer R] ? A extends V ? R : never : never;
+type ActionGroup<C extends [{action:string},unknown]> = <A extends C[0]["action"]>(args:C[0]&{action:A}) => Promise<ActionResult<C,A>>;
+type MecaTools = {
+`)
+	out.WriteString(catalogAPI + historyAPI)
 	for _, name := range groups {
-		calls := "Calls_" + name
-		out.WriteString(name + "<A extends " + calls + "[0][\"action\"]>(args:" + calls + "[0]&{action:A}): Promise<ActionResult<" + calls + ",A>>;\n")
+		out.WriteString(name + ":ActionGroup<Calls_" + name + ">;\n")
 	}
 	for _, d := range defs {
 		if group := route(&d).Group; group != "" && group != "history" {
@@ -76,31 +77,7 @@ func declarations(defs []tool.Definition, shared Role) string {
 		}
 		writeSignature(&out, d, primary(&d))
 	}
-	out.WriteString("};\ntype ToolPaths = {\n")
-	out.WriteString(`"tools.history":MecaTools["history"];`)
-	seen := map[string]bool{}
-	if shared != 0 {
-		out.WriteString(`"tools.swarm":MecaTools["swarm"];`)
-		seen["swarm"] = true
-	}
-	seen["history"] = true
-	for _, d := range defs {
-		name := primary(&d)
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		writeLiteral(&out, Reference(name))
-		out.WriteString(": MecaTools[")
-		writeLiteral(&out, name)
-		out.WriteString("];\n")
-	}
-	out.WriteString("} & Record<SearchKey, (...args: unknown[]) => Promise<unknown>>;\n")
-	out.WriteString("type SearchKey = `tools.${string}` | `tools[${string}]`;\n")
-	out.WriteString(`declare const catalog: {
- search(query?:string): Promise<ToolResult<Entries<SearchKey>>>;
- describe(path:string):Promise<ToolResult<TextValue>>;
-};`)
+	out.WriteString("};\ntype ToolPaths = {[K in keyof MecaTools as `tools.${K}`]:MecaTools[K]};\ntype SearchKey = keyof ToolPaths;\n")
 	return out.String()
 }
 
@@ -129,10 +106,7 @@ func (b *Bindings) compile(ctx context.Context, code string) (*wire.Result, *Pro
 			message += "\n" + executionContract
 		}
 	case r.Tool != "":
-		if hint := CallHint(b.catalog.Tools, r.Tool); hint != "" {
-			p.Kind = "invalid_argument"
-			message += "\nExpected " + hint + "."
-		}
+		p.Kind = "invalid_argument"
 	}
 	if len(message) > MaxErrorBytes {
 		message = strings.ToValidUTF8(message[:MaxErrorBytes], "")

@@ -47,7 +47,6 @@ const (
 	TeamReadCurrentTeammateWorkAndRegenerateThis                   Message = "Read current teammate work and regenerate this operation after coordinating the relevant path."
 	TeamReadTheCurrentTeamWorkAndActual                            Message = "Read the current team work and actual results, coordinate by name, and regenerate only the still-needed operation."
 	TeamReadTheNamedTeammateSWorkAgree                             Message = "Read the named teammate's work. Agree on a handoff publicly or take a different nonoverlapping part; do not retry the same claim unchanged."
-	TeamReviewTheNewlyReceivedPublicConversationIn                 Message = "Review the newly received public conversation in your next decision. Then reply via tools.team({action:\"discuss\", message}) using replyTo, continue useful work, or choose tools.team({action:\"leave\", message}) again."
 	TeamSettleActiveCommandsWithWaitCommandOr                      Message = "settle active commands with tools.command({action, id}) to wait, stop or keep on user request before leaving"
 	TeamDependenciesRequired                                       Message = "team dependencies are required"
 	TeamTeamSteeringRequiresAnInputNotificationChannel             Message = "team steering requires an input notification channel"

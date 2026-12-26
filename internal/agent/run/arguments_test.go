@@ -13,7 +13,7 @@ import (
 )
 
 func TestNativeArgumentCorrectionReturnsPairedFailure(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`return await tools.inspect_fixture(JSON.parse('{"path":12}'))`), nativeCall("inspect_fixture", nil), nativeCall("inspect_fixture", map[string]any{"path": false}), nativeCall("inspect_fixture", map[string]any{"path": "file.txt"}), "Inspected"}}
+	g := &generator{replies: []string{codeCall(`return await tools.app({action:"inspect_fixture",args:JSON.parse('{"path":12}')})`), nativeCall("inspect_fixture", nil), nativeCall("inspect_fixture", map[string]any{"path": false}), nativeCall("inspect_fixture", map[string]any{"path": "file.txt"}), "Inspected"}}
 	e, j := &executor{}, &journal{}
 	result, err := fixture(g, e, j).Run(context.Background(), "Read file.txt", emit)
 	if err != nil || result.Status != runrecord.Answered || e.prepared != 1 || len(g.requests) != 5 {

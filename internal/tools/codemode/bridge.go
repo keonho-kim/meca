@@ -15,9 +15,9 @@ const bridgeSource = `
 function install(o, invoke, write) {
 	const {Bindings: bindings, Limit: limit, Pending: pendingLimit,
 		Console: consoleLimit, Platform: platform, Arch: arch, Directory: cwd, Agent: agentName} = o;
-	const lookup = (...args) => invoke("catalog", args);
-	const past = (continuation, ...args) => invoke("history", args, undefined, undefined, continuation);
-	const transmit = o.Shared ? (...args) => invoke("swarm", args) : null;
+	const lookup = (...args) => invoke("catalog", args, undefined, undefined, false, args[0]);
+	const past = (continuation, ...args) => invoke("history", args, undefined, undefined, continuation, args[0] ? "read" : "list");
+	const transmit = o.Shared ? input => invoke("swarm", [stringify(input)], undefined, undefined, false, input.action) : null;
 	const stringify = JSON.stringify;
 	const ToolError = Error;
 	const ToolPromise = Promise;
@@ -55,6 +55,14 @@ function install(o, invoke, write) {
 		if (actions) {
 			const routes = groups[name] ??= Object.create(null);
 			const invoke = input => {
+				if (name === "app") {
+					if (Object.keys(input).some(key => key !== "action" && key !== "args"))
+						throw new ToolError("Pass app fields inside args.");
+					const args = input.args;
+					if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args)))
+						throw new ToolError("App args must be an object.");
+					return send(args);
+				}
 				if (op === "browser_action") return send(input);
 				const {action, ...args} = input;
 				if (op === "discuss") {
@@ -91,7 +99,7 @@ function install(o, invoke, write) {
 			if (tools[name]) continue;
 			tools[name] = input => {
 				if (!input || typeof input.action !== "string" || !Object.hasOwn(routes, input.action))
-					throw new ToolError("Invalid action for tools."+name+". Use const {status, value} = await catalog.describe('tools."+name+"').");
+					throw new ToolError("Invalid action for tools."+name+". Use const {status, value} = await tools.catalog({action:'describe',path:'tools."+name+"'}).");
 				return routes[input.action](input);
 			};
 		} else tools[name] = send;
@@ -102,7 +110,7 @@ function install(o, invoke, write) {
 		const control = tools.swarm;
 		tools.swarm = input => {
 			if (control && Object.hasOwn(groups.swarm, input?.action)) return control(input);
-			return transmit(stringify(input));
+			return transmit(input);
 		};
 	}
 	if (tools.swarm) tools["tools.swarm"] = tools.swarm;

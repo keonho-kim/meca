@@ -40,7 +40,7 @@ func TestEvaluationSeparatesAnswerQualityFromMeasurementErrors(t *testing.T) {
 		{Done: true, Delta: "true"},
 	} {
 		g := &evaluationGenerator{replies: [][]modelapi.Event{
-			{{Done: true, Calls: []toolapi.Call{{ID: "calc", Name: "codemode", Arguments: []byte(`{"code":"return 1;"}`)}}, Usage: &modelapi.TokenUsage{Input: 10, Output: 3}}},
+			{{Done: true, Calls: []toolapi.Call{fixtureCall("calc")}, Usage: &modelapi.TokenUsage{Input: 10, Output: 3}}},
 			{{Usage: &modelapi.TokenUsage{Input: 12, Output: 2}}, {Retry: &modelapi.Retry{}}, reply},
 		}}
 		samples = append(samples, evaluate(t.Context(), g, "fixture", c, false, ""))
@@ -48,7 +48,7 @@ func TestEvaluationSeparatesAnswerQualityFromMeasurementErrors(t *testing.T) {
 	if mismatches, failures := sampleOutcomes(samples); mismatches != 1 || failures != 1 || samples[1].Correct || samples[2].Error == "" {
 		t.Fatalf("unexpected sample outcomes: %+v", samples)
 	}
-	if s := samples[0]; s.InputTokens != 33 || s.OutputTokens != 9 || len(s.Calls) != 3 || !s.Calls[1].Retried {
+	if s := samples[0]; s.ToolCalls != 1 || s.ToolFailures != 0 || s.InputTokens != 33 || s.OutputTokens != 9 || len(s.Calls) != 3 || !s.Calls[1].Retried {
 		t.Fatalf("lost usage from a retried attempt: %+v", s)
 	}
 }

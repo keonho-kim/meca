@@ -69,11 +69,24 @@ func resultPreview(body []byte) string {
 // value so two calculations over the same source cannot alias one another.
 // The VM and journal always receive the fresh originals.
 func (c *codeExecution) identifyRead(value []byte) {
-	pending := c.fallback.pending
-	if len(pending) == 0 || c.calls != len(pending) || len(c.evidence.Reads) != len(pending) {
+	if len(c.console) > 0 || c.fallback.Truncated || c.paged || len(c.observations) > 0 {
 		return
 	}
-	if len(c.console) > 0 || c.history != nil || c.fallback.Truncated || c.paged || len(c.observations) > 0 {
+	// Different scripts can select the same result from the same saved pages.
+	if h := c.history; h != nil {
+		for i := range c.fallback.pending {
+			if c.fallback.pending[i].Tool != "history" {
+				return
+			}
+		}
+		if c.recall != nil && c.calls == 0 && h.Lists == 0 && h.Failed == 0 && c.returnStatus == "value" && len(value) > tool.InlineEvidenceBytes {
+			*c.recall = callSignature("history", c.recall[:], value)
+			c.evidence.ReadKey = c.recall
+		}
+		return
+	}
+	pending := c.fallback.pending
+	if len(pending) == 0 || c.calls != len(pending) || len(c.evidence.Reads) != len(pending) {
 		return
 	}
 	if c.returnStatus == "value" && len(value) <= tool.InlineEvidenceBytes || c.returnStatus == "undefined" && c.fallback.held <= tool.InlineEvidenceBytes {

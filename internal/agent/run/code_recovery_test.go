@@ -80,7 +80,8 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 			if len(response.Fallback.Outputs) != 2 || response.Fallback.Truncated {
 				return fmt.Errorf("missing completed outputs: %s", body)
 			}
-			if response.Fallback.Outputs[0].Tool != "io.write" || response.Fallback.Outputs[1].Tool != "command.run" {
+			first, second := response.Fallback.Outputs[0], response.Fallback.Outputs[1]
+			if first.Tool != "io" || first.Action != "write" || second.Tool != "command" || second.Action != "run" {
 				return fmt.Errorf("wrong completed operations: %+v", response.Fallback.Outputs)
 			}
 			var output struct{ Value struct{ Stdout string } }
@@ -117,7 +118,7 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 
 func TestExplicitOutputSkipsIntermediateResults(t *testing.T) {
 	for _, code := range []string{`return null`, `console.log("done")`} {
-		g := &generator{replies: []string{codeCall(`await tools.inspect_fixture({path:"a"}); ` + code), "Done"}}
+		g := &generator{replies: []string{codeCall(`await tools.app({action:"inspect_fixture",args:{path:"a"}}); ` + code), "Done"}}
 		e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"private":"unneeded original"}`)}}}
 		r := fixture(g, e, &journal{})
 		if _, err := r.Run(t.Context(), "Perform the requested operation.", emit); err != nil {
@@ -191,8 +192,8 @@ func TestCodeFallbackBoundsAndRedactsLargeOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &generator{replies: []string{codeCall(`
-		await tools.inspect_fixture({path:"a"});
-		await tools.inspect_fixture({path:"b"});
+		await tools.app({action:"inspect_fixture",args:{path:"a"}});
+		await tools.app({action:"inspect_fixture",args:{path:"b"}});
 	`), "Done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"text":"first"}`)}, {Content: original}}}
 	r := fixture(g, e, &journal{})
@@ -237,7 +238,7 @@ func TestCodeFallbackDeliversALargeCompleteResultToTheModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`await tools.inspect_fixture({path:"a"});`), "Done"}}
+	g := &generator{replies: []string{codeCall(`await tools.app({action:"inspect_fixture",args:{path:"a"}});`), "Done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: original}}}
 	r := fixture(g, e, &journal{})
 	if _, err := r.Run(t.Context(), "Read the requested source.", emit); err != nil {
@@ -261,7 +262,7 @@ func TestCodeFallbackDeliversALargeCompleteResultToTheModel(t *testing.T) {
 
 func TestCommittedOutputFallback(t *testing.T) {
 	r, _ := recoveryRunner(t)
-	g := &generator{replies: []string{codeCall(`await tools.inspect_fixture({path:"a"});`), "Done"}}
+	g := &generator{replies: []string{codeCall(`await tools.app({action:"inspect_fixture",args:{path:"a"}});`), "Done"}}
 	raw, _ := json.Marshal(map[string]string{"text": "stored result " + strings.Repeat("x", 1<<20)})
 	e := &executor{outcomes: []toolapi.Result{{Content: raw}}}
 	r.Tools, r.Generator = e, g

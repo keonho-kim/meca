@@ -20,7 +20,7 @@ import (
 )
 
 type session struct {
-	observe   func(string, json.RawMessage) error
+	observe   func(string, string, json.RawMessage) error
 	worker    *workerd.Process
 	defs      []tool.Definition
 	active    map[int]bool
@@ -213,7 +213,7 @@ func (s *session) advance(ctx context.Context, input any) ([]Call, error) {
 					}
 					answer.Value = raw
 				}
-				if err = s.observe(op.Kind, raw); err != nil {
+				if err = s.observe(op.Kind, op.Action, raw); err != nil {
 					return nil, err
 				}
 			}

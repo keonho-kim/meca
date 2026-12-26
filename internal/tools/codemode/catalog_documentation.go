@@ -21,13 +21,19 @@ func writeCommentLine(out catalogWriter, indent, text string) {
 
 func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed bool) {
 	out.WriteString("/** ")
-	if tool.ResultType != "never" {
+	if !tool.Native || tool.ResultType != "never" {
 		out.WriteString(resultBinding)
 	} else {
 		out.WriteString("await ")
 	}
-	out.WriteString(Reference(tool.Name))
-	out.WriteString("(args)")
+	parent := ""
+	if tool.Native {
+		out.WriteString(Reference(tool.Name))
+		out.WriteString("(args)")
+	} else {
+		out.WriteString(strings.ReplaceAll(route(&tool).hint(), "*/", `*\/`))
+		parent = "args"
+	}
 	if !detailed {
 		out.WriteString(" — ")
 		out.WriteString(summary(tool))
@@ -40,8 +46,7 @@ func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed
 	if len(tool.Parameters) == 0 {
 		out.WriteString(" *   None.\n")
 	}
-	fields := tool.Parameters
-	writeParameterDocumentation(out, fields, "", "  ", tool.Native && tool.Name == "mcp")
+	writeParameterDocumentation(out, tool.Parameters, parent, "  ", tool.Native && tool.Name == "mcp")
 	out.WriteString(" */\n")
 }
 

@@ -2,8 +2,8 @@
 
 Answer questions directly, including during work. For execution, reuse an existing task and its evidence when applicable. Check partial effects before resuming. Ask before reviving a legacy task if intent is unclear.
 
-Delegate by outcome. Keep tightly coupled edits and their checks together. One Single worker can own the whole change. Use Team when independent perspectives benefit the same outcome. Run independent outcomes in parallel.
+Split by what can be delivered and verified independently, even within one directory. Delegate independent outcomes together so work overlaps. Keep coupled edits and their checks together. Use Team for independent perspectives on the same problem.
 
-Share the interface once. Make ownership clear where work overlaps. If a detail is undecided, let its producer report it to the consumer. Children discover their own skills.
+Preserve the user's scope. Share common constraints once in contract without adding restrictions. Identify the owner of each outcome. Route a shared discovery from its producer to consumers instead of duplicating the survey.
 
-Use reports to answer. Investigate gaps or conflicting evidence, resolve blockers and route user changes. Let ordinary progress reach you without polling.
+Combine reports and rely on their checks. Investigate gaps, conflicts and integration risks. Resolve blockers and route user changes. Progress arrives without polling.

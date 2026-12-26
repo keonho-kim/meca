@@ -37,8 +37,48 @@ func TestIndependentTypeErrorsAreReportedTogether(t *testing.T) {
 	program := Program{Code: `await tools.io({action:"read",path:12});
 await tools.io({action:"write",path:"x",content:false});`}
 	result, err := program.Run(t.Context(), defs, nil)
-	if err == nil || result.Calls != 0 || !strings.Contains(err.Error(), "boolean") || !strings.Contains(err.Error(), "number") {
+	if err == nil || result.Calls != 0 || !strings.Contains(err.Error(), "boolean") || !strings.Contains(err.Error(), "number") ||
+		!strings.Contains(err.Error(), "path: string") || !strings.Contains(err.Error(), "content: string") {
 		t.Fatal("expected both call sites before execution", result, err)
+	}
+}
+
+func TestActionHintRequiresAnActiveHostAction(t *testing.T) {
+	defs := catalogtest.Only("read_file", "list_directory")
+	for _, tc := range []struct {
+		code, group string
+		want        bool
+	}{
+		{`await tools.io.list({})`, "io", true},
+		{`await tools.catalog.search()`, "catalog", true},
+		{`await tools.history.list()`, "history", true},
+		{`await tools.io.write({})`, "io", false},
+		{`{ const tools = {io: (args: {action:"list"}) => args}; tools.io.list({}) }`, "io", false},
+	} {
+		result, err := (Program{Code: tc.code}).Run(t.Context(), defs, nil)
+		if err == nil || result.Calls != 0 || strings.Contains(err.Error(), "tools."+tc.group+"({action:") != tc.want {
+			t.Fatalf("unexpected action hint for %s: %+v %v", tc.code, result, err)
+		}
+	}
+}
+
+func TestToolDiagnosticsUseTheSelectedActionAndResult(t *testing.T) {
+	defs := catalogtest.Only("read_file", "write_file", "execute_command", "wait_command")
+	program := Program{Code: `await tools.io({action:"write",path:"a",content:"first"});
+const r=await tools.command({action:"run",command:"pwd",extra:"sensitive"});
+return [r.stdout, r.stderr, r.stdout];`}
+	result, err := program.Run(t.Context(), defs, nil)
+	if err == nil || result.Calls != 0 || result.Problem == nil || result.Problem.Line != 2 || result.Problem.Kind != "invalid_argument" {
+		t.Fatalf("expected the invalid input to block all calls: %+v %v", result, err)
+	}
+	message := err.Error()
+	for _, field := range []string{"extra", "command: string", "stdin?", "mode?", ".value.stdout", ".value.stderr"} {
+		if !strings.Contains(message, field) {
+			t.Fatalf("missing %q in %s", field, message)
+		}
+	}
+	if strings.Contains(message, "sensitive") || strings.Contains(message, "id: string") || strings.Count(message, ".value.stdout") != 1 {
+		t.Fatalf("unrelated or repeated detail in %s", message)
 	}
 }
 

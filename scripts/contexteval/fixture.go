@@ -15,12 +15,10 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-const fixtureRead = `const {result} = JSON.parse(await tools.read_fixture({path:'fixture'})); return result;`
+const fixtureRead = `const {value} = await tools.app({action:"read_fixture"}); return value.result;`
 
 func fixtureTool() toolapi.Definition {
-	return toolapi.Definition{Name: "read_fixture", Native: true, ResultType: "string",
-		Description: "Read the original JSON string from memory. " + fixtureRead,
-		Parameters:  []toolapi.Parameter{{Name: "path", Kind: toolapi.Text, Required: true, MaxBytes: 64}}}
+	return toolapi.Definition{Name: "read_fixture", Description: "Read the original result from memory."}
 }
 
 func executeFixture(ctx context.Context, c evalCase, call toolapi.Call, s *sample) (string, error) {
@@ -37,10 +35,7 @@ func executeFixture(ctx context.Context, c evalCase, call toolapi.Call, s *sampl
 				return faults.Errorf(diag.ContextEvalCall, pending.Name)
 			}
 			s.ToolCalls++
-			value, err := json.Marshal(c.body)
-			if err != nil {
-				return err
-			}
+			value := codemode.ExternalOutput(json.RawMessage(c.body))
 			next, err := deliver(pending.ID, codemode.Reply{Value: value})
 			if err != nil {
 				return err
@@ -58,13 +53,17 @@ func executeFixture(ctx context.Context, c evalCase, call toolapi.Call, s *sampl
 	return envelope(string(result.Value)), nil
 }
 
-func evaluationRequest(model string, c evalCase, body, prefix string) modelapi.Request {
+func fixtureCall(id string) toolapi.Call {
 	args, _ := json.Marshal(map[string]string{"code": fixtureRead})
+	return toolapi.Call{ID: id, Name: codemode.Name, Arguments: args}
+}
+
+func evaluationRequest(model string, c evalCase, body, prefix string) modelapi.Request {
 	catalog := codemode.Catalog{Tools: []toolapi.Definition{fixtureTool()}}
 	return modelapi.Request{ModelID: model, MaxOutput: 16384, Temperature: new(0.0), Thinking: new(false), Tools: []toolapi.Definition{catalog.SizedDefinition(catalog.DefinitionBytes())}, Messages: []modelapi.Message{
 		{Role: "system", Content: "Read the observed tool result carefully. Answer the question using all records. Output only the requested final JSON, without explanation or code fences. Each call has fresh variables. To read the original envelope use " + fixtureRead},
 		{Role: "user", Content: prefix + "Inspect the following recorded tool result."},
-		{Role: "assistant", Calls: []toolapi.Call{{ID: "observed", Name: "codemode", Arguments: args}}},
+		{Role: "assistant", Calls: []toolapi.Call{fixtureCall("observed")}},
 		{Role: "tool", ToolCallID: "observed", ToolName: "codemode", Content: body},
 		{Role: "user", Content: c.question},
 	}}

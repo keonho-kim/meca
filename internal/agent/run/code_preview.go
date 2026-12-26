@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
@@ -40,12 +41,12 @@ func commandPreview(ctx context.Context, raw json.RawMessage, redact func(string
 	}
 	// Use the same preview marker as other bounded observations. No shortened
 	// string is presented as stdout, and saved_output still restores the original.
-	preview, err := json.Marshal(struct {
+	preview, err := json.Marshal(codemode.OK(struct {
 		ID        string `json:"id"`
 		ExitCode  int    `json:"exitCode"`
 		Preview   string `json:"preview"`
 		Truncated bool   `json:"truncated"`
-	}{result.Value.ID, 0, redact(summary), true})
+	}{result.Value.ID, 0, redact(summary), true}))
 	if err != nil || len(preview) >= len(raw) {
 		return raw
 	}

@@ -77,7 +77,7 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 
 			d.Description = "Enabled MCP servers: " + servers + ". Use supplied names. Search only for missing details.\n" + d.Description
 		}
-		if d.ResultType == "CommandResult" {
+		if d.ResultType == commandResult {
 			d.ResultDeclaration = commandDeclaration
 		}
 		out = append(out, d.Clone())

@@ -27,7 +27,7 @@ const sum = "h1:HDBCEWHMjWD3Nf0uj02hrL6h1JNf0k98tZy4xeOOFoM="
 const noticeSHA256 = "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
 const output = "../internal/tools/codemode/tscompiler"
 
-//go:embed worker.go
+//go:embed worker.go worker_diagnostics.go
 var worker embed.FS
 
 func main() {
@@ -142,7 +142,7 @@ func build(dir, platform, arch string) error {
 	name := "ts7_" + platform + "_" + arch
 	path := filepath.Join(dir, "tsc")
 	// Reconcile indirect requirements in the temporary copy for the pinned overrides.
-	cmd := exec.Command("go", "build", "-mod=mod", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", path, "worker.go")
+	cmd := exec.Command("go", "build", "-mod=mod", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", path, "worker.go", "worker_diagnostics.go")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0", "GOOS="+platform, "GOARCH="+arch)
 	cmd.Stderr = os.Stderr

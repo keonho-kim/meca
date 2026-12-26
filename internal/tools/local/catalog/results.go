@@ -6,7 +6,9 @@ package catalog
 
 import toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 
-const commandDeclaration = `type CommandResult=ToolResult<{id:string;stdout:string;stderr:string;started?:boolean;blocking?:boolean;truncated?:boolean;outputUnavailable?:boolean;outputPending?:boolean;stdoutPath?:string;stderrPath?:string} & ({state:"running"|"waiting";exitCode?:never}|{state:"exited"|"interrupted"|"timeout"|"execution_failed";exitCode:number})>;
+const commandResult = "ToolResult<CommandValue>"
+
+const commandDeclaration = `type CommandValue={id:string;stdout:string;stderr:string;started?:boolean;blocking?:boolean;truncated?:boolean;outputUnavailable?:boolean;outputPending?:boolean;stdoutPath?:string;stderrPath?:string} & ({state:"running"|"waiting";exitCode?:never}|{state:"exited"|"interrupted"|"timeout"|"execution_failed";exitCode:number});
 `
 
 // MCP responses retain the SDK protocol fields. Server-specific content
@@ -37,7 +39,7 @@ func resultType(name string) string {
 	case "read_skill_file":
 		return `Page<TextValue & {mediaType:string;binary?:boolean;width?:number;height?:number},string>`
 	case "execute_command", "wait_command", "cancel_command":
-		return "CommandResult"
+		return commandResult
 	case "keep_command":
 		return `ToolResult<{id:string;state:"running";kept:true}>`
 	case "list_command_runs":

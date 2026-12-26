@@ -161,7 +161,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 			if req.Max != 196608 || toolResult != pending {
 				t.Error("lost or changed the pending page or output policy")
 			}
-			if len(live) != 1 || live[0].Tool != "web.more" || live[0].Cursor == "" || live[0].Cursor == pinned.Next {
+			if len(live) != 1 || live[0].Tool != "web" || live[0].Action != "more" || live[0].Cursor == "" || live[0].Cursor == pinned.Next {
 				t.Errorf("lost live continuation cursor: %+v", live)
 			} else {
 				pinned.Next = live[0].Cursor

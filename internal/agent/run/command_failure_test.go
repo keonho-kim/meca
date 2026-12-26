@@ -32,7 +32,9 @@ func TestCommandExitReachesModel(t *testing.T) {
 		}
 	})
 	g := &generator{replies: []string{codeCall(`
-        const {status, value} = await tools.command({action:"run",command:"printf progress; printf 'missing dependency' >&2; exit 7"});
+        const response = await tools.command({action:"run",command:"printf progress; printf 'missing dependency' >&2; exit 7"});
+        const {status, value} = response;
+        if ("stdout" in response || "stderr" in response) throw Error("stream outside value");
         if(value.exitCode!==7 || value.stdout!=="progress" || value.stderr!=="missing dependency") throw Error("lost output");
         return {status, value};
     `), "Check the dependency"}}
@@ -152,7 +154,9 @@ func TestBackgroundCompletionAndWaitShareOneObservation(t *testing.T) {
 				return ctx.Err()
 			case <-collected:
 			}
-			g.replies[1] = codeCall(`const {value}=await tools.command({action:"wait",id:"` + job.Result + `"});return value.stdout`)
+			g.replies[1] = codeCall(`const response=await tools.command({action:"wait",id:"` + job.Result + `"});
+                if ("stdout" in response || "stderr" in response) throw Error("stream outside value");
+                return response.value.stdout`)
 		}
 		return g.Generate(ctx, req, emit)
 	})

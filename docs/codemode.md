@@ -12,7 +12,7 @@ Tools run without interactive approval. The prompt asks for a Preflight Summary 
 
 ## Calling tools
 
-Call a built-in with one object. Its `action` selects the operation and determines the remaining fields and result type. Use `catalog` to discover the active signatures. External app functions keep their own schemas. Omit imports, wrappers, Markdown fences and suppression directives. Use erasable TypeScript and return the information needed for the next decision.
+Each group is a function under `tools`. Call it with one object whose `action` selects the operation. Include only the fields for that action. Use [`tools.catalog`](#discovery) to check the active signatures and result types. Omit imports, wrappers, Markdown fences and suppression directives. Use erasable TypeScript and return the information needed for the next decision.
 
 ```typescript
 const { status, value } = await tools.io({action:"list"});
@@ -44,10 +44,17 @@ return {
 
 ### Discovery
 
-- `const { value: matches } = await catalog.search("keywords")` returns tool paths in `matches.entries`.
-- `const { value: help } = await catalog.describe(path)` returns signatures and input rules in `help.text`. Use `"runtime"` for script APIs.
-- `const { value } = await catalog.search()` lists each available function once. Choose an action from its declaration.
-- [Skill search, activation and reference reads](skills.md#using-a-skill) use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
+Search by keyword and pass a returned path to `describe`. Omit `query` to list each available function once.
+
+```typescript
+const { value: matches } = await tools.catalog({action:"search", query:"directory"});
+const path = matches.entries[0];
+if (!path) return "No matching tool";
+const { value: help } = await tools.catalog({action:"describe", path});
+return help.text;
+```
+
+Use `await tools.catalog({action:"describe", path:"runtime"})` for script APIs. For [skill search, activation and reference reads](skills.md#using-a-skill), use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
 
 ## Script environment
 
@@ -59,7 +66,7 @@ An output limit can interrupt a raw script before execution. With automatic outp
 
 Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
 
-The journal preserves original tool results. MECA keeps recent file reads together for comparison within one script preview budget. A standalone command uses a separate cost decision, so a large log cannot displace the files under review. Repeated identical reads can share one visible copy. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
+The journal preserves original tool results. Recent file reads and selections explicitly returned from History reads share one preview budget for comparison. Repeated identical reads can share one visible copy. A standalone command uses a separate cost decision, so a large log cannot displace the files under review. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
 
 For successful command results and other computed values, MECA compares the cost of keeping cached input with replacing it and rebuilding the following prefix. After compaction, use the supplied `saved_result` expression to recover the script’s return value in `value.result` or a paged text view. Use `saved_outputs` to recover the individual operations. Both use `tools.history({action:"read",ref})`.
 
@@ -73,14 +80,16 @@ On a successful write MECA records the changed paths. When an earlier read of th
 
 ## Available host functions
 
-| Task | Functions under `tools` |
+| Task | Function under `tools` and available `action` values |
 | --- | --- |
+| [Discover tools](#discovery) | `catalog` (search, describe) |
+| [Call an app tool](#app-provided-tools) | `app` (registered tool names) |
 | Run and monitor commands | `command` (run, list, status, wait, stop, keep) |
 | Inspect and change files | `io` (list, read, image with a vision model, mkdir, write, patch) |
 | Read instructions | `skill` (search, load, read) |
 | Use enabled servers | `mcp` (list and supported protocol actions) |
 | Read and interact with pages | `web` (fetch, open, snapshot, click and other browser actions when available) |
-| [Coordinate a team](#team-coordination) | `team` (discuss, members, invite, claim, wait, finish) |
+| [Coordinate a team](#team-coordination) | `team` (discuss, messages, members, invite, claim, wait, finish) |
 | [Recover evidence](#reusing-tool-results) | `history` (list, read) |
 | [Coordinate agents](#sharing-a-result) | `swarm` (delegate, resume, instruct, report, status, wait, stop according to role) |
 
@@ -96,6 +105,8 @@ Use `tools.command({action:"run", command})` for a POSIX shell. To pass text wit
 const { status, value } = await tools.command({action:"run", command:"python3 -", stdin: 'print("hello")\n'});
 return { status, state: value.state, exit: value.exitCode, output: value.stdout, error: value.stderr };
 ```
+
+The command returns a `ToolResult<CommandValue>`. The streams belong to `value` for run, status, wait and stop. Returning `value` from a script places its fields directly under the script’s `result`. Console output is separate.
 
 An exited command can have `status: "ok"` and a nonzero exit code. Inspect the exit code and output. Launch, interruption, cleanup and capture failures are separate errors. MECA records masked output and can show an excerpt for large logs.
 
@@ -124,7 +135,7 @@ Two optimizations apply at different points.
 
 A background command can finish while the model is preparing a wait for its ID. When that wait receives the same complete, successful output, the script keeps its full result. After the script commits, the automatic notification can use a recovery reference in the current context. Failed or truncated results stay visible. The journal preserves both events.
 
-An RTK preview marked `truncated` can omit details. The script receives the normal shell result. For results already reduced to a bounded excerpt, MECA skips the filter. Use the supplied `saved_output` expression to [read the recorded result](#reusing-tool-results).
+An RTK summary uses `response.value.preview` and marks `response.value.truncated`. It can omit details. The script receives the normal shell result. For results already reduced to a bounded excerpt, MECA skips the filter. Use the supplied `saved_output` expression to [read the recorded result](#reusing-tool-results).
 
 ## Reading large results
 
@@ -162,13 +173,15 @@ Use current context first. Use only references supplied by MECA or listed in `va
 
 ```typescript
 const { value: history } = await tools.history({action:"list", query:"go test"});
-const check = history.entries.find(item => item.tool === "command.run");
+const check = history.entries.find(item => item.tool === "command" && item.action === "run");
 if (!check) return "No match on this page";
 const { status, value } = await tools.history({action:"read", ref:check.ref});
 return { status, output: value.stdout, error: value.stderr, diagnostic: value.text };
 ```
 
-The newest records appear first. Filter by `query` or `author`. A query can match a title, author or the displayed operation, such as `io.read` or `command.run`. These names are search labels. Invoke the function with an action object, for example `tools.io({action:"read", path})`. Lists contain metadata for saved file reads, completed commands, fetched documents and authorized messages or reports. Single can also list MCP calls and resource reads. File reads remain private even if the file later changes. A saved reference can only resolve within its original access scope.
+History entries and Code Mode observations identify grouped operations with separate fields. For example, `tools.io({action:"read", path})` has `tool: "io"` and `action: "read"`. The newest records appear first. Filter by `query` or `author`. A query can match a title, author, function name or action. Earlier queries such as `"command.run"` still work.
+
+Lists contain metadata for saved file reads, completed commands, fetched documents and authorized messages or reports. Single can also list MCP calls and resource reads. File reads remain private even if the file later changes. A saved reference can only resolve within its original access scope.
 
 Complete tool results use the same `{status, value}` contract as live calls. A saved page can indicate truncation, but its original live cursor is not reusable. For an oversized saved output, MECA returns a bounded text window in `value.text`. A diagnostic also uses `value.text`. Use `for await` to stream a large saved result or list. A saved file read covers only its original range. Subsequent native reads retain their own history records. Restart after a credential mask change.
 
@@ -214,7 +227,7 @@ Use `tools.io({action:"read", path})` for a page of UTF-8 text or `tools.io({act
 
 Every read checks the current file and supplies the requested text to the script. When the same read-only selection and computed value are already visible in this turn, MECA can replace the repeated body with `same_read_as` and a `saved_result` lookup. This does not reuse an old file version. Different ranges, new values, partial results and failed calls remain distinct.
 
-Use `tools.io({action:"list"})` for the root or `tools.io({action:"list", path, limit: 50})` for a directory. The result includes the requested `value.path` and defaults to 100 entries per batch. For a continuation in a new script, pass `{cursor: value.nextCursor}` to the same tool with the same path. A file cursor keeps the selected line range. If the status is `changed`, restart without a cursor.
+Use `tools.io({action:"list"})` for the root or `tools.io({action:"list", path, limit: 50})` for a directory. The result includes the requested `value.path` and defaults to 100 entries per batch. To resume a listing in a new script, use `tools.io({action:"list", path, cursor})` with the same path and the previous `value.nextCursor`. A file cursor keeps the selected line range. If the status is `changed`, restart without a cursor.
 
 ### Changing files
 
@@ -286,27 +299,29 @@ The overview shows active commands and recent passive results. It can omit a com
 
 ## Swarm delegation
 
-A [Swarm parent](usage.md#swarm-mode) can answer from existing context. Begin fresh inspections and implementation with `tools.swarm({action:"delegate", tasks})`. The initial catalog includes delegation and messaging. A new conversation has no session to resume. As assignments settle, the parent can resume or hand off work. Supply one to the configured number of distinct objectives (default four, maximum 16). Give each task a nonblank `objective`. Objectives have no separate length limit. The complete request still has to fit the model, tool and memory budgets. Literal `#` characters in assignments and handoff reports never trigger skill lookups. Children inherit skills selected by the user.
+A [Swarm parent](usage.md#swarm-mode) can answer from existing context. Begin fresh inspections and implementation with `tools.swarm({action:"delegate", tasks})`. Submit outcomes that can be delivered and verified independently in one batch. Keep coupled edits and their checks together. The concurrency setting limits outstanding assignments (default four, maximum 16). A single task can cover the whole request.
+
+Put shared requirements in `contract` once. Each child receives the contract and its own nonblank `objective` on its first decision and on resume. Include exact requirements and relative paths in the objective. Children inherit skills selected by the user. Literal `#` characters in assignments and handoff reports never trigger skill lookups.
 
 At startup, Team and Swarm agents can see when their project directory lacks a `.git` entry. A parent worktree may still exist. This observation reads no Git history or directory listing.
 
-For a new project, set `root` to its relative directory. Use `directory` only for a task that needs a separate working folder relative to that root. Omit it for files in the shared root and specify the filenames in the objective. MECA prepares them before starting the children. Each child sees its directory as `project_root`, including for shell commands. Dedicated file changes stay within that directory. Shell commands retain the host user's permissions.
+Omit `root` for the current project. For a new project, set `root` to its relative directory. Independent tasks can run concurrently in the same root, even when their files share a folder. Omit `directory` for these tasks.
 
 ```typescript
 const { status, value } = await tools.swarm({
   action: "delegate", root: "course",
   contract: "Both examples use GET /items and an array of {id, name}.",
   tasks: [
-    {directory: "api", objective: "Write the API lessons."},
-    {directory: "cli", objective: "Write the CLI lessons."}
+    {objective: "Write lessons/api.md and verify the server example."},
+    {objective: "Write lessons/cli.md and verify the client example."}
   ]
 });
 return { status, assignments: value };
 ```
 
-Put shared names and formats in `contract` once. Each task in the batch receives the same contract on its first decision and on resume. The contract does not grant access to other files or unrelated sessions. When a detail is unknown, use `afterReport` to start the consumer on directed evidence.
+Set `directory` to reserve a separate subtree relative to the root. Overlapping directory reservations run in sequence. MECA prepares the working directories before starting the children. Each child sees its working directory as `project_root`. File changes stay within the assigned directory. Unrestricted shell commands reserve the full workspace and retain the host user's permissions. Sharing a contract grants no additional access.
 
-Scoped Single and Team children can prepare and write files concurrently in separate directories. Overlapping assigned directories wait for the active writer. Unrestricted commands still reserve the full workspace. Use `after` when a task requires its predecessor to succeed. For a task that can start with an intermediate result, set `afterReport` instead. Both take a one-based position earlier in the same batch. MECA tells the producer which task to notify. The consumer becomes eligible after the directed report is committed or the producer finishes successfully. Directory and resource checks still apply. Omit both directory fields for ordinary shared work. A resumed assignment on this board keeps its directory by default. Reports include `changed_files` for observed file writes and `issues` for conflicts, failures or nonzero exits. A coordination interruption counts as a conflict. Recheck any unfinished change before continuing. Use the last issue and actual check results to assess recovery. Shell changes may require separate inspection.
+Use `after` when a task requires its predecessor to succeed. For a task that can start with an intermediate result, use `afterReport`. Both take a one-based position earlier in the same batch. MECA tells the producer which task to notify. The consumer becomes eligible after the directed report is committed or the producer finishes successfully. Directory and resource checks still apply.
 
 Pass tasks inline or as `SwarmTask[]`. Omit `team` for Single. To start equal peers, set `team` to the initial count (2–200). Team members can invite other peers. Every Team uses one Swarm slot. To give a child access to specific shell or report results from this Swarm, include `share: ["b12"]` using actual refs from History. A reference in prose alone confers no access. Private reads and directed messages cannot be granted this way.
 
@@ -321,11 +336,11 @@ return { status, assignments: value };
 
 Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. The number stays with the task across attempts and can differ from its row position. For a directed report in a new shared batch, a child can look up the task numbers in its own status. Other objectives and private histories stay private. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
 
-A single assignment can cover related edits and their checks. Submit independent outcomes together. Put shared requirements in `contract` and describe each outcome in its own `objective`. After the script, MECA waits for the batch without holding a worker or inference slot. Only outstanding assignments consume slots. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
+After the script, MECA waits for the batch without holding a worker or inference slot. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
 
 | Action | Behavior |
 | --- | --- |
-| `delegate` | Admit tasks and return immediately with assignment numbers. Omit `root` in the current project. MECA also accepts a canonical absolute directory inside the assigned project. An absolute `directory` must stay inside the selected root. Parent traversal and paths crossing symlinks are rejected. For new directories, use a relative project name and separate relative `directory` paths for independent writers. Omit the field for files in the same folder. Use `after` for an earlier task in this call, counting from 1. Use `from` for a handoff to a new session. A failed prerequisite blocks dependent work. |
+| `delegate` | Admit tasks and return immediately with assignment numbers. MECA also accepts a canonical absolute directory inside the assigned project. An absolute `directory` must stay inside the selected root. Parent traversal and paths crossing symlinks are rejected. Use `from` for a handoff to a new session. A failed prerequisite blocks dependent work. |
 | `resume` | Reopen the same task and session. Include a new `message` to revise completed work. |
 | `instruct` | Change outstanding work by task or recipient. A late instruction cannot restart a completed session. |
 | `report` | Report to the parent, or set `task` to send evidence to one other assignment. Only a report to the parent can use `decision: true` to request a decision. |
@@ -333,7 +348,7 @@ A single assignment can cover related edits and their checks. Submit independent
 | `wait` | Request a decision at the next settlement, user input or decision request. Use only when an early result matters. Both `wait` and `stop` end the script. A parent text response while children remain publishes progress and resumes automatic collection. |
 | `stop` | Pass the task number returned by delegation. Cancel only that assignment and wait for its resources to be released. |
 
-While an unscoped child is active, the parent can use History, Swarm controls and script runtime APIs. With scoped children, it can work on shared files outside reserved directories. Shell and external tools become available after the children settle. Only children receive skill tools.
+While a child shares the root, the parent can use the catalog, History, Swarm controls and script runtime APIs. When all active children have reserved subtrees, the parent can work on shared files outside those directories. Shell and external tools become available after the children settle. Only children receive skill tools.
 
 To start a client as soon as the API owner publishes a contract, submit both tasks together.
 
@@ -355,6 +370,8 @@ return { status, ref: value.ref };
 Use `share` on a delegated task for selected current attachments such as `["image:1"]` (one-based). Shell and report references can also travel with an `instruct` or `report` message in `share`. Children may share results from their own assignment. A reference written only in prose grants no access.
 
 A sibling report is evidence. It cannot replace an instruction, cancel an action or open another session. `queued` confirms delivery was scheduled. An unavailable target may have finished. Report any unresolved dependency to the parent. Use `after` when the entire prerequisite must succeed.
+
+Reports include `changed_files` for observed file writes and `issues` for conflicts, failures or nonzero exits. A coordination interruption counts as a conflict. Recheck unfinished changes and the latest check results before retrying. Shell changes may require separate inspection.
 
 - Delegation returns a record keyed by task number. Each `value[task]` contains `mode` and `state`. The scheduler delivers completed reports separately, including `report` and `resumable: true` when the same task can be retried. A `failure` carries the session error and `tool_failures` count when available. The latest tool failure includes `last_failed_tool`, `last_tool_code` and `last_tool_error`. For a long published answer, the parent and declared dependants receive a preview and a scoped History reference. Read it when additional detail matters. Text results expose `value.text` when present. The separate `last_exit_code` records the most recent completed command. A cleanup warning is separate from a settlement failure. If MECA cannot save the child outcome, it stops the batch. Reopen the conversation to reconcile committed work before retrying.
 - To revise completed work in the same child session, use `const {status, value} = await tools.swarm({action:"resume", task:2, message:"Adjust the existing counter to increment by three."})`. A new direction is required. The task number, mode, directory and Team membership stay with the worker. If a required directory has become a file, restore its layout or deliberately hand the work to a different session. A running task takes `instruct` instead.
@@ -399,6 +416,15 @@ Stop running MECA processes and run `meca install --ext browser` as the executio
 ## App-provided tools
 
 A trusted application can register tools through [the external host API](host.md). A task selects an app catalog independently of its model. With `externalOnly: true`, the app supplies the task tools while skill readers and applicable team functions remain available.
+
+Call `tools.app` with the registered name as `action` and the tool's own input object as `args`. You can omit `args` when the tool has no required fields. For example, an app can register a `canvas` tool that accepts a list of named items.
+
+```typescript
+const { status, value } = await tools.app({action:"canvas", args:{items:[{name:"one"}]}});
+return { status, value };
+```
+
+MECA forwards the registered name and original arguments using the existing [host protocol](host.md#private-calls-and-payloads).
 
 ## Resource limits
 

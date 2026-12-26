@@ -45,7 +45,7 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 	if id == g.names[1] {
 		for _, message := range request.Messages {
 			g.sawReady = g.sawReady || strings.Contains(message.Content, `"status":"ready"`)
-			g.sawResult = g.sawResult || strings.Contains(message.Content, "write_file tool_succeeded") && strings.Contains(message.Content, "shared.txt")
+			g.sawResult = g.sawResult || strings.Contains(message.Content, "tool=io action=write tool_succeeded") && strings.Contains(message.Content, "shared.txt")
 		}
 	}
 	g.mu.Unlock()
@@ -54,13 +54,30 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 		if id == g.names[1] {
 			status = "ready"
 		}
-		found := false
+		type outcome struct {
+			Tool, Action string
+			Response     struct{ Status string }
+		}
+		var loaded, claimed, listed, discussed bool
 		for _, msg := range request.Messages {
-			if msg.Role == "tool" && msg.ToolName == "codemode" && strings.Contains(msg.Content, `"tool":"skill.load"`) &&
-				strings.Contains(msg.Content, `"tool":"team.claim"`) && strings.Contains(msg.Content, `"status":"`+status+`"`) {
-				found = id == g.names[1] || (strings.Contains(msg.Content, `"tool":"io.list"`) && strings.Contains(msg.Content, `"tool":"team.discuss"`))
+			if msg.Role != "tool" || msg.ToolName != "codemode" {
+				continue
+			}
+			var body struct {
+				Observations []outcome
+				Fallback     struct{ Outputs []outcome }
+			}
+			if err := json.Unmarshal([]byte(msg.Content), &body); err != nil {
+				return err
+			}
+			for _, o := range append(body.Fallback.Outputs, body.Observations...) {
+				loaded = loaded || o.Tool == "skill" && o.Action == "load"
+				claimed = claimed || o.Tool == "team" && o.Action == "claim" && o.Response.Status == status
+				listed = listed || o.Tool == "io" && o.Action == "list"
+				discussed = discussed || o.Tool == "team" && o.Action == "discuss"
 			}
 		}
+		found := loaded && claimed && (id == g.names[1] || listed && discussed)
 		if !found {
 			return fmt.Errorf("missing skill and %s work outcome for %s", status, id)
 		}

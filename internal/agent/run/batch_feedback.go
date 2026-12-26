@@ -79,7 +79,7 @@ func (s *execution) recordSkip(ctx context.Context, v validatedCall, outcome too
 		return err
 	}
 	if reason == skipForObservation {
-		s.code.notExecuted = append(s.code.notExecuted, v.call.Name)
+		s.code.notExecuted = append(s.code.notExecuted, v.operation())
 	}
 	if reason == skipForInstruction {
 		return s.acceptCodeResult(v, outcome, outcome.Failure, nil)

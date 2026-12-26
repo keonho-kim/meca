@@ -26,13 +26,14 @@ func publicKey(key string) string {
 	return strings.Join(parts, "")
 }
 
-// PublicName keeps the operation distinguishable in History.
-func PublicName(name string) string {
-	if a := NativeAction(name); a.Verb != "" {
-		return a.Group + "." + a.Verb
+// Operation identifies the callable and discriminator separately in observations.
+func Operation(d *tool.Definition) (string, string) {
+	if a := route(d); a.Group != "" {
+		return a.Group, a.Verb
 	}
-	return primary(&tool.Definition{Name: name, Native: true})
+	return d.Name, ""
 }
+
 func primary(d *tool.Definition) string {
 	if group := route(d).Group; group != "" {
 		return group
@@ -44,11 +45,11 @@ func primary(d *tool.Definition) string {
 // the same operation map, without altering stored events.
 var boardLabels = map[string]string{"shell": "execute_command", "read": "read_file"}
 
-func HistoryName(name string, shared bool) string {
+func HistoryOperation(name string, shared bool) (string, string) {
 	if shared && boardLabels[name] != "" {
 		name = boardLabels[name]
 	}
-	return PublicName(name)
+	return Operation(&tool.Definition{Name: name, Native: true})
 }
 
 func HistoryOperations(query string, shared bool) []string {
@@ -57,8 +58,8 @@ func HistoryOperations(query string, shared bool) []string {
 	}
 	term := strings.ToLower(query)
 	var matches []string
-	for name := range actions {
-		if strings.Contains(PublicName(name), term) {
+	for name, a := range actions {
+		if strings.Contains(a.Group+"."+a.Verb, term) {
 			if shared {
 				for label, op := range boardLabels {
 					if op == name {
@@ -75,6 +76,14 @@ func HistoryOperations(query string, shared bool) []string {
 
 // CallHint corrects bare names and internal host names without making them callable.
 func CallHint(defs []tool.Definition, name string) string {
+	switch name {
+	case "catalog", "search":
+		return `tools.catalog({action:"search"})`
+	case "describe":
+		return `tools.catalog({action:"describe",path})`
+	case "history":
+		return `tools.history({action:"list"})`
+	}
 	for i := range defs {
 		f := primary(&defs[i])
 		if name == f || name == defs[i].Name {
@@ -102,6 +111,8 @@ func DescribeArguments(d *tool.Definition, invalid *tool.ArgumentError) {
 		issue := &invalid.Issues[i]
 		if d.Native {
 			issue.Field = a.field(issue.Field)
+		} else {
+			issue.Field = "args." + issue.Field
 		}
 		issue.Field = prefix + issue.Field
 	}

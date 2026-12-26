@@ -100,8 +100,9 @@ func archivedReceipt(body string, sequence int64) []byte {
 		Refs     []string `json:"saved_outputs"`
 		Fallback struct {
 			Outputs []struct {
-				Saved string `json:"saved_output"`
-				Tool  string `json:"tool"`
+				Saved  string `json:"saved_output"`
+				Tool   string `json:"tool"`
+				Action string `json:"action"`
 			} `json:"outputs"`
 			Truncated bool `json:"truncated"`
 		} `json:"fallback"`
@@ -122,7 +123,9 @@ func archivedReceipt(body string, sequence int64) []byte {
 	}
 	if len(v.Result) == 0 && len(v.Refs) == 0 {
 		for _, o := range v.Fallback.Outputs {
-			if o.Saved == "" || (o.Tool != "io.read" && o.Tool != "read") {
+			// Older journals stored the operation in one field.
+			read := o.Tool == "io" && o.Action == "read" || o.Tool == "io.read" || o.Tool == "read"
+			if o.Saved == "" || !read {
 				return nil
 			}
 			v.Refs = append(v.Refs, o.Saved)
@@ -184,9 +187,8 @@ func (p *Projection) selectReceipts(input Input) int {
 	}
 	last := p.UnchangedMessages + p.omitted
 	tail := 0
-	// Consecutive file views share a comparison budget. A command must
-	// neither evict a file nor be retained as a file. Its successful output
-	// uses the same prefix cost calculation as other computed values.
+	// File views and deliberately recalled results share a comparison budget.
+	// Incidental command output still uses the ordinary prefix cost policy.
 	remaining := min(input.MaxBytes, tool.InlineOutputBytes)
 	for i := len(p.entries) - 1; i >= p.archived; i-- {
 		e := &p.entries[i]
@@ -194,8 +196,8 @@ func (p *Projection) selectReceipts(input Input) int {
 		if (p.sources[i].Role == "user" && p.sources[i].Source == nil) || (facts != nil && len(facts.Writes) > 0) {
 			remaining = 0
 		}
-		fileView := facts != nil && len(facts.Writes) == 0 && len(facts.Reads) > 0
-		if fileView && remaining > 0 {
+		comparing := facts != nil && len(facts.Writes) == 0 && (len(facts.Reads) > 0 || facts.ReadKey != nil)
+		if comparing && remaining > 0 {
 			view := e
 			if e.repeatOf != 0 {
 				view = &p.entries[e.repeatOf-1]
@@ -211,7 +213,7 @@ func (p *Projection) selectReceipts(input Input) int {
 			displaced := 0
 			// Compare cache costs for other computed results. Observations
 			// outside the working set must not keep growing the prefix.
-			preserve := input.PreservePrefix && !fileView
+			preserve := input.PreservePrefix && !comparing
 			if i < last && preserve {
 				displaced = tail
 				if p.workThrough > i-p.omitted {

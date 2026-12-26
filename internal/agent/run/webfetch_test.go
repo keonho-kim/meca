@@ -108,7 +108,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{modeltest.Observe(toolapi.Call{Name: toolapi.WebFetch, ID: fmt.Sprintf("call_page_%d", step), Arguments: body})}})
 		}
 		next := func() error {
-			if len(live) != 1 || live[0].Tool != "web.fetch" || live[0].Cursor == "" {
+			if len(live) != 1 || live[0].Tool != "web" || live[0].Action != "fetch" || live[0].Cursor == "" {
 				t.Fatalf("step %d, unexpected continuation: %+v", step, live)
 			}
 			return call(map[string]any{"cursor": live[0].Cursor})

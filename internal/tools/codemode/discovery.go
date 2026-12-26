@@ -1,6 +1,6 @@
 // Purpose: Project short catalog entries and resolve exact help from the current executable definitions.
 // Pattern: Read-only request-local lookup.
-// Usage: Code Mode installs catalog.search and catalog.describe without admitting host operations.
+// Usage: Code Mode installs tools.catalog without admitting host operations.
 // Related: internal/tools/codemode/catalog.go, internal/tools/codemode/runtime.go.
 package codemode
 
@@ -16,10 +16,19 @@ import (
 )
 
 func inlineHelp(d tool.Definition) bool {
-	if !d.Native {
-		return len(d.Description) <= 256 && len(d.Parameters) <= 4
+	return len(d.Description) <= 256 && len(d.Parameters) <= 4
+}
+
+func writeSearchFields(out *strings.Builder, fields []tool.Parameter) {
+	for _, field := range fields {
+		out.WriteString(field.Name)
+		out.WriteByte(' ')
+		out.WriteString(field.Description)
+		out.WriteByte(' ')
+		if len(field.Fields) != 0 {
+			writeSearchFields(out, field.Fields)
+		}
 	}
-	return false
 }
 
 func summary(d tool.Definition) string {
@@ -72,7 +81,7 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 		}
 		q = lookupName(q)
 		if args[0] == "describe" {
-			if q == "history" || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d) == q }) {
+			if q == "catalog" || q == "history" || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d) == q }) {
 				var count catalogCount
 				writeSurface(&count, defs, shared, q)
 				if count > MaxResultBytes {
@@ -95,16 +104,11 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 				searchText[i] = strings.ToLower(d.Description)
 				var text strings.Builder
 				text.WriteString(route(&d).searchKeys(&d))
-				for _, field := range d.Parameters {
-					text.WriteString(field.Name)
-					text.WriteByte(' ')
-					text.WriteString(field.Description)
-					text.WriteByte(' ')
-				}
+				writeSearchFields(&text, d.Parameters)
 				params[i] = strings.ToLower(text.String())
 			}
 		}
-		limit := len(defs) + 1 // History is always available.
+		limit := len(defs) + 2 // Catalog and History are always available.
 		if shared != 0 {
 			limit++
 		}
@@ -113,6 +117,7 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 			f := primary(&defs[i])
 			query.Consider(f, f, searchText[i], params[i])
 		}
+		query.Consider("catalog", "catalog", "discover tools and signatures", "search describe query path runtime")
 		query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
 		if shared != 0 {
 			query.Consider("swarm", "swarm", channelText, "")

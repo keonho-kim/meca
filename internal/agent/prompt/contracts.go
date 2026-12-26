@@ -9,9 +9,12 @@ import (
 	"strings"
 )
 
-var invocation = regexp.MustCompile(`\btools\.([a-zA-Z_$][\w$]*)\s*\(\s*(?:\{\s*["']?action["']?\s*:\s*["']([\w-]+)["'])?`)
+var invocation = regexp.MustCompile(`\btools\.([a-zA-Z_$][\w$]*(?:\s*\.\s*[a-zA-Z_$][\w$]*)*)\s*\(\s*(?:\{\s*["']?action["']?\s*:\s*["']([\w-]+)["'])?`)
 
 func Conflicts(system, catalog string) bool {
+	if strings.Contains(system, "catalog.search(") || strings.Contains(system, "catalog.describe(") {
+		return true
+	}
 	if !strings.Contains(system, "tools.") {
 		return false
 	}

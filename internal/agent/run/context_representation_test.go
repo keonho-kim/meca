@@ -52,7 +52,7 @@ func TestContextRepresentationAdoptionAndOriginalPreservation(t *testing.T) {
 	value := string(output)
 	for _, mode := range []string{"smaller", "larger", "error", "local"} {
 		t.Run(mode, func(t *testing.T) {
-			base := &generator{replies: []string{codeCall(`return (await tools.inspect_fixture({path:"a"})).value;`), "done"}}
+			base := &generator{replies: []string{codeCall(`return (await tools.app({action:"inspect_fixture",args:{path:"a"}})).value;`), "done"}}
 			g := &representationGenerator{generator: base, before: 1000, after: 500}
 			if mode == "larger" {
 				g.after = 1100

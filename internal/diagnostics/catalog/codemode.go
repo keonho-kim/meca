@@ -20,7 +20,7 @@ const (
 	CodeRuntime            Message = "code execution failed: %s"
 	CodeResourceLimit      Message = "code execution exceeded its %s limit"
 	CodeInvalidBridge      Message = "invalid code tool bridge request"
-	CodeUnknownTool        Message = "code requested unavailable tool %q. Use const {status, value} = await catalog.search(query) and check value.entries."
+	CodeUnknownTool        Message = "code requested unavailable tool %q. Use const {status, value} = await tools.catalog({action:\"search\", query}) and check value.entries."
 	CodeUnawaited          Message = "code returned with unfinished tool calls; await every tool call before returning"
 	CodeUnresolved         Message = "code is waiting on a Promise with no pending work"
 	CodeInvalidResult      Message = "code must return a JSON-serializable value: %s"

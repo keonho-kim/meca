@@ -42,7 +42,7 @@ func TestWorkRequiresCoordinationAndReviewOfRelatedActualChanges(t *testing.T) {
 	}
 	saw := false
 	for _, message := range batch.Messages {
-		saw = saw || strings.Contains(message.Content, "write_file tool_succeeded\nmodified /project/api/file")
+		saw = saw || strings.Contains(message.Content, "tool=io action=write tool_succeeded\nmodified /project/api/file")
 	}
 	if !saw {
 		t.Fatal("actual work did not reach teammate context")

@@ -92,7 +92,7 @@ func (f *codeFallback) previewBatch() error {
 	}
 	total, saved := 0, 0
 	for _, o := range f.pending {
-		total += len(o.Value) + len(o.Saved) + len(o.Tool)
+		total += len(o.Value) + len(o.Saved) + len(o.Tool) + len(o.Action)
 		if o.Saved != "" {
 			saved++
 		}
