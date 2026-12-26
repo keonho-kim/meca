@@ -26,11 +26,11 @@ func TestWorkWaitReleasesOnCancellationAndFailedHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, resume, err := a.Wait(0, "", "/p/tests")
+	target, resume, err := a.Wait(0, "", "/p/tests", "")
 	if target.Sequence != other.Sequence || target.Status != "waiting" || err != nil || resume == nil {
 		t.Fatal(target, err)
 	}
-	if target, _, err := b.Wait(0, "Hana", ""); err != nil || target.Status != "blocked" {
+	if target, _, err := b.Wait(0, "Hana", "", ""); err != nil || target.Status != "blocked" {
 		t.Fatal("cycle not explained", target)
 	}
 	if _, _, err = b.WaitFor([]int64{first.Sequence}); err == nil {
@@ -56,6 +56,54 @@ func TestWorkWaitReleasesOnCancellationAndFailedHandoff(t *testing.T) {
 	}
 }
 
+func TestActiveCommandOnlyBlocksSuspension(t *testing.T) {
+	r := testRoom(t)
+	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	const command = "cmd_1"
+	target, resume, err := a.Wait(0, b.ID, "", command)
+	if err != nil || resume != nil || target.Status != "blocked" || !strings.Contains(target.Next, command) {
+		t.Fatal("missing command recovery", target, err)
+	}
+	// A blocked wait must not leave a dependency that prevents the reverse wait.
+	target, resume, err = b.Wait(0, a.ID, "", "")
+	if err != nil || resume == nil || target.Status != "waiting" {
+		t.Fatal("blocked wait created a cycle", target, err)
+	}
+	ctx, cancel := context.WithCancel(r.ctx)
+	cancel()
+	if _, err = resume(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := b.Discuss(r.ctx, "Question", 0, []string{a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	target, resume, err = a.Wait(0, b.ID, "", command)
+	if err != nil || resume != nil || target.Status != "notified" {
+		t.Fatal("feedback arrived during this decision", target, err)
+	}
+	if batch, err := a.Inbox(r.ctx); err != nil || len(batch.Messages) != 1 {
+		t.Fatal("matching feedback was lost", batch, err)
+	}
+	a.BeginDecision()
+	for _, status := range []string{"ready", "failed"} {
+		work, err := b.SetWork("Check API", []string{"/p/api"}, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target, resume, err = a.Wait(0, "", "/p/api", command)
+		if err != nil || resume != nil || target.Status != "blocked" || target.Sequence != work.Sequence {
+			t.Fatal("pending handoff", target, err)
+		}
+		if _, err := b.SetWork("Done", nil, "", 0, WorkPlan{Finish: status}); err != nil {
+			t.Fatal(err)
+		}
+		target, resume, err = a.Wait(work.Sequence, "", "", command)
+		if err != nil || resume != nil || target.Status != status || target.Sequence != work.Sequence {
+			t.Fatal("settled handoff", target, err)
+		}
+	}
+}
+
 func TestWaitForUnclaimedPeerReceivesFeedbackAndFinalAnswer(t *testing.T) {
 	synctest.Test(t, waitForUnclaimedPeer)
 }
@@ -63,11 +111,11 @@ func TestWaitForUnclaimedPeerReceivesFeedbackAndFinalAnswer(t *testing.T) {
 func waitForUnclaimedPeer(t *testing.T) {
 	r := testRoom(t)
 	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
-	target, resume, err := a.Wait(0, b.ID, "")
+	target, resume, err := a.Wait(0, b.ID, "", "")
 	if err != nil || resume == nil || target.Status != "waiting" {
 		t.Fatal(target, err)
 	}
-	if target, _, err := b.Wait(0, a.ID, ""); err != nil || target.Status != "blocked" {
+	if target, _, err := b.Wait(0, a.ID, "", ""); err != nil || target.Status != "blocked" {
 		t.Fatal("mutual wait", target, err)
 	}
 	if _, err := b.Discuss(r.ctx, "Reviewing the contract", 0, []string{a.ID}); err != nil {
@@ -80,7 +128,7 @@ func waitForUnclaimedPeer(t *testing.T) {
 		t.Fatal("missing explicitly awaited reply", batch, err)
 	}
 	a.BeginDecision()
-	_, resume, err = a.Wait(0, b.ID, "")
+	_, resume, err = a.Wait(0, b.ID, "", "")
 	if err != nil || resume == nil {
 		t.Fatal("cannot wait for another event", err)
 	}

@@ -25,5 +25,5 @@ const (
 	ServerapiTooManySockets                    Message = "too many sockets"
 	ServerapiWatchRequestExceedsBytes          Message = "watch request exceeds 4096 bytes"
 	TeamNothingExecutedS                       Message = "Nothing executed. %s"
-	TeamYourCommandSIsStillRunning             Message = "Your command %s is still running; this file change did not start."
+	TeamCommandActive                          Message = "Command %s is still active. This change did not start."
 )

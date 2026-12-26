@@ -101,7 +101,7 @@ func TestNamedWaitIgnoresConcurrentMentionsFromOtherPeers(t *testing.T) {
 	ctx := t.Context()
 	r.reserve(identity.Member{ID: "Arjun"}, nil)
 	a, b, c := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}, &Peer{ID: "Arjun", room: r}
-	_, resume, err := a.Wait(0, b.ID, "")
+	_, resume, err := a.Wait(0, b.ID, "", "")
 	if err != nil || resume == nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestNamedWaitIgnoresConcurrentMentionsFromOtherPeers(t *testing.T) {
 		t.Fatal(first, err)
 	}
 	a.BeginDecision()
-	if wait, again, err := a.Wait(0, c.ID, ""); err != nil || again != nil || wait.Status != "notified" {
+	if wait, again, err := a.Wait(0, c.ID, "", "cmd_active"); err != nil || again != nil || wait.Status != "notified" {
 		t.Fatal("blocked despite pending reply", wait, err)
 	}
 	second, err := a.Inbox(ctx)

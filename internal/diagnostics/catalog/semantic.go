@@ -7,7 +7,7 @@ package catalog
 // IsCoordination identifies rejected effects which require a current decision.
 func IsCoordination(code string) bool {
 	switch code {
-	case TeamWorkConflict, StaleTarget, InstructionChanged, TeamFeedbackPending:
+	case TeamWorkConflict, StaleTarget, InstructionChanged, TeamFeedbackPending, TeamCommandPending:
 		return true
 	}
 	return false

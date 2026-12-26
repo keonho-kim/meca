@@ -94,8 +94,8 @@ func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call toolapi
 	// Match the command lock order. Scoped Team writers must not hold the
 	// inner file reservation while waiting behind a broad shell lease.
 	if autoFile(call.Name) || call.Name == "create_directory" {
-		if err := e.checkFileCommand(); err != nil {
-			return nil, err
+		if pending := e.pendingCommand(); pending != nil {
+			return nil, pending
 		}
 		release, err := workspacegate.AcquireFile(ctx)
 		if err != nil {

@@ -57,7 +57,7 @@ func buildDefinitions() []toolapi.Definition {
 			{Name: "status", Kind: toolapi.Text, Required: true, MaxBytes: 6, Values: []string{"ready", "failed"}, Description: "Use ready after producing the required input or failed if blocked."},
 			text("summary", "Optional handoff details.", false),
 		}},
-		{Name: "wait", Description: "Wait alone by path, member or work number. A member need not have a claim. A pending wait ends the script until handoff, failure, direct feedback or user input.", ArgumentType: `{path:string;member?:never;workRef?:never}|{member:string;path?:never;workRef?:never}|{workRef:number;member?:never;path?:never}`, Parameters: []toolapi.Parameter{
+		{Name: "wait", Description: "Wait by path, member or work number. An active command can return blocked with the next action. A pending wait ends the script until handoff, feedback or user input.", ArgumentType: `{path:string;member?:never;workRef?:never}|{member:string;path?:never;workRef?:never}|{workRef:number;member?:never;path?:never}`, Parameters: []toolapi.Parameter{
 			{Name: "work_ref", Kind: toolapi.Integer, Min: 1, Max: source.MaxWorkRef, Description: "Work sequence from the overview."},
 			{Name: "path", Kind: toolapi.LiteralPath, MaxBytes: 4096, Description: "Path owned by a teammate."},
 			text("member", "Name of the producer.", false),

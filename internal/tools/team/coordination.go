@@ -79,8 +79,8 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		result.Source = &source.Public{Sequence: sequence, Author: e.Peer.ID, Kind: "team_discussion"}
 		return result, err
 	case "finish_work":
-		if e.Local.ActiveCommand() != "" {
-			return toolapi.Result{}, faults.Errorf(diagcatalog.TeamWaitRunning)
+		if pending := e.pendingCommand(); pending != nil {
+			return toolapi.Result{StartedKnown: true, Failed: true, Failure: pending}, pending
 		}
 		summary := op.input.Summary
 		if summary == "" {
@@ -96,9 +96,6 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		}
 		return resultfmt.Encode(map[string]any{"status": op.input.Finish, "changed": before != 0, "sequence": work.Sequence}, summary)
 	case "wait":
-		if e.Local.ActiveCommand() != "" {
-			return toolapi.Result{}, faults.Errorf(diagcatalog.TeamWaitRunning)
-		}
 		path := op.input.Path
 		if path != "" {
 			paths, err := e.canonicalPaths([]string{path}, false)
@@ -107,15 +104,15 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 			}
 			path = paths[0]
 		}
-		return waitResult(e.Peer.Wait(op.input.WorkRef, op.input.WaitMember, path))
+		return waitResult(e.Peer.Wait(op.input.WorkRef, op.input.WaitMember, path, e.Local.ActiveCommand()))
 	case "set_work":
 		paths, err := e.canonicalPaths(op.input.Paths, true)
 		if err != nil {
 			return toolapi.Result{}, err
 		}
 		if len(op.input.DependsOn) > 0 || !e.Peer.HasWorkPaths(paths) {
-			if e.Local.ActiveCommand() != "" {
-				return toolapi.Result{}, faults.Errorf(diagcatalog.TeamSettleYourActiveCommandsBeforeChangingOr)
+			if pending := e.pendingCommand(); pending != nil {
+				return toolapi.Result{StartedKnown: true, Failed: true, Failure: pending}, pending
 			}
 		}
 		plan := agentteam.WorkPlan{Domains: op.input.Domains, DependsOn: op.input.DependsOn}

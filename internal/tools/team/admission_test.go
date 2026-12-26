@@ -1,4 +1,4 @@
-// Purpose: Keep own active commands from blocking further commands while protecting file changes.
+// Purpose: Protect claims and file changes while keeping command controls and Team feedback available.
 // Pattern: Room and executor regression test with simulated command state.
 // Usage: Team tests exercise actual admission without launching an OS process.
 // Related: internal/tools/team/admission.go, internal/tools/team/workspace/workspace.go.
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -17,9 +18,11 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/run"
 	room "github.com/keonho-kim/meca/internal/agent/team"
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
 
@@ -35,7 +38,7 @@ func (l *runningAdmission) Prepare(context.Context, policy.Scope, tool.Call) (to
 }
 
 func TestOwnActiveCommandReturnsControlFeedbackBeforeWorkspaceWait(t *testing.T) {
-	for _, name := range []string{"write_file", "execute_command"} {
+	for _, name := range []string{"write_file", "set_work", "finish_work", "wait", "execute_command", "wait_command", "cancel_command", "keep_command", "list_command_runs"} {
 		t.Run(name, func(t *testing.T) { testOwnActiveCommandAdmission(t, name) })
 	}
 }
@@ -63,26 +66,48 @@ func testOwnActiveCommandAdmission(t *testing.T, name string) {
 	}
 	defer held.Release()
 	var chosen, waited atomic.Bool
+	other := make(chan string, 1)
 	local := &runningAdmission{}
 	result := make(chan error, 1)
+	var outcome tool.Result
 	execute := func(ctx context.Context, _ identity.Member, _ string, p *room.Peer) (run.Result, error) {
 		if !chosen.CompareAndSwap(false, true) {
+			other <- p.ID
 			<-ctx.Done()
 			return run.Result{}, ctx.Err()
 		}
 		p.PollContext(ctx, "")
 		p.BeginDecision()
-		if _, err := p.SetWork("Create api.py", []string{filepath.Join(root, "api.py")}, "", 0); err != nil {
+		work, err := p.SetWork("Create api.py", []string{filepath.Join(root, "api.py")}, "", 0)
+		if err != nil {
 			result <- err
 			cancel()
 			return run.Result{}, err
 		}
 		e := &Executor{Peer: p, Local: local, Workspace: w, Project: root}
 		args, _ := json.Marshal(map[string]string{"path": "api.py", "content": "x"})
-		if name == "execute_command" {
+		switch name {
+		case "execute_command":
 			args, _ = json.Marshal(map[string]string{"command": "cat api.py"})
+		case "wait_command", "cancel_command", "keep_command":
+			args = []byte(`{"command_id":"cmd_active"}`)
+		case "list_command_runs":
+			args = []byte(`{}`)
+		case "wait":
+			args, _ = json.Marshal(map[string]string{"member": <-other})
+		case "set_work":
+			args = []byte(`{"paths":[],"summary":"Release API"}`)
+		case "finish_work":
+			args = []byte(`{"status":"ready"}`)
 		}
-		_, err := e.Prepare(ctx, policy.System, tool.Call{ID: "call", Name: name, Arguments: args})
+		op, err := e.Prepare(ctx, policy.System, tool.Call{ID: "call", Name: name, Arguments: args})
+		if err == nil {
+			defer tool.Release(op)
+			outcome, err = op.Execute(ctx)
+		}
+		if p.WorkSequence() != work.Sequence || !p.HasWorkPaths(work.Paths) {
+			t.Error("an active command lost its claim")
+		}
 		result <- err
 		cancel()
 		return run.Result{}, ctx.Err()
@@ -95,15 +120,34 @@ func testOwnActiveCommandAdmission(t *testing.T, name string) {
 		return nil
 	}}, "Implement api")
 	err = <-result
-	if name == "execute_command" {
+	switch name {
+	case "execute_command", "wait_command", "cancel_command", "keep_command", "list_command_runs":
 		if waited.Load() || !local.prepared.Load() {
-			t.Fatal("an active command blocked another independent command before local admission", err)
+			t.Fatal("an active command blocked command admission", err)
 		}
 		return
+	case "wait":
+		if err != nil || outcome.Failed || outcome.Await != nil {
+			t.Fatal("an active command caused a tool failure or suspended the peer", err)
+		}
+		body, err := codemode.ModelOutput(name, outcome.Content)
+		var reply struct {
+			Status string
+			Value  struct{ Next string }
+		}
+		if err != nil || json.Unmarshal(body, &reply) != nil || reply.Status != "blocked" || !strings.Contains(reply.Value.Next, local.ActiveCommand()) {
+			t.Fatal("missing command recovery", string(body), err)
+		}
+		return
+	case "set_work", "finish_work":
+		if !outcome.StartedKnown || outcome.Started || len(outcome.Changes) != 0 {
+			t.Fatal("blocked declaration reported a possible mutation", outcome)
+		}
 	}
 	var failure *faults.Failure
-	if waited.Load() || local.prepared.Load() || !errors.As(err, &failure) || failure.Code != "team_command_pending" {
-		t.Fatal("file preparation did not return control before waiting", err)
+	if waited.Load() || local.prepared.Load() || !errors.As(err, &failure) || failure.Code != diag.TeamCommandPending ||
+		!diag.IsCoordination(failure.Code) || !strings.Contains(failure.Next, local.ActiveCommand()) {
+		t.Fatal("change did not return command feedback before waiting", err)
 	}
 }
 

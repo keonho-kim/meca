@@ -14,9 +14,9 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
 
-func (e *Executor) checkFileCommand() error {
+func (e *Executor) pendingCommand() *faults.Failure {
 	if id := e.Local.ActiveCommand(); id != "" {
-		return &faults.Failure{Code: diagcatalog.TeamCommandPending, Detail: diagcatalog.Text(diagcatalog.TeamYourCommandSIsStillRunning, id), Next: diagcatalog.Text(diagcatalog.TeamUseWaitCommandOrCancelCommandWith)}
+		return &faults.Failure{Code: diagcatalog.TeamCommandPending, Detail: diagcatalog.Text(diagcatalog.TeamCommandActive, id), Next: diagcatalog.Text(diagcatalog.TeamCommandNext, id)}
 	}
 	return nil
 }

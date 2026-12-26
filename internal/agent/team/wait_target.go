@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 )
 
 type WaitTarget struct {
@@ -18,7 +19,8 @@ type WaitTarget struct {
 	Next       string  `json:"next,omitempty"`
 }
 
-func (p *Peer) Wait(ref int64, member, path string) (WaitTarget, func(context.Context) (string, error), error) {
+// Wait resolves available feedback and handoffs before a command can prevent suspension.
+func (p *Peer) Wait(ref int64, member, path, commandID string) (WaitTarget, func(context.Context) (string, error), error) {
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -35,9 +37,34 @@ func (p *Peer) Wait(ref int64, member, path string) (WaitTarget, func(context.Co
 		refs = []int64{target.Sequence}
 		member = ""
 	}
-	state, resume, err := p.waitLocked(refs, member)
+	state, resume, err := p.waitLocked(refs, member, commandID == "")
 	target.Status = state
+	if state == "blocked" {
+		target.Next = diag.Text(diag.TeamCommandNext, commandID)
+	}
 	return target, resume, err
+}
+
+func (p *Peer) waitStateLocked(live, producer *participant, member string, refs []int64) string {
+	r := p.room
+	if r.latestUser > p.DecisionUserSequence {
+		return "superseded"
+	}
+	_, state := r.blockedLocked(refs)
+	if producer != nil {
+		state = "waiting"
+		if !producer.working() || r.active[member] != producer || producer.publicNote > p.DecisionCursor {
+			state = "notified"
+		}
+	}
+	if state == "waiting" && live.feedback > p.DecisionCursor {
+		state = "notified"
+	}
+	if state == "notified" && producer != nil {
+		// A named wait opts into the matching reply at the next decision.
+		p.mail.awaited = member
+	}
+	return state
 }
 
 func (p *Peer) waitTargetLocked(ref int64, member, path string) WaitTarget {

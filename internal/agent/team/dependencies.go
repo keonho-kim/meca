@@ -194,10 +194,10 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return p.waitLocked(refs, "")
+	return p.waitLocked(refs, "", true)
 }
 
-func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Context) (string, error), error) {
+func (p *Peer) waitLocked(refs []int64, member string, canSuspend bool) (string, func(context.Context) (string, error), error) {
 	r := p.room
 	live := r.active[p.ID]
 	if !live.working() {
@@ -211,10 +211,14 @@ func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Con
 			return "", nil, err
 		}
 	}
-	if _, state := r.blockedLocked(refs); member == "" && state != "waiting" {
+	producer := r.active[member]
+	state := p.waitStateLocked(live, producer, member, refs)
+	if state == "ready" || state == "failed" || !canSuspend {
+		if state == "waiting" {
+			state = "blocked"
+		}
 		return state, nil, nil
 	}
-	producer := r.active[member]
 	live.waitMember = member
 	live.waiting = slices.Clone(refs)
 	r.invalidateWorkLocked()
@@ -232,23 +236,7 @@ func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Con
 		}()
 		for {
 			r.mu.Lock()
-			_, state := r.blockedLocked(live.waiting)
-			if producer != nil {
-				state = "waiting"
-				if !producer.working() || r.active[member] != producer || producer.publicNote > p.DecisionCursor {
-					state = "notified"
-				}
-			}
-			if state == "waiting" && live.feedback > p.DecisionCursor {
-				state = "notified"
-			}
-			if r.latestUser > p.DecisionUserSequence {
-				state = "superseded"
-			}
-			if state == "notified" && producer != nil {
-				// A wait on a named peer is already a request for its next answer.
-				p.mail.awaited = member
-			}
+			state := p.waitStateLocked(live, producer, member, live.waiting)
 			if state == "waiting" && r.workChanged == nil {
 				r.workChanged = make(chan struct{})
 			}

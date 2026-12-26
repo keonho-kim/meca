@@ -129,7 +129,7 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 		t.Fatal("missing scope", got)
 	}
 	other := &Peer{ID: "Ren", room: r}
-	_, resume, err := other.Wait(0, p.ID, "")
+	_, resume, err := other.Wait(0, p.ID, "", "")
 	if err != nil || resume == nil {
 		t.Fatal("dependency unavailable", err)
 	}
