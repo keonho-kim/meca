@@ -59,3 +59,10 @@ func (e *Executor) ProjectInstructions(ctx context.Context) (text string, err er
 	}
 	return e.redact(text), nil
 }
+
+// MissingGitMarker reports only a confirmed absence at the assigned root.
+// A parent worktree or an explicitly configured Git directory can still exist.
+func (e *Executor) MissingGitMarker() bool {
+	_, err := e.projectRoot.Lstat(".git")
+	return errors.Is(err, os.ErrNotExist)
+}

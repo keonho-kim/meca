@@ -64,3 +64,17 @@ func TestProjectInstructionsAcceptsLargeFileAndMissingFile(t *testing.T) {
 		t.Fatalf("missing instructions: %q %v", got, err)
 	}
 }
+
+func TestWorkspaceRecognizesGitWorktreeMarker(t *testing.T) {
+	e, root := testExecutor(t)
+	if !e.MissingGitMarker() {
+		t.Fatal("unexpected Git marker in fresh project")
+	}
+	// A linked worktree uses a file. Its contents and target are private.
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: ../unavailable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if e.MissingGitMarker() {
+		t.Fatal("linked worktree reported as missing")
+	}
+}

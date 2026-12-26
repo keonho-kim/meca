@@ -59,9 +59,9 @@ An output limit can interrupt a raw script before execution. With automatic outp
 
 Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
 
-The journal preserves original tool results. MECA keeps recent file reads and command results together for comparison within one script preview budget. Repeated identical reads can share one visible copy. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
+The journal preserves original tool results. MECA keeps recent file reads together for comparison within one script preview budget. A standalone command uses a separate cost decision, so a large log cannot displace the files under review. Repeated identical reads can share one visible copy. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
 
-For other computed results, MECA compares the cost of keeping cached input with replacing it and rebuilding the following prefix. After compaction, use the supplied `saved_result` expression to recover the script’s return value in `value.result` or a paged text view. Use `saved_outputs` to recover the individual operations. Both use `tools.history({action:"read",ref})`.
+For successful command results and other computed values, MECA compares the cost of keeping cached input with replacing it and rebuilding the following prefix. After compaction, use the supplied `saved_result` expression to recover the script’s return value in `value.result` or a paged text view. Use `saved_outputs` to recover the individual operations. Both use `tools.history({action:"read",ref})`.
 
 On a successful write MECA records the changed paths. When an earlier read of the same file has a durable reference, its automatic result becomes a receipt with that reference. Unrelated reads, later reads, command failures and explicit returns remain available. Use History to inspect an earlier version.
 
@@ -121,6 +121,8 @@ Two optimizations apply at different points.
 
 - **JSON in model context** — MECA can remove redundant whitespace from completed tool messages for any model while preserving key order, number spellings and decoded values. Ordinary requests require no tokenizer call.
 - **Shell previews** — The bundled RTK OSS filter can shorten masked, multiline stdout of at least 4 KiB from a successful command with empty stderr and a recoverable original. It reads stdin locally and never repeats the command. A busy filter, failure or insufficient reduction leaves the ordinary preview in place.
+
+A background command can finish while the model is preparing a wait for its ID. When that wait receives the same complete, successful output, the script keeps its full result. After the script commits, the automatic notification can use a recovery reference in the current context. Failed or truncated results stay visible. The journal preserves both events.
 
 An RTK preview marked `truncated` can omit details. The script receives the normal shell result. For results already reduced to a bounded excerpt, MECA skips the filter. Use the supplied `saved_output` expression to [read the recorded result](#reusing-tool-results).
 
@@ -272,19 +274,21 @@ return { work: value.sequence, readStatus };
 
 - `acquired` gives the work number in `value.sequence`. Return a `conflict` as a normal result. It identifies the owner and lists the caller’s retained paths in `value.owned`. Choose independent work or arrange a handoff. Conflicting edits remain blocked.
 - Set `dependsOn` to up to 16 peer work numbers for a dependent claim. Omit it for independent work. For a domain or invitation, omit `workRef` unless you have the sequence returned by `tools.team({action:"discuss", message})` for that proposal.
-- Pass exactly one of `path`, `member` or `workRef` to `tools.team({action:"wait", member})`. A member can reply without claiming a path. A path with no owner returns `unassigned`. For `ambiguous`, choose a work number from the candidates.
+- Pass exactly one of `path`, `member` or `workRef` to `tools.team({action:"wait", member})`. Waiting by name follows the peer’s replies even while the peer holds a claim. A reply directed only to someone else does not satisfy this wait. A path with no owner returns `unassigned`. For `ambiguous`, choose a work number from the candidates.
 - A reply or completed handoff can return immediately even during a command. If suspension would create a cycle or leave an active command unattended, `blocked` returns control with guidance in `value.next`. Settle the identified command before retrying or releasing its claim.
-- Waiting on an unfinished prerequisite ends the script and releases the VM. A handoff yields `ready` or `failed`, feedback or a parent instruction yields `notified`, and user steering yields `superseded`. Check the prerequisite again when needed.
+- An immediately available result lets the script continue. A suspended wait ends the script and releases the VM. Complete independent calls before entering a wait that may suspend. A handoff yields `ready` or `failed`, feedback or a parent instruction yields `notified`, and user steering yields `superseded`. Check the prerequisite again when needed.
 - A plain answer releases the current claim and hands off the result. Use `tools.team({action:"finish", status: "ready"})` only to release early while continuing other work. It wakes dependents without forcing every peer to generate a new answer. If no work was claimed, the result is `unassigned` with `value.changed` set to false. No work is published. Signal a blocked handoff with `status: "failed"`. An identical handoff already reviewed by the recipient stays in public history without a second inbox delivery.
 - Use `tools.team({action:"members"})` for details beyond the working roster. `state` is `working` during execution and waits, or `complete` after a committed contribution. A previous interruption without a confirmed outcome may have no state. Invite a completed peer by `name` to reuse the same session for new work. A mention alone never restarts a peer.
 
 Run builds and tests with `tools.command({action:"run", command:"go test ./api"})`. Agree on one owner for a shared check after handoff. On failure, share the failing input and expected and actual results with the file owner. Repeat a check after a relevant change or when the outcome is unclear. Each call starts a new command.
 
-The overview shows active commands and recent passive results. Failures reach teammates through the shared conversation. Check that the result still applies before relying on it.
+The overview shows active commands and recent passive results. It can omit a completed command from its owner’s view when the corresponding result is already present. The latest shared success can remain after its author finishes until a new observation or user update arrives. Failures reach teammates through the shared conversation. Check that the result still applies before relying on it.
 
 ## Swarm delegation
 
 A [Swarm parent](usage.md#swarm-mode) can answer from existing context. Begin fresh inspections and implementation with `tools.swarm({action:"delegate", tasks})`. The initial catalog includes delegation and messaging. A new conversation has no session to resume. As assignments settle, the parent can resume or hand off work. Supply one to the configured number of distinct objectives (default four, maximum 16). Give each task a nonblank `objective`. Objectives have no separate length limit. The complete request still has to fit the model, tool and memory budgets. Literal `#` characters in assignments and handoff reports never trigger skill lookups. Children inherit skills selected by the user.
+
+At startup, Team and Swarm agents can see when their project directory lacks a `.git` entry. A parent worktree may still exist. This observation reads no Git history or directory listing.
 
 For a new project, set `root` to its relative directory. Use `directory` only for a task that needs a separate working folder relative to that root. Omit it for files in the shared root and specify the filenames in the objective. MECA prepares them before starting the children. Each child sees its directory as `project_root`, including for shell commands. Dedicated file changes stay within that directory. Shell commands retain the host user's permissions.
 
@@ -317,7 +321,7 @@ return { status, assignments: value };
 
 Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. The number stays with the task across attempts and can differ from its row position. For a directed report in a new shared batch, a child can look up the task numbers in its own status. Other objectives and private histories stay private. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
 
-Submit independent assignments together. Put shared requirements in `contract` and describe each outcome in its own `objective`. After the script, MECA waits for the batch without holding a worker or inference slot. Only outstanding assignments consume slots. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
+A single assignment can cover related edits and their checks. Submit independent outcomes together. Put shared requirements in `contract` and describe each outcome in its own `objective`. After the script, MECA waits for the batch without holding a worker or inference slot. Only outstanding assignments consume slots. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
 
 | Action | Behavior |
 | --- | --- |

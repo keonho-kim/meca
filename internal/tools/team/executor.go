@@ -22,6 +22,7 @@ type Local interface {
 	PrepareAdmitted(context.Context, policy.Scope, toolapi.Call, func(context.Context) (func(), error)) (toolapi.Execution, error)
 	toolapi.CommandExecutor
 	ActiveCommand() string
+	MissingGitMarker() bool
 	ParallelBatch(context.Context, policy.Scope, []toolapi.Call, []toolapi.Call, int) (toolapi.BatchPlan, error)
 	ProjectInstructions(context.Context) (string, error)
 	Skills() *skills.Reader

@@ -60,6 +60,11 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 		}
 		system += "\n\nYour name here is " + r.Board.Name + "."
 	}
+	if r.OnAnswer != nil || r.Delegation != nil || r.Delegated {
+		if workspace, ok := r.Tools.(interface{ MissingGitMarker() bool }); ok && workspace.MissingGitMarker() {
+			system += "\nAt startup, project_root has no .git entry. A parent worktree is possible."
+		}
+	}
 	if support, ok := r.Generator.(interface{ ImageInputSupported() bool }); ok {
 		r.ImageInput = r.ImageInput && support.ImageInputSupported()
 	}
