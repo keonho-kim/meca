@@ -21,9 +21,8 @@ const (
 )
 
 type loggedEvent struct {
-	value    Event
-	bytes    int
-	sequence uint64
+	value Event
+	bytes int
 }
 type Feed = eventLog
 
@@ -89,17 +88,18 @@ func (s *Service) publish(value Event) {
 	}
 	if f.count == len(f.entries) {
 		entries := make([]loggedEvent, min(maxEvents, max(1, 2*len(f.entries))))
-		for i := 0; i < f.count; i++ {
-			entries[i] = f.entry(i)
-		}
+		// A full ring can wrap under byte pressure before it grows.
+		n := copy(entries, f.entries[f.head:])
+		copy(entries[n:], f.entries[:f.head])
 		f.entries, f.head = entries, 0
 	}
-	f.entries[(f.head+f.count)%len(f.entries)] = loggedEvent{value, size, f.sequence}
+	f.entries[(f.head+f.count)%len(f.entries)] = loggedEvent{value, size}
 	f.count++
 	f.bytes += size
 	f.wakeLocked()
 }
 
-func (f *eventLog) entry(index int) loggedEvent {
-	return f.entries[(f.head+index)%len(f.entries)]
+// The returned event is borrowed only while the feed lock is held.
+func (f *eventLog) event(index int) *Event {
+	return &f.entries[(f.head+index)%len(f.entries)].value
 }

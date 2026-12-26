@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +19,49 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/policy"
 )
+
+func TestSparseAssignmentDirectionsKeepOrderAndScope(t *testing.T) {
+	c := &coordinator{service: &Service{}, jobs: make(map[int]*job)}
+	c.base.Board = &channel.Client{Group: &channel.Group{}}
+	// A recovered chain may include more queued rows than can execute at once.
+	for i := range config.MaxSwarmConcurrency + 1 {
+		id := 17 + 13*i
+		c.activeIDs = append(c.activeIDs, id)
+		c.jobs[id] = &job{row: i}
+		c.service.assignments = append(c.service.assignments, work.Assignment{ID: work.TaskKey(id), Mode: "team", Status: "running"})
+	}
+	child := *c.base.Board
+	child.Task = 30
+	peer, err := child.Join(t.Context(), "s", "Mina")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	var updated []string
+	c.base.AssignmentsChanged = func(update work.AssignmentUpdate) {
+		for _, row := range update.Rows {
+			updated = append(updated, row.ID)
+		}
+	}
+	last := c.activeIDs[len(c.activeIDs)-1]
+	c.sent("parent", []string{strconv.Itoa(last), "Mina", "30", "Mina"}, "directed\nprivate")
+	if !slices.Equal(updated, []string{work.TaskKey(30), work.TaskKey(last)}) || c.service.assignments[1].Notify != "Mina" {
+		t.Fatal("targets lost task order, first address or uniqueness", updated)
+	}
+	c.sent("parent", []string{"Mina", "all"}, "broadcast")
+	for i, row := range c.service.assignments {
+		if row.Progress != "broadcast" || (i != 1 && row.Notify != "all") || (i == 1 && row.Notify != "Mina") {
+			t.Fatalf("incorrect target at slot %d: %+v", i, row)
+		}
+	}
+	if text := c.observations(nil); !strings.Contains(text, "#30 team Mina running") || strings.Contains(text, "broadcast") {
+		t.Fatal("observation leaked a direction or lost a member", text)
+	}
+}
 
 type waitingCommandSource struct{ entered, release chan struct{} }
 

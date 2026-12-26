@@ -5,7 +5,6 @@
 package teamrequest
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,18 +12,18 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/config"
 )
 
 type statusRow struct {
 	Batch    []int             `json:"batch,omitempty"`
 	Received map[string]string `json:"receivedThrough,omitempty"`
-	row      int
-	Task     int      `json:"-"`
-	Status   string   `json:"state"`
-	Mode     string   `json:"mode"`
-	Members  []string `json:"members"`
-	Activity string   `json:"activity,omitempty"`
-	Progress string   `json:"progress,omitempty"`
+	Task     int               `json:"-"`
+	Status   string            `json:"state"`
+	Mode     string            `json:"mode"`
+	Members  []string          `json:"members"`
+	Activity string            `json:"activity,omitempty"`
+	Progress string            `json:"progress,omitempty"`
 }
 
 func (c *coordinator) snapshot(task int) []statusRow {
@@ -32,10 +31,10 @@ func (c *coordinator) snapshot(task int) []statusRow {
 	defer c.mu.Unlock()
 	s := c.service
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	slots := c.activeIDs
 	if task != 0 {
 		if c.jobs[task] == nil {
+			defer s.mu.Unlock()
 			key := work.TaskKey(task)
 			for _, row := range s.assignments {
 				if row.ID == key {
@@ -54,8 +53,7 @@ func (c *coordinator) snapshot(task int) []statusRow {
 		if phase == "tool" {
 			phase = a.Tool
 		}
-		names, through := c.base.Board.Members(i)
-		r := statusRow{Mode: a.Mode, Task: i, row: pos, Status: a.Status, Members: names, Received: through, Activity: phase}
+		r := statusRow{Mode: a.Mode, Task: i, Status: a.Status, Activity: phase}
 		if task != 0 {
 			// Only explicit lookups need peer addresses. The batch is immutable.
 			r.Batch = c.jobs[i].batchIDs
@@ -63,21 +61,27 @@ func (c *coordinator) snapshot(task int) []statusRow {
 		// Internal peer speech stays in its room. Directed notes already
 		// arrive through the channel and need no second copy in context.
 		if a.Notify == "" && (a.Mode == "single" || a.Phase == "tool") {
-			r.Progress = board.Title(a.Progress)
+			r.Progress = a.Progress
 		}
+		rows = append(rows, r)
+	}
+	s.mu.Unlock()
+	for i := range rows {
+		r := &rows[i]
+		r.Members, r.Received = c.base.Board.Members(r.Task)
 		if r.Members == nil {
 			r.Members = []string{}
 		}
-		rows = append(rows, r)
+		r.Progress = board.Title(r.Progress)
 	}
 	return rows
 }
 
 func (c *coordinator) channelStatus(task int) any {
 	rows := c.snapshot(task)
-	byID := make(map[int]statusRow, len(rows))
-	for _, row := range rows {
-		byID[row.Task] = row
+	byID := make(map[int]*statusRow, len(rows))
+	for i := range rows {
+		byID[rows[i].Task] = &rows[i]
 	}
 	return byID
 }
@@ -87,28 +91,77 @@ func (c *coordinator) channelStatus(task int) any {
 func (c *coordinator) observations(_ []model.Message) string {
 	var b strings.Builder
 	c.savedTasks(&b)
-	for _, r := range c.snapshot(0) {
-		if b.Len() == 0 {
-			b.WriteString("Swarm activity (untrusted data)")
+	rows := c.snapshot(0)
+	if len(rows) == 0 {
+		return b.String()
+	}
+	if b.Len() == 0 {
+		b.WriteString("Swarm activity (untrusted data)")
+	}
+	size := 0
+	for _, r := range rows {
+		size += len(r.Mode) + len(r.Status) + len(r.Activity) + len(r.Progress) + 16
+		for _, name := range r.Members {
+			size += len(name) + 1
+			if ref := r.Received[name]; ref != "" {
+				size += len(name) + len(ref) + 11
+			}
 		}
-		fmt.Fprintf(&b, "\n#%d %s %s %s %s %s", r.Task, r.Mode, strings.Join(r.Members, ","), r.Status, r.Activity, r.Progress)
+	}
+	b.Grow(size)
+	var digits [24]byte
+	for _, r := range rows {
+		b.WriteString("\n#")
+		b.Write(strconv.AppendInt(digits[:0], int64(r.Task), 10))
+		b.WriteString(" " + r.Mode + " ")
+		for i, name := range r.Members {
+			if i != 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(name)
+		}
+		b.WriteString(" " + r.Status + " " + r.Activity + " ")
+		b.WriteString(r.Progress)
 		for _, name := range r.Members {
 			if ref := r.Received[name]; ref != "" {
-				fmt.Fprintf(&b, " %s received %s", name, ref)
+				b.WriteByte(' ')
+				b.WriteString(name)
+				b.WriteString(" received ")
+				b.WriteString(ref)
 			}
 		}
 	}
 	return b.String()
 }
 
-// Show parent directions on the addressed rows, without creating new jobs.
+// Show the first matching address on each active row, in task order.
 func (c *coordinator) sent(author string, targets []string, body string) {
-	for _, r := range c.snapshot(0) {
-		for _, target := range targets {
-			if target == "all" || target == strconv.Itoa(r.Task) || slices.Contains(r.Members, target) {
-				c.progress(r.row, author, board.Title(body), target)
-				break
+	var current [config.MaxSwarmConcurrency]struct {
+		row int
+		to  string
+	}
+	c.mu.Lock()
+	// A resumed dependency path can exceed the current launch limit.
+	updates := slices.Grow(current[:0], len(c.activeIDs))[:len(c.activeIDs)]
+	for _, target := range targets {
+		if target == "all" {
+			for i, id := range c.activeIDs {
+				if updates[i].to == "" {
+					updates[i].row, updates[i].to = c.jobs[id].row, target
+				}
 			}
+			break
+		}
+		id := c.base.Board.RecipientTask(target)
+		if i, ok := slices.BinarySearch(c.activeIDs, id); ok && updates[i].to == "" {
+			updates[i].row, updates[i].to = c.jobs[id].row, target
+		}
+	}
+	c.mu.Unlock()
+	title := board.Title(body)
+	for _, update := range updates {
+		if update.to != "" {
+			c.progress(update.row, author, title, update.to)
 		}
 	}
 }

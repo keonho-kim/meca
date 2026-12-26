@@ -55,16 +55,10 @@ func (scope bodyScope) prepare(ctx context.Context, service *server.Service, bat
 	}
 	return batch, nil
 }
-func (scope bodyScope) filter(batch server.Batch) server.Batch {
-	if !scope.scoped || batch.Snapshot != nil {
-		return batch
+
+func (scope bodyScope) includes(event *server.Event) bool {
+	if !scope.scoped || globalEvent(event.Record.Kind) {
+		return true
 	}
-	filtered := make([]server.Event, 0, len(batch.Events))
-	for _, event := range batch.Events {
-		if !globalEvent(event.Record.Kind) && (event.Workspace != scope.workspace || scope.sessionOnly && (scope.session == "" || event.Session != scope.session)) {
-			continue
-		}
-		filtered = append(filtered, event)
-	}
-	return server.Batch{Events: filtered}
+	return event.Workspace == scope.workspace && (!scope.sessionOnly || scope.session != "" && event.Session == scope.session)
 }

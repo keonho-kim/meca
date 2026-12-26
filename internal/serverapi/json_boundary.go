@@ -11,7 +11,7 @@ import (
 )
 
 func decodeExactJSON(body []byte, value any) error {
-	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder := json.NewDecoder(bytes.NewBuffer(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(value); err != nil {
 		return err

@@ -5,11 +5,13 @@
 package serverapi
 
 import (
+	"slices"
+	"sync"
+
 	"github.com/keonho-kim/meca/internal/commands/server"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"sync"
 )
 
 const projectionBytes = 1 << 20
@@ -19,15 +21,18 @@ type projectedEvent struct {
 	value           *v1.Notification
 	json            []byte
 	err             error
-	order           uint64
 	bytes           int
-	jsonCharged     bool
 }
+
 type eventProjectionCache struct {
 	mu                        sync.Mutex
 	observers, version, bytes int
-	order                     uint64
+	order                     []string
 	values                    map[string]*projectedEvent
+}
+
+func (c *eventProjectionCache) clearLocked() {
+	c.values, c.order, c.bytes = nil, nil, 0
 }
 
 func (c *eventProjectionCache) observe() func() {
@@ -39,8 +44,7 @@ func (c *eventProjectionCache) observe() func() {
 		defer c.mu.Unlock()
 		c.observers--
 		if c.observers < 2 {
-			c.values = nil
-			c.bytes = 0
+			c.clearLocked()
 		}
 	})
 }
@@ -50,25 +54,20 @@ func (a *API) projectEvent(value server.Event) *v1.Notification {
 	c.mu.Lock()
 	version := a.redactionVersion()
 	if c.version != version {
-		c.values = nil
-		c.bytes = 0
+		c.clearLocked()
 		c.version = version
 	}
-	cache := c.observers > 1 && a.RedactionVersion != nil && value.Cursor != ""
 	var entry *projectedEvent
-	if cache {
+	if c.observers > 1 && a.RedactionVersion != nil && value.Cursor != "" {
 		entry = c.values[value.Cursor]
 		if entry == nil {
-			for len(c.values) >= 128 || c.bytes+1024 > projectionBytes {
-				c.evictLocked("")
-			}
 			if c.values == nil {
 				c.values = make(map[string]*projectedEvent)
 			}
-			c.order++
-			entry = &projectedEvent{order: c.order, bytes: 1024}
+			entry = &projectedEvent{}
 			c.values[value.Cursor] = entry
-			c.bytes += entry.bytes
+			c.order = append(c.order, value.Cursor)
+			c.chargeLocked(value.Cursor, 1024)
 		}
 	}
 	c.mu.Unlock()
@@ -77,43 +76,56 @@ func (a *API) projectEvent(value server.Event) *v1.Notification {
 		a.sanitize(notification)
 		return notification
 	}
-	if !cache {
+	var result *v1.Notification
+	if entry != nil {
+		entry.project.Do(func() {
+			notification := build()
+			size := proto.Size(notification) + 1024
+			c.mu.Lock()
+			entry.value = notification
+			if c.values[value.Cursor] == entry {
+				c.chargeLocked(value.Cursor, size)
+			}
+			c.mu.Unlock()
+		})
+		result = entry.value
+	} else {
+		result = build()
+	}
+	// Binary observers use the notification directly, without the JSON check.
+	if !a.projectionCurrent(version) {
 		return build()
 	}
-	entry.project.Do(func() {
-		notification := build()
-		size := proto.Size(notification) + 1024
-		c.mu.Lock()
-		entry.value = notification
-		if c.values[value.Cursor] == entry && c.version == version {
-			if size > projectionBytes || a.redactionVersion() != version {
-				c.bytes -= entry.bytes
-				delete(c.values, value.Cursor)
-			} else {
-				for c.bytes+size-entry.bytes > projectionBytes {
-					c.evictLocked(value.Cursor)
-				}
-				c.bytes += size - entry.bytes
-				entry.bytes = size
-			}
-		}
-		c.mu.Unlock()
-	})
-	return entry.value
+	return result
 }
 
-// evictLocked drops only retained references; current encoders still own their entry.
-func (c *eventProjectionCache) evictLocked(keep string) {
-	var oldest string
-	for key, item := range c.values {
-		if key != keep && (oldest == "" || item.order < c.values[oldest].order) {
-			oldest = key
+// Encoding may finish out of order. Keep the event being charged and evict
+// from the front, skipping it if a late encoder is charging the oldest entry.
+func (c *eventProjectionCache) chargeLocked(cursor string, size int) {
+	if size > projectionBytes {
+		c.removeLocked(slices.Index(c.order, cursor))
+		return
+	}
+	entry := c.values[cursor]
+	c.bytes += size - entry.bytes
+	entry.bytes = size
+	for len(c.order) > 128 || c.bytes > projectionBytes {
+		i := 0
+		if c.order[0] == cursor {
+			i++
 		}
+		c.removeLocked(i)
 	}
-	if oldest != "" {
-		c.bytes -= c.values[oldest].bytes
-		delete(c.values, oldest)
-	}
+}
+
+func (c *eventProjectionCache) removeLocked(i int) {
+	cursor := c.order[i]
+	c.bytes -= c.values[cursor].bytes
+	delete(c.values, cursor)
+	// Only an oversized individual event can require shifting more than one key.
+	copy(c.order[1:i+1], c.order[:i])
+	c.order[0] = ""
+	c.order = c.order[1:]
 }
 
 func (a *API) redactionVersion() int {
@@ -121,6 +133,21 @@ func (a *API) redactionVersion() int {
 		return 0
 	}
 	return a.RedactionVersion()
+}
+
+// A revision can change while another observer owns projection or encoding.
+// Forget superseded entries without dropping a newer observer's work.
+func (a *API) projectionCurrent(version int) bool {
+	if a.redactionVersion() == version {
+		return true
+	}
+	c := &a.events
+	c.mu.Lock()
+	if c.version == version {
+		c.clearLocked()
+	}
+	c.mu.Unlock()
+	return false
 }
 
 func (a *API) notificationJSON(value *v1.Notification) ([]byte, error) {
@@ -142,24 +169,15 @@ func (a *API) notificationJSON(value *v1.Notification) ([]byte, error) {
 		}
 		return protojson.Marshal(value)
 	}
-	entry.encode.Do(func() { entry.json, entry.err = protojson.Marshal(value) })
-	c.mu.Lock()
-	current := version == a.redactionVersion()
-	if current && c.values[cursor] == entry && entry.err == nil && !entry.jsonCharged {
-		if entry.bytes+len(entry.json) > projectionBytes {
-			c.bytes -= entry.bytes
-			delete(c.values, cursor)
-		} else {
-			for c.bytes+len(entry.json) > projectionBytes {
-				c.evictLocked(cursor)
-			}
-			c.bytes += len(entry.json)
-			entry.bytes += len(entry.json)
-			entry.jsonCharged = true
+	entry.encode.Do(func() {
+		entry.json, entry.err = protojson.Marshal(value)
+		c.mu.Lock()
+		if c.values[cursor] == entry && entry.err == nil {
+			c.chargeLocked(cursor, entry.bytes+len(entry.json))
 		}
-	}
-	c.mu.Unlock()
-	if !current {
+		c.mu.Unlock()
+	})
+	if !a.projectionCurrent(version) {
 		value = proto.Clone(value).(*v1.Notification)
 		a.sanitize(value)
 		return protojson.Marshal(value)

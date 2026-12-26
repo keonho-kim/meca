@@ -6,8 +6,9 @@ package serverapi
 
 import (
 	"bytes"
+	"fmt"
+	"strings"
 	"sync"
-
 	"testing"
 	"time"
 
@@ -15,6 +16,56 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 )
+
+func TestEventProjectionRevisionDuringDelivery(t *testing.T) {
+	for _, observers := range []int{1, 2} {
+		t.Run(fmt.Sprint(observers), func(t *testing.T) {
+			vault := &credentials.Vault{}
+			api := &API{RedactionVersion: vault.RedactionVersion}
+			api.Redact = func(text string) string {
+				masked := vault.Redact(text)
+				if text == "later-secret" {
+					if err := vault.Remember(text); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return masked
+			}
+			for range observers {
+				defer api.events.observe()()
+			}
+			value := server.Event{Cursor: "epoch:1", Record: record.Event{Kind: "progress", Text: "later-secret"}}
+			if got := api.projectEvent(value).GetEvent().GetMessage().GetText(); got != "[redacted]" {
+				t.Fatal("binary delivery missed a credential registered during projection")
+			}
+		})
+	}
+}
+
+func TestEventProjectionLateEncodingAndEviction(t *testing.T) {
+	api := &API{RedactionVersion: func() int { return 1 }}
+	defer api.events.observe()()
+	defer api.events.observe()()
+	event := func(i int) server.Event {
+		return server.Event{Cursor: fmt.Sprintf("epoch:%03d", i), Record: record.Event{Kind: "progress", Text: strings.Repeat("x", 16<<10)}}
+	}
+	oldest, next := api.projectEvent(event(0)), api.projectEvent(event(1))
+	for i := 2; i < 60; i++ {
+		api.projectEvent(event(i))
+	}
+	if api.projectEvent(event(1)) != next {
+		t.Fatal("projection evicted before reaching the budget")
+	}
+	if _, err := api.notificationJSON(oldest); err != nil {
+		t.Fatal(err)
+	}
+	if api.projectEvent(event(0)) != oldest || api.projectEvent(event(1)) == next || api.events.bytes > projectionBytes {
+		t.Fatal("late encoding failed to protect its entry or evict the next oldest")
+	}
+	if api.projectEvent(event(0)) == oldest {
+		t.Fatal("late encoding changed the original eviction order")
+	}
+}
 
 func TestEventProjectionCacheRevisionAndRelease(t *testing.T) {
 	vault := &credentials.Vault{}

@@ -38,7 +38,7 @@ func ProjectEvent(value Event) Event {
 	if value.ToolPhase == "" {
 		value.ToolPhase = e.ToolPhase()
 	}
-	p := record.Event{Kind: clipped(e.Kind, 128), Agent: clipped(e.Agent, 128), RunID: clipped(e.RunID, 128), Final: e.Final, Text: clipped(e.Text, maxTextBytes), Thinking: clipped(e.Thinking, maxTextBytes), CallID: clipped(e.CallID, 128)}
+	p := record.Event{Agent: clipped(e.Agent, 128), RunID: clipped(e.RunID, 128), Final: e.Final, Text: clipped(e.Text, maxTextBytes), Thinking: clipped(e.Thinking, maxTextBytes), CallID: clipped(e.CallID, 128)}
 	p.Kind, p.OccurredAt, p.ErrorCode = clipped(e.PublicKind(), 128), clipped(e.OccurredAt, 35), clipped(e.ErrorCode, 128)
 	p.Presentation = clipped(e.Presentation, 64)
 	p.HistorySequence = e.HistorySequence

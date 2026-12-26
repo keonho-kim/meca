@@ -123,7 +123,7 @@ func (t *Transport) sse(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
-	if err := writer.Batch(func() error { return t.api.sendBatch(r.Context(), scope.filter(first), taskID, send) }); err != nil {
+	if err := writer.Batch(func() error { return t.api.sendBatch(r.Context(), first, scope, taskID, send) }); err != nil {
 		return
 	}
 	if first.Snapshot != nil {
@@ -166,7 +166,7 @@ func (t *Transport) sse(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		if err := writer.Batch(func() error { return t.api.sendBatch(r.Context(), scope.filter(batch), taskID, send) }); err != nil {
+		if err := writer.Batch(func() error { return t.api.sendBatch(r.Context(), batch, scope, taskID, send) }); err != nil {
 			return
 		}
 		if batch.Snapshot != nil {

@@ -6,8 +6,6 @@ package channel
 
 import (
 	"context"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,14 +17,21 @@ import (
 )
 
 type Group struct {
-	// delivery serializes durable sends with membership changes. Readers
-	// and cursor acknowledgements need only the short state lock.
-	delivery   sync.Mutex
-	mu         sync.Mutex
-	live       map[string]*Inbox
-	pending    map[int]string
-	queuedTeam map[int]string
-	received   map[int]map[string]string
+	// Membership writers take delivery then mu. A sender needs only delivery
+	// until commit. Observations and cursor acknowledgements need only mu.
+	delivery sync.Mutex
+	mu       sync.Mutex
+	live     map[string]*Inbox
+	tasks    map[int]*taskInbox
+}
+
+// One address survives the initial join only for Teams. Directed evidence
+// can still reach peers that join after the first member starts.
+type taskInbox struct {
+	address  string
+	pending  bool
+	members  []*Inbox
+	received map[string]string
 }
 
 type Inbox struct {
@@ -36,15 +41,25 @@ type Inbox struct {
 	initial                bool
 }
 
+func (g *Group) taskLocked(task int) *taskInbox {
+	if g.tasks == nil {
+		g.tasks = make(map[int]*taskInbox)
+	}
+	row := g.tasks[task]
+	if row == nil {
+		row = &taskInbox{}
+		g.tasks[task] = row
+	}
+	return row
+}
+
 func (g *Group) Queue(task int) {
 	g.delivery.Lock()
 	defer g.delivery.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.pending == nil {
-		g.pending = make(map[int]string)
-	}
-	g.pending[task] = work.TaskKey(task)
+	row := g.taskLocked(task)
+	row.pending, row.address = true, work.TaskKey(task)
 }
 
 func (g *Group) Finish(task int) map[string]string {
@@ -52,58 +67,17 @@ func (g *Group) Finish(task int) map[string]string {
 	defer g.delivery.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	delete(g.pending, task)
-	delete(g.queuedTeam, task)
-	seen := g.received[task]
-	delete(g.received, task)
+	row := g.tasks[task]
+	if row == nil {
+		return nil
+	}
+	seen := row.received
+	if len(row.members) == 0 {
+		delete(g.tasks, task)
+	} else {
+		*row = taskInbox{members: row.members}
+	}
 	return seen
-}
-
-func (c *Client) listen(ctx context.Context) error {
-	g := c.Group
-	g.delivery.Lock()
-	defer g.delivery.Unlock()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.live == nil {
-		g.live = make(map[string]*Inbox)
-	}
-	if key := g.pending[c.Task]; key != "" && c.Branch != c.Session {
-		if g.queuedTeam == nil {
-			g.queuedTeam = map[int]string{}
-		}
-		g.queuedTeam[c.Task] = key
-	}
-	key := g.pending[c.Task]
-	if key == "" {
-		key = g.queuedTeam[c.Task]
-	}
-	if key != "" {
-		g.mu.Unlock()
-		err := c.Store.BindRecipient(ctx, key, c.Session)
-		g.mu.Lock()
-		if err != nil {
-			return err
-		}
-	}
-	delete(g.pending, c.Task)
-	c.Inbox = &Inbox{Actor: c.Actor, ready: make(chan struct{}), initial: true}
-	g.live[c.Name] = c.Inbox
-	return nil
-}
-
-func (c *Client) Members(task int) ([]string, map[string]string) {
-	g := c.Group
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var names []string
-	for _, in := range g.live {
-		if in.Task == task {
-			names = append(names, in.Name)
-		}
-	}
-	slices.Sort(names)
-	return names, maps.Clone(g.received[task])
 }
 
 type Receipt struct {
@@ -143,39 +117,69 @@ func (c *Client) send(ctx context.Context, key string, to []string, body string,
 	g := c.Group
 	g.delivery.Lock()
 	defer g.delivery.Unlock()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	targets := make(map[string]*Inbox)
+	// Membership and addressing stay fixed under delivery. Leave the state
+	// lock available for cursor commits, observations and notification checks.
+	capacity := min(len(to), len(g.live))
+	if to[0] == "all" {
+		capacity = len(g.live)
+	}
+	targets := make(map[string]*Inbox, capacity)
 	var pendingTeam string
+	broadcast := false
 	for _, name := range to {
-		task, _ := strconv.Atoi(name)
-		if c.Task != 0 && name != "parent" && (wake || task <= 0 || task == c.Task) || c.Task == 0 && name == "parent" || name == "" {
+		if name == "" || c.Task == 0 && name == "parent" || c.Task != 0 && wake && name != "parent" {
 			return Receipt{}, fault.Errorf(diag.BoardInvalidPost)
 		}
-		found := false
-		for _, in := range g.live {
-			if in == c.Inbox {
+		if c.Task == 0 {
+			if name == "all" {
+				if broadcast {
+					continue
+				}
+				broadcast = true
+				for task, row := range g.tasks {
+					if task == 0 {
+						continue
+					}
+					for _, in := range row.members {
+						targets[in.Session] = in
+					}
+					if row.pending {
+						targets[row.address] = nil
+					}
+				}
+				if len(targets) == 0 {
+					return Receipt{Status: "unavailable"}, nil
+				}
 				continue
 			}
-			if name == in.Name || name == "parent" && in.Task == 0 || name == "all" && in.Task != 0 || task > 0 && task == in.Task {
+			if in := g.live[name]; in != nil && in != c.Inbox {
 				targets[in.Session] = in
-				found = true
+				continue
 			}
 		}
-		for n, addr := range g.pending {
-			if n == task || name == "all" {
-				targets[addr] = nil
-				found = true
+		task := 0
+		if name != "parent" {
+			var err error
+			task, err = strconv.Atoi(name)
+			if c.Task != 0 && (task <= 0 || task == c.Task) {
+				return Receipt{}, fault.Errorf(diag.BoardInvalidPost)
+			}
+			if err != nil || task <= 0 {
+				return Receipt{Status: "unavailable"}, nil
 			}
 		}
-		if !found {
+		row := g.tasks[task]
+		if row == nil || !row.pending && len(row.members) == 0 {
 			return Receipt{Status: "unavailable"}, nil
 		}
-		// A directed sibling report addresses the task, even while its
-		// initial peers are still joining. Keep a durable task address for
-		// late joins without counting it as another live recipient.
-		if !wake && c.Task > 0 && task > 0 {
-			pendingTeam = g.queuedTeam[task]
+		for _, in := range row.members {
+			targets[in.Session] = in
+		}
+		if row.pending {
+			targets[row.address] = nil
+		} else if !wake && c.Task > 0 && task > 0 {
+			// Late Team peers bind the task address without increasing the live count.
+			pendingTeam = row.address
 		}
 	}
 	n := len(targets)
@@ -190,12 +194,12 @@ func (c *Client) send(ctx context.Context, key string, to []string, body string,
 		recipients = append(recipients, pendingTeam)
 	}
 	p := board.Post{Actor: c.Actor, Share: share, Tool: "channel", Title: board.Title(body), Body: body, Key: c.Session + "/channel/" + key}
-	g.mu.Unlock()
 	id, err := c.Store.Send(ctx, p, recipients, c.Task == 0)
-	g.mu.Lock()
 	if err != nil {
 		return Receipt{}, err
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	for _, in := range targets {
 		if in == nil || in.cursor >= id {
 			continue

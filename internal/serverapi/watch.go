@@ -17,7 +17,7 @@ import (
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
-func (a *API) sendBatch(ctx context.Context, batch server.Batch, taskID string, send func(*v1.Notification) error) error {
+func (a *API) sendBatch(ctx context.Context, batch server.Batch, scope bodyScope, taskID string, send func(*v1.Notification) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -26,14 +26,16 @@ func (a *API) sendBatch(ctx context.Context, batch server.Batch, taskID string, 
 		a.sanitize(n)
 		return send(n)
 	}
-	for _, value := range batch.Events {
-		if taskID != "" && value.Task != taskID {
+	// The transport advances through every cursor, including skipped bodies.
+	for i := range batch.Events {
+		value := &batch.Events[i]
+		if taskID != "" && value.Task != taskID || !scope.includes(value) {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n := a.projectEvent(value)
+		n := a.projectEvent(*value)
 		if err := send(n); err != nil {
 			return err
 		}
@@ -75,7 +77,7 @@ func (a *API) watch(ctx context.Context, cursor, taskID string, send func(*v1.No
 			return err
 		}
 		delivered = false
-		if err := a.sendBatch(ctx, batch, taskID, send); err != nil {
+		if err := a.sendBatch(ctx, batch, bodyScope{}, taskID, send); err != nil {
 			return err
 		}
 		if delivered {

@@ -58,7 +58,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func(*v
 			return err
 		}
 		delivered := false
-		if err := t.sendUIBatch(ctx, scope.filter(batch), func(messages *v1.ObserverBatch) error { delivered = true; return send(messages) }); err != nil {
+		if err := t.sendUIBatch(ctx, batch, scope, func(messages *v1.ObserverBatch) error { delivered = true; return send(messages) }); err != nil {
 			return err
 		}
 		if batch.Snapshot != nil {
@@ -90,7 +90,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func(*v
 	}
 }
 
-func (t *Transport) sendUIBatch(ctx context.Context, batch server.Batch, send func(*v1.ObserverBatch) error) error {
+func (t *Transport) sendUIBatch(ctx context.Context, batch server.Batch, scope bodyScope, send func(*v1.ObserverBatch) error) error {
 	messages := make([]*v1.Notification, 0, min(128, len(batch.Events)+1))
 	bytes := 0
 	flush := func() error {
@@ -103,7 +103,7 @@ func (t *Transport) sendUIBatch(ctx context.Context, batch server.Batch, send fu
 		bytes = 0
 		return err
 	}
-	err := t.api.sendBatch(ctx, batch, "", func(n *v1.Notification) error {
+	err := t.api.sendBatch(ctx, batch, scope, "", func(n *v1.Notification) error {
 		messages = append(messages, n)
 		bytes += proto.Size(n)
 		if len(messages) >= 128 || bytes >= 256<<10 || n.GetEvent().GetKind() != "assistant_delta" {

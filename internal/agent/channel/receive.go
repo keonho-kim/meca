@@ -65,14 +65,12 @@ func (c *Client) Receive(ctx context.Context, reader CursorReader, save func([]b
 	}
 	g.mu.Lock()
 	in.cursor, in.initial = after, false
-	if instruction > 0 && c.Task > 0 {
-		if g.received == nil {
-			g.received = make(map[int]map[string]string)
+	if instruction > 0 && c.Task > 0 && g.live[c.Name] == in {
+		row := g.tasks[c.Task]
+		if row.received == nil {
+			row.received = make(map[string]string)
 		}
-		if g.received[c.Task] == nil {
-			g.received[c.Task] = make(map[string]string)
-		}
-		g.received[c.Task][c.Name] = board.RefPrefix + strconv.FormatInt(instruction, 10)
+		row.received[c.Name] = board.RefPrefix + strconv.FormatInt(instruction, 10)
 	}
 	if in.latest <= after {
 		select {
