@@ -181,3 +181,44 @@ func TestCoordinationKeepsLatestFileView(t *testing.T) {
 		t.Fatal("missing original after edit")
 	}
 }
+
+func TestCompareReadsSurviveAlternationUntilTheEdit(t *testing.T) {
+	p := new(Projection)
+	in := Input{System: "policy", Messages: []modelapi.Message{{Role: "user", Content: "compare"}},
+		MaxBytes: 1 << 20, Projection: p, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
+	var req modelapi.Request
+	add := func(id, body string, e *modelapi.Evidence) {
+		t.Helper()
+		in.Messages = append(in.Messages,
+			modelapi.Message{Role: "assistant", Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
+			modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: id, Content: body, ResultSequence: int64(len(in.Messages)), Evidence: e, AcknowledgesInput: true})
+		var err error
+		req, err = BuildJournal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, right := strings.Repeat("이전", 800), strings.Repeat("신규", 800)
+	for i, text := range []string{left, right, left, right} {
+		name := string(rune('a' + i%2))
+		add(string(rune('1'+i)), `{"result":"`+text+`"}`, &modelapi.Evidence{Reads: []string{name}, ReadKey: &[32]byte{name[0]}})
+		var a, b int
+		for _, m := range req.Messages {
+			if strings.Contains(m.Content, left) {
+				a++
+			}
+			if strings.Contains(m.Content, right) {
+				b++
+			}
+		}
+		if i > 0 && (a != 1 || b != 1) {
+			t.Fatalf("comparison %d exposes %d and %d copies", i, a, b)
+		}
+	}
+	add("write", "{}", &modelapi.Evidence{Writes: []string{"b"}})
+	for _, m := range req.Messages {
+		if strings.Contains(m.Content, left) || strings.Contains(m.Content, right) {
+			t.Fatal("retired comparison expanded again after edit")
+		}
+	}
+}

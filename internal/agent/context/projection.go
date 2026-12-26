@@ -19,7 +19,7 @@ import (
 
 type projectedMessage struct {
 	message             modelapi.Message
-	paired              bool
+	paired, keep        bool
 	bytes, visibleBytes int
 	condensed           string
 	repeatOf            int
@@ -196,7 +196,9 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 		if i >= p.archived && entry.condensed != "" {
 			if entry.repeatOf != 0 {
 				original := &p.entries[entry.repeatOf-1]
-				if original.visibleBytes == original.bytes && original.message.Role == "tool" {
+				// Consumed duplicates retain a direct recovery handle even
+				// after the original is retired. Never expand them all on edit.
+				if i < consumed || original.visibleBytes == original.bytes && original.message.Role == "tool" {
 					m.Content = entry.condensed
 				}
 			} else if i < consumed {

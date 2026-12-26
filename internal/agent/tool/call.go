@@ -24,6 +24,10 @@ const (
 // It does not limit tool input, script output or original history.
 const InlineEvidenceBytes = 512
 
+// InlineOutputBytes is the shared preview budget for one script or a sequence
+// of related reads. The original data remains available in the journal.
+const InlineOutputBytes = 32 << 10
+
 // FileMutation identifies the operations that publish one prepared file.
 func FileMutation(name string) bool {
 	switch name {

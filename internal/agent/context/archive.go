@@ -184,19 +184,34 @@ func (p *Projection) selectReceipts(input Input) int {
 	}
 	last := p.UnchangedMessages + p.omitted
 	tail := 0
-	waitingForWork := true
+	// Consecutive observations can be compared across decisions. Budget them
+	// as a single script, charging a referenced original only once.
+	remaining := min(input.MaxBytes, tool.InlineOutputBytes)
 	for i := len(p.entries) - 1; i >= p.archived; i-- {
 		e := &p.entries[i]
-		// A handoff or discussion alone does not finish using the latest
-		// file view. Keep it until a new filesystem observation or effect.
-		keepRead := false
-		if facts := p.sources[i].Evidence; facts != nil && waitingForWork && e.repeatOf == 0 {
-			keepRead = len(facts.Reads) > 0 && len(facts.Writes) == 0
-			waitingForWork = false
+		facts := p.sources[i].Evidence
+		if p.sources[i].Role == "user" && p.sources[i].Source == nil || facts != nil && len(facts.Writes) > 0 {
+			remaining = 0
 		}
-		if !keepRead && i < consumed && e.condensed == "" && e.message.Role == "tool" && len(e.message.Content) > tool.InlineEvidenceBytes {
+		observation := facts != nil && len(facts.Writes) == 0 && (len(facts.Reads) > 0 || len(facts.Checks) > 0)
+		if observation && remaining > 0 {
+			view := e
+			if e.repeatOf != 0 {
+				view = &p.entries[e.repeatOf-1]
+			}
+			if !view.keep && view.condensed == "" && len(view.message.Content) > tool.InlineEvidenceBytes && len(view.message.Content) <= remaining {
+				remaining -= len(view.message.Content)
+				view.keep = true
+			}
+		}
+		keep := e.keep
+		e.keep = false
+		if !keep && i < consumed && e.condensed == "" && e.message.Role == "tool" && len(e.message.Content) > tool.InlineEvidenceBytes {
 			displaced := 0
-			if i < last && input.PreservePrefix {
+			// Compare cache costs for other computed results. Observations
+			// outside the working set must not keep growing the prefix.
+			preserve := input.PreservePrefix && !observation
+			if i < last && preserve {
 				displaced = tail
 				if p.workThrough > i-p.omitted {
 					displaced += len(p.work.text)
@@ -207,7 +222,7 @@ func (p *Projection) selectReceipts(input Input) int {
 					}
 				}
 			}
-			e.condensed = e.chooseReceipt(input, &p.sources[i], displaced)
+			e.condensed = e.chooseReceipt(&p.sources[i], input.Pricing, preserve, displaced)
 		}
 		if i < last {
 			tail += e.visibleBytes
@@ -218,21 +233,20 @@ func (p *Projection) selectReceipts(input Input) int {
 
 // Byte lengths are relative estimates, never usage. Compare one additional
 // cached read against writing the receipt and rebuilding the displaced tail.
-func (e *projectedMessage) chooseReceipt(input Input, source *model.Message, displaced int) string {
+func (e *projectedMessage) chooseReceipt(source *model.Message, price model.Pricing, preserve bool, displaced int) string {
 	m := &e.message
 	if !e.paired || source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 || (source.Evidence != nil && !successful(source.Evidence.Checks)) {
 		return m.Content
 	}
-	price := input.Pricing
 	read, write := price.Cached, max(price.Input, price.Write)
-	if input.PreservePrefix && (write-read)*float64(displaced) >= read*float64(len(m.Content)) && displaced > 0 {
+	if preserve && (write-read)*float64(displaced) >= read*float64(len(m.Content)) && displaced > 0 {
 		return m.Content
 	}
 	short := archivedReceipt(m.Content, source.ResultSequence)
 	if len(short) == 0 || len(short) >= len(m.Content) {
 		return m.Content
 	}
-	if input.PreservePrefix && write > 0 && float64(len(short))*write+float64(displaced)*(write-read) >= float64(len(m.Content))*read {
+	if preserve && write > 0 && float64(len(short))*write+float64(displaced)*(write-read) >= float64(len(m.Content))*read {
 		return m.Content
 	}
 	return string(short)

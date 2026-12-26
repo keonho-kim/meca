@@ -13,9 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-const (
-	inlineOutputBytes = 32 << 10
-)
+const inlineOutputBytes = tool.InlineOutputBytes
 
 func (c *codeExecution) projectResult(m *model.Message, body []byte, status string, cause error) {
 	if cause != nil || c.lastFailure != nil || len(c.commandAlerts) > 0 {
