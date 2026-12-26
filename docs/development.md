@@ -30,6 +30,8 @@ protoc -I "$wire" --go_out="$wire" --go_opt=paths=source_relative compiler.proto
 go -C devtools run ./cmd/tsbundle
 ```
 
+A request can reuse the TypeScript declarations and tool bindings across Team peers with identical capabilities, schemas and channel roles. Each script gets its own worker, agent name, working directory and dispatch callbacks. Rebuild the bindings when capabilities change. Swarm parents resolve controls from the current task state.
+
 The compiler sees an in-memory program with the active declarations. Derive hints from resolved symbols. Preserve full responses for scripts with bindings, nested calls, control flow or computed results. Verify inference, diagnostic locations and tool signatures when changing the compiler. For a sequence of discarded direct awaits, the runtime can close workerd and return its memory reservation before the last host batch waits. A group in `Promise.all` is one batch. A script that needs a reply keeps its isolate through the continuation.
 
 The `tui` and `server` build tags isolate adapters for development checks without frontend assets. Release builds use `godbus_no_tcp` and embed the WebUI.
@@ -89,6 +91,8 @@ A `resource_wait` edge links a waiting execution to a holder. If an execution ne
 
 The parent commits the batch and dependency edges before launching workers. Task numbers belong to the conversation and survive interruption. Each attempt has a separate generation. A slot locates a row for transport and rendering only. Recovery follows only unfinished predecessors. A directed early report removes the dependency in the delivery transaction. The parent reconciles an unclosed attempt against the child’s published answer and the last report sequence known at launch. Only the current generation can settle its balance. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
 
+Swarm resolves a recipient list against one membership snapshot and commits the delivery before notifying recipients. A queued assignment can receive evidence before its peers join. A late acknowledgement belongs to the original recipient and cannot mark a replacement peer as having read the instruction.
+
 Commands acquire the workspace in the process registry after receiving an ID. A queued command can be inspected or stopped. A declared nonmutating service releases its claim after launch. Other shell commands hold it through exit. File writes retain their own prepare-to-commit protection.
 
 ### Tool input acceptance
@@ -134,6 +138,8 @@ Use the relevant browser feature checks for navigation, keyboard input, streamin
 ### Performance change criteria
 
 Compare the same inputs, build settings and environment. Measure elapsed time, allocation volume, retained memory and process RSS separately. Include cold and repeated use, large inputs and cancellation. Confirm that workers, subscriptions and subprocesses stop when their owner closes.
+
+Use `BuildJournal` only for an append-only execution journal. Invalidate an in-place replacement with `ForgetMessage` and reset the projection on history replacement or compaction. Independent message slices use `Build`. A provider can set `BorrowedMessages` only if it releases the message slice when a prepared send completes or is discarded. The execution then clears the slice before reuse.
 
 For preview changes, compare model-visible output with the recorded result. Measure filter startup separately from token savings and check exact retrieval after truncation. Include tracked subprocesses in RSS measurements.
 

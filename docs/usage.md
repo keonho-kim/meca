@@ -40,6 +40,8 @@ Each peer has a name and a private context. The [Team chat](codemode.md#sharing-
 
 A peer is **working** while contributing or waiting, and **complete** after finishing its contribution. Stopping a worker does not count as success. A new invitation can bring a completed peer back with its existing name and session. Unread counts belong to the current participation. The room retains earlier messages for lookup.
 
+MECA keeps the latest Team status in each peer’s context. If the provider reports a cache miss on repeated input and has yet to report a cache read or write, MECA drops older status updates from subsequent requests. This leaves the conversation, shared evidence and unread messages intact.
+
 MECA reserves individual file changes automatically. Use an explicit [claim](codemode.md#team-coordination) to coordinate a longer contribution, handoff or shell output. Competing changes stop before publication. Check the latest state before continuing and reuse any completed checks.
 
 A single file change uses a short reservation. For several edits in the same file, MECA can apply [ordered line changes](codemode.md#changing-files) together. A long document can be extended one section at a time. After a stop, check the latest saved section before continuing.
