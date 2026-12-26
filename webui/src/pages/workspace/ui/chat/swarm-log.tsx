@@ -11,8 +11,8 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Radio } from 'lucide-react';
-import { type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
-import { type Entry, type Job, phases, states } from '@/pages/workspace/model/swarm';
+import { memo, type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
+import { type Entry, type Job, phases, states, taskNumber } from '@/pages/workspace/model/swarm';
 import { type CopyKey, useLocale } from '@/shared/i18n';
 
 function stateLabel(row: Job, t: (key: CopyKey) => string) {
@@ -42,68 +42,75 @@ const inlineComponents = {
   image: ({ alt }: { alt: string }) => alt,
 };
 
-export function BoardPreview({ text }: { text: string }) {
+export const BoardPreview = memo(function BoardPreview({ text }: { text: string }) {
   return (
     <Markdown display="inline" components={inlineComponents}>
       {text}
     </Markdown>
   );
-}
+});
 
-export function BoardRow({
-  entry,
-  roster = false,
-  narrow,
-}: {
-  entry: Entry;
-  roster?: boolean;
-  narrow: boolean;
-}) {
-  const t = useLocale();
-  const { slot, row, time } = entry;
-  const [name, variant] = states[row.status as keyof typeof states];
-  return (
-    <HStack gap={narrow ? 1 : 3} align="center" width="100%">
-      <VStack data-slot="swarm-column" width="4.5rem">
-        <Text type="supporting" color="secondary" hasTabularNumbers>
-          {time}
-        </Text>
-      </VStack>
-      <VStack data-slot="swarm-column" width="2rem">
-        <Text type="supporting" color="accent" weight="semibold" hasTabularNumbers>
-          #{slot + 1}
-        </Text>
-      </VStack>
-      {roster ? (
-        <VStack data-slot="swarm-column" width="3.5rem">
-          <Text type="supporting" weight="medium">
-            {row.mode === 'team' ? 'Team' : 'Single'}
+export const BoardRow = memo(
+  function BoardRow({
+    entry,
+    roster = false,
+    narrow,
+  }: {
+    entry: Entry;
+    roster?: boolean;
+    narrow: boolean;
+  }) {
+    const t = useLocale();
+    const { row, time } = entry;
+    const [name, variant] = states[row.status as keyof typeof states];
+    return (
+      <HStack gap={narrow ? 1 : 3} align="center" width="100%">
+        <VStack data-slot="swarm-column" width="4.5rem">
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {time}
           </Text>
         </VStack>
-      ) : (
-        <HStack
-          data-swarm-status={row.status}
-          gap={1.5}
-          align="center"
-          width={narrow ? '100%' : 'min(11rem, 36%)'}
-        >
-          {!narrow && <StatusDot variant={variant} label={t(name)} />}
-          <Text type="supporting" color="primary" weight="medium" maxLines={1} textWrap="nowrap">
-            {(row.attempt ?? 1) > 1 && `↻${String(row.attempt)} `}
-            {stateLabel(row, t)}
-          </Text>
-        </HStack>
-      )}
-      {!narrow && (
-        <VStack data-slot="swarm-value">
-          <Text type={roster ? 'body' : 'supporting'} color="primary" maxLines={1}>
-            <BoardPreview text={preview(row, !roster)} />
+        <VStack data-slot="swarm-column" width="3rem">
+          <Text type="supporting" color="accent" weight="semibold" hasTabularNumbers>
+            #{taskNumber(entry)}
           </Text>
         </VStack>
-      )}
-    </HStack>
-  );
-}
+        {roster ? (
+          <VStack data-slot="swarm-column" width="3.5rem">
+            <Text type="supporting" weight="medium">
+              {row.mode === 'team' ? 'Team' : 'Single'}
+            </Text>
+          </VStack>
+        ) : (
+          <HStack
+            data-swarm-status={row.status}
+            gap={1.5}
+            align="center"
+            width={narrow ? '100%' : 'min(11rem, 36%)'}
+          >
+            {!narrow && <StatusDot variant={variant} label={t(name)} />}
+            <Text type="supporting" color="primary" weight="medium" maxLines={1} textWrap="nowrap">
+              {(row.attempt ?? 1) > 1 && `↻${String(row.attempt)} `}
+              {stateLabel(row, t)}
+            </Text>
+          </HStack>
+        )}
+        {!narrow && (
+          <VStack data-slot="swarm-value">
+            <Text type={roster ? 'body' : 'supporting'} color="primary" maxLines={1}>
+              <BoardPreview text={preview(row, !roster)} />
+            </Text>
+          </VStack>
+        )}
+      </HStack>
+    );
+  },
+  (prev, next) =>
+    prev.entry.row === next.entry.row &&
+    prev.entry.slot === next.entry.slot &&
+    prev.narrow === next.narrow &&
+    prev.roster === next.roster
+);
 
 export function SwarmLog({
   jobs,
@@ -141,7 +148,8 @@ export function SwarmLog({
   }, []);
   useLayoutEffect(() => {
     jobs.forEach((job, i) => {
-      if (previous.current[i]?.revision !== job.revision) latest.current = i;
+      if (previous.current[i]?.id !== job.id || previous.current[i]?.revision !== job.revision)
+        latest.current = i;
     });
     previous.current = jobs;
   }, [jobs]);

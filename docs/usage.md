@@ -34,7 +34,7 @@ Each conversation has one mode. Changing between Single and Team during a task a
 
 ### Team mode
 
-Two equal peers start by default with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last active peer reports the combined result.
+Two equal peers start by default with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last active peer reports the combined result. When a task resumes, MECA can leave peers with confirmed contributions inactive. At least two peers participate, and teammates can invite someone back.
 
 Each peer has a name. Use the [public discussion](codemode.md#sharing-a-result) for decisions and evidence. A targeted message stays in the public history. Unrelated routine activity can stay out of the next model request. Private file reads stay with their reader.
 
@@ -55,7 +55,7 @@ For example, one child can define an API and share the contract with another bui
 
 ### Swarm board
 
-Reopening a Swarm restores its task titles, attempts and outcomes. An interrupted task is suspended. An older stop with uncertain intent needs an explicit request to resume. A new batch replaces the restored view. Asking a question preserves the current rows.
+Reopening a Swarm restores its task titles, attempts and outcomes. An interrupted task is suspended. An older stop with uncertain intent needs an explicit request to resume. Resuming work keeps the task numbers, including when only part of the original batch resumes. A fresh batch replaces the restored view. Asking a question preserves the current rows. A queued job does not add an attempt until execution starts.
 
 The board sits above the parent conversation. Each list shows up to five rows at a time and scrolls independently. A row can show model, workspace, runtime or dependency waits and context compaction. A wait does not imply a failed task.
 

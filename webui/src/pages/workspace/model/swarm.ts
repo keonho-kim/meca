@@ -27,3 +27,8 @@ export const phases = {
 export type Job = NonNullable<SnapshotJson['assignments']>[number];
 
 export type Entry = { row: Job; slot: number; time: string };
+
+// Legacy snapshots without a durable key still use the displayed row number.
+export function taskNumber({ row, slot }: Entry) {
+  return row.id?.startsWith('task/') ? row.id.slice(5) : String(slot + 1);
+}

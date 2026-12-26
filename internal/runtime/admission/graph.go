@@ -15,16 +15,21 @@ import (
 
 type actorKey struct{}
 type Actor struct {
-	id    uint64
-	edges map[*Wait]struct{}
+	id, visited uint64
+	edges       map[*Wait]struct{}
 }
 type Wait struct {
 	from, to *Actor
+	owner    *Contention
 	yield    chan struct{}
 }
 
 var sequence atomic.Uint64
 var graph sync.Mutex
+
+// All traversals already hold graph. Stamp each visited actor in place instead
+// of allocating a map for each new edge through a long queue.
+var traversal uint64
 
 func Participant(ctx context.Context) context.Context {
 	return context.WithValue(ctx, actorKey{}, &Actor{id: sequence.Add(1)})
@@ -33,8 +38,16 @@ func Current(ctx context.Context) *Actor { a, _ := ctx.Value(actorKey{}).(*Actor
 
 // A process owner may need a VM to release its claim. Prefer yielding an
 // unstarted workspace operation to cancelling a running command or controller.
-func WorkspaceWait(ctx context.Context, to *Actor, yield chan struct{}) *Wait {
-	return blocked(ctx, to, "workspace", yield)
+func WorkspaceWait(ctx context.Context, to *Actor, owner *Contention, yield chan struct{}) *Wait {
+	w := blocked(ctx, to, "workspace", yield)
+	if owner != nil {
+		if w == nil {
+			w = new(Wait)
+		}
+		owner.change(1)
+		w.owner = owner
+	}
+	return w
 }
 func CapacityWait(ctx context.Context, to *Actor) *Wait { return blocked(ctx, to, "capacity", nil) }
 func blocked(ctx context.Context, to *Actor, resource string, yield chan struct{}) *Wait {
@@ -49,7 +62,8 @@ func blocked(ctx context.Context, to *Actor, resource string, yield chan struct{
 		from.edges = make(map[*Wait]struct{})
 	}
 	from.edges[w] = struct{}{}
-	victim, cycle := trace(to, from, make(map[*Actor]bool))
+	traversal++
+	victim, cycle := trace(to, from)
 	if cycle {
 		if victim == nil {
 			victim = w
@@ -67,16 +81,16 @@ func blocked(ctx context.Context, to *Actor, resource string, yield chan struct{
 	}
 	return w
 }
-func trace(node, goal *Actor, seen map[*Actor]bool) (*Wait, bool) {
+func trace(node, goal *Actor) (*Wait, bool) {
 	if node == goal {
 		return nil, true
 	}
-	if seen[node] {
+	if node.visited == traversal {
 		return nil, false
 	}
-	seen[node] = true
+	node.visited = traversal
 	for w := range node.edges {
-		if victim, ok := trace(w.to, goal, seen); ok {
+		if victim, ok := trace(w.to, goal); ok {
 			if w.yield != nil {
 				return w, true
 			}
@@ -86,7 +100,13 @@ func trace(node, goal *Actor, seen map[*Actor]bool) (*Wait, bool) {
 	return nil, false
 }
 func (w *Wait) Close() {
-	if w != nil {
+	if w == nil {
+		return
+	}
+	if w.owner != nil {
+		w.owner.change(-1)
+	}
+	if w.from != nil {
 		graph.Lock()
 		delete(w.from.edges, w)
 		graph.Unlock()

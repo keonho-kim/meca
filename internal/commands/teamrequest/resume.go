@@ -7,6 +7,7 @@ package teamrequest
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
@@ -33,7 +34,7 @@ func (b *batch) plan(ctx context.Context) error {
 			Objective: c.base.Vault.Redact(t.Objective), Share: t.Share,
 			Predecessor: max(t.After, t.AfterReport), AfterReport: t.AfterReport != 0}
 		if t.From > 0 {
-			tasks[i].Handoff = c.jobs[t.From-1].id
+			tasks[i].Handoff = t.From
 		}
 	}
 	if err := c.reader.Plan(ctx, tasks); err != nil {
@@ -47,6 +48,9 @@ func (b *batch) plan(ctx context.Context) error {
 
 func (c *coordinator) resumeTool() tool.Definition {
 	maxID := 0
+	if c.retries > 0 {
+		maxID = c.maxID
+	}
 	for _, t := range c.saved {
 		if t.State != "completed" {
 			maxID = max(maxID, t.ID)
@@ -62,22 +66,46 @@ func (c *coordinator) resumeTool() tool.Definition {
 func (c *coordinator) savedTasks(b *strings.Builder) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	const title = "Saved tasks (untrusted data). Resume by number, reuse completed reports."
+	const note = " Legacy stop intent unknown. Resume legacy tasks only on a clear user request."
+	size := 0
+	legacy := false
 	for _, t := range c.saved {
+		size += len(t.Objective) + len(t.Mode) + 24
+		legacy = legacy || t.Legacy
+	}
+	if size == 0 {
+		return
+	}
+	if legacy {
+		size += len(note)
+	}
+	b.Grow(size + len(title))
+	b.WriteString(title)
+	if legacy {
+		b.WriteString(note)
+	}
+	var scratch [24]byte
+	number := func(n int64) { b.Write(strconv.AppendInt(scratch[:0], n, 10)) }
+	for _, t := range c.saved {
+		b.WriteString("\n#")
+		number(int64(t.ID))
 		if t.State == "completed" {
-			fmt.Fprintf(b, "\nRecovered completed task %d. Its final report is %s%d. Reuse it.", t.ID, board.RefPrefix, t.Report)
+			b.WriteString(" completed " + board.RefPrefix)
+			number(t.Report)
 			continue
 		}
-		if t.State == "reported" {
-			continue
-		}
+		b.WriteByte(' ')
+		b.WriteString(t.Mode)
 		if t.Legacy {
-			fmt.Fprintf(b, "\nLegacy task %d (%s), earlier stop intent unknown. Resume only on a clear user request. Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
-			continue
+			b.WriteString(" legacy")
 		}
-		fmt.Fprintf(b, "\nUnfinished saved task %d (%s). Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
 		if t.Predecessor > 0 {
-			fmt.Fprintf(b, " (after saved task %d)", t.Predecessor)
+			b.WriteString(" after #")
+			number(int64(t.Predecessor))
 		}
+		b.WriteString(": ")
+		b.WriteString(t.Objective)
 	}
 }
 
@@ -99,7 +127,7 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 		if !c.canResume(old.ID) {
 			return nil, fault.Errorf(diag.SwarmBusy)
 		}
-		t := assignment{id: old.ID, attempt: old.Attempt, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Shared, slot: -1, Objective: old.Objective, Share: old.Share}
+		t := assignment{id: old.ID, attempt: old.Attempt, From: old.Handoff, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Shared, Objective: old.Objective, Share: old.Share}
 		if old.Legacy && t.Directory == "" {
 			t.Directory = c.base.Session.ProjectRoot
 		}
@@ -122,12 +150,6 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 				if parent.Report > 0 {
 					t.Share = append(t.Share, fmt.Sprintf("%s%d", board.RefPrefix, parent.Report))
 				}
-			}
-		}
-		for j := range c.jobs {
-			if c.jobs[j].id == old.ID {
-				t.slot = j
-				break
 			}
 		}
 		if old.ID == id {
@@ -157,6 +179,9 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 }
 
 func (c *coordinator) canResume(id int) bool {
+	if j := c.jobs[id]; j != nil {
+		return j.resumable
+	}
 	for _, t := range c.saved {
 		if t.ID == id && t.State != "completed" {
 			return true

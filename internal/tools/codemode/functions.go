@@ -40,6 +40,39 @@ func primary(d *tool.Definition) string {
 	return d.Name
 }
 
+// Board journals use compact kind names. Resolve both directions from
+// the same operation map, without altering stored events.
+var boardLabels = map[string]string{"shell": "execute_command", "read": "read_file"}
+
+func HistoryName(name string, shared bool) string {
+	if shared && boardLabels[name] != "" {
+		name = boardLabels[name]
+	}
+	return PublicName(name)
+}
+
+func HistoryOperations(query string, shared bool) []string {
+	if query == "" {
+		return nil
+	}
+	term := strings.ToLower(query)
+	var matches []string
+	for name := range actions {
+		if strings.Contains(PublicName(name), term) {
+			if shared {
+				for label, op := range boardLabels {
+					if op == name {
+						name = label
+						break
+					}
+				}
+			}
+			matches = append(matches, name)
+		}
+	}
+	return matches
+}
+
 // CallHint corrects bare names and internal host names without making them callable.
 func CallHint(defs []tool.Definition, name string) string {
 	for i := range defs {

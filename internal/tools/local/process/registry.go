@@ -8,6 +8,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 const (
@@ -30,7 +32,7 @@ type Registry struct {
 }
 
 type job struct {
-	blocked        <-chan struct{}
+	blocked        *admission.Contention
 	service        bool
 	mu             sync.Mutex
 	state          State

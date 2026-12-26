@@ -59,7 +59,7 @@ func TestSlowDeliveryDoesNotHoldMembershipState(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- (&Peer{ID: "Hana", room: r}).Emit(runrecord.Event{Kind: "stream", Text: "answer"}) }()
 	<-entered
-	if work := (&Peer{ID: "Ren", room: r}).ContextObservations(nil); !strings.Contains(work, "Active teammates: Hana, Ren") {
+	if work := (&Peer{ID: "Ren", room: r}).ContextObservations(nil).Text; !strings.Contains(work, "Active teammates: Hana, Ren") {
 		t.Fatal(work)
 	}
 	close(release)

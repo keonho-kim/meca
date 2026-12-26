@@ -140,7 +140,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	case "io":
 		out.WriteString("One path. Read 1-based lines via value.text. ")
 		if has("patch_file") {
-			out.WriteString(`Write new files. For existing files use tools.io({action:"patch",path,diff}) with ordered unique hunks @@\n-old\n+new (space for context), or append directly with @@ EOF\n+line (no prior read needed).`)
+			out.WriteString(`Write new files. For existing files use tools.io({action:"patch",path,diff}) with unique full-line hunks @@\n-old\n+new in file order. Prefix EVERY line (- removed, + added, space unchanged). Append with @@ EOF\n+line.`)
 		}
 	case "command":
 		out.WriteString("Run programs, builds and tests. Check value.exitCode, stdout and stderr. Use background for finite jobs or service for temporary servers without workspace writes. Keep only on request.")
@@ -154,9 +154,9 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 			out.WriteString("Open interactive pages and inspect before interacting.")
 		}
 	case "swarm":
-		out.WriteString("Set team to the starting peer count (at least 2). Omit for Single. Use after for completion or afterReport for a needed intermediate result (earlier 1-based position in this batch). MECA tells the producer to use report with the recipient task number. Only parents instruct. Wait requests early completion. Wait and stop end the script.")
+		out.WriteString("Keep the returned task number for all controls, reports, handoffs and retries. Set team to the starting peer count (at least 2). Omit for Single. Use after for completion or afterReport for a needed intermediate result (earlier 1-based position in this batch). MECA tells the producer to use report with the recipient task number. Only parents instruct. Wait requests early completion. Wait and stop end the script.")
 	case "team":
-		out.WriteString(`Share findings via tools.team({action:"discuss",message}). Use tools.team({action:"members"}) for missing details. File changes reserve their path automatically. Wait alone on a dependency.`)
+		out.WriteString(`Share findings via tools.team({action:"discuss",message}). Use tools.team({action:"members"}) for missing details. File changes reserve their path automatically. Finish only to release a claim early. Wait alone on a dependency.`)
 	}
 	out.WriteString(" */\n")
 }

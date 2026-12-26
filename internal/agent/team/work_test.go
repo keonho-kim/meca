@@ -51,7 +51,7 @@ func TestWorkRequiresCoordinationAndReviewOfRelatedActualChanges(t *testing.T) {
 	if err := b.CheckWork([]string{"/project/api/file"}); err != nil {
 		t.Fatal("reviewed handoff blocked", err)
 	}
-	if !strings.Contains(b.ContextObservations(nil), "Ren: Integrate Hana's API") {
+	if !strings.Contains(b.ContextObservations(nil).Text, "Ren: Integrate Hana's API") {
 		t.Fatal("current scope absent from post-compaction observations")
 	}
 }

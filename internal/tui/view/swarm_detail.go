@@ -140,7 +140,7 @@ func (h *SwarmHUD) drawDetail(screen tcell.Screen, width, height int, a Activity
 	d.page = max(0, height-3)
 	d.move(0)
 	end := min(len(d.lines), d.scroll+d.page)
-	label := fmt.Sprintf("▾ %s  #%d · %s  %d/%d", a.Language.Text("Swarm collapse"), d.slot+1, childMode(job.Mode), end, len(d.lines))
+	label := fmt.Sprintf("▾ %s  #%s · %s  %d/%d", a.Language.Text("Swarm collapse"), taskNumber(job, d.slot), childMode(job.Mode), end, len(d.lines))
 	if job.SourceTask > 0 {
 		label += fmt.Sprintf(" ← #%d", job.SourceTask)
 	}

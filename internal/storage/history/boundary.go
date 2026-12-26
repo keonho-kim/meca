@@ -21,6 +21,9 @@ type TailSelection struct {
 	hasBoundary  bool
 }
 
+// NeedsArguments reports whether a pending legacy repair requires source paths.
+func (s *TailSelection) NeedsArguments() bool { return len(s.failed) > 0 }
+
 func (s *TailSelection) Keep(sequence int64, size int, message modelapi.Message) (int64, bool) {
 	s.used += size
 	if s.pending == nil {
@@ -45,13 +48,12 @@ func (s *TailSelection) Keep(sequence int64, size int, message modelapi.Message)
 			if call.Name == "execute_command" {
 				clear(s.repair)
 			}
-			var args struct{ Path string }
-			if json.Unmarshal(call.Arguments, &args) == nil && args.Path != "" {
-				if s.failed[call.ID] {
+			if s.failed[call.ID] {
+				var args struct{ Path string }
+				if json.Unmarshal(call.Arguments, &args) == nil && args.Path != "" {
 					s.repair[args.Path] = true
 					delete(s.failed, call.ID)
 				}
-
 			}
 		}
 	}

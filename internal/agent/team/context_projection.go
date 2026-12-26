@@ -12,7 +12,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
 )
 
-func (v *workProjection) fullOverview() string {
+func (v *workProjection) fullOverview() model.WorkView {
 	v.renderOnce.Do(func() {
 		if v.base != nil {
 			v.text = v.render(nil)
@@ -21,7 +21,7 @@ func (v *workProjection) fullOverview() string {
 	return v.text
 }
 
-func (v *workProjection) render(covered []bool) string {
+func (v *workProjection) render(covered []bool) model.WorkView {
 	var coveredScopes, coveredDiscussion []bool
 	if covered != nil {
 		coveredScopes, coveredDiscussion = covered[:len(v.scopes)], covered[len(v.scopes):]
@@ -45,8 +45,10 @@ func (v *workProjection) render(covered []bool) string {
 	out.body.Grow(min(size, teamOverviewBytes))
 	out.WriteString(teamOverviewTitle)
 	out.add(v.base.roster)
+	start := out.body.Len()
 	writeCommandStatuses(&out, v.statuses)
 	writeDiscussions(&out, v.discussions, coveredDiscussion)
+	end := out.body.Len()
 	out.WriteString("\nCurrent contributions:\n")
 	for i, scope := range v.scopes {
 		if out.shortened {
@@ -56,26 +58,32 @@ func (v *workProjection) render(covered []bool) string {
 			contribution.WriteContext(&out, scope)
 		}
 	}
-	return out.finish()
+	view := model.WorkView{Text: out.finish()}
+	if !out.shortened {
+		view.ActivityStart, view.ActivityEnd = start, end
+	}
+	return view
 }
 
 func coveredAt(covered []bool, index int) bool {
 	return index < len(covered) && covered[index]
 }
 
+func (p *Peer) releaseContext() { p.contextView, p.contextText = nil, model.WorkView{} }
+
 func (p *Peer) releaseOverview() {
 	p.receivedView, p.decisionView = decisionSnapshot{}, decisionSnapshot{}
-	p.contextView, p.contextText = nil, ""
+	p.releaseContext()
 }
 
-func (p *Peer) ContextObservations(messages []model.Message) string {
+func (p *Peer) ContextObservations(messages []model.Message) model.WorkView {
 	snapshot := p.decisionView
 	if snapshot.view == nil {
 		snapshot = p.room.workSnapshot()
 	}
 	view := snapshot.view
 	if len(view.sources) == 0 || len(messages) == 0 {
-		p.contextView, p.contextText = nil, ""
+		p.releaseContext()
 		return view.fullOverview()
 	}
 	count := len(view.scopes) + len(view.discussions)
@@ -97,7 +105,7 @@ func (p *Peer) ContextObservations(messages []model.Message) string {
 		}
 	}
 	if !anyCovered {
-		p.contextView, p.contextText = nil, ""
+		p.releaseContext()
 		return view.fullOverview()
 	}
 	if p.contextView != view || !slices.Equal(p.contextCovered, covered) {

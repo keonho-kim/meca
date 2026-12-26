@@ -12,6 +12,7 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -37,9 +38,19 @@ const historyStatus = `CASE
  AND json_extract(e.body,'$.operation.Process.ExitCode')<>0 THEN 'failed'
  ELSE '' END`
 
+func historyOperations(column string, q tool.HistoryQuery, args *[]any) string {
+	if len(q.Operations) == 0 {
+		return ""
+	}
+	for _, name := range q.Operations {
+		*args = append(*args, name)
+	}
+	return " OR " + column + " IN (" + placeholders(len(q.Operations)) + ")"
+}
+
 // ListToolOutputs reads newest first. No raw argument, request text or private reasoning
 // is part of the query. Truncation is applied after redaction in the runner.
-func (s *Store) ListToolOutputs(ctx context.Context, session string, before int64) (tool.HistoryPage, error) {
+func (s *Store) ListToolOutputs(ctx context.Context, session string, q tool.HistoryQuery, before int64) (tool.HistoryPage, error) {
 	var page tool.HistoryPage
 	if session != s.session.ID {
 		return page, history.ErrNotFound
@@ -48,9 +59,20 @@ func (s *Store) ListToolOutputs(ctx context.Context, session string, before int6
 		before = math.MaxInt64
 	}
 	const count = 32
-	rows, err := s.db.QueryContext(ctx, `SELECT sequence,json_extract(body,'$.call.name'),
- coalesce(json_extract(display_args,'$.path'),json_extract(body,'$.skill.id'),''),`+historyStatus+`
- FROM tool_events e WHERE kind IN ('tool_succeeded','tool_failed','tool_interrupted') AND `+readableHistory+` AND sequence<? ORDER BY sequence DESC LIMIT ?`, before, count+1)
+	if q.Author != "" {
+		return page, nil
+	} // Private journals have no author field.
+	const name = "json_extract(body,'$.call.name')"
+	const target = "coalesce(json_extract(display_args,'$.path'),json_extract(body,'$.skill.id'),'')"
+	query := `SELECT sequence,` + name + "," + target + "," + historyStatus + `
+ FROM tool_events e WHERE kind IN ('tool_succeeded','tool_failed','tool_interrupted','command_finished') AND ` + readableHistory + ` AND sequence<?`
+	args := []any{before}
+	if q.Text != "" {
+		term := strings.ToLower(q.Text)
+		args = append(args, term, term)
+		query += " AND (instr(lower(" + name + "),?) OR instr(lower(" + target + "),?)" + historyOperations(name, q, &args) + ")"
+	}
+	rows, err := s.db.QueryContext(ctx, query+" ORDER BY sequence DESC LIMIT ?", append(args, count+1)...)
 	if err != nil {
 		return page, err
 	}
@@ -87,7 +109,7 @@ func (s *Store) StreamToolOutput(ctx context.Context, session string, sequence i
  CASE WHEN kind IN ('tool_succeeded','command_finished') THEN '' ELSE `+historyStatus+` END,
  CASE WHEN kind IN ('tool_succeeded','command_finished') THEN '' ELSE coalesce(json_extract(body,'$.text'),'') END,
  coalesce(json_extract(body,'$.error_code'),''),json_extract(body,'$.call.name')
- FROM tool_events e WHERE sequence=? AND `+readableHistory, sequence).Scan(&size, &raw, &status, &detail, &code, &name)
+ FROM tool_events e WHERE sequence=? AND (`+readableHistory+` OR (e.kind='tool_succeeded' AND json_extract(body,'$.call.name')='codemode' AND json_type(body,'$.output') IS NOT NULL))`, sequence).Scan(&size, &raw, &status, &detail, &code, &name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return history.ErrNotFound
 	}

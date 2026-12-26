@@ -24,10 +24,7 @@ type Post struct {
 	Title, Body, Tool, Status, Key string
 	Source, Published              int64
 }
-type Query struct {
-	Text   string `json:"query"`
-	Author string `json:"author"`
-}
+type Query = tool.HistoryQuery
 type Delivery struct {
 	Sequence     int64
 	Author, Text string

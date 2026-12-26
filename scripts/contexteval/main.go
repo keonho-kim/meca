@@ -1,6 +1,6 @@
 // Purpose: Measure paired local-model samples separately from deterministic verification.
 // Pattern: Opt-in evaluation command.
-// Usage: go run ./scripts/contexteval -model <loaded-id> -repeats 3 -output .local/context-eval.json.
+// Usage: go run ./scripts/contexteval -model <loaded-id> -repeats 3.
 // Related: scripts/contexteval/evaluate.go, scripts/contexteval/cases.go.
 package main
 
@@ -34,7 +34,7 @@ func run() error {
 	endpoint := flag.String("endpoint", "http://localhost:1234", "local LM Studio origin")
 	model := flag.String("model", "", "required loaded model identifier")
 	repeats := flag.Int("repeats", 3, "paired trials, with alternating variant order")
-	output := flag.String("output", ".local/context-eval.json", "private evaluation report")
+	output := flag.String("output", "", "optional JSON report file")
 	only := flag.String("case", "", "optional single case")
 	countOnly := flag.Bool("count-only", false, "check measured candidates without generating")
 	coldPrefix := flag.Bool("cold-prefix", false, "use one fresh common prefix per pair")
@@ -110,10 +110,6 @@ func run() error {
 				s := evaluate(ctx, client, *model, c, represented, prefix)
 				s.Repeat = trial + 1
 				samples = append(samples, s)
-				report := map[string]any{"model": *model, "endpoint": *endpoint, "context_length": info.ContextWindow, "temperature": 0, "thinking": false, "cold_prefix": *coldPrefix, "max_output_tokens": 16384, "samples": samples}
-				if err := save(*output, report); err != nil {
-					return err
-				}
 				fmt.Printf("%s %s #%d correct=%v input=%d calls=%d elapsed=%dms preparation=%dms %s\n", c.name, s.Variant, s.Repeat, s.Correct, s.InputTokens, s.ModelCalls, s.ElapsedMS, s.PreparationMS, s.Error)
 			}
 		}
@@ -124,10 +120,16 @@ func run() error {
 	if *countOnly {
 		return nil
 	}
+	if *output != "" {
+		report := map[string]any{"model": *model, "endpoint": *endpoint, "context_length": info.ContextWindow, "temperature": 0, "thinking": false, "cold_prefix": *coldPrefix, "max_output_tokens": 16384, "samples": samples}
+		if err := save(*output, report); err != nil {
+			return err
+		}
+	}
 	mismatches, failures := sampleOutcomes(samples)
 	fmt.Printf("samples=%d answer_mismatches=%d measurement_errors=%d\n", len(samples), mismatches, failures)
 	if failures != 0 {
-		return faults.Errorf(diag.ContextEvalFailed, *output)
+		return faults.Errorf(diag.ContextEvalFailed)
 	}
 	return nil
 }

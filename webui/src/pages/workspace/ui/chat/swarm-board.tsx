@@ -16,7 +16,7 @@ import { ChevronDown, ChevronRight, ChevronUp, Network } from 'lucide-react';
 import { useState } from 'react';
 import { stateOptions } from '@/pages/workspace/api/queries';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import type { Entry, Job } from '@/pages/workspace/model/swarm';
+import { type Entry, type Job, taskNumber } from '@/pages/workspace/model/swarm';
 import { activeTask } from '@/pages/workspace/model/task-state';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import {
@@ -103,26 +103,25 @@ export default function SwarmBoard({ target }: { target: Target }) {
             {summary}
           </Text>
         </HStack>
-        {jobs?.length ? <Activity key={jobs[0]?.id} jobs={jobs} narrow={narrow} /> : null}
+        {jobs?.length ? (
+          <Activity key={jobs[0]?.id} jobs={jobs} narrow={narrow} done={completed} />
+        ) : null}
       </VStack>
     </VStack>
   );
 }
 
-function Activity({ jobs, narrow }: { jobs: Job[]; narrow: boolean }) {
+function Activity({ jobs, narrow, done }: { jobs: Job[]; narrow: boolean; done: number }) {
   const t = useLocale();
   const [showDone, setShowDone] = useState(false);
-  const [slotIndex, setDetail] = useState<number>();
-  const current = slotIndex === undefined ? undefined : jobs[slotIndex];
-  const detail =
-    current && slotIndex !== undefined
-      ? { slot: slotIndex, row: current, time: current.time ?? '' }
-      : undefined;
+  const [selectedID, setDetail] = useState<string>();
+  const slot = selectedID ? jobs.findIndex((job) => job.id === selectedID) : -1;
+  const current = jobs[slot];
+  const detail = current ? { slot, row: current, time: current.time ?? '' } : undefined;
   const [follow, setFollow] = useState(true);
-  const done = jobs.filter((row) => row.status === 'completed').length;
   const inspect = (entry: Entry) => {
     setFollow(false);
-    setDetail(entry.slot);
+    setDetail(entry.row.id);
   };
   return (
     <VStack data-slot="swarm-body" gap={0}>
@@ -135,7 +134,8 @@ function Activity({ jobs, narrow }: { jobs: Job[]; narrow: boolean }) {
       >
         <Text type="label" weight="semibold">
           {t('swarmAssignments')} · {jobs.length}
-          {detail && ` · #${detail.slot + 1} · ${detail.row.mode === 'team' ? 'Team' : 'Single'}`}
+          {detail &&
+            ` · #${taskNumber(detail)} · ${detail.row.mode === 'team' ? 'Team' : 'Single'}`}
         </Text>
         {detail ? (
           <Button

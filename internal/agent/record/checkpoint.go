@@ -21,12 +21,14 @@ const (
 )
 
 type Checkpoint struct {
-	Task         *Attempt      `json:"task,omitempty"`
-	End          *work.End     `json:"end,omitempty"`
-	Work         toolapi.Facts `json:"work"`
-	ReportReason string        `json:"report_reason,omitempty"`
-	LastChange   string        `json:"last_change,omitempty"`
-	Blocker      string        `json:"blocker,omitempty"`
+	// Only peers with a committed contribution to this interrupted task.
+	CompletedPeers []string      `json:"completed_peers,omitempty"`
+	Task           *Attempt      `json:"task,omitempty"`
+	End            *work.End     `json:"end,omitempty"`
+	Work           toolapi.Facts `json:"work"`
+	ReportReason   string        `json:"report_reason,omitempty"`
+	LastChange     string        `json:"last_change,omitempty"`
+	Blocker        string        `json:"blocker,omitempty"`
 
 	ChangeRevision int `json:"change_revision"`
 

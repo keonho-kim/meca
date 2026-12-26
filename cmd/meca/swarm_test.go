@@ -119,9 +119,10 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 				}
 			}
 			var reports []struct {
-				Status  string
-				Saved   int `json:"savedTask"`
-				Failure *struct {
+				Status    string
+				Task      int
+				Resumable bool
+				Failure   *struct {
 					Code     string
 					Tool     string `json:"last_failed_tool"`
 					ToolCode string `json:"last_tool_code"`
@@ -132,13 +133,13 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			if err := json.Unmarshal([]byte(last.Content), &reports); err != nil || len(reports) == 0 {
 				return fmt.Errorf("missing reports %.180s", last.Content)
 			}
-			if reports[0].Failure == nil || reports[0].Failure.Code == "" || reports[0].Saved == 0 {
+			if reports[0].Failure == nil || reports[0].Failure.Code == "" || !reports[0].Resumable || reports[0].Task == 0 {
 				return fmt.Errorf("missing failure %.320s", last.Content)
 			}
 			if f := reports[0].Failure; f.Tool != "" || f.ToolCode != "" || f.ExitCode != 7 || f.Count != 0 {
 				return fmt.Errorf("expected exit 7 without a tool failure: %+v", f)
 			}
-			g.failedID = reports[0].Saved
+			g.failedID = reports[0].Task
 			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "inspect", Arguments: json.RawMessage(`{"command":"pwd"}`)}})
 		case 4:
 			if last.Role != "tool" || strings.Contains(last.Content, "error") {
@@ -176,7 +177,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			e.Delta = "prerequisite verified"
 			return emit(e)
 		}
-		if strings.Contains(history, "Handoff validation") && !strings.Contains(history, "Assignment 4") {
+		if strings.Contains(history, "Handoff validation") && !strings.Contains(history, "Assignment 5") {
 			return fmt.Errorf("missing handoff")
 		}
 		if strings.Contains(history, "Hold until cancelled") {
@@ -208,19 +209,19 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 			return fmt.Errorf("lost result during progress: %.240s", last.Content)
 		}
 		e.Delta = "Starting review."
-		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:2,objective:"Review",from:1}];await tools.swarm({action:"delegate",tasks});await tools.swarm({action:"wait"});`})
+		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:2,objective:"Review",from:2}];await tools.swarm({action:"delegate",tasks});await tools.swarm({action:"wait"});`})
 		e.Calls = []tool.Call{{Name: "codemode", ID: "review", Arguments: args}}
 		return emit(e)
 	case 5:
 		if !strings.Contains(last.Content, "completed") {
 			return fmt.Errorf("missing team report: %.240s", last.Content)
 		}
-		return call("stop", `{"task":2}`)
+		return call("stop", `{"task":3}`)
 	case 6:
 		if !strings.Contains(last.Content, "cancelled") {
 			return fmt.Errorf("did not stop child: %.240s", last.Content)
 		}
-		return call("delegate", `{"tasks":[{"objective":"Handoff validation","from":4}]}`)
+		return call("delegate", `{"tasks":[{"objective":"Handoff validation","from":5}]}`)
 	default:
 		if !strings.Contains(last.Content, "checked") {
 			return fmt.Errorf("missing follow-up: %.240s", last.Content)
@@ -257,6 +258,15 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	}
 	defer local.Close()
 	if err := store.SetExecutionMode(ctx, work.Swarm); err != nil {
+		t.Fatal(err)
+	}
+	// Keep a previous task in the conversation so active IDs cannot
+	// accidentally match current board positions.
+	history := []work.Task{{Mode: "single", Objective: "Earlier task"}}
+	if err := store.Plan(ctx, history); err != nil {
+		t.Fatal(err)
+	}
+	if stopped, err := store.CancelTask(ctx, history[0].ID); err != nil || !stopped {
 		t.Fatal(err)
 	}
 	if recoverChild {
@@ -305,12 +315,16 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	}
 	if !recoverChild {
 		rows := service.Assignments()
-		if !progress || len(rows) != 5 || rows[0].Mode != "single" || rows[1].Status != "cancelled" || rows[3].SourceTask != 1 || rows[4].SourceTask != 4 {
+		if !progress || len(rows) != 5 || rows[0].Mode != "single" || rows[1].Status != "cancelled" || rows[3].SourceTask != 2 || rows[4].SourceTask != 5 {
 			t.Fatal(rows, progress)
+		}
+		saved, err := store.SavedAssignments(ctx)
+		if err != nil || len(saved) != len(rows)+1 || saved[4].SourceTask != rows[3].SourceTask || saved[5].SourceTask != rows[4].SourceTask {
+			t.Fatal("handoff lost after reload", saved, err)
 		}
 	}
 	usage, err := store.TokenUsage(ctx, store.Session().ID)
-	if rows := service.Assignments(); recoverChild && (len(rows) != 1 || rows[0].Attempt != 2 || !strings.Contains(rows[0].Title, "Continue A") || rows[0].Status != "completed") {
+	if rows := service.Assignments(); recoverChild && (len(rows) != 1 || rows[0].ID != "task/2" || rows[0].Attempt != 2 || !strings.Contains(rows[0].Title, "Continue A") || rows[0].Status != "completed") {
 		t.Fatal(rows)
 	}
 	if err != nil || usage.Input <= 40 || summary == nil || summary.Usage == nil || !usage.Equal(*summary.Usage) || (!recoverChild && !usage.CostPartial) {

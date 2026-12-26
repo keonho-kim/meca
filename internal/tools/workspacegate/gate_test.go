@@ -8,6 +8,8 @@ import (
 	"context"
 	"testing"
 	"testing/synctest"
+
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 func TestTaskCohortKeepsOwnershipUntilJoinedRelease(t *testing.T) {
@@ -95,4 +97,48 @@ func TestIdleTaskReleasesWorkspaceBeforeTaskEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	other()
+}
+
+func TestCancelledQueueHeadTransfersContentionUntilLastWaiterLeaves(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var gate Gate
+		owner, end := Bind(t.Context(), &gate)
+		defer end()
+		observed, watch := admission.Watch(owner)
+		release, err := Acquire(observed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		join := func() context.CancelFunc {
+			ctx, cancel := context.WithCancel(t.Context())
+			peer, unbind := Bind(ctx, &gate)
+			go func() {
+				defer unbind()
+				if closePeer, err := Acquire(peer); err != context.Canceled {
+					if closePeer != nil {
+						closePeer()
+					}
+					t.Error("conflicting owner admitted", err)
+				}
+			}()
+			synctest.Wait()
+			return cancel
+		}
+		first, second := join(), join()
+		first()
+		synctest.Wait()
+		select {
+		case <-watch.Blocked():
+		default:
+			t.Fatal("remaining waiter lost its claim")
+		}
+		second()
+		synctest.Wait()
+		select {
+		case <-watch.Blocked():
+			t.Fatal("cancelled claimant still blocks the owner")
+		default:
+		}
+	})
 }

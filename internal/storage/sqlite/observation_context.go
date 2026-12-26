@@ -12,6 +12,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
+const decisionPageSize = 64
 const largeObservationBytes = 1 << 20
 
 const transientObservationSQL = `CASE WHEN m.role='tool' AND json_extract(m.body,'$.transient_observation')=1 THEN 1 ELSE 0 END`
@@ -37,13 +38,18 @@ func (s *Store) decisionPage(ctx context.Context, completed, bound int64, tail b
    json_object('role','tool','id',json_extract(m.body,'$.id'),
      'tool_call_id',json_extract(m.body,'$.tool_call_id'),'tool_name',json_extract(m.body,'$.tool_name'),'content',coalesce(json_extract(m.body,'$.observation_receipt'),?))
  ELSE m.body END,
- m.refs,m.raw_bytes,` + transientObservationSQL + `
- FROM timeline t JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence`
-	order := " WHERE t.sequence>? ORDER BY t.sequence LIMIT 64"
+ m.refs,m.raw_bytes,` + transientObservationSQL + `,`
+	const resultSequence = `CASE WHEN m.role='tool' AND json_extract(m.body,'$.tool_name')='codemode' THEN coalesce((
+ SELECT e.sequence FROM timeline n JOIN tool_events e ON n.kind='event' AND e.sequence=n.source_sequence
+ WHERE n.sequence=t.sequence+1 AND e.kind='tool_succeeded' AND json_extract(e.body,'$.call.name')='codemode'
+ AND json_extract(e.body,'$.call.id')=json_extract(m.body,'$.tool_call_id') AND json_type(e.body,'$.output') IS NOT NULL),0) ELSE 0 END`
+	const source = ` FROM timeline t JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence`
+	query := selectRecords + resultSequence + source + " WHERE t.sequence>? ORDER BY t.sequence LIMIT ?"
 	if tail {
-		order = " WHERE t.sequence<? ORDER BY t.sequence DESC LIMIT 64"
+		// Tail selection needs pair metadata only, never the event payload.
+		query = selectRecords + "0" + source + " WHERE t.sequence<? ORDER BY t.sequence DESC LIMIT ?"
 	}
-	page, err := s.readRecordPage(ctx, true, selectRecords+order, completed, toolapi.ObservationRead, bound)
+	page, err := s.readRecordPage(ctx, true, query, completed, toolapi.ObservationRead, bound, decisionPageSize)
 	for i := range page {
 		record := &page[i]
 		if record.transientObservation && record.sequence < completed {

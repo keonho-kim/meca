@@ -116,8 +116,15 @@ func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
 	if memory := s.runner.Memory; memory != nil && memory.ContextWindow > 0 && (window == 0 || memory.ContextWindow < window) {
 		window = memory.ContextWindow
 	}
-	if window <= 0 || input < int64(compact.Threshold(window)) && (b.InputTokens == 0 || b.OutputTokens <= window-b.InputTokens) {
+	// Dropping the catalog changes the first message after the system
+	// prompt. Keep it through optional, cost-deferred compaction attempts.
+	if window <= 0 {
 		return false
+	}
+	if b.InputTokens == 0 || b.OutputTokens <= window-b.InputTokens {
+		if input < int64(compact.Threshold(window)) || s.runner.Memory != nil && s.runner.Memory.KeepPrefix(input, window) {
+			return false
+		}
 	}
 	return s.shedOptionalContext()
 }

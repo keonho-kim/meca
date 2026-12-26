@@ -83,11 +83,11 @@ Debug `file_io` events record operation names and argument and result sizes. Cor
 
 A terminal request carries a `request_id` from submission through `input_paint` and `output_paint`. The `wire_prefix` event compares consecutive encoded requests in the same run. It reports matching complete 1 KiB blocks as a lower bound and the first changed logical message (zero-based). `cache_comparison` scales the matching byte fraction by the reported input count. This estimate cannot predict provider cache policy. No request bodies or fingerprints are logged.
 
-A `resource_wait` edge links a waiting execution to a holder. If an execution needs capacity to release a workspace held by a process, a cycle yields a pending workspace operation before it runs. Interactive Swarm children leave one model permit available to the parent. Assignment limits and worker memory remain independent.
+A `resource_wait` edge links a waiting execution to a holder. If an execution needs capacity to release a workspace held by a process, a cycle yields a pending workspace operation before it runs. Interactive Swarm children leave one model permit available to the parent. Under saturation, an eligible interactive parent has priority for the next opening, then ordinary queue order resumes. Already running requests keep their permits. Assignment limits and worker memory remain independent.
 
 ### Task ownership
 
-The parent commits the batch and dependency edges before launching workers. A saved task number belongs to the conversation. A live number addresses one row of the current board. Recovery follows only unfinished predecessors. A directed early report removes the dependency in the delivery transaction. The parent reconciles an unclosed attempt against the child’s published answer and the last report sequence known at launch. Only the current generation can settle its balance. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
+The parent commits the batch and dependency edges before launching workers. Task numbers belong to the conversation and survive interruption. Each attempt has a separate generation. A slot locates a row for transport and rendering only. Recovery follows only unfinished predecessors. A directed early report removes the dependency in the delivery transaction. The parent reconciles an unclosed attempt against the child’s published answer and the last report sequence known at launch. Only the current generation can settle its balance. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
 
 Commands acquire the workspace in the process registry after receiving an ID. A queued command can be inspected or stopped. A declared nonmutating service releases its claim after launch. Other shell commands hold it through exit. File writes retain their own prepare-to-commit protection.
 
@@ -120,7 +120,7 @@ bun run --cwd webui dev
 
 The WebUI quality check runs Knip twice. `bun run --cwd webui deadcode` includes tests and tooling. Add `--production` to check the browser entry points without test imports.
 
-Build the embedded UI before running browser checks. The Chromium project uses a standard local Chrome Stable installation when available. CI and runs with `PLAYWRIGHT_BROWSERS_PATH` use Playwright-managed browsers. Missing managed browsers are downloaded on first use, so a cold cache requires network access.
+Build the embedded UI before running browser checks. Run related Playwright scenarios together so they share a single fixture build. Browser cases use separate temporary state under the run directory. Failed checks keep diagnostics in `webui/test-results` until the next run. Use `--output` for separate concurrent runs. The Chromium project uses a standard local Chrome Stable installation when available. CI and runs with `PLAYWRIGHT_BROWSERS_PATH` use Playwright-managed browsers. Missing managed browsers are downloaded on first use, so a cold cache requires network access.
 
 ```sh
 sh scripts/test/check.sh web
@@ -138,6 +138,21 @@ Compare the same inputs, build settings and environment. Measure elapsed time, a
 For preview changes, compare model-visible output with the recorded result. Measure filter startup separately from token savings and check exact retrieval after truncation. Include tracked subprocesses in RSS measurements.
 
 For storage changes, verify round trips and recovery with `go test ./internal/storage/...`. For UI changes, check interaction latency, scroll position and retained views during streaming. Distinguish local work from model and network latency.
+
+The optional local model evaluator prints measurements to the terminal. Pass `-output PATH` to `go run ./scripts/contexteval` only when you need a JSON report.
+
+### Offline journal replay
+
+Set `SNAPSHOT` to the absolute path of an isolated, migrated snapshot of the sessions directory. Use a consistent copy from a stopped instance and restrict access to its owner. The benchmark opens SQLite databases for reading, assembles working context and encodes OpenAI requests locally. It never sends them or executes recorded tools.
+
+```sh
+MECA_REPLAY_DIR="$SNAPSHOT" go test -tags=godbus_no_tcp ./internal/storage/sqlite \
+  -run '^$' -bench '^BenchmarkJournalProjection$' -benchtime=1x -count=3
+```
+
+Set `MECA_REPLAY_RUNS` to restrict each journal to its first N runs. Use the same snapshot, run count and build flags for comparisons. The benchmark reports ordinary requests, recorded compaction boundaries, serialized bytes and bytes beyond the previous request’s identical prefix within each run. Compare time and allocation totals within each profile. Snapshot loading takes place before the timed loop.
+
+This measures a reconstruction using stored messages and default policies. It excludes images, historical summary versions, live Team snapshots, provider cache behavior and model generation. Wire bytes and suffix bytes are separate from billable tokens. Use small live tasks to check the actual cost and tool choices.
 
 ### PGO build ownership
 

@@ -4,8 +4,7 @@
 // Related: webui/e2e/prepare.ts, webui/e2e/fixture.ts, cmd/meca/ui_browser_test.go.
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -25,7 +24,7 @@ export async function withBrowserServer(
 ) {
   const binary = process.env.MECA_UI_TEST_BINARY;
   if (!binary) throw new Error('Playwright did not prepare the MECA test executable');
-  const directory = await mkdtemp(join(tmpdir(), 'meca-browser-case-'));
+  const directory = await mkdtemp(join(dirname(binary), 'case-'));
   const descriptor = join(directory, 'connection.json');
   const child = spawn(binary, ['-test.run=^TestUIBrowserFixture$', '-test.timeout=3m'], {
     cwd: directory,

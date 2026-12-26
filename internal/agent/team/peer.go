@@ -4,7 +4,10 @@
 // Related: internal/agent/team/inbox.go, internal/agent/team/membership.go.
 package team
 
-import "github.com/keonho-kim/meca/internal/agent/channel"
+import (
+	"github.com/keonho-kim/meca/internal/agent/channel"
+	"github.com/keonho-kim/meca/internal/agent/model"
+)
 
 type Peer struct {
 	Swarm                *channel.Client
@@ -19,7 +22,7 @@ type Peer struct {
 	contextView          *workProjection
 	contextCovered       []bool
 	coverageScratch      []bool
-	contextText          string
+	contextText          model.WorkView
 	room                 *Room
 }
 

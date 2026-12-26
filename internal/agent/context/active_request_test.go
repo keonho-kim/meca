@@ -74,3 +74,53 @@ func TestWorkEvidenceSurvivesUntilReplaced(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestArchiveOnlyCompletedBackedNativePairs(t *testing.T) {
+	history := []modelapi.Message{{Role: "user", Content: "Review the changes."}}
+	add := func(id, receipt string, exit int) {
+		history = append(history, modelapi.Message{Role: "assistant", ReasoningState: []byte("signed:" + id), Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"` + strings.Repeat(id, 200) + `"}`)}}}, modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: id, Content: receipt, Evidence: &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: id, Exit: exit}}, Sources: []string{id}}})
+	}
+	add("a", `{"saved_outputs":["r1"],"written_files":["notes"],"result":"created"}`, 0)
+	add("b", `{"saved_outputs":["r2"],"result":"checked"}`, 0)
+	add("c", `{"saved_outputs":["r3"],"result":"broken"}`, 1)
+	add("d", `{"result":"irrecoverable"}`, 0)
+	history = append(history, modelapi.Message{Role: "assistant", Content: "Review complete."})
+	n := len(history)
+	in := Input{System: "rules", Messages: history, MaxBytes: 1 << 20, PreservePrefix: true, Projection: &Projection{}, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
+	project := func() []modelapi.Message {
+		t.Helper()
+		r, err := Build(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Messages
+	}
+	first := project()
+	history = append(history, modelapi.Message{Role: "user", Content: "Continue."})
+	add("e", `{"saved_outputs":["r4"],"result":"in progress"}`, 0)
+	in.Messages = history
+	var joined strings.Builder
+	var ids []string
+	for _, m := range project() {
+		joined.WriteString(m.Content)
+		if len(m.Calls) != 0 {
+			id := m.Calls[0].ID
+			if string(m.ReasoningState) != "signed:"+id {
+				t.Fatal("orphaned continuation", id)
+			}
+			ids = append(ids, id)
+		}
+	}
+	if strings.Join(ids, ",") != "c,d,e" {
+		t.Fatal(ids)
+	}
+	for _, s := range []string{"r1", "notes", "r2", "broken", "irrecoverable", "Review complete.", "Continue.", "in progress"} {
+		if !strings.Contains(joined.String(), s) {
+			t.Fatal("lost", s)
+		}
+	}
+	in.Messages = history[:n]
+	if string(first[2].ReasoningState) != "signed:a" || string(project()[2].ReasoningState) != "signed:a" {
+		t.Fatal("lost prior native pair on rewind")
+	}
+}

@@ -40,12 +40,20 @@ func (s *Store) AmendTask(ctx context.Context, id, attempt int, objective string
 }
 
 // An early report removes its edge at commit. Only still-dependent work is stopped.
-func (s *Store) CancelTask(ctx context.Context, id int) error {
-	_, err := s.execWrite(ctx, `WITH RECURSIVE stopped(id) AS (
- SELECT id FROM swarm_tasks LEFT JOIN swarm_jobs USING(child) WHERE id=? AND coalesce(status,'queued')!='completed'
+// A committed final report wins a race with stop, even before its child settles.
+func (s *Store) CancelTask(ctx context.Context, id int) (bool, error) {
+	result, err := s.execWrite(ctx, `WITH RECURSIVE stopped(id) AS (
+ SELECT t.id FROM swarm_tasks t LEFT JOIN swarm_jobs j USING(child)
+ WHERE t.id=? AND coalesce(j.status,'queued')!='completed'
+ AND (coalesce(j.status,'queued')!='running' OR NOT EXISTS (
+ SELECT 1 FROM board_posts p WHERE p.branch=t.child AND p.tool='report' AND p.source>0 AND p.sequence>t.report_floor))
  UNION SELECT t.id FROM swarm_tasks t JOIN stopped ON t.predecessor=stopped.id
  ) UPDATE swarm_tasks SET abandoned=1,pending=NULL WHERE id IN stopped`, id)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 // Only an unclosed generation needs a private journal opened. The child's

@@ -31,11 +31,13 @@ type CheckResult struct {
 }
 
 type Message struct {
-	Evidence     *Evidence      `json:"evidence,omitempty"`
-	Presentation string         `json:"presentation,omitempty"`
-	Source       *source.Public `json:"source,omitempty"`
-	native       *nativeIdentity
-	Images       []media.Image `json:"images,omitempty"`
+	// ResultSequence is assigned only from a verified local journal, never from model JSON.
+	ResultSequence int64          `json:"-"`
+	Evidence       *Evidence      `json:"evidence,omitempty"`
+	Presentation   string         `json:"presentation,omitempty"`
+	Source         *source.Public `json:"source,omitempty"`
+	native         *nativeIdentity
+	Images         []media.Image `json:"images,omitempty"`
 	// ReasoningState is opaque continuation data owned by the source provider and model.
 	ReasoningState  []byte `json:"reasoning_state,omitempty"`
 	Reasoning       string `json:"reasoning,omitempty"`

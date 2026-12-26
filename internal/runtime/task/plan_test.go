@@ -101,7 +101,7 @@ func TestStoppedDependencyDoesNotReturnAsQueued(t *testing.T) {
 	if err = db.Plan(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.CancelTask(ctx, batch[0].ID); err != nil {
+	if cancelled, err := db.CancelTask(ctx, batch[0].ID); err != nil || !cancelled {
 		t.Fatal(err)
 	}
 	rest, err := db.SuspendedTasks(ctx)
@@ -137,6 +137,9 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 	var ref record.MessageReference
 	if err = child.Commit(ctx, id, []record.Entry{{Message: &model.Message{Role: "assistant", Content: "Complete"}, MessageReceipt: &ref, Board: &post}}); err != nil {
 		t.Fatal(err)
+	}
+	if stopped, err := db.CancelTask(ctx, tasks[0].ID); err != nil || stopped {
+		t.Fatal("late stop discarded a committed report or its waiting consumer", err)
 	}
 	// Simulate process loss between durable final output and parent settlement.
 	child.Close()

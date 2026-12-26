@@ -71,7 +71,7 @@ func NewSwarmHUD(rows []work.Assignment) SwarmHUD {
 }
 
 func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
-	if update.Replace && (len(h.rows) == 0 || len(update.Rows) < len(h.rows) || update.Rows[0].ID != h.rows[0].ID) {
+	if update.Replace && (len(h.rows) > len(update.Rows) || !slices.EqualFunc(h.rows, update.Rows[:len(h.rows)], func(old, row work.Assignment) bool { return old.ID == row.ID })) {
 		focused := h.board.focused
 		*h = NewSwarmHUD(update.Rows)
 		h.board.focused = focused
@@ -96,10 +96,10 @@ func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
 			continue
 		}
 		old := h.rows[i]
-		if old.ID != row.ID || old.Revision >= row.Revision {
+		if old.ID != row.ID || !update.Replace && old.Revision >= row.Revision || update.Replace && old == row {
 			continue
 		}
-		if row.Title == "" {
+		if !update.Replace && row.Title == "" {
 			row.Title = old.Title
 		}
 		if row.Title != old.Title {

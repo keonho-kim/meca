@@ -31,7 +31,7 @@ func TestPassiveStatusReplacesTransientViewWithoutGrowingPrivateHistory(t *testi
 			t.Fatal("passive status entered permanent peer history", batch, err)
 		}
 	}
-	text := b.ContextObservations(nil)
+	text := b.ContextObservations(nil).Text
 	if !strings.Contains(text, "file-39.txt") || strings.Contains(text, "file-0.txt") {
 		t.Fatal("transient command state accumulated old commands", text)
 	}
@@ -45,7 +45,7 @@ func TestPassiveStatusReplacesTransientViewWithoutGrowingPrivateHistory(t *testi
 		t.Fatal(err)
 	}
 	batch, err := b.Inbox(r.ctx)
-	if err != nil || len(batch.Messages) != 1 || !strings.Contains(batch.Messages[0].Content, "check failed") || strings.Contains(b.ContextObservations(nil), "file-39.txt") {
+	if err != nil || len(batch.Messages) != 1 || !strings.Contains(batch.Messages[0].Content, "check failed") || strings.Contains(b.ContextObservations(nil).Text, "file-39.txt") {
 		t.Fatal("failure was hidden by a stale successful status", batch, err)
 	}
 }

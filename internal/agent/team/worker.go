@@ -23,6 +23,7 @@ func (r *Room) reserve(member identity.Member, ticket *invitationReservation) *p
 		live.invitationID = ticket.id
 		live.inviteStarted = ticket.started
 	}
+	delete(r.completedPeers, member.ID)
 	r.active[member.ID] = live
 	r.invalidateWorkLocked()
 	r.mu.Unlock()

@@ -16,34 +16,44 @@ type encodedMessage struct {
 
 func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, int, error) {
 	previous := e.history
-	unchanged := 0
-	for unchanged < min(len(previous), len(messages)) && !messages[unchanged].transient && previous[unchanged].matches(messages[unchanged]) {
-		unchanged++
+	var prefix [][]byte
+	if len(messages) > 0 && len(messages[0].prefix) > 0 {
+		prefix, messages = messages[0].prefix, messages[1:]
 	}
-	if unchanged == len(messages) && unchanged == len(previous) && e.retained+e.tools.bytes <= e.limit() {
-		// The normal fully cached request needs no cache reconciliation.
-		bytes, count := 0, 0
-		comma := []byte(",")
-		for _, entry := range previous {
-			if len(entry.json) == 0 {
-				continue
-			}
-			if count > 0 {
-				parts = append(parts, comma)
-				bytes++
-			}
-			parts = append(parts, entry.json)
-			bytes += len(entry.json)
-			count++
-		}
-		return parts, bytes, nil
-	}
-	e.history, e.retained = e.history[:0], 0
 	bytes, count := 0, 0
 	comma := []byte(",")
-	for i, message := range messages {
+	add := func(data []byte) {
+		if len(data) == 0 {
+			return
+		}
+		if count > 0 {
+			parts = append(parts, comma)
+			bytes++
+		}
+		parts = append(parts, data)
+		bytes += len(data)
+		count++
+	}
+	e.history, e.retained = e.history[:0], 0
+	for i, data := range prefix {
+		add(data)
+		// A prepared request may outlive the encoder budget that produced it.
+		if i >= len(previous) || i != len(e.history) {
+			continue
+		}
+		entry := previous[i]
+		if len(data) != len(entry.json) || len(data) > 0 && &data[0] != &entry.json[0] || e.retained+entry.retainedBytes()+e.tools.bytes > e.limit() {
+			continue
+		}
+		e.history = e.history[:i+1]
+		e.retained += entry.retainedBytes()
+	}
+	unchanged := true
+	for j, message := range messages {
+		i := len(prefix) + j
 		var entry encodedMessage
-		if i < unchanged {
+		unchanged = unchanged && i < len(previous) && !message.transient && previous[i].matches(message)
+		if unchanged {
 			entry = previous[i]
 		} else {
 			content, err := e.encodeMessage(message)
@@ -59,15 +69,7 @@ func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, i
 				}
 			}
 		}
-		if len(entry.json) > 0 {
-			if count > 0 {
-				parts = append(parts, comma)
-				bytes++
-			}
-			parts = append(parts, entry.json)
-			bytes += len(entry.json)
-			count++
-		}
+		add(entry.json)
 		// Once the prefix fills, overflow belongs only to the replayable Body.
 		if !message.transient && i == len(e.history) && e.retained+entry.retainedBytes()+e.tools.bytes <= e.limit() {
 			e.history = append(e.history, entry)

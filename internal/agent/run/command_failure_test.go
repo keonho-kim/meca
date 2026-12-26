@@ -102,3 +102,26 @@ func TestBackgroundCommandControl(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestCommandOutcomeKeepsDistinctInput(t *testing.T) {
+	r, _, _, _, _ := realBatchRunner(t, nil)
+	g := &generator{replies: []string{
+		codeCall(`const {value}=await tools.command({action:"run",command:"sh",stdin:"echo failed-case; exit 1"});return value.stdout`),
+		codeCall(`const {value}=await tools.command({action:"run",command:"sh",stdin:"echo passing-case"});return value.stdout`),
+		"Done",
+	}}
+	r.Generator = g
+	result, err := r.Run(t.Context(), "Try both inputs.", emit)
+	if err != nil || result.HadToolFailure || len(g.requests) != 3 {
+		t.Fatal(err, result.Status)
+	}
+	var text strings.Builder
+	for _, m := range g.requests[2].Messages {
+		if m.Role == "tool" {
+			text.WriteString(m.Content)
+		}
+	}
+	if !strings.Contains(text.String(), "failed-case") || !strings.Contains(text.String(), "passing-case") {
+		t.Fatal(text.String())
+	}
+}

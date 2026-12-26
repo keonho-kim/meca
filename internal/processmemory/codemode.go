@@ -7,9 +7,8 @@ package processmemory
 import (
 	"context"
 	"os"
+	"slices"
 	"sync"
-
-	"golang.org/x/sync/semaphore"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -83,15 +82,14 @@ func CodeCapacityChange() <-chan struct{} {
 	return b.changed
 }
 
-var childLine = semaphore.NewWeighted(1)
+// Waiting ordinary children chain behind one another. Only the head watches
+// the byte ledger. Controls can enter directly to release blocking processes.
+type codeWait struct {
+	actor *admission.Actor
+	done  chan struct{}
+}
 
 func AcquireCode(ctx context.Context, heap int64) (func(), error) {
-	if admission.ReserveControl(ctx) {
-		if err := childLine.Acquire(ctx, 1); err != nil {
-			return nil, err
-		}
-		defer childLine.Release(1)
-	}
 	return processBudget().acquireCode(ctx, heap)
 }
 
@@ -104,6 +102,7 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 	if heap < 1 || heap > limit {
 		return nil, fault.New(diag.ResourceExhausted, diag.ProcessMemoryLimit)
 	}
+	var pending *codeWait
 	notified := false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -114,7 +113,8 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 			b.mu.Unlock()
 			return nil, b.err
 		}
-		if charge, ok := b.codeCharge(heap, ordinary); ok {
+		charge, ok := b.codeCharge(heap, ordinary)
+		if ok && (!ordinary || len(b.children) == 0 || pending == b.children[0]) {
 			actor := admission.Current(ctx)
 			if actor != nil {
 				if b.activeCode == nil {
@@ -146,13 +146,32 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 			b.mu.Unlock()
 			return nil, fault.New(diag.ResourceExhausted, diag.ProcessMemoryLimit)
 		}
-		if b.changed == nil {
-			b.changed = make(chan struct{})
+		if ordinary && pending == nil {
+			pending = &codeWait{actor: admission.Current(ctx), done: make(chan struct{})}
+			b.children = append(b.children, pending)
+			defer func() {
+				b.mu.Lock()
+				i := slices.Index(b.children, pending)
+				b.children = slices.Delete(b.children, i, i+1)
+				close(pending.done)
+				b.mu.Unlock()
+			}()
 		}
-		wake := b.changed
-		var waits []*admission.Wait
-		for actor := range b.activeCode {
-			waits = append(waits, admission.CapacityWait(ctx, actor))
+		var wake <-chan struct{}
+		var small [CodeBytes / IsolateBytes]*admission.Wait
+		waits := small[:0]
+		if ordinary && b.children[0] != pending {
+			prev := b.children[slices.Index(b.children, pending)-1]
+			wake = prev.done
+			waits = append(waits, admission.CapacityWait(ctx, prev.actor))
+		} else {
+			if b.changed == nil {
+				b.changed = make(chan struct{})
+			}
+			wake = b.changed
+			for actor := range b.activeCode {
+				waits = append(waits, admission.CapacityWait(ctx, actor))
+			}
 		}
 		b.mu.Unlock()
 		if !notified {

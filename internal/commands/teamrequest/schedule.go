@@ -18,6 +18,14 @@ import (
 	"github.com/keonho-kim/meca/internal/processmemory"
 )
 
+// Only an explicit stop discards work. A parent failure can tear down the
+// scheduler while the original request context is still valid.
+var discarded = fault.New(diag.Canceled, diag.SwarmStopped)
+
+func interruptedState(ctx context.Context) string {
+	return work.InterruptedState(context.Cause(ctx) == discarded)
+}
+
 type completion struct {
 	index  int
 	result report
@@ -26,22 +34,24 @@ type completion struct {
 func (j *job) active() bool { return j.status == "running" || j.status == "queued" }
 
 func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []handoff) {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancelCause(ctx)
 	c.jobs[i].cancel = cancel
 	c.jobs[i].status = "running"
-	c.phase(i, "running", "", "")
+	c.jobs[i].queued = nil
+	row := c.jobs[i].row
+	c.phase(row, "running", "", "")
 	if diagnostics.Enabled(ctx, diag.SwarmPhase) {
-		diagnostics.Log(ctx, diag.SwarmPhase, "assignment", i+1, "phase", "launched", "operation", t.Mode, "resumed", t.Session != "")
+		diagnostics.Log(ctx, diag.SwarmPhase, "assignment", i, "phase", "launched", "operation", t.Mode, "resumed", t.Session != "")
 	}
 	options := c.base
 	c.children.Go(func() {
-		result := report{Task: i + 1, Mode: t.Mode, Status: "failed", Session: t.Session}
+		result := report{Task: i, Mode: t.Mode, Status: "failed", Session: t.Session}
 		err := fault.Guard(func() error {
-			return c.executeChild(ctx, options, i, t, inputs, &result)
+			return c.executeChild(ctx, options, row, t, inputs, &result)
 		})
 		if ctx.Err() != nil {
 			if result.Status != "suspended" && result.Status != "completed" && result.settlement == nil {
-				result.Status = work.InterruptedState(c.requestCtx == nil || c.requestCtx.Err() == nil)
+				result.Status = interruptedState(ctx)
 			}
 		} else if err != nil {
 			result.Status = "failed"
@@ -63,7 +73,7 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 		}
 		if result.Status == "cancelled" && result.Report == "" {
 			c.service.mu.Lock()
-			result.Report = c.service.assignments[i].Progress
+			result.Report = c.service.assignments[row].Progress
 			c.service.mu.Unlock()
 		}
 		result.seenPaths = nil
@@ -72,49 +82,49 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 }
 
 func (c *coordinator) finish(i int, r report) report {
-	j := &c.jobs[i]
+	j := c.jobs[i]
 	if j.cancel != nil {
-		j.cancel()
+		j.cancel(nil)
 		j.cancel = nil
 	}
-	at := slices.Index(c.activeSlots, i)
-	c.activeSlots = slices.Delete(c.activeSlots, at, at+1)
+	at := slices.Index(c.activeIDs, i)
+	c.activeIDs = slices.Delete(c.activeIDs, at, at+1)
 	if c.base.Board.Shared() {
-		r.Received = c.base.Board.Group.Finish(i + 1)
+		r.Received = c.base.Board.Group.Finish(i)
 	}
 	if r.settlement != nil {
 		c.settlement = r.settlement
-	} else if (r.Status == "failed" || r.Status == "blocked") && j.id > 0 && c.reader != nil {
-		r.Saved = j.id
-		c.saved = append(c.saved, work.Task{ID: j.id, State: "reported"})
+	} else if (r.Status == "failed" || r.Status == "blocked") && c.reader != nil {
+		r.Resumable = true
+		j.resumable = true
+		c.retries++
 	}
 	j.status = r.Status
-	j.task = assignment{shared: j.task.shared}
+	j.queued = nil
 	if r.Session != "" {
-		j.session = r.Session
+		j.started = true
 	}
 	if r.Status == "blocked" {
-		r.Report = fmt.Sprintf("↳ #%d", j.predecessor+1)
+		r.Report = fmt.Sprintf("↳ #%d", j.predecessor)
 	}
-	j.report = handoff{paths: r.Paths, ref: r.ref, size: len(r.Report)}
+	j.paths, j.ref, j.size = r.Paths, r.ref, len(r.Report)
 	if c.reader != nil && r.ref.BoardPost > 0 && len(r.Report) > 32<<10 {
 		// Large committed evidence has one source for the parent and dependants.
 		// A grant is installed only when a dependent session actually starts.
 		ref := fmt.Sprintf("%s%d", board.RefPrefix, r.ref.BoardPost)
-		j.report.sharedRef = ref
-		j.report.ref.Sequence = 0
+		j.sharedRef = ref
+		j.ref.Sequence = 0
 		r.Report = board.Title(r.Report) + fmt.Sprintf("\nFull report: const {status, value} = await tools.history({action:'read',ref:'%s'})", ref)
-		j.report.size = len(r.Report)
+		j.size = len(r.Report)
 	}
-	if j.report.ref.Sequence == 0 || c.service.StreamReport == nil {
-		j.report.text = r.Report
+	if j.ref.Sequence == 0 || c.service.StreamReport == nil {
+		j.text = r.Report
 	}
-	j.report.task, j.report.status, j.report.objective = i+1, j.status, j.objective
 
 	if diagnostics.Enabled(c.requestCtx, diag.SwarmPhase) {
-		diagnostics.Log(c.requestCtx, diag.SwarmPhase, "assignment", i+1, "phase", "finished", "session_id", r.Session, "status", r.Status, "count", len(r.Received))
+		diagnostics.Log(c.requestCtx, diag.SwarmPhase, "assignment", i, "phase", "finished", "session_id", r.Session, "status", r.Status, "count", len(r.Received))
 	}
-	c.publishResult(i, r)
+	c.publishResult(j.row, r)
 	return r
 }
 
@@ -140,12 +150,9 @@ func (c *coordinator) publishResult(i int, r report) {
 func (c *coordinator) delivered(source, target int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if target < 1 || target > len(c.jobs) {
-		return
-	}
-	j := &c.jobs[target-1]
-	if j.status == "queued" && j.task.AfterReport > 0 && j.predecessor == source-1 {
-		j.predecessor = -1
+	j := c.jobs[target]
+	if j != nil && j.status == "queued" && j.queued.AfterReport > 0 && j.predecessor == source {
+		j.predecessor = 0
 		c.schedule(c.requestCtx)
 		signal(c.admitted)
 	}
@@ -154,11 +161,11 @@ func (c *coordinator) delivered(source, target int) {
 // Queued assignments already own a slot. A blocked prerequisite resolves
 // before its dependents, even when a retry reuses an earlier position.
 func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bool) {
-	before := len(c.activeSlots)
+	before := len(c.activeIDs)
 	running := 0
 	// Finishing a blocked task removes its slot while we iterate.
 	var current [config.MaxSwarmConcurrency]int
-	active := append(current[:0], c.activeSlots...)
+	active := append(current[:0], c.activeIDs...)
 	for _, i := range active {
 		if c.jobs[i].status == "running" {
 			running++
@@ -166,22 +173,22 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 	}
 	checked, high := false, false
 	for _, i := range active {
-		j := &c.jobs[i]
+		j := c.jobs[i]
 		if j.status != "queued" {
 			continue
 		}
-		t := j.task
-		if j.predecessor >= 0 {
-			parent := &c.jobs[j.predecessor]
+		t := *j.queued
+		if j.predecessor > 0 {
+			parent := c.jobs[j.predecessor]
 			if parent.active() {
 				continue
 			}
 			if parent.status == "cancelled" {
-				reports = append(reports, c.finish(i, report{Task: i + 1, Mode: t.Mode, Status: "cancelled"}))
+				reports = append(reports, c.finish(i, report{Task: i, Mode: t.Mode, Status: "cancelled"}))
 				continue
 			}
 			if parent.status != "completed" {
-				reports = append(reports, c.finish(i, report{Task: i + 1, Mode: t.Mode, Status: "blocked"}))
+				reports = append(reports, c.finish(i, report{Task: i, Mode: t.Mode, Status: "blocked"}))
 				continue
 			}
 		}
@@ -189,7 +196,7 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			continue
 		}
 		if running > 0 && c.directoryBusy(t.Directory) {
-			c.phase(i, "dependency", "", "")
+			c.phase(j.row, "dependency", "", "")
 			continue
 		}
 		if running > 0 && !checked {
@@ -201,14 +208,14 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			checked, high = true, (err == nil && value) || processmemory.CodePressure()
 		}
 		if high {
-			c.phase(i, "memory", "", "")
+			c.phase(j.row, "memory", "", "")
 			continue
 		}
 		var inputs []handoff
-		if j.predecessor >= 0 {
-			inputs = append(inputs, c.jobs[j.predecessor].report)
+		if j.predecessor > 0 {
+			inputs = append(inputs, c.jobs[j.predecessor].handoff)
 		}
-		if t.input != nil && t.input.task != j.predecessor+1 {
+		if t.input != nil && t.input.task != j.predecessor {
 			inputs = append(inputs, *t.input)
 		}
 		for _, prior := range inputs {
@@ -219,8 +226,8 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 		c.launch(ctx, i, t, inputs)
 		running++
 	}
-	// Reused slots can precede their prerequisite on the board.
-	if running == 0 && len(c.activeSlots) > 0 && len(c.activeSlots) < before {
+	// Retries can precede their prerequisite in admission order.
+	if running == 0 && len(c.activeIDs) > 0 && len(c.activeIDs) < before {
 		return c.admit(ctx, reports)
 	}
 	return reports, high
@@ -232,17 +239,17 @@ func (c *coordinator) Close() {
 		<-c.stopped
 	}
 
-	for _, i := range slices.Clone(c.activeSlots) {
-		j := &c.jobs[i]
+	for _, i := range slices.Clone(c.activeIDs) {
+		j := c.jobs[i]
 		if j.cancel != nil {
-			j.cancel()
+			j.cancel(nil)
 		} else if j.status == "queued" {
-			c.finish(i, report{Task: i + 1, Mode: j.mode, Status: work.InterruptedState(j.stopping)})
+			c.finish(i, report{Task: i, Mode: j.mode, Status: work.InterruptedState(j.stopping)})
 		}
 	}
 	// Each outstanding child owns a unique channel slot even on early return.
 	c.children.Wait()
-	for len(c.activeSlots) > 0 {
+	for len(c.activeIDs) > 0 {
 		done := <-c.done
 		c.finish(done.index, done.result)
 	}

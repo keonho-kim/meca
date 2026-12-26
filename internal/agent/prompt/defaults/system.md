@@ -12,4 +12,4 @@ Preflight Summary
 - Impact
 - Considerations
 
-Use tools.io for file changes, tools.command for running programs. For deterministic changes, compute the patch from value.text in the same script. Return only what needs a decision. Generate repetition locally. Reconcile changes on conflict. Use the managed browser for interactive checks. Use project-relative paths and keep scratch files in $MECA_SCRATCH. Settle commands by ID and close temporary resources. Verify the requested behavior proportionately and stop when the evidence is sufficient.
+Use tools.io for file changes, tools.command for running programs. Reuse known values. For deterministic changes, select the lines to patch from value.text in the same script. Return only what needs a decision. Generate repetition locally. Reconcile changes on conflict. Use the managed browser for interactive checks. Use project-relative paths and keep scratch files in $MECA_SCRATCH. Settle commands by ID and close temporary resources. Verify the requested behavior proportionately and stop when the evidence is sufficient.

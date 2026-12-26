@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/run"
 )
 
@@ -86,7 +87,7 @@ receive:
 		p.receivedView = view
 	} else {
 		// A bounded receive page cannot use a newer snapshot as if its intervening notes were seen.
-		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.history({action:\"list\",source:\"messages\"}); tools.team({action:\"members\"}) provides current contributions.", p.Cursor)}}
+		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: model.WorkView{Text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.history({action:\"list\",source:\"messages\"}); tools.team({action:\"members\"}) provides current contributions.", p.Cursor)}}}
 		batch.Reconsider = true
 	}
 	if live := r.active[p.ID]; live != nil {

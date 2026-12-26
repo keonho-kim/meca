@@ -174,3 +174,51 @@ func TestFinalPeerCleanupFailureIsReturnedAfterJoining(t *testing.T) {
 		t.Fatalf("cleanup failure hidden: %+v %v", result, err)
 	}
 }
+
+func TestInterruptedTeamResumesUnfinishedPeersWithMinimumPair(t *testing.T) {
+	store := &memoryRoom{}
+	var completed []string
+	for attempt := range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		var started, left atomic.Int32
+		var unfinished atomic.Bool
+		_, err := Run(ctx, Options{Store: store, InitialSize: 4, Restore: attempt > 0, CompletedPeers: completed,
+			Emit: func(e runrecord.Event) error {
+				if e.Kind == "team_notice" && e.Text == "left" && left.Add(1) == 3 {
+					cancel()
+				}
+				if e.Checkpoint != nil {
+					completed = e.Checkpoint.CompletedPeers
+				}
+				return nil
+			},
+			Execute: func(ctx context.Context, m identity.Member, _ string, p *Peer) (run.Result, error) {
+				count := started.Add(1)
+				if m.ID == identity.Name(3) {
+					unfinished.Store(true)
+				} else if attempt == 0 {
+					if _, err := p.Inbox(ctx); err != nil {
+						return run.Result{}, err
+					}
+					p.BeginDecision()
+					return run.Result{Text: "Done"}, nil
+				}
+				if attempt == 1 && count == 2 {
+					cancel()
+				}
+				<-ctx.Done()
+				return run.Result{}, ctx.Err()
+			},
+		}, "Work together")
+		cancel()
+		if !errors.Is(err, context.Canceled) || !unfinished.Load() {
+			t.Fatal(err, completed)
+		}
+		if attempt == 0 && len(completed) != 3 {
+			t.Fatal(completed)
+		}
+		if attempt == 1 && started.Load() != 2 {
+			t.Fatal("restored extra workers", started.Load())
+		}
+	}
+}

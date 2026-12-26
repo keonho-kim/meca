@@ -16,6 +16,7 @@ import (
 type Message struct {
 	cloudSource      *cloudSourceID
 	encoded          []byte
+	prefix           [][]byte
 	source           sourcePosition
 	sourceBytes      int
 	hasImages        bool

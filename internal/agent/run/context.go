@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/keonho-kim/meca/internal/agent/compact"
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -61,10 +60,17 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 		}
 	}
 	teamUpdates := s.runner.OnAnswer != nil
-	observations := ""
+	var observations modelapi.WorkView
 	if s.runner.ContextObservations != nil {
 		observations = s.runner.ContextObservations(s.context.messages)
 	}
+	// Volatile command states belong only to this decision. Mixing them
+	// into Team snapshots would pin obsolete process IDs after they finish.
+	continuations, err := s.observationContinuations(ctx)
+	if err != nil {
+		return modelapi.Request{}, err
+	}
+	var status string
 	if commands, ok := s.runner.Tools.(toolapi.CommandExecutor); ok && commands.HasCommands() {
 		var ids []string
 		for _, cmd := range commands.CommandActivity() {
@@ -73,33 +79,28 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 			}
 		}
 		if len(ids) > 0 {
-			teamUpdates = false
 			active := strings.Join(ids, ", ")
 			if s.commandReview != "" {
-				observations += "\n" + diag.Text(diag.CommandReview, active, toolapi.CommandManagementHint)
+				status = diag.Text(diag.CommandReview, active, toolapi.CommandManagementHint)
 			} else {
-				observations += "\nOutstanding commands: " + active + ". Settle by ID before answering."
+				status = "Outstanding commands: " + active + ". Settle by ID before answering."
 			}
 		}
 	}
-	continuations, err := s.observationContinuations(ctx)
-	if err != nil {
-		return modelapi.Request{}, err
-	}
-	if err := s.reserveContext(retained + int64(len(observations)+len(continuations))); err != nil {
+	if err := s.reserveContext(retained + int64(len(observations.Text)+len(continuations)+len(status))); err != nil {
 		return modelapi.Request{}, err
 	}
 	stable := false
 	if m := s.runner.Memory; m != nil {
-		stable = m.CachedInput > 0 && m.CacheRate < m.InputRate && m.ContextWindow > 0 && m.ProjectedInput < int64(compact.Threshold(m.ContextWindow))
+		stable = m.KeepPrefix(m.ProjectedInput, m.ContextWindow)
 	}
-	return contextbuild.Build(contextbuild.Input{PreservePrefix: stable, TeamUpdates: teamUpdates && stable,
+	return contextbuild.Build(contextbuild.Input{PreservePrefix: stable, TeamUpdates: teamUpdates,
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: s.runner.ProjectRoot,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,
 		Messages: s.context.messages, SkillReads: s.context.guidance.texts,
 		SkillCatalog: s.context.skillCatalog,
-		Observations: observations, ObservationContinuations: continuations,
+		Observations: observations, ObservationContinuations: continuations, CommandStatus: status,
 		Redact: s.runner.Redact, RedactionVersion: s.runner.RedactionVersion,
 		MaxBytes: s.limits.MaxContextBytes, Projection: &s.context.projection,
 		RepresentToolResult: s.representToolResult(ctx),

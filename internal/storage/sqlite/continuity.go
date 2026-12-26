@@ -89,7 +89,7 @@ func connectLegacyTasks(ctx context.Context, tx *sql.Tx, path, id string) error 
 
 // SavedAssignments loads titles and identifiers only. Full instructions remain in the ledger.
 func (s *Store) SavedAssignments(ctx context.Context) ([]work.Assignment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.attempt, t.members, coalesce(j.started,''), coalesce(substr(coalesce(t.pending,j.objective),1,256),''),`+taskState+`,
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.attempt, coalesce(t.handoff,0), t.members, coalesce(j.started,''), coalesce(substr(coalesce(t.pending,j.objective),1,256),''),`+taskState+`,
  coalesce((SELECT author FROM board_posts WHERE branch=t.child AND tool='report' ORDER BY sequence DESC LIMIT 1),
  (SELECT name FROM board_agents WHERE session=t.child),''),
  coalesce((SELECT sequence FROM board_posts WHERE branch=t.child AND tool='report' AND sequence>t.report_floor ORDER BY sequence DESC LIMIT 1),0)`+taskRows+` ORDER BY t.id`)
@@ -103,7 +103,7 @@ func (s *Store) SavedAssignments(ctx context.Context) ([]work.Assignment, error)
 		var id, n int
 		var report int64
 		var started string
-		if err = rows.Scan(&id, &a.Attempt, &n, &started, &a.Title, &a.Status, &a.Author, &report); err != nil {
+		if err = rows.Scan(&id, &a.Attempt, &a.SourceTask, &n, &started, &a.Title, &a.Status, &a.Author, &report); err != nil {
 			return nil, err
 		}
 		a.Slot, a.ID, a.Revision = uint32(len(out)+1), work.TaskKey(id), 1

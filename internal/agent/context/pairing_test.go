@@ -64,3 +64,29 @@ func TestProjectionDuplicateCallIDsRemainQuoted(t *testing.T) {
 		}
 	}
 }
+
+func TestLateResultKeepsTeamAndGuidesOutsideNativeGroup(t *testing.T) {
+	input := Input{System: "policy", Projection: &Projection{}, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, MaxBytes: 1 << 20,
+		TeamUpdates: true, Observations: modelapi.WorkView{Text: "peer"}, SkillReads: []string{"guide"},
+		Messages: []modelapi.Message{
+			{Role: "user", Content: "task"},
+			{Role: "assistant", ReasoningState: []byte("signed"), Calls: []toolapi.Call{{ID: "pending", Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
+		}}
+	if _, err := Build(input); err != nil {
+		t.Fatal(err)
+	}
+	input.Messages = append(input.Messages, modelapi.Message{Role: "tool", ToolCallID: "pending", ToolName: "codemode", Content: "done"})
+	for _, compact := range []bool{false, true, false} {
+		input.Messages[2].CompactScript = compact
+		req, err := Build(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(req.Messages) != 6 || req.Messages[2].Role != "assistant" || req.Messages[3].ToolCallID != "pending" || req.Messages[4].Content != "guide" || req.Messages[5].Content != "peer" {
+			t.Fatal("late result split from its call")
+		}
+		if (len(req.Messages[2].ReasoningState) == 0) != compact {
+			t.Fatal("reused state from a different script projection")
+		}
+	}
+}

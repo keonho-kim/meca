@@ -39,12 +39,13 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			}
 			before = n
 		}
+		q.Operations = codemode.HistoryOperations(q.Text, s.runner.Board != nil)
 		var page tool.HistoryPage
 		var err error
 		if c := s.runner.Board; c != nil {
 			page, err = c.Store.BoardPage(ctx, c.Actor, q, before)
 		} else {
-			page, err = reader.ListToolOutputs(ctx, s.runner.Session, before)
+			page, err = reader.ListToolOutputs(ctx, s.runner.Session, q, before)
 		}
 		if err != nil {
 			return nil, fault.Errorf(diag.HistoryUnavailable)
@@ -56,16 +57,7 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			item := &page.Items[i]
 			item.Title = s.runner.Redact(item.Title)
 			item.Target = excerpt(s.runner.Redact(item.Target), 256)
-			// Board labels predate the native operation names in private journals.
-			if s.runner.Board != nil {
-				switch item.Tool {
-				case "shell":
-					item.Tool = "execute_command"
-				case "read":
-					item.Tool = "read_file"
-				}
-			}
-			item.Tool = s.runner.Redact(codemode.PublicName(item.Tool))
+			item.Tool = s.runner.Redact(codemode.HistoryName(item.Tool, s.runner.Board != nil))
 		}
 		for {
 			data, err := json.Marshal(codemode.OK(struct {

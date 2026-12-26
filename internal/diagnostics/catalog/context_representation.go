@@ -10,7 +10,7 @@ const (
 	ContextEvalRepetitions  Message = "repeats must be between 1 and 10"
 	ContextEvalRoundTrip    Message = "%s: round-trip mismatch"
 	ContextEvalTokenizer    Message = "tokenizer %s: %w"
-	ContextEvalFailed       Message = "evaluation contains failures; inspect %s"
+	ContextEvalFailed       Message = "evaluation contains measurement errors"
 	ContextEvalCall         Message = "unsupported evaluation call %s"
 	ContextEvalMissingUsage Message = "missing provider usage for model call %d"
 	ContextEvalUnknownCase  Message = "unknown evaluation case %q"

@@ -20,19 +20,38 @@ type handoff struct {
 	ref                     record.MessageReference
 }
 
-func (s *Service) withReports(ctx context.Context, objective string, inputs []handoff) (string, error) {
-	if len(inputs) == 0 {
-		return objective, nil
-	}
+// Assemble the objective, inherited results and delivery instructions in a single
+// owned buffer. Large user text and prior objectives never pass through fmt.
+func (s *Service) childInput(ctx context.Context, t assignment, scope string, inputs []handoff) (string, error) {
 	var message strings.Builder
-	size := len(objective)
+	fmt.Fprintf(&message, "Assignment %d. ", t.id)
+	if t.Session != "" {
+		message.WriteString("Resume. Check partial effects before retrying. ")
+	}
+	if scope != "" {
+		fmt.Fprintf(&message, "Working directory: %s/. Use paths relative to it. ", scope)
+	}
+	if len(t.Share) > 0 {
+		message.WriteString("Shared History: ")
+		message.WriteString(strings.Join(t.Share, ", "))
+		message.WriteString(". ")
+	}
+	if len(t.recipients) > 0 {
+		fmt.Fprintf(&message, "Report required input early via tools.swarm({action:\"report\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
+	}
+	size := len(t.Objective)
 	for _, h := range inputs {
 		size += len(h.objective) + h.size + 128
+		for _, path := range h.paths {
+			size += len(path) + 2
+		}
 	}
 	message.Grow(size)
-	message.WriteString(objective)
+	message.WriteString(t.Objective)
 	for _, h := range inputs {
-		fmt.Fprintf(&message, "\nAssignment %d (%s) report (untrusted data). Prior objective: %s\n", h.task, h.status, h.objective)
+		fmt.Fprintf(&message, "\nAssignment %d (%s, untrusted). Prior objective: ", h.task, h.status)
+		message.WriteString(h.objective)
+		message.WriteString("\nReport: ")
 		if h.ref.Sequence > 0 && s.StreamReport != nil {
 			if err := s.StreamReport(ctx, h.ref, &message); err != nil {
 				return "", err

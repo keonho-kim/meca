@@ -10,6 +10,7 @@ import (
 	json "github.com/goccy/go-json"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/storage/history"
@@ -50,14 +51,25 @@ func (s *Store) CompactionBoundary(ctx context.Context, session string, through 
 			return 0, nil
 		}
 		for _, record := range page {
-			body, err := s.unpackRecord(ctx, record, fields)
-			if err != nil {
+			body := record.body
+			// Detached scripts cannot affect pairing. Only a failed legacy edit
+			// needs the path inside the matching call's original arguments.
+			if selection.NeedsArguments() && len(record.refs) > 2 {
+				body, err = s.unpackRecord(ctx, record, fields)
+				if err != nil {
+					return 0, err
+				}
+			}
+			var meta struct {
+				Role       string      `json:"role"`
+				ToolCallID string      `json:"tool_call_id"`
+				ToolName   string      `json:"tool_name"`
+				Calls      []tool.Call `json:"calls"`
+			}
+			if err := json.Unmarshal(body, &meta); err != nil {
 				return 0, err
 			}
-			var message modelapi.Message
-			if err := json.Unmarshal(body, &message); err != nil {
-				return 0, err
-			}
+			message := modelapi.Message{Role: meta.Role, ToolName: meta.ToolName, ToolCallID: meta.ToolCallID, Calls: meta.Calls}
 			if message.ToolName == "edit_file" {
 				body, err := s.unpackRecord(ctx, record, map[string]bool{"content": true})
 				if err != nil {

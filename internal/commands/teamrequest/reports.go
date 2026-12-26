@@ -27,14 +27,14 @@ func (c *coordinator) control(call tool.Call) (tool.Execution, error) {
 		if err := json.Unmarshal(call.Arguments, &args); err != nil {
 			return nil, err
 		}
-		if args.Task < 1 || args.Task > len(c.jobs) {
+		if c.jobs[args.Task] == nil {
 			return nil, fault.New(diag.InvalidArgument, diag.SwarmPending)
 		}
 		// A child may finish while the parent is generating this stop call.
-		if !c.jobs[args.Task-1].active() && !slices.ContainsFunc(c.completed, func(r report) bool { return r.Task == args.Task }) {
+		if !c.jobs[args.Task].active() && !slices.ContainsFunc(c.completed, func(r report) bool { return r.Task == args.Task }) {
 			return nil, fault.New(diag.InvalidArgument, diag.SwarmPending)
 		}
-		op.target = args.Task - 1
+		op.target = args.Task
 	}
 	return op, nil
 }
@@ -72,25 +72,30 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 			return tool.Result{Started: true}, err
 		}
 		if stop >= 0 {
-			j := &c.jobs[stop]
-			if j.active() && c.reader != nil && j.id > 0 && !j.stopping {
-				if err := c.reader.CancelTask(ctx, j.id); err != nil {
-					c.mu.Unlock()
-					return tool.Result{}, err
+			j := c.jobs[stop]
+			if j.active() && !j.stopping {
+				discard := true
+				if c.reader != nil {
+					var err error
+					discard, err = c.reader.CancelTask(ctx, stop)
+					if err != nil {
+						c.mu.Unlock()
+						return tool.Result{}, err
+					}
 				}
-				j.stopping = true
+				j.stopping = discard
 			}
-			if j.status == "queued" {
-				c.completed = append(c.completed, c.finish(stop, report{Task: stop + 1, Mode: j.mode, Status: "cancelled"}))
+			if j.stopping && j.status == "queued" {
+				c.completed = append(c.completed, c.finish(stop, report{Task: stop, Mode: j.mode, Status: "cancelled"}))
 				c.schedule(ctx)
-			} else if j.cancel != nil {
-				j.cancel()
+			} else if j.stopping && j.cancel != nil {
+				j.cancel(discarded)
 			}
 			if !j.active() {
 				stop = -1
 			}
 		}
-		if len(c.activeSlots) == 0 || next && stop < 0 && len(c.completed) != 0 {
+		if len(c.activeIDs) == 0 || next && stop < 0 && len(c.completed) != 0 {
 			reports := c.takeReports()
 			c.mu.Unlock()
 			return encodeReports(reports)
@@ -125,13 +130,13 @@ func (c *coordinator) takeReports() []report {
 	c.completed = nil
 	// A wake-up can carry a message without a completed child. Include the
 	// remaining task numbers so the parent can act without another status call.
-	if len(c.activeSlots) == 0 {
+	if len(c.activeIDs) == 0 {
 		return results
 	}
-	for _, i := range c.activeSlots {
-		j := &c.jobs[i]
+	for _, i := range c.activeIDs {
+		j := c.jobs[i]
 		if j.active() {
-			results = append(results, report{Task: i + 1, Mode: j.mode, Status: j.status})
+			results = append(results, report{Task: i, Mode: j.mode, Status: j.status})
 		}
 	}
 	return results

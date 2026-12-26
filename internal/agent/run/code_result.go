@@ -6,8 +6,8 @@ package run
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"fmt"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
@@ -54,8 +54,10 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 				state.evidence.Reads = append(state.evidence.Reads, s.runner.Redact(outcome.ReadPath))
 			}
 			if proc := outcome.Process; proc != nil && proc.Status == "exited" && proc.Command != "" {
-				key := sha256.Sum256([]byte(proc.Command))
-				state.evidence.Checks = append(state.evidence.Checks, model.CheckResult{Key: fmt.Sprintf("%x", key[:16]), Exit: proc.ExitCode})
+				// Include the exact accepted arguments (including stdin). A poll
+				// identifies one run and cannot supersede another command.
+				key := commandKey(s.runner.ProjectRoot, v.call)
+				state.evidence.Checks = append(state.evidence.Checks, model.CheckResult{Key: key, Exit: proc.ExitCode})
 			}
 			if (v.call.Name == "delegate" || v.call.Name == "resume_task") && s.runner.Delegation != nil {
 				state.delegated = true
@@ -161,4 +163,15 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		return state.fallback.collect(o)
 	}
 	return nil
+}
+
+func commandKey(root string, call toolapi.Call) string {
+	h := sha256.New()
+	h.Write([]byte(root))
+	h.Write([]byte{0})
+	h.Write([]byte(call.Name))
+	h.Write([]byte{0})
+	h.Write(call.Arguments)
+	var digest [sha256.Size]byte
+	return hex.EncodeToString(h.Sum(digest[:0])[:16])
 }

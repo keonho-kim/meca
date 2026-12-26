@@ -68,7 +68,7 @@ func (c *coordinator) runScheduler(ctx context.Context) {
 		if ctx.Err() == nil && (finished || c.pressureWait && retry == nil) {
 			c.schedule(ctx)
 		}
-		if len(c.activeSlots) > 0 && watch == nil {
+		if len(c.activeIDs) > 0 && watch == nil {
 			watch = time.After(5 * time.Second)
 		}
 		if !c.pressureWait {

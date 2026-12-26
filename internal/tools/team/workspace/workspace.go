@@ -88,7 +88,7 @@ func (l *Lease) Release() {
 		if !l.command {
 			w.files--
 		}
-		w.notify(keys, !l.command)
+		w.notify(keys, !l.command && w.files == fileSlots-1)
 	})
 }
 

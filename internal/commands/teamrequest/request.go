@@ -54,15 +54,20 @@ func executeMode(ctx context.Context, s *Service, mode work.Mode, options agentr
 		return session.Execute(ctx, agentrequest.New(options), emit)
 	case work.Team:
 		if s != nil {
-			if !options.Delegated && options.Store != nil {
+			var completed []string
+			if options.Store != nil && (!options.Delegated || options.RestoreTeam) {
 				last, err := options.Store.LatestRun(ctx, options.Session.ID)
 				if err != nil {
 					return run.Result{}, err
 				}
 				ctx = runrecord.BeginTask(ctx, mode, last)
-				options.RestoreTeam = runrecord.CurrentTask(ctx).Number > 1
+				current := runrecord.CurrentTask(ctx)
+				options.RestoreTeam = options.RestoreTeam || current.Number > 1
+				if last != nil && last.Status == runrecord.Interrupted && last.Task != nil && last.Task.ID == current.ID && last.Task.Number+1 == current.Number {
+					completed = last.CompletedPeers
+				}
 			}
-			r, err := s.run(ctx, options, emit, track)
+			r, err := s.run(ctx, options, completed, emit, track)
 			return run.Result{Status: r.Status, Text: r.Text, End: r.End, MessageRef: r.MessageRef}, err
 		}
 	case work.Swarm:
@@ -91,7 +96,7 @@ type request struct {
 	instructionsErr     error
 }
 
-func (s *Service) run(ctx context.Context, options agentrequest.Options, emit func(runrecord.Event) error, track func(string, commandSource)) (team.Result, error) {
+func (s *Service) run(ctx context.Context, options agentrequest.Options, completed []string, emit func(runrecord.Event) error, track func(string, commandSource)) (team.Result, error) {
 	if s.Open == nil || s.NewTools == nil || s.LoadPrompts == nil || s.Repository == nil || s.Record == nil || emit == nil {
 		return team.Result{}, faults.Errorf(diagcatalog.TeamrequestTeamIOFactoriesAndCallbacksAre)
 	}
@@ -135,7 +140,7 @@ func (s *Service) run(ctx context.Context, options agentrequest.Options, emit fu
 	if options.Board != nil {
 		task = options.Board.Task
 	}
-	return team.Run(ctx, team.Options{InitialSize: options.TeamSize, Restore: options.RestoreTeam, Task: task, Meter: options.Meter,
+	return team.Run(ctx, team.Options{InitialSize: options.TeamSize, Restore: options.RestoreTeam, CompletedPeers: completed, Task: task, Meter: options.Meter,
 		Images: options.Images, Store: s.Repository, Execute: current.execute, Emit: emit, Record: s.Record,
 		PollSteering: options.PollSteering, SteeringReady: options.SteeringReady, Redact: options.Vault.Redact,
 		ProjectRoot: options.Session.ProjectRoot, MemoryPressure: processmemory.Pressure,

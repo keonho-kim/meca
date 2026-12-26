@@ -24,12 +24,14 @@ func (s *Store) readRecordPage(ctx context.Context, classifyBrowser bool, query 
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
+	// Scan copies byte slices into caller ownership. Reuse the destinations,
+	// never the returned bytes.
+	var r storedRecord
+	values := []any{&r.sequence, &r.kind, &r.body, &r.refs, &r.size, &r.transientObservation, &r.resultSequence}
+	if !classifyBrowser {
+		values = values[:5]
+	}
 	for rows.Next() {
-		var r storedRecord
-		values := []any{&r.sequence, &r.kind, &r.body, &r.refs, &r.size}
-		if classifyBrowser {
-			values = append(values, &r.transientObservation)
-		}
 		if err := rows.Scan(values...); err != nil {
 			return nil, err
 		}

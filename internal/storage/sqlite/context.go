@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"math"
+	"slices"
 
 	json "github.com/goccy/go-json"
 
@@ -40,20 +41,29 @@ func (s *Store) ContextMessages(ctx context.Context, session string, after int64
 			return messages, nil
 		}
 		needed := total
-		selectedFields := make([]map[string]bool, len(page))
-		for i, record := range page {
-			if !images {
+		var selectedFields [decisionPageSize]map[string]bool
+		var sizes []int
+		if !images {
+			selected := false
+			for i, record := range page {
 				selectedFields[i], err = textContextFields(record.body)
+				if err != nil {
+					return nil, err
+				}
+				selected = selected || selectedFields[i] != nil
+			}
+			if selected {
+				sizes, err = s.contextReadSizes(ctx, page, selectedFields[:len(page)])
 				if err != nil {
 					return nil, err
 				}
 			}
 		}
-		sizes, sizeErr := s.contextReadSizes(ctx, page, selectedFields)
-		if sizeErr != nil {
-			return nil, sizeErr
-		}
-		for _, size := range sizes {
+		for i, record := range page {
+			size := record.size
+			if sizes != nil {
+				size = sizes[i]
+			}
 			if size > maxBytes-needed {
 				return nil, overBudget()
 			}
@@ -72,17 +82,23 @@ func (s *Store) ContextMessages(ctx context.Context, session string, after int64
 				return nil, err
 			}
 		}
+		messages = slices.Grow(messages, len(page))
 		for i, record := range page {
 			fields := selectedFields[i]
-			if fields == nil && total+record.size > maxBytes {
+			if fields == nil && record.size > maxBytes-total {
 				return nil, overBudget()
 			}
-
+			// Reuse verified immutable text only within this admitted page.
+			// Every logical occurrence still counts toward the context limit.
+			if shared == nil && fields == nil && len(record.refs) > 2 {
+				shared = make(map[string]string)
+			}
 			message, bodyBytes, err := s.contextRecord(ctx, record, fields, shared)
 			if err != nil {
 				return nil, err
 			}
 			message.TransientObservation = record.transientObservation
+			message.ResultSequence = record.resultSequence
 			size := record.size
 			if fields != nil {
 				message.Content += modelapi.ImageOmissionNotice

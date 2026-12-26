@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	projection "github.com/keonho-kim/meca/internal/agent/context"
 	model "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -30,19 +31,19 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 		t.Fatal(err)
 	}
 	b.BeginDecision()
-	text := b.ContextObservations(batch.Messages)
+	text := b.ContextObservations(batch.Messages).Text
 	if strings.Contains(text, "Locked accounts return 423") || strings.Contains(text, "Preserve existing client behavior") || !strings.Contains(text, "current work #") {
 		t.Fatal("duplicate bodies in repeated context", text)
 	}
-	if repeated := b.ContextObservations(batch.Messages); repeated != text {
+	if repeated := b.ContextObservations(batch.Messages).Text; repeated != text {
 		t.Fatal("unchanged projection changed")
 	}
-	afterCompaction := b.ContextObservations(nil)
+	afterCompaction := b.ContextObservations(nil).Text
 	if !strings.Contains(afterCompaction, "Locked accounts return 423") || !strings.Contains(afterCompaction, "Preserve existing client behavior") {
 		t.Fatal("compaction lost current collaboration details", afterCompaction)
 	}
 	orphan := []model.Message{{Role: "tool", ToolName: "set_work", ToolCallID: "missing", Content: "{\"sequence\":1}"}}
-	if text = b.ContextObservations(orphan); !strings.Contains(text, "Locked accounts return 423") {
+	if text = b.ContextObservations(orphan).Text; !strings.Contains(text, "Locked accounts return 423") {
 		t.Fatal("an orphan result hid a declaration absent from context")
 	}
 	ownHistory := []model.Message{}
@@ -58,7 +59,7 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 		t.Fatal(err)
 	}
 	a.BeginDecision()
-	if text = a.ContextObservations(ownHistory); strings.Contains(text, "Locked accounts return 423") || strings.Contains(text, "Preserve existing client behavior") {
+	if text = a.ContextObservations(ownHistory).Text; strings.Contains(text, "Locked accounts return 423") || strings.Contains(text, "Preserve existing client behavior") {
 		t.Fatal("own native results repeated their source bodies", text)
 	}
 }
@@ -85,5 +86,67 @@ func TestScopeBoundsRetainedTextAndComparesFullContent(t *testing.T) {
 	notes, _, err := p.ReadMessages(r.ctx, 0)
 	if err != nil || notes[len(notes)-1].Note.Work.Contract != contract+"different tail" {
 		t.Fatal("full source was truncated", err)
+	}
+}
+
+func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
+	r := testRoom(t)
+	p := &Peer{ID: "Hana", room: r}
+	if _, err := p.SetWork("Inspect component", []string{"/project/component"}, "Review contract", 0); err != nil {
+		t.Fatal(err)
+	}
+	version := 0
+	in := projection.Input{TeamUpdates: true, Projection: &projection.Projection{}, MaxBytes: 8192,
+		RedactionVersion: func() int { return version },
+		Redact:           func(s string) string { return strings.ReplaceAll(s, "private-status", "[masked]") }}
+	next := func(status, feedback string) string {
+		t.Helper()
+		r.mu.Lock()
+		r.latestStatus++
+		member := r.active["Ren"]
+		member.status = commandStatus{}
+		member.discussion = discussionPreview{}
+		if status != "" {
+			member.status = commandStatus{from: "Ren", sequence: r.latestStatus, text: status}
+		}
+		if feedback != "" {
+			member.discussion = discussionPreview{from: "Ren", sequence: r.latestStatus, text: feedback}
+		}
+		r.mu.Unlock()
+		in.Observations = p.ContextObservations(nil)
+		in.Messages = append(in.Messages, model.Message{Role: "assistant", Content: "working"})
+		if in.MaxBytes == 0 {
+			// Only the current snapshot and actual conversation fit.
+			in.MaxBytes = len(in.Observations.Text)
+			for _, m := range in.Messages {
+				in.MaxBytes += m.ContextBytes()
+			}
+		}
+		result, err := projection.Build(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Messages[len(result.Messages)-1].Content
+	}
+	if got := next("started", ""); !strings.Contains(got, "Inspect component") {
+		t.Fatal("missing scope", got)
+	}
+	if got := next("done", "Looks good"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "done") || !strings.Contains(got, "Looks good") {
+		t.Fatal("lost activity or repeated scope", got)
+	}
+	if got := next("", ""); strings.Contains(got, "done") || strings.Contains(got, "Looks good") || got == "" {
+		t.Fatal("stale result after activity cleared", got)
+	}
+	in.MaxBytes = 0
+	if got := next("merged", ""); got != in.Observations.Text || in.Projection.WorkBytes() != 0 {
+		t.Fatal("evicted scope not restored", got)
+	}
+	in.MaxBytes = 8192
+	if got := next("private-status", ""); strings.Contains(got, "private-status") || !strings.Contains(got, "[masked]") {
+		t.Fatal("unmasked activity", got)
+	}
+	version++
+	if got := next("done", ""); got != in.Observations.Text {
+		t.Fatal("reused a stale snapshot after credential change", got)
 	}
 }

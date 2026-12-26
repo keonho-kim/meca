@@ -8,6 +8,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -15,7 +16,7 @@ func TestGenerationQueue(t *testing.T) {
 	local := connection.Connection{Kind: connection.LMStudio}
 	remote := connection.Connection{Kind: connection.OpenRouter}
 	take := func(c connection.Connection) func() {
-		release, err := modelSlots.forConnection(c, func() { t.Fatal("unexpected wait") })(t.Context())
+		release, err := modelSlots.forRequest(c, Options{ModelWaiting: func() { t.Fatal("unexpected wait") }})(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -24,7 +25,7 @@ func TestGenerationQueue(t *testing.T) {
 	queued := func(c connection.Connection) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		release, err := modelSlots.forConnection(c, cancel)(ctx)
+		release, err := modelSlots.forRequest(c, Options{ModelWaiting: cancel})(ctx)
 		if release != nil {
 			release()
 		}
@@ -64,5 +65,53 @@ func TestInteractiveParentAdmission(t *testing.T) {
 			}
 			release()
 		})
+	}
+}
+
+func TestSaturatedParentGetsNextTurnWithoutStarvingPeers(t *testing.T) {
+	var slots generationSlots
+	c := connection.Connection{Kind: connection.OpenRouter}
+	acquire := slots.forRequest(c, Options{})
+	var free func()
+	for i := range allSlots {
+		release, err := acquire(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			free = release
+		} else {
+			defer release()
+		}
+	}
+	type grant struct {
+		who     string
+		release func()
+	}
+	granted := make(chan grant, 3)
+	for _, who := range []string{"peer", "parent", "another parent"} {
+		queued := make(chan struct{})
+		o := Options{ModelWaiting: func() { close(queued) }}
+		if who != "peer" {
+			o.Board = &channel.Client{Group: &channel.Group{}}
+			o.SteeringReady = make(chan struct{})
+		}
+		go func() {
+			release, err := slots.forRequest(c, o)(t.Context())
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			granted <- grant{who, release}
+		}()
+		<-queued
+	}
+	free()
+	for _, want := range []string{"parent", "peer", "another parent"} {
+		turn := <-granted
+		turn.release()
+		if turn.who != want {
+			t.Errorf("granted %s, expected %s", turn.who, want)
+		}
 	}
 }

@@ -29,7 +29,7 @@ func TestPassiveCommandFactsReachPeersWithoutRequestingInference(t *testing.T) {
 		t.Fatal("passive status requested another model call")
 	}
 	batch, err := other.Inbox(r.ctx)
-	if err != nil || len(batch.Messages) != 0 || batch.Cursor == 0 || !strings.Contains(other.ContextObservations(nil), "cat README.md") {
+	if err != nil || len(batch.Messages) != 0 || batch.Cursor == 0 || !strings.Contains(other.ContextObservations(nil).Text, "cat README.md") {
 		t.Fatal("the next decision lost the passive observation", batch, err)
 	}
 	op = &toolapi.Operation{Name: "write_file", Status: "tool_succeeded", Changes: []toolapi.FileChange{{Path: "/project/api.go", Action: "modified"}}}
@@ -92,7 +92,7 @@ func TestCommandFailureAndCancellationStillWakeTeammates(t *testing.T) {
 			}
 			other := &Peer{ID: "Ren", room: r}
 			batch, err := other.Inbox(r.ctx)
-			if err != nil || len(batch.Messages) == 0 || strings.Contains(other.ContextObservations(nil), "run failed check") {
+			if err != nil || len(batch.Messages) == 0 || strings.Contains(other.ContextObservations(nil).Text, "run failed check") {
 				t.Fatal("command failure should reach peers only through their inbox", err)
 			}
 		})

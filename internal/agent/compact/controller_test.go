@@ -186,10 +186,21 @@ func TestOptionalSummaryDefersSmallSavings(t *testing.T) {
 	repo := lowYieldHistory{&repository{mark: Watermark{Tokens: 200000, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "outcome", Text: "done"}}}}
 	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }, CachedInput: 180000, InputRate: 1, CacheRate: 0.1}
 	called := false
-	_, err := c.Refresh(t.Context(), modelapi.InputBudget{InputTokens: 200000}, nil, func(context.Context, modelapi.Request, func(modelapi.Event) error) error { called = true; return nil })
+	// In automatic mode both the trigger and the maximum output are 75% of the window.
+	c.ProjectedInput = 200000
+	budget := modelapi.InputBudget{Window: 262144, OutputTokens: 196608}
+	_, err := c.Refresh(t.Context(), budget, nil, func(context.Context, modelapi.Request, func(modelapi.Event) error) error { called = true; return nil })
 	if err != nil || called || repo.installed != 0 {
 		t.Fatal(err, called, repo.installed)
 	}
+	c.ProjectedInput = 260000
+	changed, err := c.Refresh(t.Context(), budget, nil, func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+		return emit(modelapi.Event{Delta: summary(), Done: true})
+	})
+	if err != nil || !changed {
+		t.Fatalf("exhausted headroom: %v %v", changed, err)
+	}
+
 }
 
 func TestMultimodalProjectionUsesMeasuredOccupancy(t *testing.T) {

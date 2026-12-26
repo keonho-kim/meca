@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 )
@@ -35,7 +36,7 @@ type workBase struct {
 type workProjection struct {
 	base        *workBase
 	key         workContextKey
-	text        string
+	text        model.WorkView
 	renderOnce  sync.Once
 	scopes      []contribution.Scope
 	statuses    []commandStatus

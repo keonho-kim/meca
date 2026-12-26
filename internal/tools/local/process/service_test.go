@@ -5,6 +5,7 @@
 package process
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -86,17 +87,31 @@ func TestWaitYieldsToBlockedPeerWithoutEndingCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	ready := make(chan error, 1)
-	go func() {
-		release, err := workspacegate.Acquire(second)
+	waitForWorkspace := func(ctx context.Context) {
+		release, err := workspacegate.Acquire(ctx)
 		if release != nil {
 			release()
 		}
 		ready <- err
-	}()
-	st, err := r.Wait(first, id, DefaultWait)
-	if err != nil || !st.Blocking || st.Status != "running" {
-		t.Fatal(st, err)
 	}
+	expectConflict := func() {
+		t.Helper()
+		st, err := r.Wait(first, id, DefaultWait)
+		if err != nil || !st.Blocking || st.Status != "running" {
+			t.Fatal(st, err)
+		}
+	}
+	peer, cancel := context.WithCancel(second)
+	defer cancel()
+	go waitForWorkspace(peer)
+	expectConflict()
+	expectConflict() // A repeated wait cannot lose the current conflict.
+	cancel()
+	if err := <-ready; err != context.Canceled {
+		t.Fatal(err)
+	}
+	go waitForWorkspace(second)
+	expectConflict()
 	if _, err = r.Cancel(first, id); err != nil {
 		t.Fatal(err)
 	}

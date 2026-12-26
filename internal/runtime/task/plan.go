@@ -19,7 +19,7 @@ type Ledger interface {
 	Plan(context.Context, []work.Task) error
 	SuspendedTasks(context.Context) ([]work.Task, error)
 	LoadTask(context.Context, int) (work.Task, error)
-	CancelTask(context.Context, int) error
+	CancelTask(context.Context, int) (bool, error)
 	AmendTask(context.Context, int, int, string) error
 }
 

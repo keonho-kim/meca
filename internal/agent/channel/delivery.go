@@ -6,7 +6,6 @@ package channel
 
 import (
 	"context"
-	"crypto/rand"
 	"maps"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -36,8 +36,7 @@ type Inbox struct {
 	initial                bool
 }
 
-func (g *Group) Queue(task int) { g.QueueSaved(task, 0) }
-func (g *Group) QueueSaved(task, id int) {
+func (g *Group) Queue(task int) {
 	g.delivery.Lock()
 	defer g.delivery.Unlock()
 	g.mu.Lock()
@@ -45,10 +44,7 @@ func (g *Group) QueueSaved(task, id int) {
 	if g.pending == nil {
 		g.pending = make(map[int]string)
 	}
-	g.pending[task] = ""
-	if id > 0 {
-		g.pending[task] = "task/" + strconv.Itoa(id)
-	}
+	g.pending[task] = work.TaskKey(task)
 }
 
 func (g *Group) Finish(task int) map[string]string {
@@ -167,10 +163,6 @@ func (c *Client) send(ctx context.Context, key string, to []string, body string,
 		}
 		for n, addr := range g.pending {
 			if n == task || name == "all" {
-				if addr == "" {
-					addr = "queued/" + rand.Text()
-					g.pending[n] = addr
-				}
 				targets[addr] = nil
 				found = true
 			}

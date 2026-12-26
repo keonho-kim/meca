@@ -108,7 +108,7 @@ func TestResultHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.replies = append(g.replies, codeCall(`
- const [item]=(await tools.history({action:"list"})).value.entries;
+ const [item]=(await tools.history({action:"list",query:"IO.read"})).value.entries;
  if(item.tool!=="io.read" || item.target!=="data.txt" || item.status) throw Error("Unexpected entry");
 
  const old=await tools.history({action:"read",ref:item.ref});
@@ -198,7 +198,7 @@ func TestResultHistory(t *testing.T) {
 	}
 	// Reassemble the complete document across separate budgets. A fresh
 	// execution must also be able to resume from the public cursor alone.
-	index, err := db.ListToolOutputs(ctx, runner.Session, 0)
+	index, err := db.ListToolOutputs(ctx, runner.Session, board.Query{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestResultHistory(t *testing.T) {
 	if _, err = s.history(ctx, ref, cursor, 1<<20, board.Query{}); err == nil {
 		t.Fatal("old mask cursor accepted")
 	}
-	if _, err = db.ListToolOutputs(ctx, "another-session", 0); err == nil {
+	if _, err = db.ListToolOutputs(ctx, "another-session", board.Query{}, 0); err == nil {
 		t.Fatal("crossed session boundary")
 	}
 }

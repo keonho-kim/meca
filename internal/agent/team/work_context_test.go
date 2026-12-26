@@ -36,7 +36,7 @@ func TestOverviewStaysWithin256KiBAndPreservesRegisteredWork(t *testing.T) {
 		lastPath, lastMember = paths[len(paths)-1], name
 	}
 	peer := &Peer{ID: "Hana", room: r}
-	text := peer.ContextObservations(nil)
+	text := peer.ContextObservations(nil).Text
 	if len(text) > 256*1024 || !utf8.ValidString(text) || !strings.Contains(text, `tools.team({action:"members"})`) {
 		t.Fatalf("overview is oversized or lacks its continuation guidance: %d bytes", len(text))
 	}
@@ -50,19 +50,19 @@ func TestWorkContextTracksMembershipAndReleasesReplacedText(t *testing.T) {
 	r := testRoom(t)
 	p := &Peer{ID: "Hana", room: r}
 	p.SetWork("Implement API", []string{"/project/api"}, "", 0)
-	first := p.ContextObservations(nil)
+	first := p.ContextObservations(nil).Text
 	if !strings.Contains(first, "Hana, Ren") || !strings.Contains(first, "Implement API") {
 		t.Fatal(first)
 	}
 	r.reserve(identity.Member{ID: "Arjun"}, nil)
-	second := p.ContextObservations(nil)
+	second := p.ContextObservations(nil).Text
 	if !strings.Contains(second, "Arjun, Hana, Ren") {
 		t.Fatal("membership was stale", second)
 	}
 	if _, err := p.SetWork("Handoff complete", nil, "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if r.workView != nil || strings.Contains(p.ContextObservations(nil), "Implement API") || !strings.Contains(first, "Implement API") {
+	if r.workView != nil || strings.Contains(p.ContextObservations(nil).Text, "Implement API") || !strings.Contains(first, "Implement API") {
 		t.Fatal("released work retained its cached text or mutated a previous request")
 	}
 }
@@ -78,7 +78,7 @@ func TestWorkContextBoundsRepeatedTextWithoutTruncatingStoredScope(t *testing.T)
 	if _, err := p.SetWork(summary, paths, "", 0); err != nil {
 		t.Fatal(err)
 	}
-	text := p.ContextObservations(nil)
+	text := p.ContextObservations(nil).Text
 	if len(text) > 32*1024 || !utf8.ValidString(text) || !strings.Contains(text, "more paths") {
 		t.Fatal("large declarations exceeded the repeated-context budget", len(text))
 	}
@@ -102,7 +102,7 @@ func TestConcurrentWorkProjectionAndContributionChanges(t *testing.T) {
 	for range 3 {
 		workers.Go(func() {
 			for range 40 {
-				if text := r.workSnapshot().view.fullOverview(); !strings.Contains(text, "Hana, Ren") {
+				if text := r.workSnapshot().view.fullOverview().Text; !strings.Contains(text, "Hana, Ren") {
 					t.Error("mixed membership snapshot", text)
 				}
 			}
@@ -131,7 +131,7 @@ func TestOverviewIncludesUpdatedStatusAndExistingWork(t *testing.T) {
 	r.active["Ren"].status = commandStatus{from: "Ren", text: "Running checks", sequence: r.latestStatus}
 	r.mu.Unlock()
 	next := r.workSnapshot().view
-	if text := next.fullOverview(); !strings.Contains(text, "Running checks") || !strings.Contains(text, "Inspect component") {
+	if text := next.fullOverview().Text; !strings.Contains(text, "Running checks") || !strings.Contains(text, "Inspect component") {
 		t.Fatal(text)
 	}
 }

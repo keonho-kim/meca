@@ -131,7 +131,7 @@ func TestSharedEvidence(t *testing.T) {
  if ((await tools.history({action:"list",query:"note.txt"})).value.entries.length) throw Error("private read exposed");
  const read=async(query:string)=>tools.history({action:"read",ref:(await tools.history({action:"list",query})).value.entries[0].ref});
  await tools.swarm({action:"instruct",task:1,message:"Reviewed"});
- return [(await read("Public value")).value.text,(await read("printf")).value.stdout,(await read("routes")).value.text];`)
+ return [(await read("Public value")).value.text,(await read("command.run")).value.stdout,(await read("routes")).value.text];`)
 	r.BeforeDecision = nil
 	seenLatest := false
 	for _, msg := range r.Generator.(*generator).requests[0].Messages {

@@ -60,8 +60,11 @@ func (e *Encoder) Encode(kind connection.ProviderKind, baseURL string, info *con
 		e.Clear()
 	}
 	e.kind, e.model, e.functionTools = kind, request.ModelID, controls.FunctionTools
-	size, text := textHistorySize(messages)
 	prepared := len(messages) > 0 && messages[0].source.group != nil
+	size, text := 0, false
+	if !prepared {
+		size, text = textHistorySize(messages)
+	}
 	if !prepared && (!text || size < cacheThreshold) {
 		e.clearHistory()
 		if len(request.Tools) == 0 {
@@ -82,7 +85,11 @@ func (e *Encoder) Encode(kind connection.ProviderKind, baseURL string, info *con
 		e.Clear()
 		return "", Body{}, err
 	}
-	parts, headerBytes := header.appendTo(make([][]byte, 0, 2*len(messages)+5), field)
+	count := len(messages)
+	if prepared {
+		count += len(messages[0].prefix)
+	}
+	parts, headerBytes := header.appendTo(make([][]byte, 0, 2*count+5), field)
 	parts, historyBytes, err := e.appendHistory(parts, messages)
 	if err != nil {
 		e.Clear()

@@ -22,11 +22,11 @@ func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
 	a.screen.SetSize(88, 30)
 	a.team.mode = work.Swarm
 	a.team.hud = view.NewSwarmHUD([]work.Assignment{{
-		ID: "one", Revision: 1, Mode: "single", Status: "running", Author: "Ren", Notify: "parent", Progress: "Ready", Title: "**Review**\n\n- Check routes",
+		ID: "task/123", Revision: 1, Mode: "single", Status: "running", Author: "Ren", Notify: "parent", Progress: "Ready", Title: "**Review**\n\n- Check routes",
 	}})
 	a.compose.editor.Set("next request")
 	a.render()
-	if text := strings.Join(screenRows(a, 9), "\n"); strings.Contains(text, "**") || strings.Count(text, "Review") != 1 || !strings.Contains(text, "Ren → @parent") {
+	if text := strings.Join(screenRows(a, 9), "\n"); strings.Contains(text, "**") || !strings.Contains(text, "#123") || strings.Count(text, "Review") != 1 || !strings.Contains(text, "Ren → @parent") {
 		t.Fatal(text)
 	}
 	click := func(label string) {
@@ -43,10 +43,10 @@ func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
 	}
 	click("Review")
 	a.team.hud.Apply(work.AssignmentUpdate{Rows: []work.Assignment{{
-		ID: "one", Revision: 2, Mode: "single", Status: "completed",
+		ID: "task/123", Revision: 2, Mode: "single", Status: "completed",
 	}}})
 	a.render()
-	if text := strings.Join(screenRows(a, 9), "\n"); !strings.Contains(text, "Collapse") || !strings.Contains(text, "Check routes") || strings.Contains(text, "**") {
+	if text := strings.Join(screenRows(a, 9), "\n"); !strings.Contains(text, "#123") || !strings.Contains(text, "Collapse") || !strings.Contains(text, "Check routes") || strings.Contains(text, "**") {
 		t.Fatal(text)
 	}
 	click("Collapse")

@@ -13,6 +13,8 @@ import (
 	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
+const fileSlots = 16
+
 type waiter struct {
 	actor   *admission.Actor
 	keys    []target
@@ -21,12 +23,11 @@ type waiter struct {
 }
 
 func (w *Access) ready(keys []target, command bool, self *waiter) bool {
-	if !command && w.files >= 16 {
+	if !command && w.files >= fileSlots {
 		return false
 	}
-	for lease, held := range w.writes {
+	for _, held := range w.writes {
 		if conflicts(held, keys) {
-			lease.owner.Signal()
 			return false
 		}
 	}
@@ -119,18 +120,19 @@ func (w *Access) reserve(ctx context.Context, paths []string, command bool, obso
 			w.waiters = append(w.waiters, pending)
 		}
 		yield := make(chan struct{}, 1)
-		var edges []*admission.Wait
+		var first [1]*admission.Wait
+		edges := first[:0]
 		for _, prior := range w.waiters {
 			if prior == pending {
 				break
 			}
 			if conflicts(prior.keys, keys) {
-				edges = append(edges, admission.WorkspaceWait(ctx, prior.actor, yield))
+				edges = append(edges, admission.WorkspaceWait(ctx, prior.actor, nil, yield))
 			}
 		}
 		for lease, held := range w.writes {
-			if conflicts(held, keys) || (!command && !lease.command && w.files >= 16) {
-				edges = append(edges, admission.WorkspaceWait(ctx, lease.actor, yield))
+			if conflicts(held, keys) || (!command && !lease.command && w.files >= fileSlots) {
+				edges = append(edges, admission.WorkspaceWait(ctx, lease.actor, lease.owner, yield))
 			}
 		}
 		w.mu.Unlock()

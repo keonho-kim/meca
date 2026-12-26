@@ -8,40 +8,116 @@ import (
 	"context"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
-
-	"golang.org/x/sync/semaphore"
+	"sync"
 
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
+// Acquire all relevant capacity in one step. Queued local work cannot hold
+// a global permit, and interactive children leave a permit for the parent.
+const allSlots, localSlots = 4, 2
+
+type modelClass struct{ local, child, parent bool }
+type modelWait struct {
+	modelClass
+	ready chan struct{}
+}
 type generationSlots struct {
-	all, local *semaphore.Weighted
+	mu                                  sync.Mutex
+	all, local, children, localChildren int
+	queue                               []*modelWait
+	servedParent                        bool
 }
 
-var modelSlots = generationSlots{all: semaphore.NewWeighted(4), local: semaphore.NewWeighted(2)}
+var modelSlots generationSlots
 
-// Interactive Swarm children cannot occupy the last model permit. Headless
-// work and standalone Teams retain the entire configured concurrency.
-var interactiveChildren = generationSlots{all: semaphore.NewWeighted(3), local: semaphore.NewWeighted(1)}
+func (s *generationSlots) available(c modelClass) bool {
+	return s.all < allSlots && (!c.local || s.local < localSlots) &&
+		(!c.child || s.children < allSlots-1 && (!c.local || s.localChildren < localSlots-1))
+}
 
-func (s generationSlots) forRequest(c connection.Connection, o Options) func(context.Context) (func(), error) {
-	acquire := s.forConnection(c, o.ModelWaiting)
-	if !o.InteractiveChild {
-		return acquire
+func (s *generationSlots) adjust(c modelClass, delta int) {
+	s.all += delta
+	if c.local {
+		s.local += delta
 	}
-	enter := interactiveChildren.forConnection(c, o.ModelWaiting)
+	if c.child {
+		s.children += delta
+		if c.local {
+			s.localChildren += delta
+		}
+	}
+}
+
+func (s *generationSlots) forRequest(c connection.Connection, o Options) func(context.Context) (func(), error) {
+	class := modelClass{local: localEndpoint(c), child: o.InteractiveChild,
+		parent: !o.Delegated && o.SteeringReady != nil && o.Board.Shared()}
+	waiting := o.ModelWaiting
 	return func(ctx context.Context) (func(), error) {
-		leave, err := enter(ctx)
-		if err != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		release, err := acquire(ctx)
-		if err != nil {
-			leave()
+		s.mu.Lock()
+		if s.available(class) {
+			s.adjust(class, 1)
+			s.mu.Unlock()
+		} else {
+			w := &modelWait{modelClass: class, ready: make(chan struct{})}
+			s.queue = append(s.queue, w)
+			s.mu.Unlock()
+			if waiting != nil {
+				waiting()
+			}
+			select {
+			case <-w.ready:
+			case <-ctx.Done():
+				s.mu.Lock()
+				if i := slices.Index(s.queue, w); i >= 0 {
+					s.queue = slices.Delete(s.queue, i, i+1)
+					s.mu.Unlock()
+					return nil, ctx.Err()
+				}
+				s.mu.Unlock() // Cancellation raced a grant. Return the transferred permit.
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			s.release(class)
 			return nil, err
 		}
-		return func() { release(); leave() }, nil
+		return func() { s.release(class) }, nil
+	}
+}
+
+// Hand off directly to the oldest eligible caller. Give an interactive
+// parent first turn under saturation, then return to FIFO to avoid starvation.
+func (s *generationSlots) release(c modelClass) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.adjust(c, -1)
+	for len(s.queue) > 0 && s.all < allSlots {
+		at := -1
+		for i, w := range s.queue {
+			if !s.available(w.modelClass) {
+				continue
+			}
+			if at < 0 {
+				at = i
+			}
+			if s.servedParent || w.parent {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			return
+		}
+		w := s.queue[at]
+		s.queue = slices.Delete(s.queue, at, at+1)
+		s.servedParent = w.parent && len(s.queue) > 0
+		s.adjust(w.modelClass, 1)
+		close(w.ready)
 	}
 }
 
@@ -56,42 +132,4 @@ func localEndpoint(c connection.Connection) bool {
 	host := u.Hostname()
 	ip, _ := netip.ParseAddr(host)
 	return strings.EqualFold(host, "localhost") || ip.IsLoopback()
-}
-
-func (s generationSlots) forConnection(c connection.Connection, waiting func()) func(context.Context) (func(), error) {
-	local := localEndpoint(c)
-	return func(ctx context.Context) (func(), error) {
-		// Reserve local capacity first so a local queue cannot consume remote permits.
-		notified := false
-		acquire := func(limit *semaphore.Weighted) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if limit.TryAcquire(1) {
-				return nil
-			}
-			if !notified && waiting != nil {
-				waiting()
-				notified = true
-			}
-			return limit.Acquire(ctx, 1)
-		}
-		if local {
-			if err := acquire(s.local); err != nil {
-				return nil, err
-			}
-		}
-		if err := acquire(s.all); err != nil {
-			if local {
-				s.local.Release(1)
-			}
-			return nil, err
-		}
-		return func() {
-			s.all.Release(1)
-			if local {
-				s.local.Release(1)
-			}
-		}, nil
-	}
 }

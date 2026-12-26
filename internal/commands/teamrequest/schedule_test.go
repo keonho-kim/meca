@@ -34,6 +34,17 @@ func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 	c := &coordinator{service: s}
 	c.base.Vault = &credentials.Vault{}
 	c.base.Config.SwarmConcurrency = 2
+	c.base.Session.ProjectRoot = root
+	for _, tc := range []struct {
+		path    string
+		allowed bool
+	}{{root, true}, {home, false}} {
+		body, _ := json.Marshal(map[string]any{"root": tc.path, "tasks": []map[string]string{{"objective": "Inspect"}}})
+		_, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body})
+		if (err == nil) != tc.allowed {
+			t.Fatal("project root boundary", tc.allowed, err)
+		}
+	}
 	prepare := func(second string) (tool.Execution, error) {
 		body := fmt.Sprintf(`{"root":"course","tasks":[{"scope":"api","objective":"Build"},{"scope":%q,"objective":"Build"}]}`, second)
 		return c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(body)})
@@ -46,6 +57,16 @@ func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 	}
 	if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":" /Users/me","tasks":[{"objective":"Build"}]}`)}); err == nil || !strings.Contains(err.Error(), "root") {
 		t.Fatal("missed malformed root", err)
+	}
+	for _, tc := range []struct {
+		dir     string
+		allowed bool
+	}{{root, true}, {filepath.Join(root, "sub"), true}, {home, false}, {root + "/sub/../other", false}} {
+		body, _ := json.Marshal(map[string]any{"tasks": []map[string]string{{"objective": "Review", "scope": tc.dir}}})
+		_, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body})
+		if (err == nil) != tc.allowed {
+			t.Fatal("absolute scope boundary", tc.allowed, err)
+		}
 	}
 	op, err := prepare("web")
 	if err != nil {
@@ -92,7 +113,7 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 		if _, err = op.Execute(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		project := filepath.Dir(filepath.Dir(c.jobs[0].directory))
+		project := filepath.Dir(filepath.Dir(c.jobs[1].directory))
 		write := func(path string) error {
 			return c.CheckParent(tool.Call{Name: "write_file"}, tool.Preparation{Paths: []string{filepath.Join(project, path)}})
 		}
@@ -161,9 +182,6 @@ func TestSwarmAdmission(t *testing.T) {
 		c.base.Config.SwarmConcurrency = 5
 		c.base.Vault = &credentials.Vault{}
 		b := batch{owner: c, Tasks: []assignment{{Mode: "team"}, {Mode: "single"}, {Mode: "team"}, {Mode: "single"}, {Mode: "single"}}}
-		for i := range b.Tasks {
-			b.Tasks[i].slot = -1
-		}
 		recoverAt := time.Now().Add(time.Second)
 		c.pressure = func() (bool, error) { return time.Now().Before(recoverAt), nil }
 		if _, err := b.Execute(ctx); err != nil {
@@ -191,8 +209,9 @@ func TestSwarmAdmission(t *testing.T) {
 		if service.Assignments()[0].Phase != "quiet" {
 			t.Fatal("silent model remained active")
 		}
-		cancel()
+		// A parent failure can close the coordinator before its context is cancelled.
 		c.Close()
+		cancel()
 		for _, a := range service.Assignments() {
 			if a.Status != work.Suspended || a.LaunchedMillis == nil || a.FinishedMillis == nil || a.QueuedMillis > *a.LaunchedMillis || *a.LaunchedMillis > *a.FinishedMillis {
 				t.Fatal(a)
@@ -225,7 +244,7 @@ func TestReportReleasesOnlyItsConsumerBeforeCompletion(t *testing.T) {
 		c.delivered(1, 2)
 		c.delivered(1, 2)
 		rows := c.service.Assignments()
-		if rows[0].Status != "running" || rows[1].Status != "running" || rows[2].Status != "queued" || rows[1].Attempt != 1 {
+		if rows[0].Status != "running" || rows[1].Status != "running" || rows[2].Status != "queued" || rows[2].Attempt != 0 || rows[1].Attempt != 1 {
 			t.Fatal(rows)
 		}
 	})
@@ -240,7 +259,7 @@ func TestSwarmReportsFailuresAndRejectsStaleDelegation(t *testing.T) {
 	c.base.Vault = &credentials.Vault{}
 	c.base.Config.SwarmConcurrency = 2
 	defer c.Close()
-	tasks := []assignment{{Mode: "single", Objective: "inspect", slot: -1}, {Mode: "single", Objective: "review", slot: -1}}
+	tasks := []assignment{{Mode: "single", Objective: "inspect"}, {Mode: "single", Objective: "review"}}
 	first, second := batch{owner: c, Tasks: tasks}, batch{owner: c, Tasks: tasks}
 	result, err := first.Execute(t.Context())
 	if err != nil || !result.Started {

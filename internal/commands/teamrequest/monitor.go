@@ -12,16 +12,18 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/work"
 )
 
 type statusRow struct {
 	Received map[string]string `json:"receivedThrough,omitempty"`
-	Task     int               `json:"-"`
-	Status   string            `json:"state"`
-	Mode     string            `json:"mode"`
-	Members  []string          `json:"members"`
-	Activity string            `json:"activity,omitempty"`
-	Progress string            `json:"progress,omitempty"`
+	row      int
+	Task     int      `json:"-"`
+	Status   string   `json:"state"`
+	Mode     string   `json:"mode"`
+	Members  []string `json:"members"`
+	Activity string   `json:"activity,omitempty"`
+	Progress string   `json:"progress,omitempty"`
 }
 
 func (c *coordinator) snapshot(task int) []statusRow {
@@ -30,22 +32,29 @@ func (c *coordinator) snapshot(task int) []statusRow {
 	s := c.service
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	slots := c.activeSlots
+	slots := c.activeIDs
 	if task != 0 {
-		if task < 1 || task > len(s.assignments) {
-			return []statusRow{}
+		if c.jobs[task] == nil {
+			key := work.TaskKey(task)
+			for _, row := range s.assignments {
+				if row.ID == key {
+					return []statusRow{{Task: task, Mode: row.Mode, Status: row.Status, Members: []string{}, Progress: board.Title(row.Progress)}}
+				}
+			}
+			return nil
 		}
-		slots = []int{task - 1}
+		slots = []int{task}
 	}
 	rows := make([]statusRow, 0, len(slots))
 	for _, i := range slots {
-		a := s.assignments[i]
+		pos := c.jobs[i].row
+		a := s.assignments[pos]
 		phase := a.Phase
 		if phase == "tool" {
 			phase = a.Tool
 		}
-		names, through := c.base.Board.Members(i + 1)
-		r := statusRow{Mode: a.Mode, Task: i + 1, Status: a.Status, Members: names, Received: through, Activity: phase}
+		names, through := c.base.Board.Members(i)
+		r := statusRow{Mode: a.Mode, Task: i, row: pos, Status: a.Status, Members: names, Received: through, Activity: phase}
 		// Internal peer speech stays in its room. Directed notes already
 		// arrive through the channel and need no second copy in context.
 		if a.Notify == "" && (a.Mode == "single" || a.Phase == "tool") {
@@ -92,7 +101,7 @@ func (c *coordinator) sent(author string, targets []string, body string) {
 	for _, r := range c.snapshot(0) {
 		for _, target := range targets {
 			if target == "all" || target == strconv.Itoa(r.Task) || slices.Contains(r.Members, target) {
-				c.progress(r.Task-1, author, board.Title(body), target)
+				c.progress(r.row, author, board.Title(body), target)
 				break
 			}
 		}

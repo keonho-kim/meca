@@ -22,7 +22,6 @@ type projectedMessage struct {
 	paired          bool
 	bytes           int
 	retired, reason string
-	classified      bool
 }
 
 // Messages and their call/state bytes are immutable after entering execution
@@ -34,10 +33,11 @@ type Projection struct {
 	model             string
 	system            instructionSnapshot
 	memory            summarySnapshot
-	work              summarySnapshot
+	work              workSnapshot
 	workThrough       int
 	updates           []workStep
 	updateBytes       int
+	archived, omitted int
 	UnchangedMessages int
 	catalog           summarySnapshot
 }
@@ -71,70 +71,101 @@ func (p *Projection) build(input Input) (modelapi.Request, error) {
 	return modelapi.Request{}, faults.Errorf(diagcatalog.ContextProtectedCredentialsChangedWhileAssemblingContextRebuild)
 }
 
-func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]modelapi.Message, int, error) {
+func (p *Projection) projectHistory(input Input) error {
 	previous := p.entries
 	common := 0
-	for common < min(len(previous), len(input.Messages)) && sameMessage(previous[common].source, input.Messages[common]) {
+	for common < min(len(previous), len(input.Messages)) && sameMessage(&previous[common].source, &input.Messages[common]) {
 		common++
 	}
-	p.UnchangedMessages = common
+	p.UnchangedMessages = max(0, common-p.omitted)
 	from := pairingBoundary(input.Messages, common)
-	p.entries = slices.Grow(p.entries[:0], len(input.Messages))[:len(input.Messages)]
-	total, remaining := 0, 0
-	for i, message := range input.Messages {
+	archived := archiveBoundary(input.Messages)
+	// Only the paired prefix is immutable. If history is truncated or
+	// replaced, resurrect any script whose archive boundary disappeared.
+	reset := archived < p.archived || from < p.archived
+	if reset {
+		common, from, p.archived, p.omitted = 0, 0, 0, 0
+	}
+	p.entries = slices.Grow(previous, max(0, len(input.Messages)-len(previous)))[:len(input.Messages)]
+	remaining := 0
+	for i := from; i < len(input.Messages); i++ {
+		message := input.Messages[i]
 		paired := false
-		if i < from {
-			paired = previous[i].paired
-		} else if remaining > 0 {
+		if remaining > 0 {
 			paired = true
 			remaining--
 		} else if count := pairedGroup(input.Messages[i:]); count > 0 {
 			paired = true
 			remaining = count - 1
 		}
-		var entry projectedMessage
 		if i < common && previous[i].paired == paired && !(i+1 == common && paired && len(message.Calls) > 0) {
-			entry = previous[i]
-		} else {
-			projected, err := conversationMessage(message, paired)
-			if err != nil {
-				return nil, 0, err
-			}
-			// A shortened call cannot reuse a continuation bound to original arguments.
-			if paired && len(message.Calls) == 1 && message.Calls[0].Name == "codemode" && input.Messages[i+1].CompactScript {
-				projected.ReasoningState = nil
-				projected.Reasoning = ""
-				projected.Calls = slices.Clone(message.Calls)
-				projected.Calls[0].Arguments = json.RawMessage(`{"code":"// Completed script omitted. See written_files in the result. Read current files before editing."}`)
-			}
-			projected.Images = slices.Clone(projected.Images)
-			for i := range projected.Images {
-				projected.Images[i].Path = input.Redact(projected.Images[i].Path)
-			}
-			projected.Content = input.Redact(projected.Content)
-			if paired && message.Role == "tool" && message.ToolName == "codemode" && !message.TransientObservation && len(message.Images) == 0 && input.RepresentToolResult != nil {
-				projected.Content = input.RepresentToolResult(projected.Content)
-			}
-			projected.Reasoning = input.Redact(projected.Reasoning)
-			if err := redaction.CheckProtected(projected.ReasoningState, input.Redact); err != nil {
-				return nil, 0, err
-			}
-			projected = projected.SealHistory()
-			entry = projectedMessage{source: message, message: projected, paired: paired, bytes: projected.ContextBytes()}
+			continue
 		}
-		p.entries[i] = entry
-		messages = append(messages, entry.message)
-		total += entry.bytes
+		// A late or reclassified result can change its earlier assistant
+		// call. Only positions before that whole group remain stable.
+		if i < common {
+			p.UnchangedMessages = min(p.UnchangedMessages, max(0, i-p.omitted))
+		}
+		projected, err := conversationMessage(message, paired)
+		if err != nil {
+			return err
+		}
+		// A shortened call cannot reuse a continuation bound to original arguments.
+		if paired && len(message.Calls) == 1 && message.Calls[0].Name == "codemode" && input.Messages[i+1].CompactScript {
+			projected.ReasoningState = nil
+			projected.Reasoning = ""
+			projected.Calls = slices.Clone(message.Calls)
+			projected.Calls[0].Arguments = json.RawMessage(`{"code":"// Completed script omitted. See written_files in the result. Read current files before editing."}`)
+		}
+		projected.Images = slices.Clone(projected.Images)
+		for i := range projected.Images {
+			projected.Images[i].Path = input.Redact(projected.Images[i].Path)
+		}
+		projected.Content = input.Redact(projected.Content)
+		if paired && message.Role == "tool" && message.ToolName == "codemode" && !message.TransientObservation && len(message.Images) == 0 && input.RepresentToolResult != nil {
+			projected.Content = input.RepresentToolResult(projected.Content)
+		}
+		projected.Reasoning = input.Redact(projected.Reasoning)
+		if err := redaction.CheckProtected(projected.ReasoningState, input.Redact); err != nil {
+			return err
+		}
+		projected = projected.SealHistory()
+		p.entries[i] = projectedMessage{source: message, message: projected, paired: paired, bytes: projected.ContextBytes()}
 	}
 	if len(previous) > len(p.entries) {
 		clear(previous[len(p.entries):])
 	}
-	total -= p.retireEvidence(messages[len(messages)-len(input.Messages):], input.Redact, input.PreservePrefix && total < input.MaxBytes)
-	return messages, total, nil
+	if reset || archived != p.archived {
+		p.archivePairs(archived)
+		// A new task can change every earlier offset. Reposition volatile
+		// updates and active guides against the new projection.
+		p.ReleaseObservations()
+		p.skills = nil
+		p.UnchangedMessages = 0
+	}
+	return nil
 }
 
-func sameMessage(a, b modelapi.Message) bool {
-	return a.Evidence == b.Evidence && samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
+func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]modelapi.Message, int) {
+	total := 0
+	history := len(messages)
+
+	for i := range p.entries {
+		entry := &p.entries[i]
+		if entry.message.Role == "" {
+			continue
+		}
+		messages = append(messages, entry.message)
+		total += entry.bytes
+	}
+	if !input.PreservePrefix || total >= input.MaxBytes {
+		total -= p.retireEvidence(messages[history:], input.Redact)
+	}
+	return messages, total
+}
+
+func sameMessage(a, b *modelapi.Message) bool {
+	return a.ResultSequence == b.ResultSequence && a.Evidence == b.Evidence && samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.PreserveObservations == b.PreserveObservations && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
 		return a.ID == b.ID && a.Name == b.Name && bytes.Equal(a.Arguments, b.Arguments)
 	})
 }
@@ -146,7 +177,7 @@ func sameImages(a, b []media.Image) bool {
 	})
 }
 
-func samePublicSource(a, b modelapi.Message) bool {
+func samePublicSource(a, b *modelapi.Message) bool {
 	if a.Source == nil || b.Source == nil {
 		return a.Source == nil && b.Source == nil
 	}

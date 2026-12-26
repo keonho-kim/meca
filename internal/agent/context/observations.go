@@ -12,6 +12,13 @@ import (
 
 const workBudget = 256 << 10
 
+// Only the current view retains its complete source. Frozen updates own
+// their exact displayed bytes, independent of the original snapshot size.
+type workSnapshot struct {
+	source     model.WorkView
+	full, text string
+}
+
 type workStep struct {
 	at   int
 	text string
@@ -20,18 +27,20 @@ type workStep struct {
 // Changes stay at the decision where they were observed. The current
 // snapshot is authoritative. All prior steps are disposable under pressure.
 func (p *Projection) appendWork(input Input, messages []model.Message, prefix, available int) ([]model.Message, int) {
-	if input.Observations == "" {
-		p.ReleaseObservations()
+	if input.Observations.Text == "" {
+		if p.workThrough != 0 || p.work.text != "" {
+			p.ReleaseObservations()
+		}
 		return messages, 0
 	}
 	end := len(messages) - prefix
 	changed := input.Observations != p.work.source
 	// Never pin through a changed boundary, an unfinished pair or a new request.
-	reusable := input.TeamUpdates && p.workThrough <= p.UnchangedMessages && p.workThrough <= len(input.Messages)
+	reusable := input.TeamUpdates && p.workThrough <= p.UnchangedMessages && p.workThrough <= len(input.Messages)-p.omitted
 	if !reusable || (changed && p.workThrough == end) {
 		p.dropSteps()
 	}
-	if changed || p.workThrough > p.UnchangedMessages {
+	if changed || p.workThrough > p.UnchangedMessages || p.workThrough > end {
 		if reusable && p.work.text != "" && p.workThrough > 0 && p.workThrough < end {
 			p.updates = append(p.updates, workStep{p.workThrough, p.work.text})
 			p.updateBytes += len(p.work.text)
@@ -41,6 +50,10 @@ func (p *Projection) appendWork(input Input, messages []model.Message, prefix, a
 	text := p.observations(input)
 	if p.updateBytes+len(text) > min(workBudget, available) {
 		p.dropSteps()
+		text = p.work.full
+	}
+	if len(text) > workBudget {
+		p.work = workSnapshot{}
 	}
 	// Move each interval once. A frozen step may reuse its verified wire
 	// encoding. Only the current observation can change in place.
@@ -60,25 +73,49 @@ func (p *Projection) appendWork(input Input, messages []model.Message, prefix, a
 }
 
 func (p *Projection) observations(input Input) string {
-	if p.work.text != "" && p.work.source == input.Observations {
+	view := input.Observations
+	if p.work.text != "" && p.work.source == view {
 		return p.work.text
 	}
-	text := input.Redact(input.Observations)
-	p.work = summarySnapshot{}
-	if len(text) <= workBudget {
-		p.work = summarySnapshot{source: input.Observations, text: text}
+	full := input.Redact(view.Text)
+	next := workSnapshot{source: view, full: full, text: full}
+	// Boundaries apply to the original rendering only. Never redact a
+	// fragment in isolation or reuse offsets after a masking replacement.
+	if len(p.updates) > 0 && full == view.Text && p.work.full == p.work.source.Text {
+		next.text = activityUpdate(p.work.source, view)
 	}
-	return text
+	p.work = next
+	return next.text
+}
+
+func activityUpdate(old, current model.WorkView) string {
+	if current.ActivityStart <= 0 || old.ActivityStart != current.ActivityStart ||
+		old.ActivityEnd < old.ActivityStart || old.ActivityEnd > len(old.Text) || current.ActivityEnd < current.ActivityStart || current.ActivityEnd > len(current.Text) ||
+		old.Text[:old.ActivityStart] != current.Text[:current.ActivityStart] ||
+		old.Text[old.ActivityEnd:] != current.Text[current.ActivityEnd:] {
+		return current.Text
+	}
+	const header = "Team roster and scopes unchanged. Replace earlier commands and feedback:"
+	body := current.Text[current.ActivityStart:current.ActivityEnd]
+	if body == "" {
+		body = " none."
+	}
+	if len(header)+len(body) >= len(current.Text) {
+		return current.Text
+	}
+	// The nonempty header gives each retained update independent storage.
+	return header + body
 }
 
 // ReleaseObservations discards the last derived view before a team worker waits.
 func (p *Projection) ReleaseObservations() {
-	p.work = summarySnapshot{}
+	p.work = workSnapshot{}
 	p.workThrough = 0
 	p.dropSteps()
 }
 
 func (p *Projection) dropSteps() {
+	p.work.text = p.work.full
 	p.updates = nil
 	p.updateBytes = 0
 }

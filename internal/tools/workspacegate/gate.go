@@ -8,6 +8,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,21 +24,24 @@ type Gate struct {
 	mu      sync.Mutex
 	owners  map[*lease]struct{}
 	next    uint64
-	changed chan struct{}
 	waiting []*waiter
 }
+type holder struct {
+	actor   *admission.Actor
+	command *admission.Contention
+}
 type lease struct {
-	actors   map[*admission.Actor]int
-	id       uint64
-	gate     *Gate
-	closed   bool
-	commands map[*admission.Contention]struct{}
-	holds    int
-	paths    []string
+	id      uint64
+	gate    *Gate
+	closed  bool
+	paths   []string
+	holders map[holder]int
+	changed chan struct{}
 }
 type waiter struct {
 	owner *lease
 	actor *admission.Actor
+	done  chan struct{}
 }
 
 func Bind(ctx context.Context, gate *Gate) (context.Context, func()) {
@@ -59,13 +63,20 @@ func BindPaths(ctx context.Context, gate *Gate, paths []string) (context.Context
 		defer gate.mu.Unlock()
 		l.closed = true
 		delete(gate.owners, l)
-		gate.wake()
+		l.wake()
 	})
 }
-func (g *Gate) wake() {
-	if g.changed != nil {
-		close(g.changed)
-		g.changed = nil
+func (l *lease) watch() <-chan struct{} {
+	if l.changed == nil {
+		l.changed = make(chan struct{})
+	}
+	return l.changed
+}
+
+func (l *lease) wake() {
+	if l.changed != nil {
+		close(l.changed)
+		l.changed = nil
 	}
 }
 
@@ -83,134 +94,144 @@ func Acquire(ctx context.Context) (func(), error) {
 		g.next++
 		l.id = g.next
 	}
-	ticket := &waiter{owner: l, actor: admission.Current(ctx)}
-	queued := false
+	actor := admission.Current(ctx)
+	var ticket *waiter
 	var waiting time.Time
-	remove := func() {
-		if queued {
-			at := slices.Index(g.waiting, ticket)
-			if at >= 0 {
-				g.waiting = slices.Delete(g.waiting, at, at+1)
-			}
-			queued = false
-			g.wake()
-		}
-	}
+	var yield chan struct{}
 	for {
 		if err := ctx.Err(); err != nil {
-			remove()
 			return nil, err
 		}
 		if l.closed {
-			remove()
 			return nil, context.Canceled
 		}
-		blocker, prior := g.blocker(l, ticket)
-		if blocker == nil {
-			if queued {
+		active, prior := g.blocker(l, ticket)
+		if active == nil && prior == nil {
+			if ticket != nil {
 				diagnostics.Phase(ctx, "workspace_wait", waiting)
 			}
-			remove()
-			if g.owners == nil {
-				g.owners = make(map[*lease]struct{})
-			}
-			g.owners[l] = struct{}{}
-			l.holds++
-			actor := admission.Current(ctx)
-			if actor != nil {
-				if l.actors == nil {
-					l.actors = make(map[*admission.Actor]int)
-				}
-				l.actors[actor]++
-			}
-			owner := admission.Owner(ctx)
-			if owner != nil {
-				if l.commands == nil {
-					l.commands = make(map[*admission.Contention]struct{})
-				}
-				l.commands[owner] = struct{}{}
-			}
-			return sync.OnceFunc(func() {
-				g.mu.Lock()
-				defer g.mu.Unlock()
-				l.holds--
-				if actor != nil {
-					l.actors[actor]--
-					if l.actors[actor] == 0 {
-						delete(l.actors, actor)
-					}
-				}
-				delete(l.commands, owner)
-				if l.holds == 0 {
-					delete(g.owners, l)
-					g.wake()
-				}
-			}), nil
-		}
-		if !queued {
-			g.waiting = append(g.waiting, ticket)
-			queued = true
-			waiting = time.Now()
-			// Only log contention. No paths or command text leave the gate.
-			g.mu.Unlock()
-			admission.Waiting(ctx, "workspace")
-			diagnostics.Log(ctx, catalog.WorkspaceWait, "component", "workspace", "lease_id", l.id, "owner_id", blocker.id)
-			g.mu.Lock()
-			continue
-		}
-		if g.changed == nil {
-			g.changed = make(chan struct{})
-		}
-		changed := g.changed
-		var waits []*admission.Wait
-		yield := make(chan struct{}, 1)
-		if prior != nil {
-			waits = append(waits, admission.WorkspaceWait(ctx, prior, yield))
-		}
-		for actor := range blocker.actors {
-			waits = append(waits, admission.WorkspaceWait(ctx, actor, yield))
-		}
-		g.mu.Unlock()
-		cycle := false
-		select {
-		case <-ctx.Done():
-		case <-changed:
-		case <-yield:
-			cycle = true
-		}
-		for _, w := range waits {
-			w.Close()
-		}
-		g.mu.Lock()
-		if cycle {
-			remove()
-			return nil, fault.New(catalog.TeamWorkConflict, catalog.ResourceCycle)
+			return l.acquire(holder{actor, admission.Owner(ctx)}), nil
 		}
 
+		fresh := ticket == nil
+		if fresh {
+			waiting = time.Now()
+			ticket = &waiter{owner: l, actor: actor, done: make(chan struct{})}
+			g.waiting = append(g.waiting, ticket)
+			defer func() {
+				i := slices.Index(g.waiting, ticket)
+				g.waiting = slices.Delete(g.waiting, i, i+1)
+				close(ticket.done)
+			}()
+			yield = make(chan struct{}, 1)
+		}
+		// Wait for the directly preceding claim, never a global broadcast.
+		// Rebinding or closing this cohort must still wake its own waiters.
+		own := l.watch()
+		var first [1]*admission.Wait
+		edges := first[:0]
+		var changed <-chan struct{}
+		var ownerID uint64
+		if prior != nil {
+			ownerID, changed = prior.owner.id, prior.done
+			edges = append(edges, admission.WorkspaceWait(ctx, prior.actor, nil, yield))
+		} else {
+			ownerID, changed = active.id, active.watch()
+			for h := range active.holders {
+				edges = append(edges, admission.WorkspaceWait(ctx, h.actor, h.command, yield))
+			}
+		}
+		if err := l.wait(ctx, ownerID, fresh, edges, own, changed, yield); err != nil {
+			return nil, err
+		}
 	}
 }
 
-func (g *Gate) blocker(owner *lease, ticket *waiter) (*lease, *admission.Actor) {
-	if _, held := g.owners[owner]; held {
+// Return with the gate locked even if a progress callback aborts the request.
+// Retire the old edges before registering against a new blocking holder.
+func (l *lease) wait(ctx context.Context, ownerID uint64, fresh bool, edges []*admission.Wait, own, changed, yield <-chan struct{}) error {
+	l.gate.mu.Unlock()
+	defer l.gate.mu.Lock()
+	defer func() {
+		for _, e := range edges {
+			e.Close()
+		}
+		// A holder change can race a cycle notification. The next owner
+		// gets a fresh graph traversal, even when we reuse the signal channel.
+		select {
+		case <-yield:
+		default:
+		}
+	}()
+	if fresh {
+		admission.Waiting(ctx, "workspace")
+		diagnostics.Log(ctx, catalog.WorkspaceWait, "component", "workspace", "lease_id", l.id, "owner_id", ownerID)
+	}
+	select {
+	case <-ctx.Done():
+	case <-own:
+	case <-changed:
+	case <-yield:
+		if ctx.Err() == nil {
+			return fault.New(catalog.TeamWorkConflict, catalog.ResourceCycle)
+		}
+	}
+	return ctx.Err()
+}
+
+func (l *lease) acquire(h holder) func() {
+	g := l.gate
+	if g.owners == nil {
+		g.owners = make(map[*lease]struct{})
+	}
+	if l.holders == nil {
+		l.holders = make(map[holder]int)
+	}
+	g.owners[l] = struct{}{}
+	l.holders[h]++
+	if l.holders[h] == 1 {
+		l.wake()
+	}
+	return sync.OnceFunc(func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		l.holders[h]--
+		if l.holders[h] == 0 {
+			delete(l.holders, h)
+			if len(l.holders) == 0 {
+				delete(g.owners, l)
+			}
+			l.wake()
+		}
+	})
+}
+
+func (g *Gate) blocker(owner *lease, ticket *waiter) (*lease, *waiter) {
+	if len(owner.holders) > 0 {
 		return nil, nil
+	}
+	n := len(g.waiting)
+	if ticket != nil {
+		n = slices.Index(g.waiting, ticket)
+	}
+	for i := n - 1; i >= 0; i-- {
+		prior := g.waiting[i]
+		if overlaps(owner.paths, prior.owner.paths) {
+			return nil, prior
+		}
 	}
 	for active := range g.owners {
 		if overlaps(owner.paths, active.paths) {
-			for command := range active.commands {
-				command.Signal()
-			}
 			return active, nil
 		}
 	}
-	for _, waiting := range g.waiting {
-		if waiting == ticket {
-			break
-		}
-		if overlaps(owner.paths, waiting.owner.paths) {
-			return waiting.owner, waiting.actor
-		}
-	}
 	return nil, nil
+}
+
+// BindPaths has already validated canonical absolute Unix paths.
+func contains(root, path string) bool {
+	return root == path || len(root) < len(path) && strings.HasPrefix(path, root) &&
+		(len(root) == 1 || path[len(root)] == filepath.Separator)
 }
 
 func overlaps(first, second []string) bool {
@@ -219,12 +240,7 @@ func overlaps(first, second []string) bool {
 	}
 	for _, a := range first {
 		for _, b := range second {
-			relative, err := filepath.Rel(a, b)
-			if err == nil && filepath.IsLocal(relative) {
-				return true
-			}
-			relative, err = filepath.Rel(b, a)
-			if err == nil && filepath.IsLocal(relative) {
+			if contains(a, b) || contains(b, a) {
 				return true
 			}
 		}

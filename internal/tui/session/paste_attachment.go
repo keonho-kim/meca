@@ -1,6 +1,6 @@
-// Purpose: Recognize complete encoded raster paragraphs pasted as terminal text.
-// Pattern: Clipboard adapter at the bracketed paste boundary.
-// Usage: Keep inline data, code blocks and ordinary text in the composer.
+// Purpose: Extract complete encoded raster paragraphs at the terminal paste boundary.
+// Pattern: Single pass over immutable slices followed by worker-owned decoding.
+// Usage: Only the composer classifies attachments. Keep code and inline data literal.
 // Related: internal/tui/session/image_paste.go, internal/media/imagefile/decode.go.
 package session
 
@@ -12,96 +12,112 @@ import (
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 )
 
-// Only a full encoded image paragraph is eligible. Image signatures and dimensions
-// are checked before handing the data to the bounded decoder.
-func encodedRaster(text string) []byte {
-	text = strings.TrimSpace(text)
-
-	// Reject ordinary multi-line pastes without allocating their decoded size.
+// Sniff only the signature here. The existing worker validates the entire
+// image and reports malformed data without submitting it as ordinary text.
+func rasterHeader(text string) bool {
 	var prefix [12]byte
-	if len(text) < 16 || len(text) > base64.StdEncoding.EncodedLen(media.MaxBytes)+strings.Count(text, "\n")+strings.Count(text, "\r") {
-		return nil
+	if len(text) < 16 {
+		return false
 	}
 	if _, err := base64.StdEncoding.Decode(prefix[:], []byte(text[:16])); err != nil {
-		return nil
+		return false
 	}
-	if _, format, _ := image.DecodeConfig(bytes.NewReader(prefix[:])); format == "" {
-		return nil
-	}
-	data, err := base64.StdEncoding.Strict().DecodeString(text)
-	if err != nil {
-		return nil
-	}
-	if _, _, err = image.DecodeConfig(bytes.NewReader(data)); err != nil {
-		return nil
-	}
-	return data
+	_, format, _ := image.DecodeConfig(bytes.NewReader(prefix[:]))
+	return format != ""
 }
 
-// A terminal may paste an image alone or with surrounding prose. Consume
-// only a complete paragraph ending, leaving separators and the caption intact.
-func splitRasterPaste(text string) (string, []byte) {
+func splitRasterPaste(text string) (string, []string) {
 	if strings.Contains(text, "```") || strings.Contains(text, "~~~") {
 		return text, nil
 	}
-	offset := 0
+	var caption strings.Builder
+	var parts []string
+	offset, keep := 0, 0
 	for part := range strings.SplitAfterSeq(text, "\n\n") {
+		start := offset
+		offset += len(part)
 		block := strings.TrimSpace(part)
 		head, _, wrapped := strings.Cut(block, "\n")
-		if wrapped || !strings.ContainsAny(block, " \t") {
-			i := strings.LastIndexAny(head, " \t") + 1
-			if i == 0 || !strings.ContainsAny(head[:i], "`=\"'<>:") {
-				if data := encodedRaster(block[i:]); data != nil {
-					if len(block) == len(strings.TrimSpace(text)) && i == 0 {
-						return "", data
-					}
-					start := offset + strings.Index(part, block)
-					return text[:start+i] + text[start+len(block):], data
-				}
+		i := 0
+		if wrapped {
+			i = strings.LastIndexAny(head, " \t") + 1
+			if i > 0 && strings.ContainsAny(head[:i], "`=\"'<>:") {
+				continue
 			}
+		} else if strings.Contains(block, " ") || strings.Contains(block, "\t") {
+			continue
 		}
-		offset += len(part)
+		if !rasterHeader(block[i:]) {
+			continue
+		}
+		parts = append(parts, block[i:])
+		if len(parts) > media.MaxImages {
+			return "", parts
+		}
+		start += strings.Index(part, block)
+		caption.WriteString(text[keep : start+i])
+		keep = start + len(block)
 	}
-	return text, nil
+	if len(parts) == 0 {
+		return text, nil
+	}
+	caption.WriteString(text[keep:])
+	if strings.TrimSpace(caption.String()) == "" {
+		return "", parts
+	}
+	return caption.String(), parts
+}
+
+func decodeRasterPaste(ctx context.Context, parts []string) ([]media.Image, error) {
+	if len(parts) > media.MaxImages {
+		return nil, fault.New(diag.InvalidArgument, diag.MediaImageCollectionLimit)
+	}
+	images := make([]media.Image, 0, len(parts))
+	for _, part := range parts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		// Check the encoded upper bound before allocating a decoding buffer.
+		// Count line separators only for a potentially oversized paragraph.
+		limit := base64.StdEncoding.EncodedLen(media.MaxBytes)
+		if len(part) > limit {
+			if len(part)-strings.Count(part, "\n")-strings.Count(part, "\r") > limit {
+				return nil, fault.New(diag.ResourceExhausted, diag.MediaImageExceedsTheByteLimitOrIs, media.MaxBytes)
+			}
+			part = strings.NewReplacer("\r", "", "\n", "").Replace(part)
+		}
+		data, err := base64.StdEncoding.Strict().DecodeString(part)
+		if err != nil {
+			return nil, fault.New(diag.InvalidArgument, diag.MediaImageDataInvalid)
+		}
+		img, err := imagefile.Decode(ctx, "clipboard", data)
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, img)
+		if err = media.CheckInput(images); err != nil {
+			return nil, err
+		}
+	}
+	return images, nil
 }
 
 func (a *app) attachEncodedPaste(text string) bool {
-	if strings.Count(a.compose.editor.String(), "```")%2 != 0 || strings.Count(a.compose.editor.String(), "~~~")%2 != 0 {
+	draft := a.compose.editor.String()
+	if strings.Count(draft, "```")%2 != 0 || strings.Count(draft, "~~~")%2 != 0 {
 		return false
 	}
-	var parts [][]byte
-	caption := text
-	for len(parts) <= media.MaxImages {
-		rest, data := splitRasterPaste(caption)
-		if data == nil {
-			break
-		}
-		caption = rest
-		parts = append(parts, data)
-	}
+	caption, parts := splitRasterPaste(text)
 	if len(parts) == 0 {
 		return false
 	}
-	if a.imagePasteBusy {
-		a.stopNotice = a.language.Text("Draft changed; paste the image again")
-		return false
-	}
 	a.readImages(func(ctx context.Context) ([]media.Image, error) {
-		var out []media.Image
-		for _, data := range parts {
-			img, err := imagefile.Decode(ctx, "clipboard", data)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, img)
-			if err = media.CheckInput(out); err != nil {
-				return nil, err
-			}
-		}
-		return out, nil
+		return decodeRasterPaste(ctx, parts)
 	}, caption, text)
 	return true
 }

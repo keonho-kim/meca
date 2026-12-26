@@ -8,6 +8,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -76,7 +78,8 @@ type Room struct {
 	progressFactCount, progressFactNext int
 	failures                            error
 
-	runID string
+	completedPeers map[string]bool
+	runID          string
 }
 
 func Run(ctx context.Context, options Options, text string) (Result, error) {
@@ -169,6 +172,22 @@ func (r *Room) initialize() error {
 		}
 		members = append(members, member)
 	}
+	// Completed peers keep their identity and can be invited back. Keep
+	// every unfinished participant and a minimum of two active equals.
+	if r.options.Restore && len(r.options.CompletedPeers) > 0 && len(members) > 2 {
+		r.completedPeers = make(map[string]bool, len(r.options.CompletedPeers))
+		for _, name := range r.options.CompletedPeers {
+			r.completedPeers[name] = true
+		}
+		spare := len(members) - 2
+		members = slices.DeleteFunc(members, func(m identity.Member) bool {
+			if spare > 0 && r.completedPeers[m.ID] {
+				spare--
+				return true
+			}
+			return false
+		})
+	}
 	message, err := r.publish(channel.Message{From: "user", Text: r.input, Images: r.options.Images})
 	if err != nil {
 		return err
@@ -229,6 +248,9 @@ func (r *Room) complete(cause error) (Result, error) {
 	}
 	r.result.Status = status
 	cp := runrecord.Checkpoint{Task: runrecord.CurrentTask(r.ctx), ID: r.runID, Objective: r.input, Status: status, Phase: "finished", ModelCalls: r.modelCalls, End: &work.End{Status: end}}
+	if status == runrecord.Interrupted {
+		cp.CompletedPeers = slices.Sorted(maps.Keys(r.completedPeers))
+	}
 	if cause != nil {
 		cp.End.Reason = cause.Error()
 	}

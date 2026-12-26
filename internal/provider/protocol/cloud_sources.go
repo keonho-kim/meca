@@ -31,7 +31,7 @@ func (e *Encoder) cloudMessages(kind connection.ProviderKind, model string, sour
 		e.Clear()
 	}
 	e.kind, e.model = kind, model
-	if sourceHistoryBytes(source) < cacheThreshold {
+	if !cacheSized(source) {
 		e.cloudGroups, e.cloudSourceBytes = nil, 0
 		e.cloud, e.cloudInitial, e.cloudRetained = nil, "", 0
 		return Messages(kind, source)

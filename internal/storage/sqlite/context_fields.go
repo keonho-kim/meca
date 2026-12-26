@@ -62,6 +62,9 @@ func (s *Store) contextFields(ctx context.Context, r storedRecord, refs map[stri
 		if err != nil {
 			return m, true, err
 		}
+		if shared != nil && f.target == &m.Content {
+			shared[ref] = text
+		}
 		*f.target = text
 	}
 	for key, ref := range refs {

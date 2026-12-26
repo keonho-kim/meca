@@ -125,7 +125,12 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	message := modelapi.Message{ID: state.messageID, Role: "tool", ToolCallID: state.call.ID, ToolName: codemode.Name, Images: state.images}
 	state.projectResult(&message, body, status, cause)
 	if cause == nil && state.lastFailure == nil && len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0) {
-		state.evidence.Sources = state.sources
+		// Explicit script values and console output may be computed from their
+		// sources. Only automatically assembled observations can be retired
+		// using inner references alone.
+		if state.returnStatus == "undefined" && len(state.console) == 0 && len(state.commandAlerts) == 0 {
+			state.evidence.Sources = state.sources
+		}
 		state.evidence.Writes = state.written
 		message.Evidence = &state.evidence
 	}

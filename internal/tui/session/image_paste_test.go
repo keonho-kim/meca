@@ -136,21 +136,30 @@ func TestTerminalRasterPaste(t *testing.T) {
 		t.Fatal("lost paste")
 	}
 	caption, data := splitRasterPaste("Review " + wrapped + "\n\nDetails")
-	if caption != "Review \n\nDetails" || !bytes.Equal(data, b.Bytes()) {
+	if caption != "Review \n\nDetails" || len(data) != 1 || data[0] != wrapped {
 		t.Fatal("caption or image lost")
 	}
 	if !a.attachEncodedPaste(value + "\n\n" + wrapped) {
 		t.Fatal("multiple images left as text")
 	}
 	a.receive(<-a.events)
-	if len(a.compose.images) != 3 {
+	if len(a.compose.images) != 3 || a.compose.editor.String() != "Review " {
 		t.Fatal(len(a.compose.images))
+	}
+	// A bad final image must leave the whole paste recoverable and visibly fail.
+	broken := value + "\n\n" + value[:24] + "!"
+	if !a.attachEncodedPaste(broken) {
+		t.Fatal("invalid raster interpreted as ordinary text")
+	}
+	a.receive(<-a.events)
+	if len(a.compose.images) != 3 || a.compose.editor.String() != "Review "+broken || a.status == "" {
+		t.Fatal("partial image admission or lost original")
 	}
 	if _, raw := splitRasterPaste("`" + value + "`"); raw != nil {
 		t.Fatal("literal image decoded")
 	}
 	_, literal := splitRasterPaste("const x = " + wrapped)
-	if literal != nil || encodedRaster("a long\ntext") != nil {
+	if literal != nil || rasterHeader("a long\ntext") {
 		t.Fatal("literal paste treated as media")
 	}
 }

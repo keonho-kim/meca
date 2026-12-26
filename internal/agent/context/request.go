@@ -19,7 +19,8 @@ type Input struct {
 	Request                   modelapi.Request
 	System, Memory, Objective string
 	ProjectRoot               string
-	Observations              string
+	Observations              modelapi.WorkView
+	CommandStatus             string
 	ObservationContinuations  string
 	Messages                  []modelapi.Message
 	SkillCatalog              string
@@ -60,7 +61,30 @@ func Build(input Input) (modelapi.Request, error) {
 func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	// One request owns these headers. Reusing this backing array across model
 	// calls would mutate earlier requests retained by a provider or observer.
-	messages := make([]modelapi.Message, 0, len(input.Messages)+len(input.SkillReads)+len(p.updates)+8)
+	if err := p.projectHistory(input); err != nil {
+		return modelapi.Request{}, err
+	}
+	size := 1 + len(input.Messages) - p.omitted + len(input.SkillReads)
+	present := ContainsRequest(input.Messages, input.Objective)
+	if !present {
+		size++
+	}
+	if input.SkillCatalog != "" {
+		size++
+	}
+	if input.Memory != "" {
+		size++
+	}
+	if input.Observations.Text != "" {
+		size += len(p.updates) + 2
+	}
+	if input.CommandStatus != "" {
+		size++
+	}
+	if input.ObservationContinuations != "" {
+		size++
+	}
+	messages := make([]modelapi.Message, 0, size)
 	messages = append(messages, modelapi.Message{Role: "system", Content: p.instructions(input)})
 	// Keep untrusted metadata outside system instructions and persistent history.
 	if input.SkillCatalog != "" {
@@ -76,16 +100,12 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	} else {
 		p.memory = summarySnapshot{}
 	}
-	present := ContainsRequest(input.Messages, input.Objective)
 	if !present && input.Memory != "" {
 		messages = append(messages, modelapi.Message{Role: "user", Content: input.Redact(input.Objective)})
 		present = true
 	}
 	prefix := len(messages)
-	messages, bytes, err := p.appendHistory(input, messages)
-	if err != nil {
-		return modelapi.Request{}, err
-	}
+	messages, bytes := p.appendHistory(input, messages)
 	for _, message := range messages[:prefix] {
 		bytes += message.ContextBytes()
 	}
@@ -104,7 +124,11 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		messages = append(messages, message)
 		bytes += message.ContextBytes()
 	}
-	available := input.MaxBytes - bytes - len(input.ObservationContinuations)
+	status := input.CommandStatus
+	if status != "" {
+		status = input.Redact(status)
+	}
+	available := input.MaxBytes - bytes - len(input.ObservationContinuations) - len(status)
 	for _, text := range input.SkillReads {
 		available -= len(text)
 	}
@@ -114,6 +138,10 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	// their native pairs retain their original positions.
 	messages, skillBytes := p.appendSkillReads(input, messages, prefix)
 	bytes += skillBytes
+	if status != "" {
+		messages = append(messages, modelapi.Message{Role: "user", Content: status, TransientObservation: true})
+		bytes += len(status)
+	}
 	if input.ObservationContinuations != "" {
 		message := modelapi.Message{Role: "user", Content: input.ObservationContinuations}
 		messages = append(messages, message)

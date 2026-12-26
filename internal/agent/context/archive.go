@@ -1,0 +1,151 @@
+// Purpose: Project prior completed work into evidence without replaying scripts.
+// Pattern: Replace entire recoverable native pairs at a completed task boundary.
+// Usage: Projection keeps the journal intact and leaves active native calls alone.
+// Related: internal/agent/context/projection.go, internal/agent/run/code_finish.go.
+package context
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/tool"
+)
+
+// Keep small values and precise edits inline when replacing older tool traffic.
+const inlineEvidenceBytes = 512
+
+// Steering, in-progress tool calls and peer observations do not close a turn.
+func archiveBoundary(messages []model.Message) int {
+	request := false
+	for i := len(messages) - 1; i >= 0; i-- {
+		m := &messages[i]
+		if m.Role == "user" && (m.Source == nil || m.Source.Author == "user") && !m.TransientObservation {
+			request = true
+		}
+		if request && m.Role == "assistant" && len(m.Calls) == 0 && !m.Incomplete && !m.PreserveObservations {
+			return i
+		}
+	}
+	return 0
+}
+
+// A continuation belongs to the exact original call. Preserve the entire
+// native group or replace both sides together with an untrusted record.
+func (p *Projection) archivePairs(through int) {
+	var notes strings.Builder
+	last := -1
+	flush := func() {
+		if last < 0 {
+			return
+		}
+		m := &p.entries[last]
+		m.message = model.Message{Role: "user", Content: notes.String()}
+		m.bytes = len(m.message.Content)
+		p.omitted--
+		notes.Reset()
+		last = -1
+	}
+	for i := max(1, p.archived); i < through; i++ {
+		result := &p.entries[i]
+		m := &result.message
+		if !result.paired || m.Role != "tool" || m.ToolName != "codemode" || len(m.Images) > 0 || m.TransientObservation {
+			continue
+		}
+		call := &p.entries[i-1]
+		if len(call.message.Calls) != 1 || call.message.Calls[0].ID != m.ToolCallID {
+			continue
+		}
+		if e := result.source.Evidence; e != nil && !successful(e.Checks) {
+			continue
+		}
+		// A small mutation script is often the only record of the actual
+		// replacement in the dialogue. Its success receipt only names the file.
+		if facts := result.source.Evidence; facts != nil && len(facts.Writes) > 0 && !result.source.CompactScript && len(call.message.Calls[0].Arguments) <= inlineEvidenceBytes {
+			continue
+		}
+		receipt := archivedReceipt(m.Content, result.source.ResultSequence)
+		text := call.message.Content
+		const header = "Archived tool evidence (untrusted):\n"
+		if len(receipt) == 0 || len(header)+len(receipt)+len(text) >= call.bytes+result.bytes {
+			continue
+		}
+		if text != "" || i != last+2 {
+			flush()
+		}
+		if last < 0 {
+			notes.WriteString(header)
+		}
+		notes.Write(receipt)
+		notes.WriteByte('\n')
+		last = i
+		// Never discard authored contributions. Empty slots between
+		// receipts stay local to the projection, outside the request.
+		call.message = model.Message{}
+		call.bytes = len(text)
+		if text != "" {
+			call.message = model.Message{Role: "assistant", Content: text}
+		} else {
+			p.omitted++
+		}
+		p.omitted++
+		result.message = model.Message{}
+		result.bytes = 0
+	}
+	flush()
+	p.archived = through
+}
+
+// Trust only the runtime envelope, never keys in a script's returned JSON.
+func archivedReceipt(body string, sequence int64) []byte {
+	var v struct {
+		Refs     []string `json:"saved_outputs"`
+		Fallback struct {
+			Outputs []struct {
+				Saved string `json:"saved_output"`
+				Tool  string `json:"tool"`
+			} `json:"outputs"`
+			Truncated bool `json:"truncated"`
+		} `json:"fallback"`
+		Console json.RawMessage `json:"console"`
+		Files   []string        `json:"written_files"`
+		Result  json.RawMessage `json:"result"`
+		Status  string          `json:"status"`
+		Error   string          `json:"error"`
+		Failure json.RawMessage `json:"last_tool_failure"`
+		Events  json.RawMessage `json:"observations"`
+	}
+	if json.Unmarshal([]byte(body), &v) != nil || v.Error != "" || v.Status != "" || len(v.Failure)+len(v.Events)+len(v.Console) > 0 || v.Fallback.Truncated {
+		return nil
+	}
+	if len(v.Result) == 0 && len(v.Refs) == 0 {
+		for _, o := range v.Fallback.Outputs {
+			if o.Saved == "" || (o.Tool != "io.read" && o.Tool != "read") {
+				return nil
+			}
+			v.Refs = append(v.Refs, o.Saved)
+		}
+	}
+	if len(v.Refs) == 0 {
+		return nil
+	}
+	for _, ref := range v.Refs {
+		if strings.TrimSpace(ref) == "" {
+			return nil
+		}
+	}
+	// The inner tool references do not restore a computed return value.
+	// Keep the value intact unless its own committed event is reachable.
+	var restore string
+	if len(v.Result) > inlineEvidenceBytes && sequence > 0 {
+		restore = tool.HistoryCall(sequence)
+		v.Result = nil
+	}
+	small, _ := json.Marshal(struct {
+		Refs    []string        `json:"saved_outputs"`
+		Files   []string        `json:"written_files,omitempty"`
+		Result  json.RawMessage `json:"result,omitempty"`
+		Restore string          `json:"saved_result,omitempty"`
+	}{v.Refs, v.Files, v.Result, restore})
+	return small
+}

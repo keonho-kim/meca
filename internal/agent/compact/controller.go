@@ -17,7 +17,7 @@ import (
 type Controller struct {
 	Occupancy                                   Occupancy
 	ProjectedInput                              int64
-	CachedInput                                 int64
+	CachedInput, LastInput, LastOutput          int64
 	InputRate, CacheRate, OutputRate, WriteRate float64
 	ContextWindow                               int
 	Inference                                   *inference.Settings
@@ -146,7 +146,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	if err != nil {
 		return false, err
 	}
-	if mode == thresholdCompaction && input.Input > 0 && input.Input+int64(max(keep, input.OutputBudget)) < int64(window) {
+	if mode == thresholdCompaction && input.Input > 0 && c.KeepPrefix(input.Input, window) {
 		if estimator, ok := c.Repository.(interface {
 			CompactionBytes(context.Context, string, int64, int64) (int64, error)
 		}); ok {
@@ -229,7 +229,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	}
 	c.memory = next
 	c.Occupancy = Occupancy{}
-	c.ProjectedInput = 0
+	c.ProjectedInput, c.CachedInput, c.LastInput, c.LastOutput = 0, 0, 0, 0
 	c.pinnedText = ""
 	if next.Pinned > 0 {
 		c.pinnedText = c.ActiveRequest

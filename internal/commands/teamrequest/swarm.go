@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	session "github.com/keonho-kim/meca/internal/agent/session"
@@ -40,11 +42,14 @@ type coordinator struct {
 	publishing   sync.Mutex
 	receiving    map[int]time.Time
 	submitted    int
-	activeSlots  []int
+	activeIDs    []int
 	done         chan completion
 	children     sync.WaitGroup
 	pressure     func() (bool, error)
-	jobs         []job
+	jobs         map[int]*job
+	byObjective  map[[8]byte]*job
+	retries      int
+	maxID        int
 	saved        []work.Task
 	reader       task.Ledger
 	service      *Service
@@ -67,6 +72,10 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 		if err != nil {
 			return session.Request{}, err
 		}
+		// Resume loads the full objective through the ledger only after selection.
+		for i := range tasks {
+			tasks[i].Objective = board.Title(tasks[i].Objective)
+		}
 		parent.saved = tasks
 		parent.reader = repo
 	}
@@ -76,7 +85,9 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 	if o.Board.Shared() {
 		o.Board.Status = parent.channelStatus
 		o.Board.Sent = parent.sent
-		req.Runner.ContextObservations = parent.observations
+		req.Runner.ContextObservations = func(messages []model.Message) model.WorkView {
+			return model.WorkView{Text: parent.observations(messages)}
+		}
 	}
 
 	req.Runner.Delegation = parent
@@ -95,21 +106,20 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 }
 
 type job struct {
-	stopping                         bool
-	id                               int
-	session, objective, mode, status string
-	key                              [32]byte
-	task                             assignment
-	directory                        string
-	predecessor                      int
-	cancel                           context.CancelFunc
-	report                           handoff
+	handoff
+	mode, directory                      string
+	row, predecessor                     int
+	stopping, shared, started, resumable bool
+	key                                  [32]byte
+	same                                 *job
+	queued                               *assignment
+	cancel                               context.CancelCauseFunc
 }
 
 func (c *coordinator) Ready() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.settlement != nil || len(c.activeSlots) == 0 && len(c.completed) > 0
+	return c.settlement != nil || len(c.activeIDs) == 0 && len(c.completed) > 0
 }
 
 func (c *coordinator) BindParent(ctx context.Context) (context.Context, func()) {
@@ -120,10 +130,10 @@ func (c *coordinator) BindParent(ctx context.Context) (context.Context, func()) 
 func (c *coordinator) Pending() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.activeSlots) > 0 || len(c.completed) > 0
+	return len(c.activeIDs) > 0 || len(c.completed) > 0
 }
 func (c *coordinator) free() int {
-	return c.base.Config.SwarmConcurrency - len(c.activeSlots)
+	return c.base.Config.SwarmConcurrency - len(c.activeIDs)
 }
 
 // ParentTools takes one snapshot for the model, compiler and dispatcher.
@@ -139,7 +149,7 @@ func (c *coordinator) ParentTools(available []tool.Definition) ([]tool.Definitio
 	tools := make([]tool.Definition, 0, capacity)
 	if c.free() > 0 {
 		tools = append(tools, c.definition())
-		if len(c.saved) > 0 {
+		if len(c.saved) > 0 || c.retries > 0 {
 			if d := c.resumeTool(); d.Parameters[0].Max > 0 {
 				tools = append(tools, d)
 			}
@@ -148,17 +158,17 @@ func (c *coordinator) ParentTools(available []tool.Definition) ([]tool.Definitio
 	// A script can create work before its final wait. Check the live state
 	// when executing the wait, not when describing the initial script.
 	tools = append(tools, tool.Definition{Name: "swarm_wait", Native: true, ResultType: "never", Effect: policy.Command, Description: "End the script and request the next completion before the whole batch settles."})
-	if len(c.activeSlots) > 0 || len(c.completed) > 0 {
-		tools = append(tools, tool.Definition{Name: "stop", Native: true, ResultType: "never", Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: len(c.jobs), Description: "One-based assignment number."}}})
+	if len(c.activeIDs) > 0 || len(c.completed) > 0 {
+		tools = append(tools, tool.Definition{Name: "stop", Native: true, ResultType: "never", Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: c.maxID, Description: "The original task number, including after resume."}}})
 	}
 	if initial {
 		return tools, true
 	}
-	if len(c.activeSlots) == 0 {
+	if len(c.activeIDs) == 0 {
 		return append(tools, available...), false
 	}
-	for _, i := range c.activeSlots {
-		if j := &c.jobs[i]; j.active() && j.task.shared {
+	for _, i := range c.activeIDs {
+		if c.jobs[i].shared {
 			return tools, false
 		}
 	}

@@ -6,10 +6,8 @@ package teamrequest
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -60,6 +58,36 @@ func objectiveKey(value string) [32]byte {
 	return sum
 }
 
+// Index a short digest prefix. Always verify the full key and scope so
+// collisions and identical objectives in disjoint directories stay independent.
+func bucket(key [32]byte) [8]byte { return [8]byte(key[:]) }
+
+func (c *coordinator) register(j *job, t *assignment, title string) {
+	if j.resumable {
+		c.retries--
+	}
+	old, key := bucket(j.key), bucket(t.key)
+	if j.task != 0 && old != key {
+		head := c.byObjective[old]
+		for link := &head; *link != nil; link = &(*link).same {
+			if *link == j {
+				*link = j.same
+				break
+			}
+		}
+		if head == nil {
+			delete(c.byObjective, old)
+		} else {
+			c.byObjective[old] = head
+		}
+	}
+	if j.task == 0 || old != key {
+		j.same = c.byObjective[key]
+		c.byObjective[key] = j
+	}
+	*j = job{handoff: handoff{task: t.id, status: "queued", objective: title}, row: j.row, started: t.Session != "", mode: t.Mode, key: t.key, same: j.same, directory: t.Directory, shared: t.shared}
+}
+
 func (b *batch) publishBatch() {
 	c := b.owner
 	c.publishing.Lock()
@@ -67,76 +95,88 @@ func (b *batch) publishBatch() {
 	s := c.service
 	s.mu.Lock()
 	rows := s.assignments
-	if len(c.jobs) == 0 {
-		rows = nil
+	first := c.jobs == nil
+	if first {
+		c.jobs = make(map[int]*job, len(b.Tasks))
+		c.byObjective = make(map[[8]byte]*job, len(b.Tasks))
+		if !b.resume {
+			rows = nil
+		}
 	}
-	update := work.AssignmentUpdate{Replace: len(rows) == 0}
-	if c.base.AssignmentsChanged != nil {
+	update := work.AssignmentUpdate{Replace: first}
+	if !first && c.base.AssignmentsChanged != nil {
 		update.Rows = make([]work.Assignment, 0, len(b.Tasks))
 	}
-	batchID := rand.Text()
 	now := time.Now()
 	at := now.Format("15:04:05")
 	for i := range b.Tasks {
 		t := &b.Tasks[i]
-		if t.id != 0 && b.resume {
-			c.saved = slices.DeleteFunc(c.saved, func(prior work.Task) bool { return prior.ID == t.id })
+		if t.id == 0 { // Non-persistent executors still assign a stable number per task.
+			t.id = c.maxID + 1
 		}
-		if t.slot < 0 {
-			t.slot = len(rows)
-			title := c.base.Vault.Redact(t.Objective)
-			rows = append(rows, work.Assignment{Slot: uint32(t.slot + 1), ID: batchID + "-" + strconv.Itoa(t.slot+1), Time: at, Mode: t.Mode, Title: title})
-			c.jobs = append(c.jobs, job{session: t.Session, objective: title, key: t.key, mode: t.Mode})
+		c.maxID = max(c.maxID, t.id)
+		j := c.jobs[t.id]
+		if j == nil {
+			id := work.TaskKey(t.id)
+			pos := -1
+			if b.resume {
+				pos = slices.IndexFunc(rows, func(row work.Assignment) bool { return row.ID == id })
+			}
+			if pos < 0 {
+				pos = len(rows)
+				rows = append(rows, work.Assignment{Slot: uint32(pos + 1), ID: id, Mode: t.Mode})
+			}
+			j = &job{row: pos}
+			c.jobs[t.id] = j
 		}
-		j := &c.jobs[t.slot]
-		j.id = t.id
-		if t.id > 0 {
-			rows[t.slot].ID = work.TaskKey(t.id)
-		}
-		j.stopping = false
-		if j.key != t.key || j.objective != t.Objective {
-			j.key, j.objective = t.key, c.base.Vault.Redact(t.Objective)
-			rows[t.slot].Title = j.objective
-		}
-		if t.From > 0 {
+		title := c.base.Vault.Redact(t.Objective)
+		c.register(j, t, title)
+		if t.From > 0 && !b.resume {
 			// Another batch can retry the source while this task waits for a lease.
-			prior := c.jobs[t.From-1].report
+			prior := c.jobs[t.From].handoff
 			t.input = &prior
 		}
-		j.task = *t
-		j.directory = t.Directory
-		j.status = "queued"
-		j.predecessor = -1
+		row := &rows[j.row]
+		if c.reader == nil {
+			t.attempt = int(row.Attempt)
+		}
+		j.queued = new(*t)
 		if pos := max(t.After, t.AfterReport); pos > 0 {
-			j.predecessor = b.Tasks[pos-1].slot
+			j.predecessor = b.Tasks[pos-1].id
 			if t.AfterReport > 0 {
-				source := &c.jobs[j.predecessor].task
-				source.recipients = append(source.recipients, t.slot+1)
+				source := c.jobs[j.predecessor].queued
+				source.recipients = append(source.recipients, t.id)
 			}
 		}
-		c.activeSlots = append(c.activeSlots, t.slot)
-		row := &rows[t.slot]
+		c.activeIDs = append(c.activeIDs, t.id)
+		row.Title, row.Time = title, at
 		row.SourceTask = uint32(t.From)
 		row.Revision++
-		row.Attempt = max(row.Attempt, uint32(t.attempt)) + 1
+		row.Attempt = uint32(t.attempt)
 		row.QueuedMillis = c.base.Meter.ElapsedMillis(now)
 		row.LaunchedMillis, row.FinishedMillis = nil, nil
 		row.Recipients, row.ChangedFiles = 0, 0
 		if c.base.Board.Shared() {
-			c.base.Board.Group.QueueSaved(t.slot+1, t.id)
+			c.base.Board.Group.Queue(t.id)
 		}
 		row.Updated = at
 		row.Author, row.Notify = "", ""
 		row.Status, row.Phase, row.Tool, row.Progress = "queued", "", "", ""
-		if j.predecessor >= 0 {
+		if j.predecessor > 0 {
 			row.Phase = "dependency"
 		}
 		if update.Rows != nil {
 			update.Rows = append(update.Rows, *row)
 		}
 	}
-	slices.Sort(c.activeSlots)
+	if b.resume {
+		c.saved = slices.DeleteFunc(c.saved, func(t work.Task) bool { return c.jobs[t.ID] != nil })
+	}
+	slices.Sort(c.activeIDs)
 	s.assignments = rows
+	if first && c.base.AssignmentsChanged != nil {
+		update.Rows = slices.Clone(rows)
+	}
 	s.mu.Unlock()
 	if send := b.owner.base.AssignmentsChanged; send != nil {
 		send(update)
@@ -177,6 +217,8 @@ func (c *coordinator) publishPhase(i int, phase, tool, progress, author, notify 
 			row.FinishedMillis = &elapsed
 			row.Recipients, row.ChangedFiles = uint32(len(result.Received)), uint32(len(result.Paths))
 		} else if row.LaunchedMillis == nil {
+			// Queueing or restoring a blocked dependency is not another attempt.
+			row.Attempt++
 			row.LaunchedMillis = &elapsed
 		}
 		if progress != "" {

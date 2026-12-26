@@ -24,7 +24,7 @@ func TestContextIncludesEveryActiveCommand(t *testing.T) {
 		}
 	}
 	other := &Peer{ID: "Ren", room: r}
-	text := other.ContextObservations(nil)
+	text := other.ContextObservations(nil).Text
 	if strings.Contains(text, "cmd_") {
 		t.Fatal("private command ID exposed to another peer")
 	}
@@ -37,7 +37,7 @@ func TestContextIncludesEveryActiveCommand(t *testing.T) {
 	if err := p.Emit(runrecord.Event{Kind: "command_finished", Operation: op}); err != nil {
 		t.Fatal(err)
 	}
-	text = other.ContextObservations(nil)
+	text = other.ContextObservations(nil).Text
 	for i := 1; i < 16; i++ {
 		if !strings.Contains(text, fmt.Sprintf("go test ./pkg%02d", i)) {
 			t.Fatalf("completed sibling erased another command: %s", text)

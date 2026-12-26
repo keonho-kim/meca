@@ -11,6 +11,8 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
+const summaryPercent = 7
+
 type summaryBudget struct {
 	inputBytes, sourceBytes, outputTokens int
 	outputContextPercent                  uint8
@@ -31,7 +33,7 @@ func (c *Controller) budget(previous string) (summaryBudget, error) {
 	window := c.contextWindow()
 	limits := modelapi.Request{MaxOutput: parameters.MaxOutputTokens}
 	if limits.MaxOutput == 0 {
-		limits.OutputContextPercent = 7
+		limits.OutputContextPercent = summaryPercent
 	}
 	output, err := limits.OutputBudget(window, 0, 0)
 	if err != nil {
@@ -73,26 +75,35 @@ func (b summaryBudget) fitObserved(packetBytes int, capacity *modelapi.ContextLi
 	return b, nil
 }
 
-// Defer only optional compression. If the current headroom can absorb another
-// packet and rebuilding a cached prefix would cost more than removing it,
-// wait for more recoverable work. Provider capacity failures always take priority.
-func (c *Controller) deferSummary(sourceBytes int64, b summaryBudget, in modelapi.ContextMeasurement) bool {
-	estimated := min(in.Input, EstimateBytes(sourceBytes).Amount)
-	if estimated == 0 {
-		return true
-	}
-	if c.InputRate <= 0 || c.CachedInput <= 0 || c.CacheRate >= c.InputRate {
+// KeepPrefix checks whether optional maintenance can safely wait. The
+// provider's maximum output is not the expected growth. Reserve the larger
+// of observed growth and a recent tail bounded by a summary packet.
+func (c *Controller) KeepPrefix(input int64, window int) bool {
+	if window <= 0 || c.InputRate <= 0 || c.CachedInput <= 0 || c.CacheRate >= c.InputRate {
 		return false
 	}
-	// Compare one cached reuse with the marginal summary and prefix cost.
-	// The removable part does not need to be written back after compression.
+	reserve := max(c.LastOutput, min(int64(c.Settings.KeepRecentTokens), int64(window)*summaryPercent/100))
+	if c.LastInput > 0 {
+		reserve = max(reserve, input-c.LastInput)
+	}
+	return input < int64(window)-reserve
+}
+
+// Compare a single reuse with the cost of a summary and rebuilding the
+// retained prefix. Distinguish cached from uncached bytes being removed.
+// Price the first summary conservatively until its actual size is available.
+func (c *Controller) deferSummary(sourceBytes int64, b summaryBudget, in modelapi.ContextMeasurement) bool {
+	removed := min(in.Input, EstimateBytes(sourceBytes).Amount)
 	cached := min(in.Input, c.CachedInput)
-	retained := max(int64(0), cached-estimated)
-	rebuild := float64(retained) * (max(c.WriteRate, c.InputRate) - c.CacheRate)
-	summary := float64(min(int64(b.outputTokens), EstimateBytes(int64(len(c.memory.Markdown))).Amount))
-	// The source is priced as uncached input unless the provider says otherwise.
-	source := float64(min(estimated, EstimateBytes(int64(b.sourceBytes)).Amount))
-	cost := rebuild + source*c.InputRate + summary*c.OutputRate
-	// Even a full subsequent uncached replay could not pay for this pass.
-	return float64(estimated)*c.InputRate <= cost
+	hits := min(cached, removed)
+	saving := float64(hits)*c.CacheRate + float64(removed-hits)*c.InputRate
+	summary := int64(b.outputTokens)
+	if prior := EstimateBytes(int64(len(c.memory.Markdown))).Amount; prior > 0 {
+		summary = min(summary, prior)
+	}
+	write := max(c.WriteRate, c.InputRate)
+	rebuild := float64(cached-hits) * (write - c.CacheRate)
+	packet := int64(b.inputBytes-b.sourceBytes) + min(sourceBytes, int64(b.sourceBytes))
+	cost := rebuild + float64(EstimateBytes(packet).Amount)*c.InputRate + float64(summary)*(c.OutputRate+write)
+	return saving <= cost
 }

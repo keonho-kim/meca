@@ -44,19 +44,18 @@ type wireIdentity struct {
 // request. Consume them with Encode or TokenizerBody before changing originals;
 // native arguments and continuation bytes remain owned by the current caller.
 func (e *Encoder) Messages(kind connection.ProviderKind, model string, source []modelapi.Message) ([]Message, error) {
-	return e.prepareMessages(kind, model, source, Controls{})
+	return e.prepareMessages(kind, model, source, Controls{}, false)
 }
 
 // RequestMessages invalidates old wire bytes before reusing a cached call/result pair.
 func (e *Encoder) RequestMessages(kind connection.ProviderKind, request modelapi.Request, controls Controls) ([]Message, error) {
-	return e.prepareMessages(kind, request.ModelID, request.Messages, controls)
+	return e.prepareMessages(kind, request.ModelID, request.Messages, controls, kind != connection.VLLM)
 }
 
-func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, source []modelapi.Message, controls Controls) ([]Message, error) {
+func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, source []modelapi.Message, controls Controls, pack bool) ([]Message, error) {
 	if kind == connection.Claude || kind == connection.Gemini {
 		return e.cloudMessages(kind, model, source)
 	}
-	size := sourceHistoryBytes(source)
 	if e == nil {
 		return Messages(kind, source)
 	}
@@ -64,41 +63,50 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 		e.Clear()
 	}
 	e.kind, e.model, e.functionTools = kind, model, controls.FunctionTools
-	if size < cacheThreshold {
+	if !cacheSized(source) {
 		e.clearHistory()
 		return Messages(kind, source)
 	}
-	out := make([]Message, 0, max(len(source), len(e.history)))
+	// Carry verified JSON fragments, not one full provider DTO per cached
+	// message. vLLM still needs the individual records for its tokenizer.
 	previous := e.groups
-	e.groups = e.groups[:0]
+	reused, offset, entries := 0, 0, 0
+	for reused < len(previous) && offset < len(source) {
+		end := groupEnd(source, offset)
+		g := previous[reused]
+		if g.from != entries || g.count == 0 || entries+g.count > len(e.history) || e.history[entries].source.group != g || !stableGroup(source[offset:end]) || !g.matches(source[offset:end]) {
+			break
+		}
+		offset = end
+		entries += g.count
+		reused++
+	}
+	e.groups = previous[:reused]
+	expand := entries
+	if pack && entries > 0 {
+		expand = 1
+	}
+	out := make([]Message, 0, expand+len(source)-offset)
+	if pack && entries > 0 {
+		prefix := Message{source: e.history[0].source, prefix: make([][]byte, entries)}
+		for j := range entries {
+			entry := &e.history[j]
+			prefix.prefix[j] = entry.json
+			prefix.hasImages = prefix.hasImages || entry.source.group.images[entry.source.ordinal]
+		}
+		out = append(out, prefix)
+	} else {
+		for j := range entries {
+			entry := &e.history[j]
+			pos := entry.source
+			out = append(out, Message{Role: pos.group.roles[pos.ordinal], Content: "", encoded: entry.json, source: pos, sourceBytes: 512 + len(entry.json), hasImages: pos.group.images[pos.ordinal]})
+		}
+	}
+	shift := entries - expand
 	cacheable := true
-	for i := 0; i < len(source); {
-		end := i + 1
-		if source[i].Role == "tool" {
-			for end < len(source) && source[end].Role == "tool" {
-				end++
-			}
-		}
+	for i := offset; i < len(source); {
+		end := groupEnd(source, i)
 		cacheable = cacheable && stableGroup(source[i:end])
-		groupIndex := len(e.groups)
-		var group *sourceGroup
-		if cacheable && groupIndex < len(previous) {
-			p := previous[groupIndex]
-			if p.matches(source[i:end]) && p.from+p.count <= len(e.history) && e.history[p.from].source.group == p {
-				group = p
-			}
-		}
-		if group != nil {
-			entries := e.history[group.from : group.from+group.count]
-			group.from = len(out)
-			for j, entry := range entries {
-				key := sourcePosition{group: group, ordinal: j}
-				out = append(out, Message{Role: group.roles[j], Content: "", encoded: entry.json, source: key, sourceBytes: 512 + len(entry.json), hasImages: group.images[j]})
-			}
-			e.groups = append(e.groups, group)
-			i = end
-			continue
-		}
 		converted, err := Messages(kind, source[i:end])
 		if err != nil {
 			e.Clear()
@@ -116,7 +124,7 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 		for at := i; at < end; at++ {
 			keys[at-i] = identifySource(source[at])
 		}
-		group = &sourceGroup{keys: keys, from: len(out), count: len(converted), images: make([]bool, len(converted)), roles: make([]string, len(converted))}
+		group := &sourceGroup{keys: keys, from: len(out) + shift, count: len(converted), images: make([]bool, len(converted)), roles: make([]string, len(converted))}
 		for j, message := range converted {
 			key := sourcePosition{group: group, ordinal: j}
 			message.source = key
@@ -133,11 +141,21 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 	return out, nil
 }
 
+func groupEnd(source []modelapi.Message, i int) int {
+	end := i + 1
+	if source[i].Role == "tool" {
+		for end < len(source) && source[end].Role == "tool" {
+			end++
+		}
+	}
+	return end
+}
+
 func stableGroup(messages []modelapi.Message) bool {
 	return !slices.ContainsFunc(messages, func(m modelapi.Message) bool { return m.TransientObservation })
 }
 
-func sourceHistoryBytes(source []modelapi.Message) int {
+func cacheSized(source []modelapi.Message) bool {
 	size := 0
 	for _, m := range source {
 		size += 512 + len(m.Content) + len(m.Reasoning) + len(m.ReasoningState)
@@ -147,8 +165,11 @@ func sourceHistoryBytes(source []modelapi.Message) int {
 		for _, call := range m.Calls {
 			size += len(call.Arguments) + len(call.Name) + len(call.ID)
 		}
+		if size >= cacheThreshold {
+			return true
+		}
 	}
-	return size
+	return false
 }
 
 func (g *sourceGroup) matches(source []modelapi.Message) bool {

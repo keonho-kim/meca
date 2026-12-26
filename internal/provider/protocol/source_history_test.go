@@ -42,3 +42,31 @@ func TestSourceHistoryPreservesNativeRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestPrefixAcrossRevisions(t *testing.T) {
+	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.OpenRouter, connection.VLLM} {
+		var enc Encoder
+		r := modelapi.Request{ModelID: "model", MaxOutput: 128, Messages: []modelapi.Message{{Role: "user", Content: strings.Repeat("source", cacheThreshold)}}}
+		for i := range 7 {
+			switch i {
+			case 3:
+				r.Messages[1].Content = "changed"
+			case 4:
+				r.Messages[1].TransientObservation = true
+			case 5:
+				r.Messages = r.Messages[:1]
+			default:
+				r.Messages = append(r.Messages, modelapi.Message{Role: "assistant", Content: "ok"})
+			}
+			plain, err := Messages(kind, r.Messages)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepared, err := enc.RequestMessages(kind, r, Controls{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertWireRequest(t, &enc, kind, r, plain, prepared, Controls{})
+		}
+	}
+}

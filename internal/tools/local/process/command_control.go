@@ -68,7 +68,7 @@ func (r *Registry) Wait(ctx context.Context, id string, duration time.Duration) 
 		case <-ctx.Done():
 			return State{}, ctx.Err()
 		case <-wake:
-		case <-j.blocked:
+		case <-j.blocked.Blocked():
 			state := j.snapshot()
 			state.Blocking = state.Status == "running"
 			return state, ctx.Err()

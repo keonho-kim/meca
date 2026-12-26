@@ -81,6 +81,10 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 	r.work.Release(p.ID)
 	r.settleLocked(live, "ready")
 	live.leaving = true
+	if r.completedPeers == nil {
+		r.completedPeers = make(map[string]bool)
+	}
+	r.completedPeers[p.ID] = true
 	r.invalidateWorkLocked()
 	// Streamed progress normally needs no reply. The remaining peer must
 	// have seen the handoff before publishing a final answer.

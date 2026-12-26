@@ -44,14 +44,14 @@ func TestDecisionSnapshotDoesNotIncludeLaterWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	ren.BeginDecision()
-	if text := ren.ContextObservations(nil); !strings.Contains(text, "old-contract") || strings.Contains(text, "new-contract") {
+	if text := ren.ContextObservations(nil).Text; !strings.Contains(text, "old-contract") || strings.Contains(text, "new-contract") {
 		t.Fatal("a later work snapshot escaped its receive boundary", text)
 	}
 	if _, err := ren.Inbox(r.ctx); err != nil {
 		t.Fatal(err)
 	}
 	ren.BeginDecision()
-	if text := ren.ContextObservations(nil); !strings.Contains(text, "new-contract") {
+	if text := ren.ContextObservations(nil).Text; !strings.Contains(text, "new-contract") {
 		t.Fatal("new work did not reach the next decision", text)
 	}
 }

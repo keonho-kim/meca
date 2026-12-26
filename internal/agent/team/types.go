@@ -54,6 +54,7 @@ type Execute func(context.Context, identity.Member, string, *Peer) (run.Result, 
 type Options struct {
 	InitialSize    int
 	Restore        bool
+	CompletedPeers []string
 	Task           int
 	Meter          *usage.Request
 	Images         []media.Image

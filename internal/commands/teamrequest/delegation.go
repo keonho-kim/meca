@@ -7,6 +7,7 @@ package teamrequest
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -25,18 +26,18 @@ func (c *coordinator) definition() tool.Definition {
 		{Name: "team", Description: "Initial equal peers (2 or more). Omit for Single.", Kind: tool.Integer, Min: 2, Max: 200},
 		{Name: "share", Description: "Swarm shell or report references to grant this child.", Kind: tool.TextList, Max: 32, MaxBytes: 32},
 	}
-	if len(c.jobs) > len(c.activeSlots) {
-		fields = append(fields, tool.Parameter{Name: "from", Kind: tool.Integer, Min: 1, Max: len(c.jobs), Description: "Finished board assignment number for a handoff."})
+	if len(c.jobs) > len(c.activeIDs) {
+		fields = append(fields, tool.Parameter{Name: "from", Kind: tool.Integer, Min: 1, Max: c.maxID, Description: "Settled task number for a handoff."})
 	}
 	if free > 1 {
 		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "root and scope are relative directories. Omit both for the current workspace. Use paths relative to the child scope in all messages."
+	description := "Omit root for existing work. For a new project use a relative root. Child paths are relative to their assigned scope."
 	if n := len(c.base.Images); n > 0 {
 		description += fmt.Sprintf(" Forward selected attachments with share:[\"image:1\"] using image numbers 1–%d. Children receive only selected images.", n)
 	}
-	if len(c.jobs) > len(c.activeSlots) {
+	if len(c.jobs) > len(c.activeIDs) {
 		description += " Hand off a settled task with from."
 	}
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
@@ -53,7 +54,6 @@ type assignment struct {
 	Mode, Objective, Session, Directory string
 	key                                 [32]byte
 	After, AfterReport, From            int
-	slot                                int
 	input                               *handoff
 	recipients                          []int
 }
@@ -80,7 +80,8 @@ func (c *coordinator) ValidateCallArguments(call tool.Call, def tool.Definition)
 
 func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 	var issues tool.ArgumentError
-	if root, _ := values["root"].(string); !relativeDirectory(root) {
+	root, valid := bindDirectory(values, "root", c.base.Session.ProjectRoot)
+	if !valid {
 		issues.Add("root", "relative project name without leading spaces, e.g. my-project. Omit for current workspace", "invalid directory")
 	}
 	tasks, _ := values["tasks"].([]tool.Values)
@@ -92,7 +93,7 @@ func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 			}
 		}
 
-		if scope, _ := task["scope"].(string); !relativeDirectory(scope) {
+		if _, valid := bindDirectory(task, "scope", filepath.Join(c.base.Session.ProjectRoot, root)); !valid {
 			issues.Add(tool.ItemField("tasks", i)+".scope", "a directory relative to root, without .. or surrounding spaces", "invalid directory")
 		}
 		if input, ok := task["afterReport"].(int); ok {
@@ -104,11 +105,11 @@ func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 			issues.Add(tool.ItemField("tasks", i)+".after", "an earlier task in this call or omit", "self or later task")
 		}
 		if from, ok := task["from"].(int); ok {
-			if from < 1 || from > len(c.jobs) {
+			source := c.jobs[from]
+			if source == nil {
 				issues.Add(tool.ItemField("tasks", i)+".from", "an existing board assignment", "unknown task")
 				continue
 			}
-			source := &c.jobs[from-1]
 			if source.active() || source.status == "blocked" {
 				issues.Add(tool.ItemField("tasks", i)+".from", "a finished board task", source.status)
 			}
@@ -150,7 +151,6 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		t.After, _ = fields["after"].(int)
 		t.AfterReport, _ = fields["afterReport"].(int)
 		t.key = objectiveKey(t.Objective)
-		t.slot = -1
 		t.Share, _ = fields["share"].([]string)
 		for k, ref := range t.Share {
 			if n := imageIndex(ref, len(c.base.Images)); n >= 0 {
@@ -172,14 +172,14 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		add := func(field, expected, actual string) {
 			issues.Add(tool.ItemField("tasks", i)+"."+field, expected, actual)
 		}
-		c.resolveSlot(t, add)
+		c.resolveRetry(t, add)
 		// At most 16 tasks. Compare against the prepared prefix without copying objectives.
 		for j := 0; j < i; j++ {
 			other := &op.Tasks[j]
 			switch {
 			case t.matches(other.key, other.Directory):
 				add("objective", "distinct work", fmt.Sprintf("same as task %d", j+1))
-			case t.slot >= 0 && t.slot == other.slot || t.From > 0 && t.From == other.slot+1 || other.From > 0 && other.From == t.slot+1:
+			case t.id > 0 && (t.id == other.id || t.id == other.From) || other.id > 0 && other.id == t.From:
 				add("objective", "separate retries and handoffs", fmt.Sprintf("conflict with task %d", j+1))
 			default:
 				continue
@@ -193,16 +193,16 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	return op, ctx.Err()
 }
 
-func (c *coordinator) resolveSlot(t *assignment, add func(string, string, string)) {
-	for j := range c.jobs {
-		old := &c.jobs[j]
+func (c *coordinator) resolveRetry(t *assignment, add func(string, string, string)) {
+	for old := c.byObjective[bucket(t.key)]; old != nil; old = old.same {
+		id := old.task
 		same := t.matches(old.key, old.directory)
-		if same && (t.From != j+1 || old.mode == t.Mode) {
-			if old.active() || old.id > 0 || old.session != "" || old.mode != t.Mode {
-				add("objective", "distinct work or use resume", fmt.Sprintf("already assigned on board as task %d", j+1))
+		if same && (t.From != id || old.mode == t.Mode) {
+			if old.active() || c.reader != nil || old.started || old.mode != t.Mode {
+				add("objective", "distinct work or use resume", fmt.Sprintf("already assigned on board as task %d", id))
 				return
 			}
-			t.slot = j
+			t.id = id
 		}
 	}
 }

@@ -93,6 +93,8 @@ test('Swarm activity updates one row and recovers a missing revision', () => {
     });
     update(5);
     expect(queries.getQueryState(key)?.isInvalidated).toBe(true);
+    projectEventCache([{ ...frame, assignmentUpdate: { replace: true, rows: [] } }]);
+    expect(queries.getQueryData(key)).toMatchObject({ assignments: [] });
   } finally {
     queries.clear();
   }

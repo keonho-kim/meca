@@ -61,7 +61,7 @@ export function applyAssignments(target: Target, event: EventJson) {
   const rows = update?.rows;
   const old = queries.getQueryData<SnapshotJson>(key);
   if (!old || olderCursor(event.cursor, old.cursor)) return;
-  if (!rows?.length || !old.swarm) {
+  if ((!rows?.length && !update?.replace) || !old.swarm) {
     invalidate(key);
     return;
   }
@@ -69,13 +69,13 @@ export function applyAssignments(target: Target, event: EventJson) {
     queries.setQueryData(key, {
       ...old,
       cursor: event.cursor ?? old.cursor,
-      assignments: rows,
+      assignments: rows ?? [],
     });
     return;
   }
   const current = old.assignments ?? [];
   let assignments: typeof current | undefined;
-  for (const row of rows) {
+  for (const row of rows ?? []) {
     const source = assignments ?? current;
     const index = row.slot ? row.slot - 1 : source.findIndex((item) => item.id === row.id);
     const previous = source[index];

@@ -14,7 +14,7 @@ import (
 func TestCurrentTeamWorkReplacesOnlyTransientContext(t *testing.T) {
 	history := []modelapi.Message{{Role: "user", Content: "Build the service"}}
 	var projection Projection
-	in := Input{System: "rules", Messages: history, Memory: "Earlier completed work", Objective: history[0].Content, MaxBytes: 1 << 20, Projection: &projection, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, Observations: "Hana owns api/"}
+	in := Input{System: "rules", Messages: history, Memory: "Earlier completed work", Objective: history[0].Content, MaxBytes: 1 << 20, Projection: &projection, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, Observations: modelapi.WorkView{Text: "Hana owns api/"}}
 	first, err := Build(in)
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +24,7 @@ func TestCurrentTeamWorkReplacesOnlyTransientContext(t *testing.T) {
 	if err != nil || next.Messages[len(first.Messages)-1].Content != "Hana owns api/" || next.Messages[len(next.Messages)-1].Content != "Noted" {
 		t.Fatal("unchanged team context broke the prior request prefix", err)
 	}
-	in.Observations = "Ren owns tests/"
+	in.Observations.Text = "Ren owns tests/"
 	second, err := Build(in)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestCurrentTeamWorkReplacesOnlyTransientContext(t *testing.T) {
 func TestTeamWorkFollowsCredentialChanges(t *testing.T) {
 	var projection Projection
 	version := 0
-	in := Input{System: "rules", MaxBytes: 1 << 20, Projection: &projection, Observations: "Hana owns api/", RedactionVersion: func() int { return version }}
+	in := Input{System: "rules", MaxBytes: 1 << 20, Projection: &projection, Observations: modelapi.WorkView{Text: "Hana owns api/"}, RedactionVersion: func() int { return version }}
 	in.Redact = func(text string) string {
 		if version > 0 {
 			return strings.ReplaceAll(text, "api/", "[masked]")
@@ -57,7 +57,7 @@ func TestTeamWorkFollowsCredentialChanges(t *testing.T) {
 		}
 		version++
 	}
-	in.Observations = ""
+	in.Observations.Text = ""
 	request, err := Build(in)
 	if err != nil || strings.Contains(request.Messages[len(request.Messages)-1].Content, "Hana owns") {
 		t.Fatal("removed observation still present", err)
@@ -69,7 +69,7 @@ func TestTeamUpdatesPreserveDecisionOrderAndRelease(t *testing.T) {
 	in := Input{TeamUpdates: true, Projection: &p, MaxBytes: 4096, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, System: "Policy", Objective: "Task", Messages: []modelapi.Message{{Role: "user", Content: "Task"}}}
 	var history []modelapi.Message
 	for _, status := range []string{"starting", "working", "settled"} {
-		in.Observations = status
+		in.Observations.Text = status
 		next, err := Build(in)
 		if err != nil {
 			t.Fatal(err)
@@ -89,5 +89,28 @@ func TestTeamUpdatesPreserveDecisionOrderAndRelease(t *testing.T) {
 	next, err := Build(in)
 	if err != nil || len(next.Messages) != len(in.Messages)+2 || p.WorkBytes() != 0 {
 		t.Fatal("retained transient state", err)
+	}
+}
+
+func TestVolatileCommandLeavesOnlyTeamSnapshot(t *testing.T) {
+	in := Input{Projection: &Projection{}, TeamUpdates: true, System: "rules", MaxBytes: 4096, Redact: func(s string) string { return s }, RedactionVersion: func() int { return 1 }, Messages: []modelapi.Message{{Role: "user", Content: "task"}}, Observations: modelapi.WorkView{Text: "peer update"}, CommandStatus: "pending process"}
+	first, err := Build(in)
+	if err != nil || first.Messages[len(first.Messages)-1].Content != "pending process" {
+		t.Fatal(err)
+	}
+	in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "finished"})
+	in.Observations.Text = "peer completed"
+	in.CommandStatus = ""
+	next, err := Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range next.Messages {
+		if m.Content == "pending process" {
+			t.Fatal("retired process retained")
+		}
+	}
+	if next.Messages[2].Content != "peer update" || next.Messages[len(next.Messages)-1].Content != "peer completed" {
+		t.Fatal("peer updates moved")
 	}
 }

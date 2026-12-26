@@ -9,7 +9,7 @@ const portable = '**/*.cross.spec.ts';
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/prepare.ts',
-  outputDir: `../.local/playwright/${process.pid}`,
+  preserveOutput: 'failures-only',
   forbidOnly: true,
   workers: 1,
   timeout: 60000,

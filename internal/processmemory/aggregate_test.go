@@ -164,3 +164,42 @@ func TestControlRecoversFromWorkspaceCapacityCycle(t *testing.T) {
 		}
 	})
 }
+
+func TestQueuedChildCancellationLeavesControlAndNextAdmissionLive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := aggregateBudget{limit: 256 << 20, baseline: 24 << 20}
+		ctx := admission.OrdinaryChild(t.Context())
+		release, err := b.acquireCode(ctx, IsolateBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, cancel := context.WithCancel(ctx)
+		defer cancel()
+		queued := make(chan struct{}, 2)
+		results := make(chan error, 2)
+		for _, child := range []context.Context{first, ctx} {
+			go func() {
+				observed := admission.Observe(child, func(_ string) { queued <- struct{}{} })
+				done, err := b.acquireCode(observed, IsolateBytes)
+				if err == nil {
+					done()
+				}
+				results <- err
+			}()
+			<-queued
+		}
+		control, err := b.acquireCode(t.Context(), IsolateBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		control()
+		cancel()
+		if err := <-results; err != context.Canceled {
+			t.Fatal(err)
+		}
+		release()
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	})
+}

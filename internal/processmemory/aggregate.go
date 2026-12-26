@@ -17,6 +17,7 @@ import (
 const DefaultBytes int64 = 512 << 20
 
 type aggregateBudget struct {
+	children                  []*codeWait
 	activeCode                map[*admission.Actor]int
 	mu                        sync.Mutex
 	used, working, limit      int64

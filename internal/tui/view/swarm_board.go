@@ -6,6 +6,8 @@ package view
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v3"
@@ -36,12 +38,16 @@ type swarmBoard struct {
 	paused                                  bool
 }
 
-func (h *SwarmHUD) Sync(rows []work.Assignment) {
-	if len(rows) == 0 {
-		return
+// A slot is a viewport position. Commands always address the saved task.
+func taskNumber(row work.Assignment, slot int) string {
+	if id, ok := strings.CutPrefix(row.ID, "task/"); ok && id != "" {
+		return id
 	}
-	replace := len(rows) != len(h.rows) || rows[0].ID != h.rows[0].ID
-	h.Apply(work.AssignmentUpdate{Replace: replace, Rows: rows})
+	return strconv.Itoa(slot + 1)
+}
+
+func (h *SwarmHUD) Sync(rows []work.Assignment) {
+	h.Apply(work.AssignmentUpdate{Replace: true, Rows: rows})
 }
 
 func (h SwarmHUD) BoardFocused() bool   { return h.board.focused || h.board.detail != nil }
@@ -135,7 +141,8 @@ func (h *SwarmHUD) drawSwarmRow(screen tcell.Screen, a Activity, y, width int, i
 	if width >= 54 {
 		field(8, item.at, swarmMuted)
 	}
-	field(3, fmt.Sprintf("#%d", item.slot+1), tcell.StyleDefault.Bold(true))
+	id := "#" + taskNumber(row, item.slot)
+	field(max(3, len(id)), id, tcell.StyleDefault.Bold(true))
 	body := item.progress
 	if roster {
 		if width >= 34 {

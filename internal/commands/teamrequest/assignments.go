@@ -7,9 +7,7 @@ package teamrequest
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
@@ -32,16 +30,16 @@ type Worker struct {
 }
 
 type report struct {
-	Received map[string]string `json:"received_through,omitempty"`
-	Task     int               `json:"task"`
-	Session  string            `json:"-"`
-	Saved    int               `json:"savedTask,omitempty"`
-	Mode     string            `json:"mode"`
-	Status   string            `json:"status"`
-	Report   string            `json:"report,omitempty"`
-	Failure  *failure          `json:"failure,omitempty"`
-	Warning  string            `json:"warning,omitempty"`
-	Issues   *issues           `json:"issues,omitempty"`
+	Received  map[string]string `json:"received_through,omitempty"`
+	Task      int               `json:"task"`
+	Session   string            `json:"-"`
+	Resumable bool              `json:"resumable,omitempty"`
+	Mode      string            `json:"mode"`
+	Status    string            `json:"status"`
+	Report    string            `json:"report,omitempty"`
+	Failure   *failure          `json:"failure,omitempty"`
+	Warning   string            `json:"warning,omitempty"`
+	Issues    *issues           `json:"issues,omitempty"`
 
 	settlement error
 	ref        record.MessageReference
@@ -101,14 +99,14 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	// value. Completions belong to the next wait or parent decision.
 	reports := make([]report, len(b.Tasks))
 	for i, t := range b.Tasks {
-		j := &c.jobs[t.slot]
-		reports[i] = report{Task: t.slot + 1, Mode: j.mode, Status: j.status}
+		j := c.jobs[t.id]
+		reports[i] = report{Task: t.id, Mode: j.mode, Status: j.status}
 	}
 	c.mu.Unlock()
 	return encodeReports(reports)
 }
 
-func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, i int, t assignment, inputs []handoff, out *report) (err error) {
+func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, row int, t assignment, inputs []handoff, out *report) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -133,7 +131,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	}
 	defer func() {
 		if ctx.Err() != nil && out.Status != "completed" {
-			out.Status = work.InterruptedState(c.requestCtx == nil || c.requestCtx.Err() == nil)
+			out.Status = interruptedState(ctx)
 		} else if err != nil {
 			out.Status = "failed"
 		}
@@ -148,10 +146,6 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	out.Session = w.Session.ID
 	ctx = host.PeerScope(ctx, w.Session.ID, w.Session.ID)
 	o.Session, o.Store = w.Session, w.Store
-	o.Text, err = c.service.withReports(ctx, t.Objective, inputs)
-	if err != nil {
-		return err
-	}
 	var scope string
 	if t.Directory != "" {
 		rel, cause := filepath.Rel(c.base.Session.ProjectRoot, t.Directory)
@@ -161,29 +155,22 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		scope = filepath.ToSlash(rel)
 		o.Session.ProjectRoot = t.Directory
 		o.WorkDirectory = t.Directory
-		o.Text = "Your working directory is the assigned scope " + scope + "/. Resolve input and output paths from here, including follow-up changes. Do not repeat the scope prefix.\n" + o.Text
 	}
-	o.Text = fmt.Sprintf("Assignment %d. %s", i+1, o.Text)
-	if t.Session != "" {
-		o.Text = "Continue the existing task. Check partial effects before retrying. " + o.Text
-	}
-	if len(t.Share) > 0 {
-		o.Text += "\nShared history refs: " + strings.Join(t.Share, ", ")
-	}
-	if len(t.recipients) > 0 {
-		o.Text += fmt.Sprintf("\nSend the requested input as soon as ready with tools.swarm({action:\"report\",task,message}). Recipient task numbers: %v. Continue your own work.", t.recipients)
+	o.Text, err = c.service.childInput(ctx, t, scope, inputs)
+	if err != nil {
+		return err
 	}
 	o.Images, o.PollSteering, o.SteeringReady = images, nil, nil
-	live := childActivity{owner: c, slot: i}
+	live := childActivity{owner: c, slot: row}
 	ctx = admission.Observe(ctx, func(phase string) { live.update("", phase, "") })
 	if o.Board != nil {
 		client := *o.Board
 		client.Branch = w.Session.ID
-		client.Task = i + 1
+		client.Task = t.id
 		client.Delivered = c.delivered
 		client.Scope = scope
 		client.Inbox = nil
-		client.Progress = func(author, title, notify string) { c.progress(i, author, title, notify) }
+		client.Progress = func(author, title, notify string) { c.progress(row, author, title, notify) }
 		o.Board = &client
 		if t.Mode == "single" {
 			o.Board, err = client.Join(ctx, w.Session.ID, "")
@@ -218,11 +205,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		defer c.service.track(w.Session.ID, nil)
 		o.Tools = local
 	}
-	if t.id > 0 {
-		ctx = record.WithAssignment(ctx, c.base.Session.ID+"/"+work.TaskKey(t.id), max(1, t.attempt+1), mode)
-	} else {
-		ctx = record.WithAssignment(ctx, w.Session.ID, 1, mode)
-	}
+	ctx = record.WithAssignment(ctx, c.base.Session.ID+"/"+work.TaskKey(t.id), t.attempt+1, mode)
 	res, err := executeMode(ctx, w.Service, mode, o, emit, func(peer string, source commandSource) { c.service.track(w.Session.ID+"/"+peer, source) })
 	text, status := res.Text, res.Status
 	out.ref = res.MessageRef

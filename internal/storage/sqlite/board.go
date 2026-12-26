@@ -55,9 +55,10 @@ func (s *Store) BoardPage(ctx context.Context, a board.Actor, q board.Query, bef
 		args = append(args, q.Author)
 	}
 	if q.Text != "" {
-		query += " AND (instr(lower(title),?) OR instr(lower(author),?) OR instr(lower(tool),?))"
+		query += " AND (instr(lower(title),?) OR instr(lower(author),?) OR instr(lower(tool),?)"
 		term := strings.ToLower(q.Text)
 		args = append(args, term, term, term)
+		query += historyOperations("tool", q, &args) + ")"
 	}
 	rows, err := s.db.QueryContext(ctx, query+" ORDER BY sequence DESC LIMIT 33", args...)
 	if err != nil {

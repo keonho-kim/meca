@@ -17,6 +17,28 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
+// Normalize both directory fields against their actual parent. Only a
+// lexical descendant can be rebased. checkDirectory still verifies aliases
+// before preparation, creation and execution.
+func bindDirectory(values tool.Values, key, base string) (string, bool) {
+	path, _ := values[key].(string)
+	if filepath.IsAbs(path) {
+		if !filepath.IsAbs(base) || filepath.Clean(path) != strings.TrimRight(path, string(filepath.Separator)) {
+			return "", false
+		}
+		relative, err := filepath.Rel(base, path)
+		if err != nil {
+			return "", false
+		}
+		path = relative
+		if key == "root" && path == "." {
+			path = ""
+		}
+		values[key] = path
+	}
+	return path, relativeDirectory(path)
+}
+
 func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 	root, _ := values["root"].(string)
 	for i, v := range tasks {
@@ -24,10 +46,12 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 		scope, _ := v["scope"].(string)
 		t.shared = scope == ""
 		if scope == "" && root == "" {
-			for j := range b.owner.jobs {
-				old := &b.owner.jobs[j]
-				if old.id == 0 && old.session == "" && old.key == t.key {
-					t.Directory, t.shared = old.directory, old.task.shared
+			if b.owner.reader != nil {
+				continue
+			}
+			for old := b.owner.byObjective[bucket(t.key)]; old != nil; old = old.same {
+				if !old.started && old.key == t.key {
+					t.Directory, t.shared = old.directory, old.shared
 					break
 				}
 			}
@@ -66,8 +90,8 @@ func (c *coordinator) directoryBusy(path string) bool {
 	if path == "" {
 		return false
 	}
-	for _, i := range c.activeSlots {
-		j := &c.jobs[i]
+	for _, i := range c.activeIDs {
+		j := c.jobs[i]
 		if j.status == "running" && j.directory != "" && contribution.Overlaps(j.directory, path) {
 			return true
 		}
@@ -87,7 +111,7 @@ func scopedTool(name string) bool {
 func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.activeSlots) == 0 {
+	if len(c.activeIDs) == 0 {
 		return nil
 	}
 	if !scopedTool(call.Name) {
@@ -101,14 +125,14 @@ func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) err
 		if len(prepared.Paths) == 0 {
 			return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
 		}
-		for _, i := range c.activeSlots {
-			child := &c.jobs[i]
+		for _, i := range c.activeIDs {
+			child := c.jobs[i]
 			if !child.active() {
 				continue
 			}
 			for _, path := range prepared.Paths {
 				if child.directory == "" || contribution.Overlaps(path, child.directory) {
-					return fault.New(diag.FailedPrecondition, diag.SwarmPathOwned, i+1)
+					return fault.New(diag.FailedPrecondition, diag.SwarmPathOwned, i)
 				}
 			}
 		}

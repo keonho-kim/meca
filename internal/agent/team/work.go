@@ -59,6 +59,10 @@ func (p *Peer) SetWork(summary string, paths []string, contract string, replyTo 
 	}
 	if plan.Finish != "" && live.workID == 0 && len(paths) == 0 {
 		previous := r.work.Scope(p.ID)
+		if previous.Sequence == 0 && len(plan.DependsOn) == 0 && (plan.Finish == "ready" || plan.Finish == "failed") {
+			r.mu.Unlock()
+			return previous, nil
+		}
 		if done := r.tasks[previous.Sequence]; done != nil && done.status == plan.Finish {
 			r.mu.Unlock()
 			return previous, nil
@@ -148,7 +152,7 @@ func (p *Peer) BeginDecision() {
 		live.reviewed = p.Cursor
 	}
 	if p.contextView != p.decisionView.view {
-		p.contextView, p.contextText = nil, ""
+		p.releaseContext()
 	}
 	r.pruneChangesLocked()
 }

@@ -13,6 +13,9 @@ import (
 func TestWorkWaitReleasesOnCancellationAndFailedHandoff(t *testing.T) {
 	r := testRoom(t)
 	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+	if empty, err := b.SetWork("No claim", nil, "", 0, WorkPlan{Finish: "ready"}); err != nil || empty.Sequence != 0 || b.WorkSequence() != 0 {
+		t.Fatal("a peer without a claim must not create a handoff", empty, err)
+	}
 	first, err := a.SetWork("API", []string{"/p/api"}, "", 0)
 	if err != nil {
 		t.Fatal(err)

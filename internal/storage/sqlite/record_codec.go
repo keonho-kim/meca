@@ -17,6 +17,7 @@ type storedRecord struct {
 	body, refs           []byte
 	size                 int
 	transientObservation bool
+	resultSequence       int64
 }
 
 func (s *Store) unpackRecord(ctx context.Context, record storedRecord, fields map[string]bool) ([]byte, error) {

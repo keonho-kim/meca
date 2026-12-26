@@ -1,7 +1,7 @@
-// Purpose: Return control to a waiting process owner when its effects block a peer.
-// Pattern: A single coalesced notification, independent of process cancellation.
-// Usage: Shared workspace leases signal only the commands that hold conflicting claims.
-// Related: internal/tools/workspacegate/gate.go, internal/tools/team/workspace/waiters.go.
+// Purpose: Let command owners regain control while a peer needs their workspace.
+// Pattern: Level-triggered signal with the same lifetime as the blocking edges.
+// Usage: Waiting observes the current state; releasing the final edge rearms it.
+// Related: internal/runtime/admission/graph.go, internal/tools/local/process/command_control.go.
 package admission
 
 import (
@@ -12,13 +12,14 @@ import (
 type contentionKey struct{}
 
 type Contention struct {
-	once  sync.Once
+	mu    sync.Mutex
+	peers int
 	ready chan struct{}
 }
 
-func Watch(ctx context.Context) (context.Context, <-chan struct{}) {
-	c := &Contention{ready: make(chan struct{}, 1)}
-	return context.WithValue(ctx, contentionKey{}, c), c.ready
+func Watch(ctx context.Context) (context.Context, *Contention) {
+	c := new(Contention)
+	return context.WithValue(ctx, contentionKey{}, c), c
 }
 
 func Owner(ctx context.Context) *Contention {
@@ -26,8 +27,27 @@ func Owner(ctx context.Context) *Contention {
 	return c
 }
 
-func (c *Contention) Signal() {
-	if c != nil {
-		c.once.Do(func() { c.ready <- struct{}{} })
+// Blocked stays readable across repeated explicit waits for the same command.
+// Cancellation of the last conflicting waiter resets subsequent observations.
+func (c *Contention) Blocked() <-chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ready == nil {
+		c.ready = make(chan struct{})
+		if c.peers > 0 {
+			close(c.ready)
+		}
+	}
+	return c.ready
+}
+
+func (c *Contention) change(delta int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.peers += delta
+	if c.peers == 0 {
+		c.ready = nil
+	} else if delta > 0 && c.peers == 1 && c.ready != nil {
+		close(c.ready)
 	}
 }

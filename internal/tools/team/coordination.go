@@ -91,6 +91,9 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		if err != nil {
 			return toolapi.Result{}, err
 		}
+		if work.Sequence == 0 {
+			return resultfmt.Encode(map[string]any{"status": "unassigned", "changed": false}, "No active claim")
+		}
 		return resultfmt.Encode(map[string]any{"status": op.input.Finish, "changed": before != 0, "sequence": work.Sequence}, summary)
 	case "wait":
 		if e.Local.ActiveCommand() != "" {

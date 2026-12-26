@@ -34,6 +34,13 @@ type HistoryItem struct {
 	Status string `json:"status,omitempty"`
 }
 
+// HistoryQuery keeps user search text separate from resolved operation names.
+type HistoryQuery struct {
+	Text       string   `json:"query"`
+	Author     string   `json:"author"`
+	Operations []string `json:"-"`
+}
+
 type HistoryPage struct {
 	Items []HistoryItem `json:"items"`
 	Next  string        `json:"next_cursor"`
@@ -58,6 +65,6 @@ type HistoryPosition struct {
 }
 
 type HistoryReader interface {
-	ListToolOutputs(ctx context.Context, session string, before int64) (HistoryPage, error)
+	ListToolOutputs(ctx context.Context, session string, q HistoryQuery, before int64) (HistoryPage, error)
 	StreamToolOutput(ctx context.Context, session string, sequence int64, out HistoryOutput, mask func() func(string, bool) string) error
 }
