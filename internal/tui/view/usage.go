@@ -89,7 +89,8 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		price += "+"
 	}
 	hit := "—"
-	if total.Input > 0 {
+	measuredCache := total.Input > 0 && total.Breakdown.MeasuredInput == total.Input
+	if measuredCache {
 		hit = fmt.Sprintf("%.1f%%", 100*float64(total.CacheRead)/float64(total.Input))
 	}
 	values := [...]string{price, usageCount(total.Input), usageCount(total.Output), hit}
@@ -113,7 +114,11 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 	if height >= 14 && c.width >= 50 {
 		d := total.Breakdown
 		line := func(text string) { c.put(0, y, c.width, text, muted); y++ }
-		line(fmt.Sprintf("%s %s  ·  %s ↓ %s  ↑ %s", lang.Text("Plain input"), usageCount(total.Input-total.CacheRead-total.CacheWrite), lang.Text("Usage cache"), usageCount(total.CacheRead), usageCount(total.CacheWrite)))
+		if measuredCache {
+			line(fmt.Sprintf("%s %s  ·  %s ↓ %s  ↑ %s", lang.Text("Plain input"), usageCount(total.Input-total.CacheRead-total.CacheWrite), lang.Text("Usage cache"), usageCount(total.CacheRead), usageCount(total.CacheWrite)))
+		} else {
+			line(lang.Text("Usage cache") + " —")
+		}
 		if d.SingleTokens+d.TeamTokens+d.SwarmTokens > 0 {
 			line(fmt.Sprintf("Single %s  ·  Team %s  ·  Swarm %s", usageCount(d.SingleTokens), usageCount(d.TeamTokens), usageCount(d.SwarmTokens)))
 		}

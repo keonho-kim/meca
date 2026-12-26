@@ -40,7 +40,7 @@ func TestHistoryImageReadsInlineAndReferencedBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for index, want := range images {
-		actual, err := store.HistoryImage(t.Context(), 1, index, history.ReadBounds{MaxBytes: 1 << 20})
+		actual, err := store.UserImage(t.Context(), want.Digest)
 		if err != nil || actual.Digest != want.Digest || !bytes.Equal(actual.Data, want.Data) {
 			t.Fatalf("image %d: %v", index, err)
 		}

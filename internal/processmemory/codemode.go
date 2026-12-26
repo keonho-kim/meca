@@ -6,12 +6,14 @@ package processmemory
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"os"
 	"sync"
 
+	"golang.org/x/sync/semaphore"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 const CodeBytes int64 = 256 << 20
@@ -81,7 +83,15 @@ func CodeCapacityChange() <-chan struct{} {
 	return b.changed
 }
 
+var childLine = semaphore.NewWeighted(1)
+
 func AcquireCode(ctx context.Context, heap int64) (func(), error) {
+	if admission.ReserveControl(ctx) {
+		if err := childLine.Acquire(ctx, 1); err != nil {
+			return nil, err
+		}
+		defer childLine.Release(1)
+	}
 	return processBudget().acquireCode(ctx, heap)
 }
 
@@ -105,12 +115,25 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 			return nil, b.err
 		}
 		if charge, ok := b.codeCharge(heap, ordinary); ok {
+			actor := admission.Current(ctx)
+			if actor != nil {
+				if b.activeCode == nil {
+					b.activeCode = make(map[*admission.Actor]int)
+				}
+				b.activeCode[actor]++
+			}
 			b.heaps += heap
 			b.inFlight += charge
 			_ = b.adjust(charge, true)
 			b.mu.Unlock()
 			return sync.OnceFunc(func() {
 				b.mu.Lock()
+				if actor != nil {
+					b.activeCode[actor]--
+					if b.activeCode[actor] == 0 {
+						delete(b.activeCode, actor)
+					}
+				}
 				b.heaps -= heap
 				b.inFlight -= charge
 				_ = b.adjust(-charge, true)
@@ -127,6 +150,10 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 			b.changed = make(chan struct{})
 		}
 		wake := b.changed
+		var waits []*admission.Wait
+		for actor := range b.activeCode {
+			waits = append(waits, admission.CapacityWait(ctx, actor))
+		}
 		b.mu.Unlock()
 		if !notified {
 			notified = true
@@ -134,8 +161,10 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
 		case <-wake:
+		}
+		for _, w := range waits {
+			w.Close()
 		}
 	}
 }

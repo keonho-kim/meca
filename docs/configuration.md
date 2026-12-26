@@ -141,6 +141,8 @@ Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The defau
 | `skills/<name>/SKILL.md` | Personal skills |
 | `mcp/servers.json` | MCP registrations, with secrets stored separately |
 
+MECA preserves edited prompt files on upgrade. A warning about a tool or action in the active system prompt means that a written invocation does not match the current capability snapshot. Review it against the [tool contract](codemode.md).
+
 ### API key encryption and recovery
 
 Stop MECA and back up the entire `~/.meca` directory. Back up project files separately. Keep `credentials.db` and `credential-keys/keys.db` together. Under the default local configuration, anyone with both databases can decrypt saved credentials. Protect backups accordingly.

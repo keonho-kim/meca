@@ -16,6 +16,7 @@ type Breakdown struct {
 	TeamTokens     int64   `json:"team_tokens,omitempty"`
 	SwarmTokens    int64   `json:"swarm_tokens,omitempty"`
 	Reasoning      int64   `json:"reasoning,omitempty"`
+	MeasuredInput  int64   `json:"measured_input,omitempty"`
 	MeasuredOutput int64   `json:"measured_output,omitempty"`
 	InputUSD       float64 `json:"input_usd,omitempty"`
 	CacheUSD       float64 `json:"cache_usd,omitempty"`
@@ -35,6 +36,7 @@ func (b *Breakdown) Merge(d Breakdown) {
 	b.TeamTokens += d.TeamTokens
 	b.SwarmTokens += d.SwarmTokens
 	b.Reasoning += d.Reasoning
+	b.MeasuredInput += d.MeasuredInput
 	b.MeasuredOutput += d.MeasuredOutput
 	b.InputUSD += d.InputUSD
 	b.CacheUSD += d.CacheUSD

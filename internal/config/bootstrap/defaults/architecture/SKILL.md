@@ -34,3 +34,5 @@ Start with one concrete input and follow it to the result. Identify the owner of
 | Optional workflow examples | [Application examples](references/applications.md) |
 
 Reassess the domain when a decision crosses into persistence, client behavior or visual design.
+
+For long-running work, separate durable outcomes from live projections. Identify the owner of each lease and the point where a retry becomes safe. Measure retained state after repeated operations.

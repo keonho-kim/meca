@@ -16,6 +16,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/host"
@@ -42,7 +43,12 @@ type Runtime struct {
 	LoadPrompts func() (prompt.Templates, error)
 }
 
+func (o *Options) BindInput(ctx context.Context, r input.Request, exists func(context.Context, string) bool) {
+	o.Text, o.Images, o.CompactOnly = r.Resolve(ctx, exists), r.Images, r.CompactOnly
+}
+
 type Options struct {
+	InteractiveChild   bool
 	Board              *channel.Client
 	WorkDirectory      string
 	Meter              *usage.Request
@@ -77,7 +83,7 @@ func New(options Options) agentsession.Request {
 		value := *selected.Thinking
 		thinking = &value
 	}
-	runner := run.Runner{Board: options.Board, Meter: options.Meter, EncodingBudget: options.EncodingBudget, AcquireModel: modelSlots.forConnection(selected.Connection, options.ModelWaiting),
+	runner := run.Runner{Board: options.Board, Meter: options.Meter, EncodingBudget: options.EncodingBudget, AcquireModel: modelSlots.forRequest(selected.Connection, options),
 		Images:     options.Images,
 		SkillReads: options.SkillReads,
 		Delegated:  options.Delegated,

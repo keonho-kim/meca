@@ -68,11 +68,18 @@ func (message Message) AcknowledgesObservations() bool {
 // or base64 images. Image envelopes reserve the same allowance as model context.
 func (message Message) ContextBytes() int {
 	size := len(message.ObservationReceipt) + len(message.Content) + len(message.Reasoning) + len(message.ReasoningState) + len(message.ToolCallID) + len(message.ToolName)
-	for _, image := range message.Images {
-		size += len(image.Data)*4/3 + 4096
-	}
+	size += message.ImageBytes()
 	for _, call := range message.Calls {
 		size += len(call.ID) + len(call.Name) + len(call.Arguments)
+	}
+	return size
+}
+
+// ImageBytes reserves encoded payload space, independently of visual token pricing.
+func (message Message) ImageBytes() int {
+	var size int
+	for _, image := range message.Images {
+		size += len(image.Data)*4/3 + 4096
 	}
 	return size
 }

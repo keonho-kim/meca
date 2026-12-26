@@ -9,10 +9,14 @@ package main
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/gdamore/tcell/v3"
+	"golang.org/x/term"
+
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
@@ -20,7 +24,6 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tui/clipboard"
 	tuisession "github.com/keonho-kim/meca/internal/tui/session"
-	"golang.org/x/term"
 )
 
 func runClipboardWorker(args []string) (bool, int) { return clipboard.RunWorker(args) }
@@ -39,6 +42,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return faults.Errorf(diagcatalog.MecaNoninteractiveOutputRequired)
 	}
+	started := time.Now()
 	screen, err := tcell.NewScreen()
 	if err != nil {
 		return err
@@ -47,6 +51,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 		return err
 	}
 	defer screen.Fini()
+	diagnostics.Phase(ctx, "terminal_init", started)
 	store, selected, err := selectConversation(ctx, screen, sessions, mode, cwd, configuration.Language)
 	if err != nil || !selected {
 		return err

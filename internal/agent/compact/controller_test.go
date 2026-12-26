@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 )
@@ -172,5 +173,39 @@ func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
 	changed, err = c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate)
 	if err != nil || !changed || repo.keepBytes != 10500 {
 		t.Fatalf("75 percent threshold changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
+	}
+}
+
+type lowYieldHistory struct{ *repository }
+
+func (lowYieldHistory) CompactionBytes(context.Context, string, int64, int64) (int64, error) {
+	return 100, nil
+}
+
+func TestOptionalSummaryDefersSmallSavings(t *testing.T) {
+	repo := lowYieldHistory{&repository{mark: Watermark{Tokens: 200000, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "outcome", Text: "done"}}}}
+	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }, CachedInput: 180000, InputRate: 1, CacheRate: 0.1}
+	called := false
+	_, err := c.Refresh(t.Context(), modelapi.InputBudget{InputTokens: 200000}, nil, func(context.Context, modelapi.Request, func(modelapi.Event) error) error { called = true; return nil })
+	if err != nil || called || repo.installed != 0 {
+		t.Fatal(err, called, repo.installed)
+	}
+}
+
+func TestMultimodalProjectionUsesMeasuredOccupancy(t *testing.T) {
+	img, err := media.New("example.png", "image/png", "png", 32, 32, []byte("fixture"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := []modelapi.Message{{Role: "user", Images: []media.Image{img}, Content: "describe"}}
+	var o Occupancy
+	size := int64(input[0].ContextBytes())
+	o.Observe(input, size, 310)
+	if got := o.Estimate(input, size+6); got <= 310 || got > 320 {
+		t.Fatal(got)
+	}
+	input[0].Images = nil
+	if o.Estimate(input, 8) != 0 {
+		t.Fatal("reused measurement after attachment changed")
 	}
 }

@@ -5,13 +5,12 @@
 package workspace
 
 import (
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"context"
 	"os"
 	"path/filepath"
 	"sync"
 
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
@@ -27,6 +26,7 @@ type Access struct {
 	writes  map[*Lease][]target
 }
 type Lease struct {
+	actor     *admission.Actor
 	owner     *admission.Contention
 	once      sync.Once
 	workspace *Access

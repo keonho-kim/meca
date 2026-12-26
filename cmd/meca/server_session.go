@@ -12,6 +12,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/agent/session/recovery"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/commands/startup"
@@ -78,6 +79,11 @@ func openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config
 	}
 	c := &server.Conversation{Runtime: agentrequest.Runtime{Config: cfg, Selection: selected, Session: store.Session(), Tools: executor, Skills: executor.Skills(), Store: store, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompts.Load(state) }}, History: store, Models: store, Team: teamService(store, home, state, vault, web, executionHost, connections, executor.Services()), Mode: executionMode, InheritsModel: inheritsModel,
 		Close: func() error { return errors.Join(executor.Close(), store.Close(), lease.Close()) },
+	}
+	if c.Mode == work.Swarm {
+		if err = c.Team.RestoreBoard(ctx); err != nil {
+			return nil, err
+		}
 	}
 	// Opening history does not require a reachable provider or a working
 	// credential store. Start prepares the saved selection before durable admission.

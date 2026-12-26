@@ -70,6 +70,10 @@ func (c *coordinator) savedTasks(b *strings.Builder) {
 		if t.State == "reported" {
 			continue
 		}
+		if t.Legacy {
+			fmt.Fprintf(b, "\nLegacy task %d (%s), earlier stop intent unknown. Resume only on a clear user request. Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
+			continue
+		}
 		fmt.Fprintf(b, "\nUnfinished saved task %d (%s). Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
 		if t.Predecessor > 0 {
 			fmt.Fprintf(b, " (after saved task %d)", t.Predecessor)
@@ -96,6 +100,9 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 			return nil, fault.Errorf(diag.SwarmBusy)
 		}
 		t := assignment{id: old.ID, attempt: old.Attempt, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Shared, slot: -1, Objective: old.Objective, Share: old.Share}
+		if old.Legacy && t.Directory == "" {
+			t.Directory = c.base.Session.ProjectRoot
+		}
 		if i > 0 {
 			if old.AfterReport {
 				t.AfterReport = i

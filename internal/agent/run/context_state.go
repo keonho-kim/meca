@@ -13,6 +13,7 @@ import (
 )
 
 type contextState struct {
+	promptChecked          bool
 	catalogBytes           int64
 	contextMemory          *processmemory.ContextLease
 	projection             contextbuild.Projection

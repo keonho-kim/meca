@@ -18,6 +18,7 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 type execution struct {
@@ -48,6 +49,7 @@ type execution struct {
 func (r Runner) Run(ctx context.Context, input string, emit func(runrecord.Event) error) (result Result, err error) {
 	ctx, _ = presentation.Scope(ctx)
 	started := time.Now()
+	ctx = modelapi.TraceRequests(admission.Participant(ctx))
 	ctx = tool.WithSession(diagnostics.WithRedactor(ctx, r.Redact), r.Session)
 	if emit == nil {
 		return result, faults.Errorf(diagcatalog.RunExecutionDependenciesAreRequired)

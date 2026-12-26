@@ -29,8 +29,8 @@ type channelAction struct{ args, result, help string }
 
 var (
 	statusAction   = channelAction{`{action:"status";task?:number}`, "ToolResult<" + roster + ">", "Omit task for active assignments as parent, or your own assignment as child. Only parents can inspect other tasks."}
-	instructAction = channelAction{`{action:"instruct";message:string}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Change active work by task number or agent name. queued means sent, receivedThrough on each task in the status result confirms receipt."}
-	reportAction   = channelAction{`{action:"report";message:string}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Intermediate evidence only. Target a sibling task or omit task for the parent. Use decision:true for blockers. Return final results in your answer."}
+	instructAction = channelAction{`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Update active work by task or agent. Grant shell or report refs with share. queued means sent. Check receivedThrough for receipt."}
+	reportAction   = channelAction{`{action:"report";message:string;share?:string[]}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Share own shell and report refs via share. Intermediate evidence only. Target a sibling task or omit task for the parent. Use decision:true for blockers. Return final results in your answer."}
 )
 
 func (r Role) actions() []channelAction {
@@ -55,6 +55,7 @@ func (r Role) types() string {
 
 type Channel func(context.Context, int, Request) (any, error)
 type Request struct {
+	Share    []string        `json:"share,omitempty"`
 	Action   string          `json:"action"`
 	To       json.RawMessage `json:"to"`
 	Message  string          `json:"message"`
@@ -70,7 +71,7 @@ func (r *Request) valid(raw string, role Role) bool {
 		return false
 	}
 	if (role == Child || role == Parent) && r.Action == "status" {
-		return r.Task >= 0 && r.To == nil && r.Message == ""
+		return r.Share == nil && r.Task >= 0 && r.To == nil && r.Message == ""
 	}
 	if role == Child || role == TeamChild {
 		if r.Action != "report" || r.Task < 0 || r.To != nil || strings.TrimSpace(r.Message) == "" || r.Task > 0 && r.Decision {

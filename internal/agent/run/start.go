@@ -18,6 +18,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/usage"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
@@ -56,7 +57,7 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 	if r.Board != nil {
 		system += "\n\nYou are MECA, The Coding Agent. Your name here is " + r.Board.Name + "."
 		if r.Board.Branch != "" {
-			system += " Apply parent updates before further changes. Your answer is delivered automatically. Use tools.swarm only for earlier evidence or decisions. Continue without polling."
+			system += "\n\n" + prompt.Delegated
 		}
 	}
 	if support, ok := r.Generator.(interface{ ImageInputSupported() bool }); ok {
@@ -109,8 +110,13 @@ func (r Runner) newExecution(ctx context.Context, limits Limits, emit func(runre
 	if r.Meter == nil {
 		r.Meter = usage.New(started)
 	}
+	mode := work.Single
+	if r.Delegation != nil {
+		mode = work.Swarm
+	}
+	attempt := runrecord.CurrentTask(runrecord.BeginTask(ctx, mode, r.PreviousRun))
 	s := &execution{runner: r, limits: limits, statistics: r.Meter,
-		checkpoint: runrecord.Checkpoint{ID: id, Status: runrecord.Running, Phase: "decision"}}
+		checkpoint: runrecord.Checkpoint{ID: id, Task: attempt, Status: runrecord.Running, Phase: "decision"}}
 	_, s.order = presentation.Scope(ctx)
 	send := newRunEmitter(ctx, r.Journal, r.Session, id, emit)
 	s.emit = func(event runrecord.Event) error {

@@ -17,6 +17,7 @@ import (
 )
 
 type Mode struct {
+	ImagePaths              []string
 	Config                  *ModelConfig
 	Print, Export, Diagnose bool
 	Server                  bool
@@ -109,6 +110,7 @@ func Parse(args []string, cwd string) (Mode, error) {
 	for _, name := range []string{"p", "print"} {
 		flags.BoolVar(&mode.Print, name, false, "run once and print the final response")
 	}
+	flags.Func("image", "attach a project image to a print request", func(v string) error { mode.ImagePaths = append(mode.ImagePaths, v); return nil })
 	flags.Func("mode", "single, team or swarm", func(value string) error {
 		for _, candidate := range []work.Mode{work.Single, work.Team, work.Swarm} {
 			if strings.EqualFold(value, candidate.String()) {
@@ -139,6 +141,9 @@ func Parse(args []string, cwd string) (Mode, error) {
 		return Mode{}, faults.Errorf(diagcatalog.StartupModeRequiresConversation)
 	}
 	mode.Print = mode.Print || mode.Output != "" || mode.Diagnose || mode.Export
+	if len(mode.ImagePaths) > 0 && (!mode.Print || mode.Export || mode.Diagnose || mode.Server) {
+		return Mode{}, faults.Errorf(diagcatalog.StartupModeRequiresConversation)
+	}
 	if mode.Output == "" {
 		mode.Output = "text"
 	}

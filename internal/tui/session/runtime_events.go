@@ -10,6 +10,9 @@ import (
 )
 
 func (a *app) receiveRuntime(e *runrecord.Event) {
+	if e.Kind == "stream" && (e.Text != "" || e.Thinking != "") && !a.sentAt.IsZero() {
+		a.outputPaint = true
+	}
 	if e.Kind == "model_activity" {
 		return
 	}

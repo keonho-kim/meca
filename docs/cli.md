@@ -10,6 +10,7 @@ Run `meca --help` to see the available commands and options. Put the project pat
 | [`meca config`](#global-model) | Show or change the global model without opening a conversation |
 | `--mode single`, `--mode team`, `--mode swarm` | Select the conversation’s execution mode |
 | `-p`, `--print` | Run once and print the final answer |
+| `--image PATH` | Attach a project-relative image to a print request. Repeat for multiple files. Example: `meca -p --image diagram.png "Explain the diagram"` |
 | `--format text`, `--format json` | Run once with text or JSON Lines output |
 | `--export`, `--diagnose` | Export a conversation or check a connection |
 | `meca develop [--skill NAME] "keywords"` | Search local guides without a model |

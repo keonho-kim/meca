@@ -37,3 +37,5 @@ Identify who can perform the operation, which records it may affect and when it 
 | Security, integrations and other workloads | [Backend topics](references/backend.md) |
 
 Specify durable success, retryable failure and uncertain completion.
+
+When a request stalls, trace resource ownership through subprocesses and queues. Reproduce with a saturated pool and verify that cancellation and independent requests still progress.

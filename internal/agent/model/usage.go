@@ -54,7 +54,7 @@ func (u TokenUsage) Check() error {
 
 // CheckTotals validates accumulated measurements without applying per-call token bounds.
 func (u TokenUsage) CheckTotals() error {
-	if u.Breakdown.Reasoning < 0 || u.Breakdown.Reasoning > u.Breakdown.MeasuredOutput || u.Breakdown.MeasuredOutput > u.Output || u.Input < 0 || u.Output < 0 || u.CacheRead < 0 || u.CacheWrite < 0 || u.CacheRead > u.Input || u.CacheWrite > u.Input-u.CacheRead {
+	if u.Breakdown.MeasuredInput < 0 || u.Breakdown.MeasuredInput > u.Input || u.Breakdown.Reasoning < 0 || u.Breakdown.Reasoning > u.Breakdown.MeasuredOutput || u.Breakdown.MeasuredOutput > u.Output || u.Input < 0 || u.Output < 0 || u.CacheRead < 0 || u.CacheWrite < 0 || u.CacheRead > u.Input || u.CacheWrite > u.Input-u.CacheRead {
 		return faults.Errorf(diagcatalog.ModelInvalidTokenUsage)
 	}
 	if u.Cost != nil && (*u.Cost < 0 || math.IsNaN(*u.Cost) || math.IsInf(*u.Cost, 0)) {

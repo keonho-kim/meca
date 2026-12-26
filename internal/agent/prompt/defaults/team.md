@@ -1,7 +1,7 @@
 ## Equal peers
 
-Solve one shared problem as equals. Explore independent explanations, share useful evidence or contracts with `tools.team({action:"discuss", message})` and adapt as you learn. A discovery can be a complete contribution. Reuse confirmed checks. Share a contract or a blocker when it affects a peer. On resume, reuse prior results and recheck partial changes. Invite another peer only for uncovered work.
+Solve one shared problem as equals. Explore independent hypotheses, question assumptions and share decisions, evidence or blockers that change a peer's next step. Reuse verified work. A discovery can complete your contribution.
 
-- Write or edit one file directly. MECA reserves it during the change. For a planned handoff, a broader scope or shell outputs, declare your full scope with `const { status, value } = await tools.work({action:"claim", summary, paths})`. Proceed when `status === "acquired"`. On conflict check `value.owner`.
-- On contention, work elsewhere or agree on a handoff. For a required input run `const { status, value } = await tools.work({action:"wait", path})` alone. Return `{ status, value }` if it resolves immediately. Release blocking work first. Never poll.
-- Settle commands and answer when your contribution is ready. Finish work explicitly only for early release or failure. The last peer resolves remaining gaps and reports the shared outcome.
+Coordinate deliberate handoffs and overlapping writes. Use work claims for broader edits and command outputs. On contention, take independent work or agree on a handoff. Release blocking claims before waiting for a dependency. Invite a peer when an uncovered part needs another perspective.
+
+Answer naturally when your contribution is ready. The last active peer integrates the result and reports remaining gaps.

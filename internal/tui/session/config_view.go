@@ -55,12 +55,16 @@ func (a *app) configLines(info *configDetails) []string {
 	if stats.FirstOutputMillis != nil {
 		rate += fmt.Sprintf("  ·  TTFT %d ms", *stats.FirstOutputMillis)
 	}
+	cache := "Cache    —"
+	if tokens.Input > 0 && tokens.Breakdown.MeasuredInput == tokens.Input {
+		cache = fmt.Sprintf("Cache    %d read  ·  %d written", tokens.CacheRead, tokens.CacheWrite)
+	}
 	used, limit := processmemory.Reservations()
 	return []string{
 		"Session  ·  " + a.opts.Session.ID,
 		"Model    " + a.connection.selection.Model + "  ·  " + a.connection.selection.Connection.ID,
 		fmt.Sprintf("Tokens   %d  ·  %d in  ·  %d out", tokens.Input+tokens.Output, tokens.Input, tokens.Output),
-		fmt.Sprintf("Cache    %d read  ·  %d written", tokens.CacheRead, tokens.CacheWrite),
+		cache,
 		rate,
 		fmt.Sprintf("%s %d ms  ·  %s %d ms", a.language.Text("Model queue"), stats.ModelWaitMillis, a.language.Text("Request prep"), stats.PreparationMillis),
 		a.language.Text("Throughput") + "  " + showRate(stats.ThroughputTPS) + " tok/s",

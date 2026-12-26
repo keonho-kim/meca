@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
+
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
@@ -137,6 +138,16 @@ func TestTerminalRasterPaste(t *testing.T) {
 	caption, data := splitRasterPaste("Review " + wrapped + "\n\nDetails")
 	if caption != "Review \n\nDetails" || !bytes.Equal(data, b.Bytes()) {
 		t.Fatal("caption or image lost")
+	}
+	if !a.attachEncodedPaste(value + "\n\n" + wrapped) {
+		t.Fatal("multiple images left as text")
+	}
+	a.receive(<-a.events)
+	if len(a.compose.images) != 3 {
+		t.Fatal(len(a.compose.images))
+	}
+	if _, raw := splitRasterPaste("`" + value + "`"); raw != nil {
+		t.Fatal("literal image decoded")
 	}
 	_, literal := splitRasterPaste("const x = " + wrapped)
 	if literal != nil || encodedRaster("a long\ntext") != nil {

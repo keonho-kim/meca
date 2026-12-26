@@ -9,7 +9,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"github.com/keonho-kim/meca/internal/runtime/admission"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -19,6 +18,7 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/redaction"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -64,6 +64,7 @@ type codeExecution struct {
 	lastFailure         *codeObservation
 	coordination        bool
 	returnStatus        string
+	evidence            modelapi.Evidence
 	fallback            codeFallback
 	commandAlerts       []codeObservation
 }

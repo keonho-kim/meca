@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
+
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/tui/markdown"
 )
@@ -50,10 +51,10 @@ func statusFor(row work.Assignment) swarmState {
 }
 
 type SwarmHUD struct {
-	board                             swarmBoard
-	rows                              []work.Assignment
-	previews                          [][]markdown.Span
-	finished, failed, running, queued int
+	board                                                   swarmBoard
+	rows                                                    []work.Assignment
+	previews                                                [][]markdown.Span
+	finished, failed, running, queued, suspended, cancelled int
 }
 
 func NewSwarmHUD(rows []work.Assignment) SwarmHUD {
@@ -123,6 +124,12 @@ func (h *SwarmHUD) count(row work.Assignment, delta int) {
 		h.running += delta
 	case "queued":
 		h.queued += delta
+	case work.Suspended:
+		h.suspended += delta
+		h.finished += delta
+	case work.Cancelled:
+		h.cancelled += delta
+		h.finished += delta
 	case "completed":
 		h.finished += delta
 	default:
@@ -202,14 +209,14 @@ func (h SwarmHUD) drawSummary(screen tcell.Screen, a Activity, width int) {
 		Text(screen, x, 1, width-x, a.Language.Text(key), swarmMuted)
 		return
 	}
-	done := h.finished - h.failed
+	done := h.finished - h.failed - h.suspended - h.cancelled
 	label := fmt.Sprintf("%s  %d/%d", a.Language.Text("Assignments"), done, total)
 	x += Text(screen, x, 1, width-x, label, tcell.StyleDefault.Bold(true))
 	if width >= 68 {
 		x += 2
 		x += Text(screen, x, 1, width-x, strings.Repeat("■", done), swarmSuccess)
 		x += Text(screen, x, 1, width-x, strings.Repeat("×", h.failed), swarmError)
-		x += Text(screen, x, 1, width-x, strings.Repeat("□", total-h.finished), swarmMuted)
+		x += Text(screen, x, 1, width-x, strings.Repeat("–", h.suspended+h.cancelled)+strings.Repeat("□", total-h.finished), swarmMuted)
 	}
 	if a.Running && h.finished == total {
 		viewLabel := a.Language.Text("Reviewing reports")
@@ -221,7 +228,7 @@ func (h SwarmHUD) drawSummary(screen tcell.Screen, a Activity, width int) {
 		n     int
 		style tcell.Style
 	}{
-		{"Swarm incomplete", h.failed, swarmWarning}, {"Running", h.running, swarmAccent}, {"Swarm queued", h.queued, swarmMuted},
+		{"Swarm suspended", h.suspended, swarmMuted}, {"Swarm cancelled", h.cancelled, swarmMuted}, {"Swarm incomplete", h.failed, swarmWarning}, {"Running", h.running, swarmAccent}, {"Swarm queued", h.queued, swarmMuted},
 	} {
 		if stat.n > 0 && x+2 < width {
 			x += 2
@@ -231,7 +238,7 @@ func (h SwarmHUD) drawSummary(screen tcell.Screen, a Activity, width int) {
 }
 
 func (h SwarmHUD) rosterCount() int {
-	done := h.finished - h.failed
+	done := h.finished - h.failed - h.suspended - h.cancelled
 	n := len(h.rows)
 	if h.board.roster > 0 {
 		return n
@@ -260,7 +267,7 @@ func (h *SwarmHUD) drawRoster(screen tcell.Screen, width, y, count int, a Activi
 		}
 		return y
 	}
-	done := h.finished - h.failed
+	done := h.finished - h.failed - h.suspended - h.cancelled
 	if done > 0 && count > 0 {
 		mark := "▸"
 		if h.board.showDone {

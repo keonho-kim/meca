@@ -29,7 +29,7 @@ WITH RECURSIVE stopped(id) AS (
 
 func (s *Store) AmendTask(ctx context.Context, id, attempt int, objective string) error {
 	result, err := s.execWrite(ctx, `UPDATE swarm_tasks SET pending=? WHERE id=? AND attempt=? AND abandoned=0 AND
- (child IS NULL OR child IN (SELECT child FROM swarm_jobs WHERE status IN ('suspended','failed')))`, objective, id, attempt)
+ (child IS NULL OR child IN (SELECT child FROM swarm_jobs WHERE (status IN ('suspended','failed') OR (legacy AND status='cancelled'))))`, objective, id, attempt)
 	if err != nil {
 		return err
 	}

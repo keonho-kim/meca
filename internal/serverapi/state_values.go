@@ -31,7 +31,7 @@ func wireUsage(u *model.TokenUsage) *v1.Usage {
 		RetryCalls:     u.Breakdown.RetryCalls,
 		RetryUsd:       u.Breakdown.RetryUSD,
 		SingleTokens:   u.Breakdown.SingleTokens, TeamTokens: u.Breakdown.TeamTokens, SwarmTokens: u.Breakdown.SwarmTokens,
-		Reasoning: u.Breakdown.Reasoning, MeasuredOutput: u.Breakdown.MeasuredOutput, InputUsd: u.Breakdown.InputUSD, CacheUsd: u.Breakdown.CacheUSD, OutputUsd: u.Breakdown.OutputUSD, CompactUsd: u.Breakdown.CompactUSD, CompactCalls: u.Breakdown.CompactCalls, SessionTps: u.SessionTPS(), CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Input: u.Input, Output: u.Output, Cost: u.Cost, CostPartial: u.CostPartial}
+		Reasoning: u.Breakdown.Reasoning, MeasuredInput: u.Breakdown.MeasuredInput, MeasuredOutput: u.Breakdown.MeasuredOutput, InputUsd: u.Breakdown.InputUSD, CacheUsd: u.Breakdown.CacheUSD, OutputUsd: u.Breakdown.OutputUSD, CompactUsd: u.Breakdown.CompactUSD, CompactCalls: u.Breakdown.CompactCalls, SessionTps: u.SessionTPS(), CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Input: u.Input, Output: u.Output, Cost: u.Cost, CostPartial: u.CostPartial}
 	for _, cost := range u.Costs {
 		out.Costs = append(out.Costs, &v1.ModelCost{Provider: cost.Provider, Model: cost.Model, Usd: cost.USD, Estimated: cost.Estimated})
 	}

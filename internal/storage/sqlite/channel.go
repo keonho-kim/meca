@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 const channelSchema = `
@@ -28,6 +30,31 @@ func (s *Store) Send(ctx context.Context, p board.Post, recipients []string, urg
 	}
 	defer release()
 	defer tx.Rollback()
+	// Grant only a producer's own evidence or an explicit parent selection.
+	// Neither prose nor a previously received grant can extend authority.
+	for _, ref := range p.Share {
+		post, e := grantID(ctx, tx, ref)
+		if e != nil {
+			return 0, e
+		}
+		if p.Branch != "" {
+			var owner string
+			if e = tx.QueryRowContext(ctx, "SELECT branch FROM board_posts WHERE sequence=?", post).Scan(&owner); e != nil {
+				return 0, e
+			}
+			if owner != p.Branch {
+				return 0, fault.Errorf(diag.HistoryUnavailable)
+			}
+		}
+		for _, recipient := range recipients {
+			if _, e = tx.ExecContext(ctx, "INSERT OR IGNORE INTO channel_grants VALUES(?,?)", recipient, post); e != nil {
+				return 0, e
+			}
+		}
+	}
+	if len(p.Share) > 0 {
+		p.Body += "\nShared History: " + strings.Join(p.Share, ", ")
+	}
 	id, err := insertPost(ctx, tx, p)
 	if err != nil {
 		return 0, err
@@ -53,6 +80,9 @@ func (s *Store) BindRecipient(ctx context.Context, pending, session string) erro
 	}
 	defer release()
 	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO channel_grants SELECT ?,post FROM channel_grants WHERE recipient=?", session, pending); err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO channel_delivery SELECT ?,post,urgent FROM channel_delivery WHERE recipient=?", session, pending); err != nil {
 		return err
 	}

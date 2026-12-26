@@ -59,7 +59,8 @@ func executeMode(ctx context.Context, s *Service, mode work.Mode, options agentr
 				if err != nil {
 					return run.Result{}, err
 				}
-				options.RestoreTeam = last != nil && (last.Status == runrecord.Interrupted || last.Status == runrecord.Stopped)
+				ctx = runrecord.BeginTask(ctx, mode, last)
+				options.RestoreTeam = runrecord.CurrentTask(ctx).Number > 1
 			}
 			r, err := s.run(ctx, options, emit, track)
 			return run.Result{Status: r.Status, Text: r.Text, End: r.End, MessageRef: r.MessageRef}, err

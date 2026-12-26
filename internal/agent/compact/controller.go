@@ -7,27 +7,28 @@ package compact
 import (
 	"context"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-
 	"github.com/keonho-kim/meca/internal/agent/inference"
+	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 type Controller struct {
-	Occupancy              Occupancy
-	ProjectedInput         int64
-	ContextWindow          int
-	Inference              *inference.Settings
-	Repository             Repository
-	Session, Model, Prompt string
-	Settings               Settings
-	Redact                 func(string) string
-	ActiveRequest          string
-	pinnedText             string
-	memory                 Memory
-	loaded                 bool
+	Occupancy                        Occupancy
+	ProjectedInput                   int64
+	CachedInput                      int64
+	InputRate, CacheRate, OutputRate float64
+	ContextWindow                    int
+	Inference                        *inference.Settings
+	Repository                       Repository
+	Session, Model, Prompt           string
+	Settings                         Settings
+	Redact                           func(string) string
+	ActiveRequest                    string
+	pinnedText                       string
+	memory                           Memory
+	loaded                           bool
 }
 
 type compactionMode uint8
@@ -139,6 +140,25 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	if boundary <= c.memory.Through {
 		return false, nil
 	}
+	next := c.memory
+	previous := c.Redact(next.Markdown)
+	budget, err := c.budget(previous)
+	if err != nil {
+		return false, err
+	}
+	if mode == thresholdCompaction && input.Input > 0 && input.Input+int64(max(keep, input.OutputBudget)) < int64(window) {
+		if estimator, ok := c.Repository.(interface {
+			CompactionBytes(context.Context, string, int64, int64) (int64, error)
+		}); ok {
+			amount, e := estimator.CompactionBytes(ctx, c.Session, next.Through, boundary)
+			if e != nil {
+				return false, e
+			}
+			if c.deferSummary(amount, budget, input) {
+				return false, nil
+			}
+		}
+	}
 	if started != nil {
 		input.Window = window
 		if input.Input <= 0 {
@@ -151,12 +171,6 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 			return false, err
 		}
 	}
-	next := c.memory
-	previous := c.Redact(next.Markdown)
-	budget, err := c.budget(previous)
-	if err != nil {
-		return false, err
-	}
 	sources := sourceBuffer{limit: budget.sourceBytes}
 	if next.Pinned != 0 {
 		old, err := c.Pinned(ctx)
@@ -164,7 +178,9 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 			return false, err
 		}
 		if old != c.ActiveRequest {
-			if err := sources.add(Record{Role: "user", Text: old}, c.Redact); err != nil {
+			// Older pinned instructions remain in their source journal. A single
+			// archived request cannot crowd every later instruction out of the packet.
+			if err := sources.addArchived(old, c.Redact); err != nil {
 				return false, err
 			}
 			next.Pinned = 0
@@ -197,6 +213,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	if sources.entries.Len() == 0 {
 		return false, nil
 	}
+
 	next.Markdown, err = c.summarizeSources(ctx, generate, previous, &sources, budget)
 	if err != nil {
 		return false, err

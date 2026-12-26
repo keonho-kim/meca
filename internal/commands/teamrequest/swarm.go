@@ -78,7 +78,6 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 		o.Board.Sent = parent.sent
 		req.Runner.ContextObservations = parent.observations
 	}
-	s.ClearAssignments()
 
 	req.Runner.Delegation = parent
 	req.Runner.DiscoverSkills = nil

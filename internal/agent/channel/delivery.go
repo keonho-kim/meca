@@ -119,28 +119,28 @@ type Receipt struct {
 
 // A numeric address resolves to all current peers, or to the initial recipients of
 // a queued task. An address list is accepted as one unit, never partially.
-func (c *Client) Send(ctx context.Context, key string, to []string, body string) (Receipt, error) {
-	return c.send(ctx, key, to, body, true)
+func (c *Client) Send(ctx context.Context, key string, to []string, body string, share ...string) (Receipt, error) {
+	return c.send(ctx, key, to, body, true, share...)
 }
 
 // Report stores normal milestones without scheduling a parent inference.
-func (c *Client) Report(ctx context.Context, key, body string, decision bool) (Receipt, error) {
-	return c.send(ctx, key, []string{"parent"}, body, decision)
+func (c *Client) Report(ctx context.Context, key, body string, decision bool, share ...string) (Receipt, error) {
+	return c.send(ctx, key, []string{"parent"}, body, decision, share...)
 }
 
 // Share sends evidence to one other assignment. It cannot steer work or wake the parent.
-func (c *Client) Share(ctx context.Context, key, body string, task int) (Receipt, error) {
+func (c *Client) Share(ctx context.Context, key, body string, task int, share ...string) (Receipt, error) {
 	if c.Task <= 0 || task <= 0 || task == c.Task {
 		return Receipt{}, fault.Errorf(diag.BoardInvalidPost)
 	}
-	r, err := c.send(ctx, key, []string{strconv.Itoa(task)}, body, false)
+	r, err := c.send(ctx, key, []string{strconv.Itoa(task)}, body, false, share...)
 	if err == nil && r.Count > 0 && c.Delivered != nil {
 		c.Delivered(c.Task, task)
 	}
 	return r, err
 }
 
-func (c *Client) send(ctx context.Context, key string, to []string, body string, wake bool) (Receipt, error) {
+func (c *Client) send(ctx context.Context, key string, to []string, body string, wake bool, share ...string) (Receipt, error) {
 	if len(to) == 0 || strings.TrimSpace(body) == "" {
 		return Receipt{}, fault.Errorf(diag.BoardInvalidPost)
 	}
@@ -183,7 +183,7 @@ func (c *Client) send(ctx context.Context, key string, to []string, body string,
 	for id := range targets {
 		recipients = append(recipients, id)
 	}
-	p := board.Post{Actor: c.Actor, Tool: "channel", Title: board.Title(body), Body: body, Key: c.Session + "/channel/" + key}
+	p := board.Post{Actor: c.Actor, Share: share, Tool: "channel", Title: board.Title(body), Body: body, Key: c.Session + "/channel/" + key}
 	g.mu.Unlock()
 	id, err := c.Store.Send(ctx, p, recipients, c.Task == 0)
 	g.mu.Lock()

@@ -14,3 +14,5 @@ Choose a reference for the current decision. Follow another link if new evidence
 - Code — [implementation](references/implementation.md), [refactoring](references/refactoring.md)
 - Choose test scope — [functional, unit, integration and E2E tests](references/testing.md), [performance](references/performance.md)
 - Explain — [documentation](references/documentation.md)
+
+Keep one observable check per risk. Use a unit test for isolated logic, an integration test for a boundary and a browser journey only for behavior that needs it. Reuse a peer’s result when its inputs still match. Recheck the affected path after a relevant change.

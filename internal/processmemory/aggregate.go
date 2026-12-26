@@ -11,11 +11,13 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 const DefaultBytes int64 = 512 << 20
 
 type aggregateBudget struct {
+	activeCode                map[*admission.Actor]int
 	mu                        sync.Mutex
 	used, working, limit      int64
 	err                       error

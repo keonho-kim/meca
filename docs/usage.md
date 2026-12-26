@@ -53,6 +53,8 @@ For example, one child can define an API and share the contract with another bui
 
 ### Swarm board
 
+Reopening a Swarm restores its task titles, attempts and outcomes. An interrupted task is suspended. An older stop with uncertain intent needs an explicit request to resume. A new batch replaces the restored view. Asking a question preserves the current rows.
+
 The board sits above the parent conversation. Each list shows up to five rows at a time and scrolls independently. A row can show model, workspace, runtime or dependency waits and context compaction. A wait does not imply a failed task.
 
 | View | What to look for |
@@ -92,7 +94,7 @@ The terminal header and the WebUI composer show conversation totals. The complet
 
 Type `!usage` in the terminal to see the combined cost, input and output tokens, and cache read share of all saved conversations. Switch between all conversations and the current one with Tab or Left/Right. Press Enter to refresh, scroll the model breakdown with Up/Down or the mouse wheel, and press Esc to return to chat.
 
-When space permits, the dashboard separates plain input from cache reads and writes. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Inference and compaction show separate counts and charges. Child work and retries are subsets of those amounts and may overlap. A retried child call counts once toward total spending. Counts in this breakdown cover attempts with reported usage. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
+When space permits, the dashboard separates plain input from cache reads and writes. A dash means cache coverage is missing or partial. A measured zero remains zero. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Inference and compaction show separate counts and charges. Child work and retries are subsets of those amounts and may overlap. A retried child call counts once toward total spending. Counts in this breakdown cover attempts with reported usage. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
 
 The charts cover the last 14 UTC days of completed requests. A narrow terminal prioritizes the cost chart. Totals include settled calls, so an unfinished request can contribute to the total before it appears in the charts. Bars in the model list show each provider and model’s share of known spending.
 
@@ -116,7 +118,7 @@ Use Up and Down to navigate lists. In `!model`, Tab moves to the next field or f
 
 In `!dir`, use Enter or Right to open a folder and Left to return. Space selects a path. Home and End move within the current page. Page Up and Page Down switch pages. Shift+Tab switches between files and the draft. On a file, Tab opens a split preview and Enter opens it full screen. Esc closes the preview. Shift+R switches Markdown between rendered and raw text. References supply paths. The agent reads the content it needs.
 
-Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider. In a terminal, the composer can recognize a line-wrapped Base64 image pasted alone or at the end of a caption paragraph. It keeps the surrounding text. To work on the literal encoding, paste it inside a fenced code block. CLI and API text remains literal.
+Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider. In a terminal, the composer recognizes a complete Base64 image on its own line or wrapped across lines. Separate multiple images with blank lines. It keeps the surrounding text. To work on the literal encoding, paste it inside a fenced code block. CLI and API text remains literal.
 
 ## Find and manage saved conversations
 

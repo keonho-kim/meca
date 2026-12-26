@@ -5,8 +5,11 @@
 package session
 
 import (
+	"time"
+
 	"github.com/gdamore/tcell/v3"
 
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/tui/textlayout"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
@@ -87,4 +90,16 @@ func (a *app) render() {
 	a.textSelection.Draw(a.screen)
 	footer.Draw(a.screen, view.Status{Language: a.language, Model: a.footerModel()}, body)
 	a.screen.Show()
+	if page == "chat" && a.requestClock != nil {
+		if a.inputPaint {
+			diagnostics.Phase(a.requestClock, "input_paint", a.sentAt)
+			a.inputPaint = false
+		}
+		if a.outputPaint {
+			diagnostics.Phase(a.requestClock, "output_paint", a.sentAt)
+			a.outputPaint = false
+			a.sentAt = time.Time{}
+			a.requestClock = nil
+		}
+	}
 }

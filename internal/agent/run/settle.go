@@ -9,11 +9,10 @@ import (
 	"errors"
 	"time"
 
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/work"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 func (s *execution) settle(ctx context.Context, runErr error) error {
@@ -34,7 +33,7 @@ func (s *execution) finishState(runErr error) {
 		switch {
 		case class == diagcatalog.PersistenceFailed || class == diagcatalog.IntegrityFailed || class == diagcatalog.CompletionNotSaved:
 			end.Status = work.Failed
-		case diagcatalog.Semantic(faults.Code(runErr)) == diagcatalog.Canceled, diagcatalog.Semantic(faults.Code(runErr)) == diagcatalog.DeadlineExceeded:
+		case class == diagcatalog.Canceled, class == diagcatalog.DeadlineExceeded:
 			end.Status = work.Interrupted
 			s.checkpoint.Status = runrecord.Interrupted
 		}

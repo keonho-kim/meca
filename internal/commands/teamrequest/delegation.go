@@ -33,6 +33,9 @@ func (c *coordinator) definition() tool.Definition {
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
 	description := "root and scope are relative directories. Omit both for the current workspace. Use paths relative to the child scope in all messages."
+	if n := len(c.base.Images); n > 0 {
+		description += fmt.Sprintf(" Forward selected attachments with share:[\"image:1\"] using image numbers 1–%d. Children receive only selected images.", n)
+	}
 	if len(c.jobs) > len(c.activeSlots) {
 		description += " Hand off a settled task with from."
 	}
@@ -82,6 +85,13 @@ func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 	}
 	tasks, _ := values["tasks"].([]tool.Values)
 	for i, task := range tasks {
+		selected, _ := task["share"].([]string)
+		for _, ref := range selected {
+			if imageIndex(ref, len(c.base.Images)) == -2 {
+				issues.Add(tool.ItemField("tasks", i)+".share", "an available image number", "unknown image")
+			}
+		}
+
 		if scope, _ := task["scope"].(string); !relativeDirectory(scope) {
 			issues.Add(tool.ItemField("tasks", i)+".scope", "a directory relative to root, without .. or surrounding spaces", "invalid directory")
 		}
@@ -142,6 +152,11 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		t.key = objectiveKey(t.Objective)
 		t.slot = -1
 		t.Share, _ = fields["share"].([]string)
+		for k, ref := range t.Share {
+			if n := imageIndex(ref, len(c.base.Images)); n >= 0 {
+				t.Share[k] = "image:" + c.base.Images[n].Digest
+			}
+		}
 		t.Members, _ = fields["team"].(int)
 		if t.Members == 0 {
 			t.Mode = "single"

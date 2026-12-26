@@ -6,9 +6,10 @@ package input
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/agent/media"
 	"slices"
 	"strings"
+
+	"github.com/keonho-kim/meca/internal/agent/media"
 )
 
 type Request struct {
@@ -40,8 +41,8 @@ func (r Request) Body() string { return withPaths(r.Text, r.Paths) }
 
 // Resolve runs on the request worker; unavailable references are omitted as in normal browsing.
 func (r Request) Resolve(ctx context.Context, exists func(context.Context, string) bool) string {
-	if len(r.Paths) == 0 {
-		return r.Text
+	if len(r.Paths) == 0 || exists == nil {
+		return r.Body()
 	}
 	paths := make([]string, 0, len(r.Paths))
 	for _, path := range r.Paths {

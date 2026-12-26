@@ -35,6 +35,7 @@ const tokenFields = [
   'cacheRead',
   'cacheWrite',
   'reasoning',
+  'measuredInput',
   'measuredOutput',
   'inferenceCalls',
   'childCalls',

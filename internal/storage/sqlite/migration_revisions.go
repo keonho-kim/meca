@@ -74,6 +74,12 @@ var requiredSchemaRevisions = []schemaRevision{{
 		_, err := tx.ExecContext(ctx, lifecycleSchema)
 		return err
 	},
+}, {
+	id: "29.continuity", objects: []string{"board_by_branch", "channel_grants"}, checksum: sha256.Sum256([]byte(continuitySchema)),
+	apply: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, continuitySchema)
+		return err
+	},
 }}
 
 type revisionReader interface {

@@ -42,7 +42,7 @@ func (s *Store) startTask(ctx context.Context, t work.Task, child, generation st
 		return err
 	}
 	if t.ID > 0 {
-		res, e := tx.ExecContext(ctx, `UPDATE swarm_tasks SET child=?,pending=NULL,attempt=attempt+1,report_floor=coalesce((SELECT max(sequence) FROM board_posts),0) WHERE id=? AND attempt=? AND abandoned=0 AND (child=? OR (child IS NULL AND pending IS NOT NULL))`, child, t.ID, t.Attempt, child)
+		res, e := tx.ExecContext(ctx, `UPDATE swarm_tasks SET child=?,legacy=0,scope=?,pending=NULL,attempt=attempt+1,report_floor=coalesce((SELECT max(sequence) FROM board_posts),0) WHERE id=? AND attempt=? AND abandoned=0 AND (child=? OR (child IS NULL AND pending IS NOT NULL))`, child, t.Directory, t.ID, t.Attempt, child)
 		if e != nil {
 			return e
 		}

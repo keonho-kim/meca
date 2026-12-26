@@ -30,3 +30,5 @@ Identify the audience, primary task and most important content. Inspect real cop
 | Composition examples and attribution | [Studies](references/ui/visual-studies.md), [provenance](references/ui/example-provenance.md) |
 
 Use examples only for the visual decisions they illustrate.
+
+Distinguish pending, interrupted, unavailable and measured zero values. Preserve the reading order and focus when a live value changes.

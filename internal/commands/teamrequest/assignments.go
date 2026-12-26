@@ -119,7 +119,12 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		ctx, closeFiles = workspacegate.BindDirectory(ctx, t.Directory)
 		defer closeFiles()
 	}
+	images, err := c.attachments(ctx, &t)
+	if err != nil {
+		return err
+	}
 	o.Delegated = true
+	o.InteractiveChild = c.base.SteeringReady != nil
 	o.TeamSize = t.Members
 	o.RestoreTeam = t.Session != ""
 	w, err := c.service.Spawn(ctx, work.Task{ID: t.id, Attempt: t.attempt, Session: t.Session, Mode: t.Mode, Objective: o.Vault.Redact(t.Objective), Directory: t.Directory, Members: t.Members, Share: t.Share})
@@ -128,15 +133,11 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	}
 	defer func() {
 		if ctx.Err() != nil && out.Status != "completed" {
-			out.Status = "cancelled"
+			out.Status = work.InterruptedState(c.requestCtx == nil || c.requestCtx.Err() == nil)
 		} else if err != nil {
 			out.Status = "failed"
 		}
 		status := out.Status
-		if status == "cancelled" && c.requestCtx != nil && c.requestCtx.Err() != nil {
-			status = "suspended"
-			out.Status = status
-		}
 		if finishErr := w.Finish(status); finishErr != nil {
 			out.settlement = fault.New(diag.CompletionNotSaved, diag.SwarmNotSettled, finishErr)
 			err = errors.Join(out.settlement, err)
@@ -172,7 +173,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	if len(t.recipients) > 0 {
 		o.Text += fmt.Sprintf("\nSend the requested input as soon as ready with tools.swarm({action:\"report\",task,message}). Recipient task numbers: %v. Continue your own work.", t.recipients)
 	}
-	o.Images, o.PollSteering, o.SteeringReady = nil, nil, nil
+	o.Images, o.PollSteering, o.SteeringReady = images, nil, nil
 	live := childActivity{owner: c, slot: i}
 	ctx = admission.Observe(ctx, func(phase string) { live.update("", phase, "") })
 	if o.Board != nil {
@@ -216,6 +217,11 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		c.service.track(w.Session.ID, local)
 		defer c.service.track(w.Session.ID, nil)
 		o.Tools = local
+	}
+	if t.id > 0 {
+		ctx = record.WithAssignment(ctx, c.base.Session.ID+"/"+work.TaskKey(t.id), max(1, t.attempt+1), mode)
+	} else {
+		ctx = record.WithAssignment(ctx, w.Session.ID, 1, mode)
 	}
 	res, err := executeMode(ctx, w.Service, mode, o, emit, func(peer string, source commandSource) { c.service.track(w.Session.ID+"/"+peer, source) })
 	text, status := res.Text, res.Status

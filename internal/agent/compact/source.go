@@ -1,4 +1,4 @@
-// Purpose: Fit one chronological summary request while preserving user messages in full.
+// Purpose: Fit one chronological summary request while protecting current user constraints.
 // Pattern: Bounded source selection.
 // Usage: Controller adds projected records, then sends one packet to summarize.
 // Related: internal/agent/compact/controller.go, internal/storage/history/compaction.go.
@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"container/list"
 	"encoding/json"
-
 	"strings"
 	"unicode/utf8"
 
@@ -39,6 +38,21 @@ type sourceBuffer struct {
 	bytes, required, limit, omitted int
 	lastInput                       sourcePayload
 	lastAvailable                   int
+}
+
+func (b *sourceBuffer) addArchived(text string, redact func(string) string) error {
+	// Leave room for the newer user constraints. Measure the encoded envelope,
+	// including escaping, before selecting the recoverable excerpt.
+	limit := b.limit / 2
+	if len(text) <= limit {
+		if data, err := json.Marshal(sourcePayload{"user", redact(text)}); err == nil && len(data)+1 <= limit {
+			return b.add(Record{Role: "user", Text: text}, redact)
+		}
+	}
+	if limit < 512 {
+		return faults.Errorf(diagcatalog.CompactCompactionUserInstructionsExceedTheAvailableSummary)
+	}
+	return b.add(Record{Role: "user", Text: sourceExcerpt(text, (limit-64)/6)}, redact)
 }
 
 func (b *sourceBuffer) add(record Record, redact func(string) string) error {

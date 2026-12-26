@@ -5,7 +5,6 @@
 package search
 
 import (
-	"path"
 	"strings"
 )
 
@@ -24,7 +23,7 @@ func (q *Query) scan(m *Match, description, text string) {
 	_, name, _ := strings.Cut(m.ID, ":")
 	q.count(name, metadata)
 	q.count(description, metadata)
-	q.count(strings.TrimSuffix(path.Base(m.Path), ".md"), metadata)
+	q.count(strings.TrimSuffix(m.Path, ".md"), metadata)
 	var fence, first string
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)
@@ -46,7 +45,8 @@ func (q *Query) scan(m *Match, description, text string) {
 			q.count(line, body)
 			continue
 		}
-		if v, ok := strings.CutPrefix(strings.TrimLeft(line, "#"), " "); ok {
+		if rest := strings.TrimLeft(line, "#"); len(rest) < len(line) && len(line)-len(rest) <= 6 && len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
+			v := strings.TrimSpace(rest)
 			if m.Title == "" {
 				m.Title = v
 				q.count(v, title)
@@ -63,7 +63,7 @@ func (q *Query) scan(m *Match, description, text string) {
 		}
 	}
 	if m.Title == "" {
-		m.Title = path.Base(m.Path)
+		m.Title = m.Path
 	}
 	if m.Excerpt == "" {
 		m.Excerpt = first

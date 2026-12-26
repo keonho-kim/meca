@@ -25,8 +25,8 @@ type response struct {
 	} `json:"incomplete_details"`
 	Usage *struct {
 		Details struct {
-			Cached  int64 `json:"cached_tokens"`
-			Written int64 `json:"cache_write_tokens"`
+			Cached  *int64 `json:"cached_tokens"`
+			Written int64  `json:"cache_write_tokens"`
 			Writes  struct {
 				Long int64 `json:"ttl_12h_tokens"`
 			} `json:"cache_write_tokens_details"`
@@ -48,7 +48,11 @@ func (s *Decoder) finish(response response, kind string, state *native.State, em
 			return faults.Errorf(diagcatalog.ProtocolInvalidProviderTokenUsage)
 		}
 		if input != nil && output != nil {
-			state.Usage = &modelapi.TokenUsage{Input: *input, Output: *output, CacheRead: response.Usage.Details.Cached, CacheWrite: response.Usage.Details.Written, LongCacheWrite: response.Usage.Details.Writes.Long}
+			state.Usage = &modelapi.TokenUsage{Input: *input, Output: *output, CacheWrite: response.Usage.Details.Written, LongCacheWrite: response.Usage.Details.Writes.Long}
+			if response.Usage.Details.Cached != nil {
+				state.Usage.CacheRead = *response.Usage.Details.Cached
+				state.Usage.Breakdown.MeasuredInput = state.Usage.Input
+			}
 			if n := response.Usage.OutputDetails.Reasoning; n != nil {
 				state.Usage.Breakdown.Reasoning = *n
 				state.Usage.Breakdown.MeasuredOutput = *output

@@ -7,7 +7,6 @@ package context
 import (
 	"bytes"
 	"encoding/json"
-
 	"slices"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -22,6 +21,8 @@ type projectedMessage struct {
 	source, message modelapi.Message
 	paired          bool
 	bytes           int
+	retired         string
+	classified      bool
 }
 
 // Messages and their call/state bytes are immutable after entering execution
@@ -123,11 +124,12 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 	if len(previous) > len(p.entries) {
 		clear(previous[len(p.entries):])
 	}
+	total -= p.retireEvidence(messages[len(messages)-len(input.Messages):], input.Redact)
 	return messages, total, nil
 }
 
 func sameMessage(a, b modelapi.Message) bool {
-	return samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
+	return a.Evidence == b.Evidence && samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
 		return a.ID == b.ID && a.Name == b.Name && bytes.Equal(a.Arguments, b.Arguments)
 	})
 }

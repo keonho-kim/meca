@@ -9,16 +9,29 @@ import (
 	"context"
 	"time"
 
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 )
 
 const MaxResponseBytes = 256 * 1024 * 1024
 
+// Evidence ties an observation to the effects that can invalidate it.
+// Only committed receipts enter this journal-only metadata.
+type Evidence struct {
+	Reads   []string      `json:"reads,omitempty"`
+	Writes  []string      `json:"writes,omitempty"`
+	Checks  []CheckResult `json:"checks,omitempty"`
+	Sources []string      `json:"sources,omitempty"`
+}
+type CheckResult struct {
+	Key  string `json:"key"`
+	Exit int    `json:"exit"`
+}
+
 type Message struct {
+	Evidence     *Evidence      `json:"evidence,omitempty"`
 	Presentation string         `json:"presentation,omitempty"`
 	Source       *source.Public `json:"source,omitempty"`
 	native       *nativeIdentity

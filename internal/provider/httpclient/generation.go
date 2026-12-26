@@ -7,12 +7,12 @@ package httpclient
 import (
 	"context"
 	"errors"
-	"github.com/keonho-kim/meca/internal/diagnostics"
 	"io"
 	"net/http"
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
@@ -36,6 +36,9 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 	diagnostics.Phase(ctx, "request_encode", start)
 	if err != nil {
 		return err
+	}
+	if diagnostics.Enabled(ctx, diagcatalog.RuntimePhase) {
+		modelapi.ObserveWire(ctx, prepared.request, content.Reader(), content.Len())
 	}
 	measurement := modelapi.Event{InputBudget: &prepared.budget}
 	if !prepared.hasImages {

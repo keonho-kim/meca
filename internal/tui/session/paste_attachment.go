@@ -1,4 +1,4 @@
-// Purpose: Recognize one complete wrapped raster pasted as terminal text.
+// Purpose: Recognize complete encoded raster paragraphs pasted as terminal text.
 // Pattern: Clipboard adapter at the bracketed paste boundary.
 // Usage: Keep inline data, code blocks and ordinary text in the composer.
 // Related: internal/tui/session/image_paste.go, internal/media/imagefile/decode.go.
@@ -15,16 +15,14 @@ import (
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 )
 
-// Only a wrapped clipboard value is eligible. Image signatures and dimensions
+// Only a full encoded image paragraph is eligible. Image signatures and dimensions
 // are checked before handing the data to the bounded decoder.
 func encodedRaster(text string) []byte {
 	text = strings.TrimSpace(text)
-	if !strings.Contains(text, "\n") {
-		return nil
-	}
+
 	// Reject ordinary multi-line pastes without allocating their decoded size.
 	var prefix [12]byte
-	if len(text) < 16 {
+	if len(text) < 16 || len(text) > base64.StdEncoding.EncodedLen(media.MaxBytes)+strings.Count(text, "\n")+strings.Count(text, "\r") {
 		return nil
 	}
 	if _, err := base64.StdEncoding.Decode(prefix[:], []byte(text[:16])); err != nil {
@@ -46,14 +44,14 @@ func encodedRaster(text string) []byte {
 // A terminal may paste an image alone or with surrounding prose. Consume
 // only a complete paragraph ending, leaving separators and the caption intact.
 func splitRasterPaste(text string) (string, []byte) {
-	if !strings.Contains(text, "\n") || strings.Contains(text, "```") || strings.Contains(text, "~~~") {
+	if strings.Contains(text, "```") || strings.Contains(text, "~~~") {
 		return text, nil
 	}
 	offset := 0
 	for part := range strings.SplitAfterSeq(text, "\n\n") {
 		block := strings.TrimSpace(part)
 		head, _, wrapped := strings.Cut(block, "\n")
-		if wrapped {
+		if wrapped || !strings.ContainsAny(block, " \t") {
 			i := strings.LastIndexAny(head, " \t") + 1
 			if i == 0 || !strings.ContainsAny(head[:i], "`=\"'<>:") {
 				if data := encodedRaster(block[i:]); data != nil {
@@ -71,18 +69,39 @@ func splitRasterPaste(text string) (string, []byte) {
 }
 
 func (a *app) attachEncodedPaste(text string) bool {
-	if strings.Count(a.compose.editor.String(), "```")%2 != 0 {
+	if strings.Count(a.compose.editor.String(), "```")%2 != 0 || strings.Count(a.compose.editor.String(), "~~~")%2 != 0 {
 		return false
 	}
-	caption, data := splitRasterPaste(text)
-	if data == nil {
+	var parts [][]byte
+	caption := text
+	for len(parts) <= media.MaxImages {
+		rest, data := splitRasterPaste(caption)
+		if data == nil {
+			break
+		}
+		caption = rest
+		parts = append(parts, data)
+	}
+	if len(parts) == 0 {
 		return false
 	}
-	if !a.imagePasteBusy && caption != "" {
-		a.compose.editor.Insert(caption)
+	if a.imagePasteBusy {
+		a.stopNotice = a.language.Text("Draft changed; paste the image again")
+		return false
 	}
-	a.readAttachment(func(ctx context.Context) (media.Image, error) {
-		return imagefile.Decode(ctx, "clipboard", data)
-	})
+	a.readImages(func(ctx context.Context) ([]media.Image, error) {
+		var out []media.Image
+		for _, data := range parts {
+			img, err := imagefile.Decode(ctx, "clipboard", data)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, img)
+			if err = media.CheckInput(out); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}, caption, text)
 	return true
 }

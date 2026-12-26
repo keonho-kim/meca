@@ -95,6 +95,9 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		generation.MeasuredMillis = measured.Milliseconds()
 		attempt.Finish(measured)
 		attempt = nil
+		if role == inference.Agent {
+			modelapi.ObserveCache(ctx, usage)
+		}
 		generation.Context = measuredContext(request, budget, inputBytes, usage)
 		generation.FirstOutputMillis = nil
 		if !metrics.activity.FirstOutput.IsZero() {

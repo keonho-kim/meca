@@ -91,6 +91,7 @@ func Run(ctx context.Context, options Options, text string) (Result, error) {
 		text = options.Redact(text)
 	}
 	started := time.Now()
+	ctx = runrecord.BeginTask(ctx, work.Team, nil)
 	ctx, cancel := context.WithCancelCause(ctx)
 	r := &Room{options: options, ctx: ctx, cancel: cancel, changed: make(chan struct{}, 1), active: map[string]*participant{}, input: text, runID: "run_" + rand.Text()}
 	r.result.Started = started
@@ -227,7 +228,7 @@ func (r *Room) complete(cause error) (Result, error) {
 
 	}
 	r.result.Status = status
-	cp := runrecord.Checkpoint{ID: r.runID, Objective: r.input, Status: status, Phase: "finished", ModelCalls: r.modelCalls, End: &work.End{Status: end}}
+	cp := runrecord.Checkpoint{Task: runrecord.CurrentTask(r.ctx), ID: r.runID, Objective: r.input, Status: status, Phase: "finished", ModelCalls: r.modelCalls, End: &work.End{Status: end}}
 	if cause != nil {
 		cp.End.Reason = cause.Error()
 	}

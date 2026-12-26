@@ -5,8 +5,11 @@
 package run
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -47,6 +50,13 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 	if state != nil {
 		if !outcome.Failed && cause == nil {
 			state.completed++
+			if outcome.ReadPath != "" {
+				state.evidence.Reads = append(state.evidence.Reads, s.runner.Redact(outcome.ReadPath))
+			}
+			if proc := outcome.Process; proc != nil && proc.Status == "exited" && proc.Command != "" {
+				key := sha256.Sum256([]byte(proc.Command))
+				state.evidence.Checks = append(state.evidence.Checks, model.CheckResult{Key: fmt.Sprintf("%x", key[:16]), Exit: proc.ExitCode})
+			}
 			if (v.call.Name == "delegate" || v.call.Name == "resume_task") && s.runner.Delegation != nil {
 				state.delegated = true
 			}

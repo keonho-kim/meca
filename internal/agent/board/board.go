@@ -19,6 +19,7 @@ type Actor struct {
 	Name, Session, Space, Branch string
 }
 type Post struct {
+	Share []string
 	Actor
 	Title, Body, Tool, Status, Key string
 	Source, Published              int64

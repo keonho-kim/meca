@@ -41,7 +41,7 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 		})
 		if ctx.Err() != nil {
 			if result.Status != "suspended" && result.Status != "completed" && result.settlement == nil {
-				result.Status = "cancelled"
+				result.Status = work.InterruptedState(c.requestCtx == nil || c.requestCtx.Err() == nil)
 			}
 		} else if err != nil {
 			result.Status = "failed"
@@ -237,7 +237,7 @@ func (c *coordinator) Close() {
 		if j.cancel != nil {
 			j.cancel()
 		} else if j.status == "queued" {
-			c.finish(i, report{Task: i + 1, Mode: j.mode, Status: "cancelled"})
+			c.finish(i, report{Task: i + 1, Mode: j.mode, Status: work.InterruptedState(j.stopping)})
 		}
 	}
 	// Each outstanding child owns a unique channel slot even on early return.

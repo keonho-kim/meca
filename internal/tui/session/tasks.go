@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -14,8 +15,8 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
 func (a *app) startRequest(input requestinput.Request) {
@@ -29,9 +30,6 @@ func (a *app) startRequest(input requestinput.Request) {
 	if mode != work.Single && a.opts.Team == nil {
 		a.status = a.language.Text("Team execution is unavailable")
 		return
-	}
-	if a.team.mode == work.Swarm {
-		a.team.hud = view.SwarmHUD{}
 	}
 	if mode == work.Team {
 		a.team.begin()
@@ -48,7 +46,10 @@ func (a *app) startRequest(input requestinput.Request) {
 	a.clearToolActivity()
 	a.startElapsed()
 	a.status = ""
-	ctx, cancel := context.WithCancel(a.ctx)
+	a.sentAt = time.Now()
+	a.inputPaint, a.outputPaint = true, false
+	a.requestClock = diagnostics.WithFields(a.ctx, "request_id", rand.Text())
+	ctx, cancel := context.WithCancel(a.requestClock)
 	a.work.cancel = cancel
 	var steering chan requestinput.Request
 	if !input.CompactOnly {
@@ -67,7 +68,7 @@ func (a *app) startRequest(input requestinput.Request) {
 	}
 	options := agentrequest.Options{Meter: a.chat.meter, Runtime: agentrequest.Runtime{Config: a.opts.Config, Selection: a.connection.selection, Session: a.opts.Session,
 		Tools: a.opts.Tools, Skills: a.opts.Skills, Store: a.opts.Store, Vault: a.opts.Vault,
-		LoadPrompts: a.opts.LoadPrompts}, SteeringReady: steeringReady, CompactOnly: input.CompactOnly,
+		LoadPrompts: a.opts.LoadPrompts}, SteeringReady: steeringReady,
 		PollSteering: func() []string {
 			var out []string
 			for {
@@ -84,8 +85,7 @@ func (a *app) startRequest(input requestinput.Request) {
 	go func() {
 		defer a.workers.Done()
 		defer cancel()
-		options.Text = input.Resolve(ctx, exists)
-		options.Images = input.Images
+		options.BindInput(ctx, input, exists)
 		delivery := requestDelivery{team: mode == work.Team}
 		emit := func(event runrecord.Event) error {
 			return delivery.emit(ctx, a.ctx, a.events, event)

@@ -141,10 +141,10 @@ func (d *Decoder) Consume(content []byte, _ bool, state *native.State, emit func
 }
 
 type usageMetadata struct {
-	Cached   int64 `json:"cachedContentTokenCount"`
-	Input    int64 `json:"promptTokenCount"`
-	Output   int64 `json:"candidatesTokenCount"`
-	Thoughts int64 `json:"thoughtsTokenCount"`
+	Cached   *int64 `json:"cachedContentTokenCount"`
+	Input    int64  `json:"promptTokenCount"`
+	Output   int64  `json:"candidatesTokenCount"`
+	Thoughts int64  `json:"thoughtsTokenCount"`
 }
 
 func (d *Decoder) usage(value *usageMetadata, state *native.State) error {
@@ -159,6 +159,10 @@ func (d *Decoder) usage(value *usageMetadata, state *native.State) error {
 	if value.Output < 0 || value.Output > modelapi.MaxCallTokens {
 		return faults.Errorf(diagcatalog.GeminiInvalidGeminiOutputUsage)
 	}
-	state.Usage = &modelapi.TokenUsage{Input: value.Input, Output: value.Output + value.Thoughts, CacheRead: value.Cached}
+	state.Usage = &modelapi.TokenUsage{Input: value.Input, Output: value.Output + value.Thoughts}
+	if value.Cached != nil {
+		state.Usage.CacheRead = *value.Cached
+		state.Usage.Breakdown.MeasuredInput = state.Usage.Input
+	}
 	return state.Usage.Check()
 }

@@ -21,6 +21,30 @@ type generationSlots struct {
 
 var modelSlots = generationSlots{all: semaphore.NewWeighted(4), local: semaphore.NewWeighted(2)}
 
+// Interactive Swarm children cannot occupy the last model permit. Headless
+// work and standalone Teams retain the entire configured concurrency.
+var interactiveChildren = generationSlots{all: semaphore.NewWeighted(3), local: semaphore.NewWeighted(1)}
+
+func (s generationSlots) forRequest(c connection.Connection, o Options) func(context.Context) (func(), error) {
+	acquire := s.forConnection(c, o.ModelWaiting)
+	if !o.InteractiveChild {
+		return acquire
+	}
+	enter := interactiveChildren.forConnection(c, o.ModelWaiting)
+	return func(ctx context.Context) (func(), error) {
+		leave, err := enter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		release, err := acquire(ctx)
+		if err != nil {
+			leave()
+			return nil, err
+		}
+		return func() { release(); leave() }, nil
+	}
+}
+
 func localEndpoint(c connection.Connection) bool {
 	if c.Kind == connection.Ollama || c.Kind == connection.LMStudio || c.Kind == connection.UnslothStudio {
 		return true

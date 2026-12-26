@@ -21,6 +21,7 @@ const (
 )
 
 type Checkpoint struct {
+	Task         *Attempt      `json:"task,omitempty"`
 	End          *work.End     `json:"end,omitempty"`
 	Work         toolapi.Facts `json:"work"`
 	ReportReason string        `json:"report_reason,omitempty"`
@@ -57,6 +58,9 @@ func (c Checkpoint) Check() error {
 	}
 	if c.ChangeRevision < 0 {
 		return faults.Errorf(diagcatalog.RecordInvalidChangeRevision)
+	}
+	if c.Task != nil && (!work.ValidID(c.Task.ID) || c.Task.Number < 1 || (c.Task.Mode != work.Single && c.Task.Mode != work.Team && c.Task.Mode != work.Swarm)) {
+		return faults.Errorf(diagcatalog.RecordInvalidExecutionCheckpoint)
 	}
 	if c.ID == "" || len(c.ID) > 128 || c.Iteration < 0 || c.ModelCalls < 0 || len(c.Observation) > 256*1024*1024 || (c.InstructionsDigest != "" && len(c.InstructionsDigest) != 64) {
 		return faults.Errorf(diagcatalog.RecordInvalidExecutionCheckpoint)

@@ -41,3 +41,28 @@ func TestGenerationQueue(t *testing.T) {
 	first()
 	defer take(local)()
 }
+
+func TestInteractiveParentAdmission(t *testing.T) {
+	for _, c := range []connection.Connection{{Kind: connection.OpenRouter}, {Kind: connection.LMStudio}} {
+		t.Run(string(c.Kind), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			child := modelSlots.forRequest(c, Options{InteractiveChild: true, ModelWaiting: cancel})
+			for {
+				release, err := child(ctx)
+				if err == context.Canceled {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer release()
+			}
+			release, err := modelSlots.forRequest(c, Options{ModelWaiting: func() { t.Fatal("parent queued behind children") }})(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			release()
+		})
+	}
+}

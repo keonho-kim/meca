@@ -5,6 +5,7 @@
 package teamrequest
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"slices"
@@ -14,6 +15,22 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/work"
 )
+
+func (s *Service) RestoreBoard(ctx context.Context) error {
+	source, ok := s.Repository.(interface {
+		SavedAssignments(context.Context) ([]work.Assignment, error)
+	})
+	if !ok {
+		return nil
+	}
+	rows, err := source.SavedAssignments(ctx)
+	if err == nil {
+		s.mu.Lock()
+		s.assignments = rows
+		s.mu.Unlock()
+	}
+	return err
+}
 
 func (s *Service) ClearAssignments() {
 	s.mu.Lock()
@@ -50,6 +67,9 @@ func (b *batch) publishBatch() {
 	s := c.service
 	s.mu.Lock()
 	rows := s.assignments
+	if len(c.jobs) == 0 {
+		rows = nil
+	}
 	update := work.AssignmentUpdate{Replace: len(rows) == 0}
 	if c.base.AssignmentsChanged != nil {
 		update.Rows = make([]work.Assignment, 0, len(b.Tasks))
@@ -70,6 +90,9 @@ func (b *batch) publishBatch() {
 		}
 		j := &c.jobs[t.slot]
 		j.id = t.id
+		if t.id > 0 {
+			rows[t.slot].ID = work.TaskKey(t.id)
+		}
 		j.stopping = false
 		if j.key != t.key || j.objective != t.Objective {
 			j.key, j.objective = t.key, c.base.Vault.Redact(t.Objective)

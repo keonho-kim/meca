@@ -144,6 +144,9 @@ func migrateDatabase(ctx context.Context, path, id string) (changed bool, err er
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	if err = connectLegacyTasks(ctx, tx, path, id); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}

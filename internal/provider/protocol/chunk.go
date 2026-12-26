@@ -23,7 +23,7 @@ import (
 type streamState struct {
 	headerCost            *float64
 	chatInput, chatOutput *int64
-	chatCache             int64
+	chatCache             *int64
 	chatCost              *float64
 	router                chat.ReasoningState
 	native.State
@@ -75,7 +75,11 @@ func (state *streamState) consume(content []byte, single bool, emit func(modelap
 	}
 	var observed *modelapi.TokenUsage
 	if input != nil && output != nil {
-		state.Usage = &modelapi.TokenUsage{Input: *input, Output: *output, CacheRead: frame.CacheRead}
+		state.Usage = &modelapi.TokenUsage{Input: *input, Output: *output}
+		if frame.CacheRead != nil {
+			state.Usage.CacheRead = *frame.CacheRead
+			state.Usage.Breakdown.MeasuredInput = state.Usage.Input
+		}
 		if state.provider == modelconn.OpenRouter || state.provider == modelconn.LiteLLM {
 			state.Usage.Cost = frame.Cost
 			if state.Usage.Cost == nil {

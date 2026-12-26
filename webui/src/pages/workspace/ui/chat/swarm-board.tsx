@@ -41,19 +41,25 @@ export default function SwarmBoard({ target }: { target: Target }) {
   const total = jobs?.length ?? 0;
   let completed = 0,
     running = 0,
+    suspended = 0,
+    cancelled = 0,
     queued = 0;
   for (const job of jobs ?? []) {
     if (job.status === 'completed') completed++;
+    else if (job.status === 'suspended') suspended++;
+    else if (job.status === 'cancelled') cancelled++;
     else if (job.status === 'running') running++;
     else if (job.status === 'queued') queued++;
   }
-  const incomplete = total - running - queued - completed;
+  const incomplete = total - running - queued - completed - suspended - cancelled;
   const summary = total
     ? [
         `${String(completed)}/${String(total)} ${t('swarmCompleted')}`,
         active && !running && !queued ? t('swarmReviewing') : '',
         running ? `${t('running')} ${String(running)}` : '',
         queued ? `${t('swarmQueued')} ${String(queued)}` : '',
+        suspended ? `${t('swarmSuspended')} ${String(suspended)}` : '',
+        cancelled ? `${t('swarmCancelled')} ${String(cancelled)}` : '',
         incomplete ? `${t('swarmIncomplete')} ${String(incomplete)}` : '',
       ]
         .filter(Boolean)

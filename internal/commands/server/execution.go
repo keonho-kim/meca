@@ -9,12 +9,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
+	"github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -23,7 +23,7 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
-func (s *Service) launch(c *Conversation, task Task, text string, images []media.Image, compactOnly bool, release func(), hostContext *host.Context) (Task, error) {
+func (s *Service) launch(c *Conversation, task Task, submission input.Request, release func(), hostContext *host.Context) (Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
@@ -34,12 +34,10 @@ func (s *Service) launch(c *Conversation, task Task, text string, images []media
 		return Task{}, err
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
+	compactOnly := submission.CompactOnly
 	mode := c.Mode
 	if compactOnly {
 		mode = work.Single
-	} else if mode == work.Swarm && c.Team != nil {
-		// Reconnecting after request_started must never see the previous batch.
-		c.Team.ClearAssignments()
 	}
 	r := &request{releaseCapacity: release, mode: mode, compactOnly: compactOnly, originals: make(map[string]*draftOriginal), started: time.Now(), task: task, cancel: cancel, steeringReady: make(chan struct{}, 1), drafts: map[string]*draftState{}, model: model, conversation: c}
 	r.meter = usage.New(r.started)
@@ -53,7 +51,8 @@ func (s *Service) launch(c *Conversation, task Task, text string, images []media
 		s.requests.bySession = make(map[string]*request)
 	}
 	s.requests.bySession[task.Session] = r
-	options := agentrequest.Options{Meter: r.meter, Host: hostContext, Runtime: c.Runtime, Generator: model.Generator(), Text: text, Images: images, CompactOnly: compactOnly}
+	options := agentrequest.Options{Meter: r.meter, Host: hostContext, Runtime: c.Runtime, Generator: model.Generator()}
+	options.BindInput(ctx, submission, nil)
 	options.Config = s.currentConfig()
 	options.PollSteering = func() []string { return s.pollSteering(r) }
 	options.SteeringReady = r.steeringReady

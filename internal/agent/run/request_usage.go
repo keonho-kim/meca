@@ -27,6 +27,11 @@ func (s *execution) countRequest(ctx context.Context, request modelapi.Request, 
 		}
 		count = compact.EstimateBytes(inputBytes + outputBytes)
 	}
+	if usage != nil {
+		memory := s.runner.Memory
+		memory.CachedInput = usage.CacheRead
+		memory.InputRate, memory.CacheRate, memory.OutputRate = s.runner.Pricing.Input, s.runner.Pricing.Cached, s.runner.Pricing.Output
+	}
 	if usage != nil && inputTokens == 0 {
 		s.runner.Memory.Occupancy.Observe(request.Messages, contextMessageBytes(request.Messages)+s.context.catalogBytes, usage.Input)
 	}

@@ -6,6 +6,7 @@ package session
 
 import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -15,6 +16,12 @@ func (a *app) restore() error {
 	a.team.mode, err = a.opts.Store.ExecutionMode(ctx)
 	if err != nil {
 		return err
+	}
+	if a.team.mode == work.Swarm && a.opts.Team != nil {
+		if err = a.opts.Team.RestoreBoard(ctx); err != nil {
+			return err
+		}
+		a.team.hud.Sync(a.opts.Team.Assignments())
 	}
 	a.chat.tokenTotal, err = a.opts.Store.TokenUsage(ctx, a.opts.Session.ID)
 	if err != nil {

@@ -96,14 +96,14 @@ func (s *execution) communicate(ctx context.Context, n int, r codemode.Request) 
 	var result channel.Receipt
 	var err error
 	if r.Action == "report" && r.Task > 0 {
-		result, err = c.Share(ctx, key, body, r.Task)
+		result, err = c.Share(ctx, key, body, r.Task, r.Share...)
 	} else if r.Action == "report" {
 		if r.Decision {
 			body = "Decision requested: " + body
 		}
-		result, err = c.Report(ctx, key, body, r.Decision)
+		result, err = c.Report(ctx, key, body, r.Decision, r.Share...)
 	} else {
-		result, err = c.Send(ctx, key, r.Targets, body)
+		result, err = c.Send(ctx, key, r.Targets, body, r.Share...)
 	}
 	if err == nil {
 		s.traceSwarm(ctx, "sent", "operation", r.Action, "message_id", result.Ref, "status", result.Status, "count", result.Count)

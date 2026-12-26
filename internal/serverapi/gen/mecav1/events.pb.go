@@ -412,6 +412,7 @@ type Usage struct {
 	ChildUsd       float64 `protobuf:"fixed64,24,opt,name=child_usd,json=childUsd,proto3" json:"child_usd,omitempty"`
 	RetryCalls     int64   `protobuf:"varint,25,opt,name=retry_calls,json=retryCalls,proto3" json:"retry_calls,omitempty"`
 	RetryUsd       float64 `protobuf:"fixed64,26,opt,name=retry_usd,json=retryUsd,proto3" json:"retry_usd,omitempty"`
+	MeasuredInput  int64   `protobuf:"varint,27,opt,name=measured_input,json=measuredInput,proto3" json:"measured_input,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -624,6 +625,13 @@ func (x *Usage) GetRetryCalls() int64 {
 func (x *Usage) GetRetryUsd() float64 {
 	if x != nil {
 		return x.RetryUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetMeasuredInput() int64 {
+	if x != nil {
+		return x.MeasuredInput
 	}
 	return 0
 }
@@ -1898,7 +1906,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x10\n" +
 	"\x03usd\x18\x03 \x01(\x01R\x03usd\x12\x1c\n" +
-	"\testimated\x18\x04 \x01(\bR\testimated\"\x82\a\n" +
+	"\testimated\x18\x04 \x01(\bR\testimated\"\xa9\a\n" +
 	"\x05Usage\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\x03R\x05input\x12\x16\n" +
 	"\x06output\x18\x02 \x01(\x03R\x06output\x12\x17\n" +
@@ -1934,7 +1942,8 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\tchild_usd\x18\x18 \x01(\x01R\bchildUsd\x12\x1f\n" +
 	"\vretry_calls\x18\x19 \x01(\x03R\n" +
 	"retryCalls\x12\x1b\n" +
-	"\tretry_usd\x18\x1a \x01(\x01R\bretryUsdB\a\n" +
+	"\tretry_usd\x18\x1a \x01(\x01R\bretryUsd\x12%\n" +
+	"\x0emeasured_input\x18\x1b \x01(\x03R\rmeasuredInputB\a\n" +
 	"\x05_costB\x0e\n" +
 	"\f_session_tps\"\xfd\x05\n" +
 	"\n" +

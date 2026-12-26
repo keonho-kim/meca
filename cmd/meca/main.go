@@ -131,10 +131,12 @@ func start(ctx context.Context) (err error) {
 	if mode.Config != nil {
 		return runModelConfig(ctx, state, *mode.Config, os.Stdout)
 	}
+	bootstrapStart := time.Now()
 	configuration, err := bootstrap.Initialize(ctx, home)
 	if err != nil {
 		return faults.Errorf(diagcatalog.MecaBootstrapConfiguration, err)
 	}
+	bootstrapEnd := time.Now()
 	var web *browser.Engine
 	if !mode.Export && !mode.Diagnose {
 		web = browser.NewEngine()
@@ -146,6 +148,11 @@ func start(ctx context.Context) (err error) {
 	}
 	defer func() { err = errors.Join(err, closeLogs()) }()
 	diagnostics.Phase(ctx, "bootstrap", started)
+	if diagnostics.Enabled(ctx, diagcatalog.RuntimePhase) {
+		diagnostics.Log(ctx, diagcatalog.RuntimePhase, "phase", "state_open", "duration_ms", bootstrapStart.Sub(started).Milliseconds())
+		diagnostics.Log(ctx, diagcatalog.RuntimePhase, "phase", "config_load", "duration_ms", bootstrapEnd.Sub(bootstrapStart).Milliseconds())
+		diagnostics.Phase(ctx, "services_ready", bootstrapEnd)
+	}
 	if !mode.Export {
 		stopRotation := (&credentials.Vault{State: state}).StartRotation(ctx)
 		defer func() { err = errors.Join(err, stopRotation()) }()

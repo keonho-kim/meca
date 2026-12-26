@@ -5,6 +5,7 @@
 package catalog
 
 const (
+	PromptContractMismatch    Message = "The custom system prompt references a tool or action outside the current declaration. Review the active profile in ~/.meca/prompts. Your edits are preserved."
 	CommandKeepUnavailable    Message = "Only an active running command can be kept in an open session. Inspect its current status."
 	CommandReview             Message = "Commands still owned by this request: %s. Choose how to settle each before answering. Another unresolved final reply stops request-owned work. %s"
 	CommandUnresolved         Message = "Unresolved commands %s. The request ended without a disposition. Remaining request-owned commands were stopped."
@@ -21,6 +22,7 @@ const (
 	TeamWaitRunning           Message = "Settle your active commands before waiting or releasing work."
 	TeamWorkFinish            Message = "No matching active claim. Use tools.work({action:\"finish\", status}) only after acquiring work. Do not change the status of released work."
 	BranchNoTurn              Message = "no completed answer at this position in the active conversation"
+	ResourceCycle             Message = "Workspace cycle detected. The pending operation was released before execution. Settle outstanding commands first."
 	SwarmPending              Message = "Choose a pending assignment number from the board."
 	ExecutionSettingsPartial  Message = "session mode saved but the global Swarm limit could not be saved: %w"
 	ExecutionSettingsConflict Message = "select exactly one execution mode"

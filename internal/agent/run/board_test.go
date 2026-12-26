@@ -5,7 +5,6 @@
 package run
 
 import (
-	"github.com/keonho-kim/meca/internal/agent/work"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
@@ -150,14 +150,17 @@ func TestSharedEvidence(t *testing.T) {
 	}
 	// A sibling may deliver evidence but cannot issue instructions.
 	client.Group.Queue(2)
-	if out := execute(child, worker, `return await tools.swarm({action:"report",task:2,message:"schema ready"})`); !strings.Contains(out, "queued") {
-		t.Fatal(out)
-	}
 	evidence, err := db.BoardPage(ctx, parent.Actor, board.Query{Text: "printf"}, 0)
 	if err != nil || len(evidence.Items) != 1 {
 		t.Fatal(evidence, err)
 	}
-	peerDB, otherLease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single", Share: []string{evidence.Items[0].Ref}})
+	if _, err := worker.Share(ctx, "unowned", "not visible", 2, "b999999"); err == nil {
+		t.Fatal("accepted an unavailable reference")
+	}
+	if out := execute(child, worker, `return await tools.swarm({action:"report",task:2,message:"schema ready",share:["`+evidence.Items[0].Ref+`"]})`); !strings.Contains(out, "queued") {
+		t.Fatal(out)
+	}
+	peerDB, otherLease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +175,9 @@ func TestSharedEvidence(t *testing.T) {
 	defer recipient.Close()
 	if result := execute(peerDB, recipient, `const {value}=await tools.history({action:"read",ref:"`+evidence.Items[0].Ref+`"}); return value.stdout`); !strings.Contains(result, "CHECK pass") {
 		t.Fatal(result)
+	}
+	if _, err := recipient.Share(ctx, "forward", "not my shell", 1, evidence.Items[0].Ref); err == nil {
+		t.Fatal("recipient forwarded another branch's grant")
 	}
 	execute(peerDB, recipient, `return agent.name`)
 	if _, err := worker.Share(ctx, "second", "revision two", 2); err != nil || recipient.Urgent() || !recipient.Unread() {

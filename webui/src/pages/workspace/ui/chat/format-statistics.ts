@@ -68,7 +68,8 @@ function createMeasurementFormatters(locale: string) {
     const reasoning = BigInt(u.reasoning ?? 0);
     const plain = BigInt(u.input ?? 0) - BigInt(u.cacheRead ?? 0) - BigInt(u.cacheWrite ?? 0);
     const parts = [];
-    if (plain > 0n) parts.push(`${t('usagePlain')} ${counts.format(plain)}`);
+    if (u.input)
+      parts.push(`${t('usagePlain')} ${u.measuredInput === u.input ? counts.format(plain) : '—'}`);
     if (measured > 0n)
       parts.push(
         `${t('usageReasoning')} ${counts.format(reasoning)} · ${t('usageOther')} ${counts.format(measured - reasoning)}`

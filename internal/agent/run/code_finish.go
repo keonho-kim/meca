@@ -46,6 +46,14 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		if cause == nil && status == "completed" {
 			state.fallback.previewCommands(ctx, s.runner.Redact)
 		}
+		if (cause != nil || state.lastFailure != nil || len(state.commandAlerts) > 0) && state.fallback.held > inlineOutputBytes {
+			for i := range state.fallback.pending {
+				o := &state.fallback.pending[i]
+				if o.Saved != "" && o.readPath != "" {
+					o.Value = json.RawMessage(`{"saved":true}`)
+				}
+			}
+		}
 		if err := state.fallback.flush(); err != nil {
 			return errors.Join(errRuntimeRecord, err)
 		}
@@ -116,6 +124,11 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	}
 	message := modelapi.Message{ID: state.messageID, Role: "tool", ToolCallID: state.call.ID, ToolName: codemode.Name, Images: state.images}
 	state.projectResult(&message, body, status, cause)
+	if cause == nil && state.lastFailure == nil && len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0) {
+		state.evidence.Sources = state.sources
+		state.evidence.Writes = state.written
+		message.Evidence = &state.evidence
+	}
 	if message.Content == "" {
 		message.Content = string(body)
 	}

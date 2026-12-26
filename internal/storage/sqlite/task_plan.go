@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -48,6 +49,9 @@ func (s *Store) Plan(ctx context.Context, tasks []work.Task) error {
 			return err
 		}
 		for _, ref := range t.Share {
+			if strings.HasPrefix(ref, "image:") {
+				continue
+			}
 			if _, err = grantID(ctx, tx, ref); err != nil {
 				return err
 			}
@@ -62,14 +66,14 @@ func (s *Store) Plan(ctx context.Context, tasks []work.Task) error {
 }
 
 const taskRows = ` FROM swarm_tasks t LEFT JOIN swarm_jobs j USING(child) `
-const taskState = `CASE WHEN t.abandoned THEN 'cancelled' ELSE coalesce(j.status,CASE WHEN t.pending IS NULL THEN 'cancelled' ELSE 'queued' END) END`
+const taskState = `CASE WHEN t.abandoned THEN 'cancelled' WHEN t.legacy AND j.status='cancelled' THEN 'suspended' ELSE coalesce(j.status,CASE WHEN t.pending IS NULL THEN 'cancelled' ELSE 'queued' END) END`
 
 func (s *Store) SuspendedTasks(ctx context.Context) ([]work.Task, error) {
 	tasks, err := s.reconcileChildren(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id,coalesce(t.child,''),substr(coalesce(t.pending,j.objective),1,161),t.members,`+taskState+`,coalesce(t.predecessor,0)`+taskRows+`
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id,t.legacy,coalesce(t.child,''),substr(coalesce(t.pending,j.objective),1,161),t.members,`+taskState+`,coalesce(t.predecessor,0)`+taskRows+`
  WHERE `+taskState+` IN ('queued','running','suspended','failed') AND coalesce(t.pending,j.objective)<>'' ORDER BY t.id`)
 	if err != nil {
 		return nil, err
@@ -77,13 +81,14 @@ func (s *Store) SuspendedTasks(ctx context.Context) ([]work.Task, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var t work.Task
-		if err = rows.Scan(&t.ID, &t.Session, &t.Objective, &t.Members, &t.State, &t.Predecessor); err != nil {
+		if err = rows.Scan(&t.ID, &t.Legacy, &t.Session, &t.Objective, &t.Members, &t.State, &t.Predecessor); err != nil {
 			return nil, err
 		}
 		t.Mode = "single"
 		if t.Members >= 2 {
 			t.Mode = "team"
 		}
+		t.State = work.RestoredState(t.State)
 		tasks = append(tasks, t)
 	}
 	return tasks, rows.Err()
@@ -92,11 +97,11 @@ func (s *Store) SuspendedTasks(ctx context.Context) ([]work.Task, error) {
 func (s *Store) LoadTask(ctx context.Context, id int) (work.Task, error) {
 	var t work.Task
 	var refs string
-	err := s.db.QueryRowContext(ctx, `SELECT t.id,coalesce(t.child,''),coalesce(j.mode,CASE WHEN t.members>=2 THEN 'team' ELSE 'single' END),
+	err := s.db.QueryRowContext(ctx, `SELECT t.id,t.legacy,coalesce(t.child,''),coalesce(j.mode,CASE WHEN t.members>=2 THEN 'team' ELSE 'single' END),
  coalesce(t.pending,j.objective,''),t.scope,t.members,t.attempt,
  t.shared,coalesce(t.predecessor,0),t.after_report,coalesce(t.handoff,0),t.grants,`+taskState+`,
  coalesce((SELECT sequence FROM board_posts WHERE branch=t.child AND tool='report' AND sequence>t.report_floor ORDER BY sequence DESC LIMIT 1),0)
- `+taskRows+" WHERE t.id=?", id).Scan(&t.ID, &t.Session, &t.Mode, &t.Objective, &t.Directory, &t.Members, &t.Attempt, &t.Shared, &t.Predecessor, &t.AfterReport, &t.Handoff, &refs, &t.State, &t.Report)
+ `+taskRows+" WHERE t.id=?", id).Scan(&t.ID, &t.Legacy, &t.Session, &t.Mode, &t.Objective, &t.Directory, &t.Members, &t.Attempt, &t.Shared, &t.Predecessor, &t.AfterReport, &t.Handoff, &refs, &t.State, &t.Report)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = fault.Errorf(diag.SwarmStale)
 	}

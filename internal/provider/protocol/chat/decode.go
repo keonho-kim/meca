@@ -23,7 +23,7 @@ func Decode(content []byte, single bool) (native.Frame, error) {
 		} `json:"choices"`
 		Usage *struct {
 			Details struct {
-				Cached int64 `json:"cached_tokens"`
+				Cached *int64 `json:"cached_tokens"`
 			} `json:"prompt_tokens_details"`
 			Input  *int64   `json:"prompt_tokens"`
 			Output *int64   `json:"completion_tokens"`

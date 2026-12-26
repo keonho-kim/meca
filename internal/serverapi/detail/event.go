@@ -52,6 +52,7 @@ type usage struct {
 	RetryUSD       float64 `json:"retryUsd,omitempty"`
 
 	Reasoning      int64             `json:"reasoning,string,omitempty"`
+	MeasuredInput  int64             `json:"measuredInput,string,omitempty"`
 	MeasuredOutput int64             `json:"measuredOutput,string,omitempty"`
 	SingleTokens   int64             `json:"singleTokens,string,omitempty"`
 	TeamTokens     int64             `json:"teamTokens,string,omitempty"`
@@ -104,7 +105,7 @@ func publicUsage(value *model.TokenUsage) *usage {
 		ChildUSD:       value.Breakdown.ChildUSD,
 		RetryCalls:     value.Breakdown.RetryCalls,
 		RetryUSD:       value.Breakdown.RetryUSD,
-		Reasoning:      value.Breakdown.Reasoning, MeasuredOutput: value.Breakdown.MeasuredOutput, SingleTokens: value.Breakdown.SingleTokens, TeamTokens: value.Breakdown.TeamTokens, SwarmTokens: value.Breakdown.SwarmTokens, CompactCalls: value.Breakdown.CompactCalls, InputUSD: value.Breakdown.InputUSD, CacheUSD: value.Breakdown.CacheUSD, OutputUSD: value.Breakdown.OutputUSD, CompactUSD: value.Breakdown.CompactUSD,
+		Reasoning:      value.Breakdown.Reasoning, MeasuredInput: value.Breakdown.MeasuredInput, MeasuredOutput: value.Breakdown.MeasuredOutput, SingleTokens: value.Breakdown.SingleTokens, TeamTokens: value.Breakdown.TeamTokens, SwarmTokens: value.Breakdown.SwarmTokens, CompactCalls: value.Breakdown.CompactCalls, InputUSD: value.Breakdown.InputUSD, CacheUSD: value.Breakdown.CacheUSD, OutputUSD: value.Breakdown.OutputUSD, CompactUSD: value.Breakdown.CompactUSD,
 		Costs: value.Costs, Input: value.Input, Output: value.Output, Cost: value.Cost, CostPartial: value.CostPartial, CacheRead: value.CacheRead, CacheWrite: value.CacheWrite}
 }
 

@@ -12,6 +12,8 @@ import (
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/prompt"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
@@ -48,6 +50,14 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 			return modelapi.Request{}, err
 		}
 		request.Tools[0] = catalog.SizedDefinition(size)
+	}
+	if !s.context.promptChecked {
+		s.context.promptChecked = true
+		if templates := s.runner.Prompts; templates != nil && prompt.Conflicts(templates.System, request.Tools[0].Description) {
+			if err := s.emit(runrecord.Event{Kind: "progress", Text: diag.Text(diag.PromptContractMismatch)}); err != nil {
+				return modelapi.Request{}, err
+			}
+		}
 	}
 	observations := ""
 	if s.runner.ContextObservations != nil {

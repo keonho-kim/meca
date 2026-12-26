@@ -37,3 +37,5 @@ Follow a real user action through input, local state, the request, the rendered 
 | Other controls | [Component choices](references/ui/components/index.md) |
 
 Verify the state transitions that connect user actions to service responses.
+
+Keep selections and scroll positions keyed to stable entities. Test reconnection and out-of-order updates at the state boundary before adding browser scenarios.

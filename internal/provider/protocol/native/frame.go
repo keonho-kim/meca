@@ -25,7 +25,7 @@ type Frame struct {
 	DecodeDuration time.Duration
 	Message        Message
 	Input, Output  *int64
-	CacheRead      int64
+	CacheRead      *int64
 	Cost           *float64
 	Reason         *string
 	Done           *bool

@@ -7,6 +7,7 @@ package session
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -43,6 +44,9 @@ type Options struct {
 	Vault        *credentials.Vault
 }
 type app struct {
+	inputPaint, outputPaint     bool
+	requestClock                context.Context
+	sentAt                      time.Time
 	configPanel                 *configPanel
 	question                    *mcpPrompt
 	mcp                         mcpScreen

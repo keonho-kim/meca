@@ -14,6 +14,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
@@ -136,7 +137,15 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 	if err := store.RecordEvent(t.Context(), id, record.Event{Kind: "tool_succeeded", Text: "visible result"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.ExecContext(t.Context(), "DROP TABLE visible_timeline; DROP TABLE board_posts; DROP TABLE board_agents; ALTER TABLE swarm_jobs DROP COLUMN costs; DELETE FROM schema_revisions WHERE revision IN ('29.visible_timeline','29.agent_board','29.swarm_costs')"); err != nil {
+	child, lease, gen, err := store.OpenSwarmChild(t.Context(), work.Task{Mode: "single", Objective: "recover me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	childID := child.Session().ID
+	if err = errors.Join(child.Close(), lease.Close(), store.FinishSwarmChild(t.Context(), childID, gen, "cancelled", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(t.Context(), "DELETE FROM swarm_tasks; DROP TABLE channel_grants; ALTER TABLE swarm_tasks DROP COLUMN legacy; DELETE FROM schema_revisions WHERE revision='29.continuity'; DROP TABLE visible_timeline; DROP TABLE board_posts; DROP TABLE board_agents; ALTER TABLE swarm_jobs DROP COLUMN costs; DELETE FROM schema_revisions WHERE revision IN ('29.visible_timeline','29.agent_board','29.swarm_costs')"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -156,7 +165,7 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 		t.Fatalf("incomplete schema 29 was not listed for recovery: %+v: %v", listed, err)
 	}
 	result, err := migrateSessions(t.Context(), directory)
-	if err != nil || result.Inspected != 1 || result.Migrated != 1 || storedSchemaVersion(t, path) != 29 {
+	if err != nil || result.Inspected != 2 || result.Migrated != 1 || storedSchemaVersion(t, path) != 29 {
 		t.Fatalf("same-version migration: %+v: %v", result, err)
 	}
 	reopened, err := catalog.Open(t.Context(), project, id)
@@ -164,6 +173,10 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
+	tasks, err := reopened.SuspendedTasks(t.Context())
+	if err != nil || len(tasks) != 1 || tasks[0].Session != childID || tasks[0].State != work.Suspended || !tasks[0].Legacy {
+		t.Fatal("missing legacy stop", tasks, err)
+	}
 	if _, err := reopened.TokenUsage(t.Context(), id); err != nil {
 		t.Fatal("cannot read session costs after upgrade", err)
 	}

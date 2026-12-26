@@ -19,6 +19,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/headless"
+	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
@@ -127,9 +128,14 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		return err
 	}
 	defer func() { err = errors.Join(err, executor.Close()) }()
+	submission, err := requestinput.FromFiles(ctx, mode.Project, text, mode.ImagePaths)
+	if err != nil {
+		return err
+	}
 	options := agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Selection: selected, Session: store.Session(),
 		Tools: executor, Skills: executor.Skills(), Store: store, Vault: vault,
-		LoadPrompts: func() (prompt.Templates, error) { return prompts.Load(state) }}, Text: text, Generator: prepared.Client}
+		LoadPrompts: func() (prompt.Templates, error) { return prompts.Load(state) }}, Generator: prepared.Client}
+	options.BindInput(ctx, submission, nil)
 	executionMode, err := store.ExecutionMode(ctx)
 	if err != nil {
 		return err

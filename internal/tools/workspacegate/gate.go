@@ -6,7 +6,6 @@ package workspacegate
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 type key struct{}
@@ -26,6 +27,7 @@ type Gate struct {
 	waiting []*waiter
 }
 type lease struct {
+	actors   map[*admission.Actor]int
 	id       uint64
 	gate     *Gate
 	closed   bool
@@ -101,7 +103,7 @@ func Acquire(ctx context.Context) (func(), error) {
 			return nil, context.Canceled
 		}
 		blocker := g.blocker(l, ticket)
-		if blocker == 0 {
+		if blocker == nil {
 			if queued {
 				diagnostics.Phase(ctx, "workspace_wait", waiting)
 			}
@@ -111,6 +113,13 @@ func Acquire(ctx context.Context) (func(), error) {
 			}
 			g.owners[l] = struct{}{}
 			l.holds++
+			actor := admission.Current(ctx)
+			if actor != nil {
+				if l.actors == nil {
+					l.actors = make(map[*admission.Actor]int)
+				}
+				l.actors[actor]++
+			}
 			owner := admission.Owner(ctx)
 			if owner != nil {
 				if l.commands == nil {
@@ -122,6 +131,12 @@ func Acquire(ctx context.Context) (func(), error) {
 				g.mu.Lock()
 				defer g.mu.Unlock()
 				l.holds--
+				if actor != nil {
+					l.actors[actor]--
+					if l.actors[actor] == 0 {
+						delete(l.actors, actor)
+					}
+				}
 				delete(l.commands, owner)
 				if l.holds == 0 {
 					delete(g.owners, l)
@@ -136,7 +151,7 @@ func Acquire(ctx context.Context) (func(), error) {
 			// Only log contention. No paths or command text leave the gate.
 			g.mu.Unlock()
 			admission.Waiting(ctx, "workspace")
-			diagnostics.Log(ctx, catalog.WorkspaceWait, "component", "workspace", "lease_id", l.id, "owner_id", blocker)
+			diagnostics.Log(ctx, catalog.WorkspaceWait, "component", "workspace", "lease_id", l.id, "owner_id", blocker.id)
 			g.mu.Lock()
 			continue
 		}
@@ -144,25 +159,41 @@ func Acquire(ctx context.Context) (func(), error) {
 			g.changed = make(chan struct{})
 		}
 		changed := g.changed
+		var waits []*admission.Wait
+		yield := make(chan struct{}, 1)
+		for actor := range blocker.actors {
+			waits = append(waits, admission.WorkspaceWait(ctx, actor, yield))
+		}
 		g.mu.Unlock()
+		cycle := false
 		select {
 		case <-ctx.Done():
 		case <-changed:
+		case <-yield:
+			cycle = true
+		}
+		for _, w := range waits {
+			w.Close()
 		}
 		g.mu.Lock()
+		if cycle {
+			remove()
+			return nil, fault.New(catalog.TeamWorkConflict, catalog.ResourceCycle)
+		}
+
 	}
 }
 
-func (g *Gate) blocker(owner *lease, ticket *waiter) uint64 {
+func (g *Gate) blocker(owner *lease, ticket *waiter) *lease {
 	if _, held := g.owners[owner]; held {
-		return 0
+		return nil
 	}
 	for active := range g.owners {
 		if overlaps(owner.paths, active.paths) {
 			for command := range active.commands {
 				command.Signal()
 			}
-			return active.id
+			return active
 		}
 	}
 	for _, waiting := range g.waiting {
@@ -170,10 +201,10 @@ func (g *Gate) blocker(owner *lease, ticket *waiter) uint64 {
 			break
 		}
 		if overlaps(owner.paths, waiting.owner.paths) {
-			return waiting.owner.id
+			return waiting.owner
 		}
 	}
-	return 0
+	return nil
 }
 
 func overlaps(first, second []string) bool {

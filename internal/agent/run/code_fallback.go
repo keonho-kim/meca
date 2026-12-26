@@ -33,11 +33,29 @@ func (f *codeFallback) collect(output codeObservation) error {
 		output.Value = value
 		output.shellPreview = false
 	}
-	if f.held+cap(output.Value) > codemode.MaxFallbackBytes || len(f.Outputs) > 0 || f.Truncated {
-		if err := f.flush(); err != nil {
-			return err
+	// Keep metadata mutable until all effects have settled. Overflow can
+	// evict bytes but must not freeze a read before a later write supersedes it.
+	if f.held+cap(output.Value) > codemode.MaxFallbackBytes {
+		if output.Saved != "" {
+			if f.held+32 > codemode.MaxFallbackBytes {
+				f.Truncated = true
+				return nil
+			}
+			output.Value = json.RawMessage(`{"truncated":true}`)
+			output.shellPreview = false
+		} else {
+			remaining := codemode.MaxFallbackBytes - f.held
+			if remaining < 128 {
+				f.Truncated = true
+				return nil
+			}
+			end := jsonStringPrefix(output.Value, remaining-64)
+			output.Value, _ = json.Marshal(struct {
+				Excerpt   string `json:"excerpt"`
+				Truncated bool   `json:"truncated"`
+			}{string(output.Value[:end]), true})
+			f.Truncated = true
 		}
-		return f.retain(output)
 	}
 	f.held += cap(output.Value)
 	f.pending = append(f.pending, output)
@@ -188,6 +206,7 @@ func (f *codeFallback) supersede(path string) {
 		if o.readPath == path {
 			f.held -= cap(o.Value)
 			o.Value = json.RawMessage(`{"superseded":true}`)
+			f.held += cap(o.Value)
 			o.readPath = ""
 		}
 	}

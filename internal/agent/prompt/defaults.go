@@ -7,12 +7,10 @@ package prompt
 import (
 	_ "embed"
 	"slices"
-
 	"strings"
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
@@ -32,6 +30,9 @@ var teamSupplement string
 
 //go:embed defaults/swarm.md
 var parent string
+
+//go:embed defaults/child.md
+var Delegated string
 
 var systemDefault = common + "\n" + worker
 var teamDefault = systemDefault + "\n" + teamSupplement

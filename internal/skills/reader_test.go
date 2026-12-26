@@ -188,7 +188,7 @@ func TestModelCatalogPrioritizesProjectMetadataAndRefreshes(t *testing.T) {
 	writeSkill(t, root, "review", "Inspect secret-value", "body-only-marker")
 	writeSkill(t, filepath.Join(home, ".meca/skills"), "review", "Global review", "other body")
 	preview := r.ModelCatalog(t.Context())
-	first, second := strings.Index(preview, `tools.skill({action:"load",id:"project:review"})`), strings.Index(preview, `tools.skill({action:"load",id:"meca:review"})`)
+	first, second := strings.Index(preview, `"project:review"`), strings.Index(preview, `"meca:review"`)
 	if first < 0 || second <= first || !strings.Contains(preview, "Inspect [redacted]") ||
 		strings.Contains(preview, "secret-value") || strings.Contains(preview, "body-only-marker") || strings.Contains(preview, "private") || strings.Contains(preview, "project:manual") {
 		t.Fatal(preview)

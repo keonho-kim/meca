@@ -9,6 +9,11 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
+	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
 func TestAggregateKeepsPayloadHeadroomAndNeverWaitsForGrowth(t *testing.T) {
@@ -112,6 +117,50 @@ func TestCodeWaitsForReleasableMemoryOnly(t *testing.T) {
 		}
 		if _, err := b.acquireCode(t.Context(), IsolateBytes); err == nil {
 			t.Fatal("retained context would block forever")
+		}
+	})
+}
+
+func TestControlRecoversFromWorkspaceCapacityCycle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var g workspacegate.Gate
+		b := aggregateBudget{limit: 128 << 20}
+		owner, end := workspacegate.Bind(admission.Participant(t.Context()), &g)
+		defer end()
+		worker, done := workspacegate.Bind(admission.Participant(t.Context()), &g)
+		defer done()
+		stop, err := workspacegate.Acquire(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release, err := b.acquireCode(worker, IsolateBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			defer release()
+			var f *fault.Error
+			if free, e := workspacegate.Acquire(worker); e == nil {
+				free()
+				t.Error("unexpected overlap")
+			} else if !errors.As(e, &f) || f.ErrorCode() != diag.TeamWorkConflict {
+				t.Error(e)
+			}
+		}()
+		synctest.Wait()
+		control, err := b.acquireCode(owner, IsolateBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop()
+		control()
+		retry, err := workspacegate.Acquire(worker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		retry()
+		if b.used != 0 {
+			t.Fatal(b.used)
 		}
 	})
 }

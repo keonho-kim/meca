@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
@@ -194,7 +194,7 @@ func TestSwarmAdmission(t *testing.T) {
 		cancel()
 		c.Close()
 		for _, a := range service.Assignments() {
-			if a.Status != "cancelled" || a.LaunchedMillis == nil || a.FinishedMillis == nil || a.QueuedMillis > *a.LaunchedMillis || *a.LaunchedMillis > *a.FinishedMillis {
+			if a.Status != work.Suspended || a.LaunchedMillis == nil || a.FinishedMillis == nil || a.QueuedMillis > *a.LaunchedMillis || *a.LaunchedMillis > *a.FinishedMillis {
 				t.Fatal(a)
 			}
 		}

@@ -72,3 +72,23 @@ func (b summaryBudget) fitObserved(packetBytes int, capacity *modelapi.ContextLi
 	b.inputBytes, b.sourceBytes, b.outputTokens = input, remaining, output
 	return b, nil
 }
+
+// Defer only optional compression. If the current headroom can absorb another
+// packet and rebuilding a cached prefix would cost more than removing it,
+// wait for more recoverable work. Provider capacity failures always take priority.
+func (c *Controller) deferSummary(sourceBytes int64, b summaryBudget, in modelapi.ContextMeasurement) bool {
+	estimated := min(in.Input, EstimateBytes(sourceBytes).Amount)
+	if estimated == 0 {
+		return true
+	}
+	if c.InputRate <= 0 || c.CachedInput <= 0 || c.CacheRate >= c.InputRate {
+		return false
+	}
+	preserved := min(in.Input, c.CachedInput)
+	saving := float64(estimated) * c.InputRate
+	rebuild := float64(preserved) * (c.InputRate - c.CacheRate)
+	// The configured ceiling is a reservation. A prior memo is the best
+	// observed estimate of its replacement. No guessed output price on first use.
+	output := float64(min(int64(b.outputTokens), EstimateBytes(int64(len(c.memory.Markdown))).Amount)) * c.OutputRate
+	return saving <= rebuild+output
+}

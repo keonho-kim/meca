@@ -5,9 +5,11 @@
 package context
 
 import (
+	"strings"
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 func TestActiveRequestAppearsOnceAfterCompaction(t *testing.T) {
@@ -40,5 +42,35 @@ func TestMinimalContextKeepsOneRequestAndEndsWithToolResult(t *testing.T) {
 	}, Redact: func(s string) string { return s }, MaxBytes: 10000})
 	if err != nil || len(request.Messages) != 3 || request.Messages[2].Content != "Working" {
 		t.Fatalf("request=%+v err=%v", request, err)
+	}
+}
+
+func TestWorkEvidenceSurvivesUntilReplaced(t *testing.T) {
+	history := []modelapi.Message{{Role: "user", Content: "fix"}}
+	add := func(id, body string, e modelapi.Evidence) {
+		e.Sources = []string{"saved-" + id}
+		history = append(history, modelapi.Message{Role: "assistant", Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}}, modelapi.Message{Role: "tool", ToolCallID: id, ToolName: "codemode", Content: body, Evidence: &e})
+	}
+	add("read", "obsolete", modelapi.Evidence{Reads: []string{"file"}})
+	add("fail", "diagnostic", modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: "check", Exit: 1}}})
+	add("change", "edited", modelapi.Evidence{Writes: []string{"file"}})
+	var p Projection
+	build := func() string {
+		r, err := Build(Input{System: "system", Objective: "fix", Messages: history, MaxBytes: 10000, Projection: &p, Redact: func(text string) string { return text }, RedactionVersion: func() int { return 0 }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		for _, m := range r.Messages {
+			out.WriteString(m.Content)
+		}
+		return out.String()
+	}
+	if got := build(); strings.Contains(got, "obsolete") || !strings.Contains(got, "diagnostic") || !strings.Contains(got, "saved-read") {
+		t.Fatal(got)
+	}
+	add("pass", "verified", modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: "check"}}})
+	if got := build(); strings.Contains(got, "diagnostic") || !strings.Contains(got, "saved-fail") || !strings.Contains(got, "verified") || history[2].Content != "obsolete" {
+		t.Fatal(got)
 	}
 }

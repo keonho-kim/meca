@@ -18,6 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/storage/content"
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
@@ -116,4 +117,19 @@ func imageDataReference(refs []byte, index int) (string, error) {
 		reference = id
 	}
 	return reference, nil
+}
+
+// UserImage resolves a previously authorized parent attachment after restart.
+// The lookup never visits tool images or another session.
+func (s *Store) UserImage(ctx context.Context, digest string) (media.Image, error) {
+	var seq int64
+	var index int
+	err := s.db.QueryRowContext(ctx, `SELECT t.sequence,i.key FROM timeline t JOIN messages m ON t.kind='message' AND t.source_sequence=m.sequence
+ JOIN json_each(m.body,'$.images') i WHERE m.role='user' AND json_extract(i.value,'$.digest')=? ORDER BY t.sequence DESC LIMIT 1`, digest).Scan(&seq, &index)
+	if err != nil {
+		return media.Image{}, fault.Errorf(diag.ServerImageMissing)
+	}
+	lease := processmemory.NewPayloadLease()
+	defer lease.Close()
+	return s.HistoryImage(ctx, seq, index, history.ReadBounds{MaxBytes: media.MaxInputBytes, Reserve: lease.Resize})
 }

@@ -14,9 +14,11 @@ import (
 )
 
 type imagePasteNotice struct {
-	Image media.Image
-	Epoch uint64
-	Err   error
+	Image             media.Image
+	Images            []media.Image
+	Caption, Original string
+	Epoch             uint64
+	Err               error
 }
 
 func (a *app) pasteImage() {
@@ -28,6 +30,13 @@ func (a *app) pasteImage() {
 }
 
 func (a *app) readAttachment(read func(context.Context) (media.Image, error)) {
+	a.readImages(func(ctx context.Context) ([]media.Image, error) {
+		img, err := read(ctx)
+		return []media.Image{img}, err
+	}, "", "")
+}
+
+func (a *app) readImages(read func(context.Context) ([]media.Image, error), caption, original string) {
 	if a.imagePasteBusy {
 		a.stopNotice = a.language.Text("Draft changed; paste the image again")
 		return
@@ -40,26 +49,32 @@ func (a *app) readAttachment(read func(context.Context) (media.Image, error)) {
 		ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 		defer cancel()
 		image, err := read(ctx)
-		_ = a.post(a.ctx, notice{ImagePaste: &imagePasteNotice{Image: image, Epoch: epoch, Err: err}})
+		_ = a.post(a.ctx, notice{ImagePaste: &imagePasteNotice{Images: image, Caption: caption, Original: original, Epoch: epoch, Err: err}})
 	}()
 }
 
 func (a *app) receiveImagePaste(n *imagePasteNotice) {
 	a.imagePasteBusy = false
-	if n.Err != nil {
-		a.fail(n.Err)
-		return
-	}
 	if n.Epoch != a.compose.imageEpoch {
 		a.stopNotice = a.language.Text("Draft changed; paste the image again")
 		return
 	}
-	images := append(a.composerImages(), n.Image)
+	if n.Err != nil {
+		a.compose.editor.Insert(n.Original)
+		a.fail(n.Err)
+		return
+	}
+	if len(n.Images) == 0 {
+		n.Images = []media.Image{n.Image}
+	}
+	images := append(a.composerImages(), n.Images...)
 	if err := media.CheckInput(images); err != nil {
+		a.compose.editor.Insert(n.Original)
 		a.fail(err)
 		return
 	}
-	a.compose.images = append(a.compose.images, n.Image)
+	a.compose.editor.Insert(n.Caption)
+	a.compose.images = append(a.compose.images, n.Images...)
 	a.stopNotice = a.language.Text(diagcatalog.Text(diagcatalog.ClipboardImagePasted))
 }
 

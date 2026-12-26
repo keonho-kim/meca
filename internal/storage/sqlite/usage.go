@@ -61,6 +61,7 @@ func (s *Store) TokenUsage(ctx context.Context, session string) (modelapi.TokenU
  COALESCE(SUM(json_extract(body,'$.usage.cache_read')),0),
  COALESCE(SUM(json_extract(body,'$.usage.cache_write')),0),
 COALESCE(SUM(json_extract(body,'$.usage.breakdown.reasoning')),0),
+COALESCE(SUM(json_extract(body,'$.usage.breakdown.measured_input')),0),
 COALESCE(SUM(json_extract(body,'$.usage.breakdown.measured_output')),0),
 COALESCE(SUM(json_extract(body,'$.usage.breakdown.input_usd')),0),
 COALESCE(SUM(json_extract(body,'$.usage.breakdown.cache_usd')),0),
@@ -111,7 +112,7 @@ COALESCE(SUM(json_extract(body,'$.usage.cost')) FILTER (WHERE json_extract(body,
 		var invalid int
 		var last int64
 		if err := rows.Scan(&last, &row.Provider, &row.Model, &row.Estimated, &delta.Input, &delta.Output, &cost, &delta.CostPartial, &delta.CacheRead, &delta.CacheWrite,
-			&delta.Breakdown.Reasoning, &delta.Breakdown.MeasuredOutput, &delta.Breakdown.InputUSD, &delta.Breakdown.CacheUSD, &delta.Breakdown.OutputUSD, &delta.Breakdown.CompactUSD, &delta.Breakdown.CompactCalls,
+			&delta.Breakdown.Reasoning, &delta.Breakdown.MeasuredInput, &delta.Breakdown.MeasuredOutput, &delta.Breakdown.InputUSD, &delta.Breakdown.CacheUSD, &delta.Breakdown.OutputUSD, &delta.Breakdown.CompactUSD, &delta.Breakdown.CompactCalls,
 			&delta.Breakdown.InferenceCalls, &delta.Breakdown.InferenceUSD, &delta.Breakdown.ChildCalls, &delta.Breakdown.ChildUSD, &delta.Breakdown.RetryCalls, &delta.Breakdown.RetryUSD,
 			&delta.Breakdown.SingleTokens, &delta.Breakdown.TeamTokens, &delta.Breakdown.SwarmTokens, &delta.TimedOutput, &delta.TimedMillis, &invalid); err != nil {
 			return modelapi.TokenUsage{}, err

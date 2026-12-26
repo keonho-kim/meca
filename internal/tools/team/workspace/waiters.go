@@ -8,6 +8,8 @@ import (
 	"context"
 	"slices"
 
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
@@ -98,7 +100,7 @@ func (w *Access) reserve(ctx context.Context, paths []string, command bool, obso
 				w.mu.Unlock()
 				return nil, err
 			}
-			value := &Lease{workspace: w, command: command, owner: admission.Owner(ctx)}
+			value := &Lease{workspace: w, command: command, actor: admission.Current(ctx), owner: admission.Owner(ctx)}
 			w.writes[value] = keys
 			if !command {
 				w.files++
@@ -115,18 +117,34 @@ func (w *Access) reserve(ctx context.Context, paths []string, command bool, obso
 			pending = &waiter{keys: slices.Clone(keys), command: command, changed: make(chan struct{}, 1)}
 			w.waiters = append(w.waiters, pending)
 		}
-		w.mu.Unlock()
-		if fresh && waiting != nil {
-			if err := waiting(); err != nil {
-				return nil, err
+		yield := make(chan struct{}, 1)
+		var edges []*admission.Wait
+		for lease, held := range w.writes {
+			if conflicts(held, keys) || (!command && !lease.command && w.files >= 16) {
+				edges = append(edges, admission.WorkspaceWait(ctx, lease.actor, yield))
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-obsolete:
-			return nil, admissionError(ctx, obsolete)
-		case <-pending.changed:
+		w.mu.Unlock()
+		var err error
+		if fresh && waiting != nil {
+			err = waiting()
+		}
+		if err == nil {
+			select {
+			case <-ctx.Done():
+				err = ctx.Err()
+			case <-yield:
+				err = fault.New(diag.TeamWorkConflict, diag.ResourceCycle)
+			case <-obsolete:
+				err = admissionError(ctx, obsolete)
+			case <-pending.changed:
+			}
+		}
+		for _, edge := range edges {
+			edge.Close()
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
 }

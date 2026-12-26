@@ -19,6 +19,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands"
 	conversationruntime "github.com/keonho-kim/meca/internal/commands/conversation"
+	"github.com/keonho-kim/meca/internal/commands/input"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
@@ -137,7 +138,7 @@ func (s *Service) start(ctx context.Context, session, key, text string, identity
 	if err != nil || duplicate {
 		return task, err
 	}
-	value, err := s.launch(c, task, text, images, compactOnly, release, host.Request(ctx))
+	value, err := s.launch(c, task, input.Request{Text: text, Images: images, CompactOnly: compactOnly}, release, host.Request(ctx))
 	transferred = err == nil
 	return value, err
 }
