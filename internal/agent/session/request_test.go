@@ -85,7 +85,7 @@ func TestMainAgentExecutesFollowUpDirectly(t *testing.T) {
 		if step == 2 || step == 4 {
 			return emit(modelapi.Event{Delta: "변경했습니다.", Done: true})
 		}
-		code := `return await tools.write("note.txt","one\n")`
+		code := `return await tools.io({action:"write",path:"note.txt",content:"one\n"})`
 		if step == 3 {
 			var history strings.Builder
 			for _, message := range request.Messages {
@@ -97,7 +97,7 @@ func TestMainAgentExecutesFollowUpDirectly(t *testing.T) {
 			if !strings.Contains(history.String(), "one") {
 				t.Fatal("follow-up lost the current file observation")
 			}
-			code = `return await tools.edit("note.txt","one","two")`
+			code = `return await tools.io({action:"patch",path:"note.txt",diff:"@@\n-one\n+two"})`
 		}
 		body, err := json.Marshal(map[string]string{"code": code})
 		if err != nil {

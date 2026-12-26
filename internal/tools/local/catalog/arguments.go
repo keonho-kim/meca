@@ -39,8 +39,6 @@ type Arguments struct {
 
 	Path    string `json:"path"`
 	Content string `json:"content"`
-	OldText string `json:"old_text"`
-	NewText string `json:"new_text"`
 	Command string `json:"command"`
 	Stdin   string `json:"stdin"`
 }
@@ -134,10 +132,6 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.Path = value.(string)
 		case "content", "diff":
 			input.Content = value.(string)
-		case "old_text":
-			input.OldText = value.(string)
-		case "new_text":
-			input.NewText = value.(string)
 		case "stdin":
 			input.Stdin = value.(string)
 		case "command":

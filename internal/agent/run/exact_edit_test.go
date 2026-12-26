@@ -21,7 +21,7 @@ func TestExactEditDialogue(t *testing.T) {
 	}
 	script := &generator{replies: []string{
 		nativeCall("execute_command", map[string]any{"command": "cat a"}),
-		nativeCall("edit_file", map[string]any{"path": "a", "old_text": "second\n", "new_text": "second changed\n"}),
+		nativeCall("patch_file", map[string]any{"path": "a", "diff": "@@\n-second\n+second changed"}),
 		nativeCall("execute_command", map[string]any{"command": "test -f a"}), "Updated a at line 2 and checked it",
 	}}
 	r.Generator = script
@@ -42,7 +42,7 @@ func TestExactEditDialogue(t *testing.T) {
 		t.Fatal("expected a compact edit receipt")
 	}
 	for _, e := range j.events {
-		if op := e.Operation; op != nil && op.Name == "edit_file" && len(op.Changes) == 1 {
+		if op := e.Operation; op != nil && op.Name == "patch_file" && len(op.Changes) == 1 {
 			if lines := op.Changes[0].Lines; len(lines) == 1 && lines[0].NewStartLine == 2 && lines[0].NewEndLine == 2 {
 				return
 			}

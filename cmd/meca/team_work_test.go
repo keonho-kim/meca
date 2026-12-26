@@ -56,9 +56,9 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 		}
 		found := false
 		for _, msg := range request.Messages {
-			if msg.Role == "tool" && msg.ToolName == "codemode" && strings.Contains(msg.Content, `"tool":"skill"`) &&
-				strings.Contains(msg.Content, `"tool":"work"`) && strings.Contains(msg.Content, `"status":"`+status+`"`) {
-				found = id == g.names[1] || (strings.Contains(msg.Content, `"tool":"list"`) && strings.Contains(msg.Content, `"tool":"team"`))
+			if msg.Role == "tool" && msg.ToolName == "codemode" && strings.Contains(msg.Content, `"tool":"skill.load"`) &&
+				strings.Contains(msg.Content, `"tool":"team.claim"`) && strings.Contains(msg.Content, `"status":"`+status+`"`) {
+				found = id == g.names[1] || (strings.Contains(msg.Content, `"tool":"io.list"`) && strings.Contains(msg.Content, `"tool":"team.discuss"`))
 			}
 		}
 		if !found {
@@ -78,7 +78,7 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 	if id == g.names[0] {
 		switch step {
 		case 0:
-			code := `await Promise.all([tools.skill({action:"load",id:"meca:backend"}), tools.work({action:"claim",summary:"Implement shared.txt", paths:["shared.txt"]}), tools.list("."), tools.team({action:"discuss",message:"I will implement shared.txt."})])`
+			code := `await Promise.all([tools.skill({action:"load",id:"meca:backend"}), tools.team({action:"claim",summary:"Implement shared.txt", paths:["shared.txt"]}), tools.io({action:"list",path:"."}), tools.team({action:"discuss",message:"I will implement shared.txt."})])`
 			body, _ := json.Marshal(map[string]string{"code": code})
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{{Name: "codemode", ID: "setup", Arguments: body}}})
 		case 1:
@@ -97,9 +97,9 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 			}
 			// A conflict is a value. The same script can register independent
 			// work and wait for the owner's actual publication before resuming.
-			code := `const {status, value: claim} = await tools.work({action:"claim",summary:"Implement",paths:["shared.txt"]});
+			code := `const {status, value: claim} = await tools.team({action:"claim",summary:"Implement",paths:["shared.txt"]});
             if (status !== "conflict" || !claim.owner) throw Error("no owner");
-            return await Promise.all([tools.work({action:"claim",summary:"Verify",paths:["checks.txt"],dependsOn:[claim.sequence]}),
+            return await Promise.all([tools.team({action:"claim",summary:"Verify",paths:["checks.txt"],dependsOn:[claim.sequence]}),
                 tools.skill({action:"load",id:"meca:backend"})]);`
 			body, _ := json.Marshal(map[string]string{"code": code})
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{{Name: "codemode", ID: "claim", Arguments: body}}})

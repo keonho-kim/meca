@@ -75,7 +75,7 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 		allowed := definitions[:0]
 		for _, def := range definitions {
 			switch def.Name {
-			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "write_file", "edit_file", "append_file", "patch_file", "create_directory", "view_image", toolapi.BrowserAction, toolapi.BrowserInspect:
+			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "write_file", "patch_file", "create_directory", "view_image", toolapi.BrowserAction, toolapi.BrowserInspect:
 				allowed = append(allowed, def)
 			}
 		}

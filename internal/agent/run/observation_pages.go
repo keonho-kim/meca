@@ -53,12 +53,14 @@ func (s *execution) observationContinuations(ctx context.Context) (string, error
 	}
 	for i, c := range cursors {
 		if c.Tool == toolapi.BrowserInspect {
-			cursors[i].Tool = "browser"
+			cursors[i].Tool = "web.more"
+		} else if c.Tool == toolapi.WebFetch {
+			cursors[i].Tool = "web.fetch"
 		}
 	}
 	body, err := json.Marshal(cursors)
 	if err != nil {
 		return "", err
 	}
-	return "Unread observations. Continue with the listed cursor only if needed. For browser use action=more.\n" + string(body), nil
+	return "Unread observations. Continue with the listed cursor only if needed. Use tools.web with action more for browser pages or fetch for documents.\n" + string(body), nil
 }

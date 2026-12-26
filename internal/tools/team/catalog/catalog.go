@@ -41,7 +41,7 @@ func buildDefinitions() []toolapi.Definition {
 		{Name: "read_team_messages", Description: "Read public notes in order. Current updates arrive automatically.", Parameters: cursor},
 		{
 			Name:        "set_work",
-			Description: "Reserve planned work or shell outputs. Success replaces your full declared scope. A conflict preserves it. Direct write and edit reserve their file automatically.",
+			Description: "Reserve planned work or shell outputs. Success replaces your full declared scope. A conflict preserves it. Direct write and patch reserve their file automatically.",
 			Parameters: []toolapi.Parameter{
 				text("summary", "Your agreed responsibility or current result in the user's language, related to peers' actual work.", true),
 				{Name: "paths", Description: "Exact file or directory paths. Use project-relative or absolute paths. Empty releases paths. No globs or whole project root.", Kind: toolapi.TextList, Required: true, AllowEmpty: true, Max: 64, MaxBytes: 4096},

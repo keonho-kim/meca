@@ -20,30 +20,14 @@ func writeCommentLine(out catalogWriter, indent, text string) {
 }
 
 func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed bool) {
-	if tool.Native && tool.Name == "wait_command" {
-		out.WriteString("/** " + tool.Description + " */\n")
-		return
-	}
 	out.WriteString("/** ")
 	if tool.ResultType != "never" {
 		out.WriteString(resultBinding)
 	} else {
 		out.WriteString("await ")
 	}
-	a := route(&tool)
-	if a.Group != "" {
-		out.WriteString(Reference(a.Group))
-		if a.Verb == "" {
-			out.WriteString("(args)")
-		} else {
-			out.WriteString(`({action:"` + a.Verb + `", ...args})`)
-		}
-	} else if tool.Native && tool.Name == toolapi.WebFetch {
-		out.WriteString("tools.web_fetch(url)")
-	} else {
-		out.WriteString(Reference(tool.Name))
-		out.WriteString("(args)")
-	}
+	out.WriteString(Reference(tool.Name))
+	out.WriteString("(args)")
 	if !detailed {
 		out.WriteString(" — ")
 		out.WriteString(summary(tool))
@@ -57,17 +41,6 @@ func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed
 		out.WriteString(" *   None.\n")
 	}
 	fields := tool.Parameters
-	if tool.Native {
-		fields = append([]toolapi.Parameter(nil), fields...)
-		for i, p := range fields {
-			fields[i].Name = a.field(p.Name)
-			if tool.Name == toolapi.BrowserInspect && p.Name == "view" {
-				fields[i].Name = "action"
-				fields[i].Values = append(p.Values[:len(p.Values):len(p.Values)], "more")
-				fields[i].Required = true
-			}
-		}
-	}
 	writeParameterDocumentation(out, fields, "", "  ", tool.Native && tool.Name == "mcp")
 	out.WriteString(" */\n")
 }

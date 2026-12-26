@@ -5,6 +5,7 @@
 package codemode
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -19,6 +20,14 @@ type Action struct {
 func IsSwarmControl(name string) bool { return actions[name].Group == "swarm" }
 
 var actions = map[string]Action{
+	"read_file":          {"io", "read", ""},
+	"list_directory":     {"io", "list", ""},
+	"write_file":         {"io", "write", ""},
+	"patch_file":         {"io", "patch", ""},
+	"create_directory":   {"io", "mkdir", ""},
+	"view_image":         {"io", "image", ""},
+	"execute_command":    {"command", "run", ""},
+	tool.WebFetch:        {"web", "fetch", ""},
 	"resume_task":        {"swarm", "resume", ""},
 	"delegate":           {"swarm", "delegate", ""},
 	"swarm_wait":         {"swarm", "wait", ""},
@@ -30,11 +39,11 @@ var actions = map[string]Action{
 	"wait_command":       {"command", "wait", "command_id"},
 	"cancel_command":     {"command", "stop", "command_id"},
 	"keep_command":       {"command", "keep", "command_id"},
-	tool.BrowserAction:   {"browser", "", ""},
-	tool.BrowserInspect:  {"browser", "", ""},
-	"set_work":           {"work", "claim", ""},
-	"finish_work":        {"work", "finish", ""},
-	"wait":               {"work", "wait", ""},
+	tool.BrowserAction:   {"web", "", ""},
+	tool.BrowserInspect:  {"web", "", ""},
+	"set_work":           {"team", "claim", ""},
+	"finish_work":        {"team", "finish", ""},
+	"wait":               {"team", "wait", ""},
 	"add_team_member":    {"team", "invite", ""},
 	"list_team_members":  {"team", "members", ""},
 	"read_team_messages": {"history", "list", ""},
@@ -74,12 +83,16 @@ func (a Action) signature(out catalogWriter, d tool.Definition) {
 	out.WriteString("(args:")
 	a.arguments(out, d)
 	out.WriteString("):Promise<")
+	writeActionResult(out, &d)
+	out.WriteString(">;\n")
+}
+
+func writeActionResult(out catalogWriter, d *tool.Definition) {
 	if d.ResultType == "" {
 		out.WriteString("unknown")
 	} else {
-		writeReturnType(out, &d)
+		writeReturnType(out, d)
 	}
-	out.WriteString(">;\n")
 }
 
 func (a Action) arguments(out catalogWriter, d tool.Definition) {
@@ -88,6 +101,8 @@ func (a Action) arguments(out catalogWriter, d tool.Definition) {
 		out.WriteString(`{action:"list";source:"messages";cursor?:string}`)
 	case d.Name == "discuss":
 		out.WriteString(`{action:"discuss";message:string;to?:string|string[];replyTo?:number}`)
+	case d.Name == "execute_command":
+		out.WriteString(`{action:"run";command:string;stdin?:string;mode?:"background"|"service"}`)
 	case d.Name == "wait_command":
 		out.WriteString(`{action:"wait"|"status";id:string}`)
 	case a.Verb == "":
@@ -113,21 +128,35 @@ func (a Action) arguments(out catalogWriter, d tool.Definition) {
 	}
 }
 
-func groupHelp(out catalogWriter, name string) {
-	out.WriteString("/** " + resultBinding + "tools." + name + "(args) — ")
+func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
+	has := func(operation string) bool {
+		return slices.ContainsFunc(tools, func(d tool.Definition) bool { return d.Native && d.Name == operation })
+	}
+	if name == "history" {
+		return
+	}
+	out.WriteString("/** ")
 	switch name {
+	case "io":
+		out.WriteString("One path. Read 1-based lines via value.text. ")
+		if has("patch_file") {
+			out.WriteString(`Write new files. For existing files use tools.io({action:"patch",path,diff}) with ordered unique hunks @@\n-old\n+new (space for context), or append directly with @@ EOF\n+line (no prior read needed).`)
+		}
 	case "command":
-		out.WriteString("Use status to inspect value.state, wait for finite work, keep only on request.")
+		out.WriteString("Run programs, builds and tests. Check value.exitCode, stdout and stderr. Use background for finite jobs or service for temporary servers without workspace writes. Keep only on request.")
 	case "skill":
 		out.WriteString("Search by query or omit it to list value.entries. Load by id or ./path returns value.id and value.name. Instructions reach the next decision. Read a reference by id and relative path for value.text.")
-	case "browser":
-		out.WriteString("One managed page. Open a URL or project HTML path. Inspect with snapshot, text, screenshot or errors.")
+	case "web":
+		if has(tool.WebFetch) {
+			out.WriteString("Fetch documents directly. ")
+		}
+		if has(tool.BrowserAction) {
+			out.WriteString("Open interactive pages and inspect before interacting.")
+		}
 	case "swarm":
 		out.WriteString("Set team to the starting peer count (at least 2). Omit for Single. Use after for completion or afterReport for a needed intermediate result (earlier 1-based position in this batch). MECA tells the producer to use report with the recipient task number. Only parents instruct. Wait requests early completion. Wait and stop end the script.")
 	case "team":
-		out.WriteString("Members are in value.entries. Discuss publicly. Use to for mentions and replyTo for replies. Invite only for uncovered work.")
-	case "work":
-		out.WriteString("File changes reserve one path automatically. Claim your full scope for handoffs or shell outputs. Proceed if status is acquired. On conflict check value.owner. Wait alone by path, member or workRef (one only).")
+		out.WriteString(`Share findings via tools.team({action:"discuss",message}). Use tools.team({action:"members"}) for missing details. File changes reserve their path automatically. Wait alone on a dependency.`)
 	}
 	out.WriteString(" */\n")
 }
@@ -139,7 +168,7 @@ func (a Action) options(d *tool.Definition) []string {
 		}
 		return []string{a.Verb}
 	}
-	if a.Group != "browser" {
+	if a.Group != "web" {
 		return nil
 	}
 	for _, p := range d.Parameters {

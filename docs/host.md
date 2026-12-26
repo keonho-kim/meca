@@ -24,7 +24,7 @@ After registration, [select the model](#model-selection-and-request-context), [c
 
 ## Ownership and authentication
 
-Start the [server](server.md#startup) with the host flag. Supply its current Bearer token to the trusted application. WebUI cookies cannot register a host. The app receives only calls routed to it. An unavailable external tool fails without falling back to a local command.
+Start the [server](server.md#startup) with the host flag. Supply its current Bearer token to the trusted application. WebUI cookies cannot register a host. The app receives only calls routed to it. An unavailable external tool fails without falling back to a local command. Choose distinct names for app functions. MECA reserves `codemode`, `history`, `team`, `swarm`, internal operation names and the built-in groups enabled for this task. App functions retain their own argument schemas.
 
 ## Registration and protocol
 

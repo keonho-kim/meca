@@ -1,6 +1,6 @@
 // Purpose: Own a frozen file replacement and recheck its target and version before writing.
 // Pattern: Concrete prepared file execution.
-// Usage: Executor.Prepare returns this execution for write_file and edit_file only.
+// Usage: Executor.Prepare returns this execution for write_file and patch_file only.
 // Related: internal/tools/local/candidate.go, internal/tools/local/mutations.go, internal/tools/local/operation.go.
 package local
 

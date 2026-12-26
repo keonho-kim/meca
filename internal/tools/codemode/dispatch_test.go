@@ -98,7 +98,7 @@ func TestPendingLimitIncludesAlreadyDispatchedCalls(t *testing.T) {
 
 func TestMixedParallelResults(t *testing.T) {
 	defs := catalogtest.Only("read_file", "execute_command")
-	const program = `const rows = await Promise.all([tools.read("a"), tools.read("b"), tools.shell("pwd")]);`
+	const program = `const rows = await Promise.all([tools.io({action:"read",path:"a"}), tools.io({action:"read",path:"b"}), tools.command({action:"run",command:"pwd"})]);`
 	code := program + `
         const [a, b] = rows;
         const files = [a,b].map(({value:{path, text}}) => path + text);
@@ -138,24 +138,32 @@ func TestMixedParallelResults(t *testing.T) {
 }
 
 func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
-	defs := catalogtest.Only("read_file", "edit_file", "write_file", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "browser_action", "browser_inspect")
-	for _, code := range []string{`await tools.read(["a","b"])`, `await tools.write("a","x",{})`, `await tools.write(["a","b"],"x")`, `await tools.edit(["a","b"],"x","y")`, `await tools.command({action:"stop",id:["x","y"]})`} {
+	defs := catalogtest.Only("read_file", "patch_file", "write_file", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "browser_action", "browser_inspect")
+	for _, code := range []string{
+		`await tools.io({action:"read",path:["a","b"]})`,
+		`await tools.io({action:"write",path:"a",content:"x",options:{}})`,
+		`await tools.io({action:"write",path:["a","b"],content:"x"})`,
+		`await tools.io({action:"patch",path:["a","b"],diff:"@@\n-x\n+y"})`,
+		`await tools.io({action:"patch",path:"a",content:"x"})`,
+		`await tools.command({action:"stop",id:["x","y"]})`,
+	} {
 		result, err := (Program{Code: code}).Run(t.Context(), defs, nil)
 		if err == nil || result.Problem == nil || result.Calls != 0 {
 			t.Fatal("invalid batch reached dispatch", code, err)
 		}
 	}
 	result, err := (Program{Code: `
- const [{value:first},{value:second}]=await Promise.all([tools.read("a"),tools.read("b")]);
- const {value:job}=await tools.shell("run",{background:true});
+ const [{value:first},{value:second}]=await Promise.all([tools.io({action:"read",path:"a"}),tools.io({action:"read",path:"b"})]);
+ await tools.command({action:"run",command:"build",mode:"background"});
+ const {value:job}=await tools.command({action:"run",command:"serve",mode:"service"});
  const {value:kept}=await tools.command({action:"keep",id:job.id});
  const {value:commands}=await tools.command({action:"list"});
  const [id]=Object.keys(commands);
  if (id!==kept.id) throw Error("inconsistent process ID");
  await tools.command({action:"status",id});
  await tools.command({action:"stop",id});
- await tools.browser({action:"open",path:"a.html"});
- const {value:page}=await tools.browser({action:"snapshot"});
+ await tools.web({action:"open",path:"a.html"});
+ const {value:page}=await tools.web({action:"snapshot"});
  return [first.text,second.text,page.text];`}).Run(t.Context(), defs, nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
 		replies := make([]Reply, len(calls))
 		for i, c := range calls {
@@ -167,8 +175,8 @@ func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
 			case "read_file":
 				replies[i].Value, _ = json.Marshal(map[string]any{"content": args["path"]})
 			case "execute_command":
-				if args["wait_seconds"] != float64(0) {
-					t.Fatal("service did not return immediately")
+				if args["wait_seconds"] != float64(0) || (args["service"] == true) != (args["command"] == "serve") {
+					t.Fatal("wrong command lifetime", args)
 				}
 				replies[i].Value = json.RawMessage(`{"command_id":"job","status":"running"}`)
 			case "list_command_runs":
@@ -196,7 +204,7 @@ func TestActionDispatchAndSingleFileBoundaries(t *testing.T) {
 		}
 		return replies, nil
 	}))
-	if err != nil || string(result.Value) != `["a","b","page"]` || result.Calls != 9 {
+	if err != nil || string(result.Value) != `["a","b","page"]` || result.Calls != 10 {
 		t.Fatal(string(result.Value), result.Calls, err)
 	}
 }

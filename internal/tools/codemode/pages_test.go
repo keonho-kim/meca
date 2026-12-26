@@ -18,10 +18,10 @@ func TestStreamResumesTheSameOperation(t *testing.T) {
 	defs := catalogtest.Only("read_file", "list_directory", "web_fetch", "browser_inspect", "read_skill_file", "search_skills")
 	out, err := (Program{Code: `
  const first=await Promise.all([
-  tools.read("file",{startLine:2}),
-  tools.list("src"),
-  tools.web_fetch("https://example.org"),
-  tools.browser({action:"text",selector:"main"}),
+  tools.io({action:"read",path:"file",startLine:2}),
+  tools.io({action:"list",path:"src"}),
+  tools.web({action:"fetch",url:"https://example.org"}),
+  tools.web({action:"text",selector:"main"}),
   tools.skill({action:"read",id:"guide",path:"guide.md"}),
   tools.skill({action:"search",query:"word"})
  ]);
@@ -76,11 +76,11 @@ func TestStreamResumesTheSameOperation(t *testing.T) {
 func TestStreamStopsAtMatchOrRevisionChange(t *testing.T) {
 	defs := catalogtest.Only("read_file")
 	out, err := (Program{Code: `
- const first = await tools.read("a");
+ const first = await tools.io({action:"read",path:"a"});
  for await (const line of first) {
    if (line === "match") break;
  }
- const second = await tools.read("b");
+ const second = await tools.io({action:"read",path:"b"});
  try {
    for await (const line of second) {
      if (line === "stale") return "wrong version";

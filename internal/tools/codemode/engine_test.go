@@ -48,7 +48,7 @@ func TestDynamicCallbackKeepsToolChecks(t *testing.T) {
 	if err != nil || string(result.Value) != "[1]" {
 		t.Fatal(err, string(result.Value))
 	}
-	result, err = (Program{Code: `return JSON.parse('[1]').map(s=>tools.shell(42))`}).Run(t.Context(), defs, nil)
+	result, err = (Program{Code: `return JSON.parse('[1]').map(s=>tools.command({action:"run",command:42}))`}).Run(t.Context(), defs, nil)
 	if err == nil || result.Calls != 0 || result.Problem == nil || result.Problem.Kind != "invalid_argument" {
 		t.Fatal("missing shell type error", err)
 	}
@@ -128,11 +128,11 @@ func TestShellReceivesStandardInput(t *testing.T) {
 		}
 		return []Reply{{Value: json.RawMessage(`{}`)}}, nil
 	})
-	result, err := (Program{Code: `return await tools.shell("cat","stdin":"한글");`}).Run(t.Context(), defs, dispatch)
+	result, err := (Program{Code: `return await tools.command({action:"run",command:"cat","stdin":"한글");`}).Run(t.Context(), defs, dispatch)
 	if err == nil || calls != 0 || result.Problem == nil || result.Problem.Phase != "parse" {
 		t.Fatal(err, calls)
 	}
-	_, err = (Program{Code: `return await tools.shell("cat",{stdin:"한글"});`}).Run(t.Context(), defs, dispatch)
+	_, err = (Program{Code: `return await tools.command({action:"run",command:"cat",stdin:"한글"});`}).Run(t.Context(), defs, dispatch)
 	if err != nil || calls != 1 {
 		t.Fatal(err, calls)
 	}

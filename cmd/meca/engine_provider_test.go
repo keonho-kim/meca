@@ -48,7 +48,7 @@ func engineProvider(w http.ResponseWriter, r *http.Request, kind connection.Prov
 	frames := engineFrames{writer: w}
 	const toolName = "codemode"
 	toolID := fmt.Sprintf("bench_call_%d", step)
-	arguments := map[string]string{"code": `return await tools.shell("cat fixture.txt");`}
+	arguments := map[string]string{"code": `return await tools.command({action:"run",command:"cat fixture.txt"});`}
 	text := "# Verified\n\n```go\n" + strings.Repeat("fmt.Println(\"observed\")\n", 1024) + "```\n\nCompleted."
 	var chunks []string
 	for offset := 0; offset < len(text); offset += 1024 {

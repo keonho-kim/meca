@@ -78,8 +78,8 @@ func TestSharedEvidence(t *testing.T) {
 		}
 		return text
 	}
-	observed := execute(child, worker, `await Promise.all([catalog.browse(),tools.history({action:"list"})]);`)
-	if !strings.Contains(observed, "runtime") || !strings.Contains(observed, "entries") {
+	observed := execute(child, worker, `await Promise.all([catalog.search(),tools.history({action:"list"})]);`)
+	if !strings.Contains(observed, "tools.history") || !strings.Contains(observed, "entries") {
 		t.Fatal(observed)
 	}
 	worker.Status = func(task int) any { return map[int]any{task: map[string]string{"state": "running"}} }
@@ -102,8 +102,8 @@ func TestSharedEvidence(t *testing.T) {
 	default:
 	}
 	got := execute(child, worker, `
- await tools.read("note.txt");
- await tools.shell("printf 'CHECK pass'");
+ await tools.io({action:"read",path:"note.txt"});
+ await tools.command({action:"run",command:"printf 'CHECK pass'"});
  const posted=await tools.swarm({action:"report",message:"Public value",decision:true});
  if(posted.status!=="queued")throw Error("invalid receipt");
  return agent.name;`)
@@ -200,7 +200,7 @@ func TestSharedEvidence(t *testing.T) {
 		t.Fatal(v, err)
 	}
 	// An urgent update during inference must supersede the next write before it starts.
-	gen := &generator{replies: []string{codeCall(`await tools.write("note.txt","stale")`), "done"}}
+	gen := &generator{replies: []string{codeCall(`await tools.io({action:"write",path:"note.txt",content:"stale"})`), "done"}}
 	r.Generator = gen
 	var sent string
 	_, err = r.Run(ctx, "continue", func(e record.Event) error {

@@ -181,7 +181,7 @@ func TestFunctionArgumentsCannotChangeOutputIndex(t *testing.T) {
 }
 
 func TestNativeFreeformStreamsOnceAndReplaysAsCode(t *testing.T) {
-	const source = "return await tools.shell(\"printf '안녕'\")\n"
+	const source = "return await tools.command({action:\"run\",command:\"printf '안녕'\"})\n"
 	quote, _ := json.Marshal(source)
 	item := `{"type":"custom_tool_call","id":"ct_1","name":"codemode","call_id":"call_1","input":` + string(quote) + `}`
 	frames := []string{

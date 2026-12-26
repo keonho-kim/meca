@@ -1,7 +1,7 @@
 // Purpose: Verify exact edits against current file contents.
 // Pattern: Feature-level behavior tests.
 // Usage: go test ./internal/tools/local.
-// Related: internal/tools/local/prepare.go, internal/tools/local/textedit/edit.go, internal/tools/local/catalog.go.
+// Related: internal/tools/local/prepare.go, internal/tools/local/textedit/patch.go, internal/tools/local/catalog.go.
 package local
 
 import (
@@ -27,7 +27,7 @@ func TestEditFailureReasons(t *testing.T) {
 	settings := policy.Directory
 	_, err := executor.Prepare(context.Background(), settings, edit)
 	failure := faults.FailureOf(err)
-	if failure == nil || failure.Code != "text_not_found" || failure.Next == "" {
+	if failure == nil || failure.Code != "text_not_found" {
 		t.Fatalf("middle change accepted: %+v", failure)
 	}
 }
@@ -37,7 +37,7 @@ func TestExactEditUsesCurrentSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("first\nsecond\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	op, err := e.Prepare(context.Background(), policy.System, call("edit_file", `{"path":"a","old_text":"second","new_text":"changed"}`))
+	op, err := e.Prepare(context.Background(), policy.System, call("patch_file", `{"path":"a","diff":"@@\n-second\n+changed"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

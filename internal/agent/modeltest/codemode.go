@@ -37,100 +37,54 @@ func Calls(calls []tool.Call) []tool.Call {
 
 // Fixtures describe the host operation; the simulated model uses its public signature.
 func expression(call tool.Call) string {
-	var name string
-	var fields []string
-	switch call.Name {
-	case "write_file":
-		name, fields = "write", []string{"path", "content"}
-	case "read_file":
-		name, fields = "read", []string{"path"}
-	case "list_directory":
-		name, fields = "list", []string{"path"}
-	case "edit_file":
-		name, fields = "edit", []string{"path", "old_text", "new_text"}
-	case "execute_command":
-		name, fields = "shell", []string{"command"}
-	case tool.WebFetch:
-		var web struct{ URL, Cursor string }
-		if err := json.Unmarshal(call.Arguments, &web); err != nil {
-			panic(err)
-		}
-		if web.Cursor != "" {
-			return fmt.Sprintf("tools.web_fetch({cursor:%q})", web.Cursor)
-		}
-		return fmt.Sprintf("tools.web_fetch(%q)", web.URL)
-	case "create_directory":
-		name, fields = "mkdir", []string{"path"}
-	default:
-		route := codemode.NativeAction(call.Name)
-		if route.Group == "" {
-			return fmt.Sprintf("tools[%q](%s)", call.Name, call.Arguments)
-		}
-		args := map[string]json.RawMessage{}
-		if err := json.Unmarshal(call.Arguments, &args); err != nil {
-			panic(err)
-		}
-		if route.Verb != "" {
-			args["action"], _ = json.Marshal(route.Verb)
-		}
-		if route.IDField != "" {
-			args["id"] = args[route.IDField]
-			delete(args, route.IDField)
-		}
-		for k, v := range map[string]string{"member_name": "name", "work_ref": "workRef", "depends_on": "dependsOn"} {
-			if a, ok := args[k]; ok {
-				args[v] = a
-				delete(args, k)
-			}
-		}
-		if call.Name == "discuss" {
-			for k, v := range map[string]string{"mentions": "to", "reply_to": "replyTo"} {
-				if a, ok := args[k]; ok {
-					args[v] = a
-					delete(args, k)
-				}
-			}
-		}
-		if call.Name == "read_team_messages" {
-			args["source"] = json.RawMessage(`"messages"`)
-		}
-		if call.Name == tool.BrowserInspect {
-			if v, ok := args["view"]; ok {
-				args["action"] = v
-				delete(args, "view")
-			} else {
-				args["action"] = json.RawMessage(`"more"`)
-			}
-		}
-		body, _ := json.Marshal(args)
-		return fmt.Sprintf("tools.%s(%s)", route.Group, body)
+	route := codemode.NativeAction(call.Name)
+	if route.Group == "" {
+		return fmt.Sprintf("tools[%q](%s)", call.Name, call.Arguments)
 	}
-	var args map[string]json.RawMessage
+	args := map[string]json.RawMessage{}
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {
 		panic(err)
 	}
-	var values []string
-	for _, key := range fields {
-		v := string(args[key])
-		if v == "" {
-			v = "undefined"
+	if route.Verb != "" {
+		args["action"], _ = json.Marshal(route.Verb)
+	}
+	if route.IDField != "" {
+		args["id"] = args[route.IDField]
+		delete(args, route.IDField)
+	}
+	for k, v := range map[string]string{"start_line": "startLine", "end_line": "endLine", "member_name": "name", "work_ref": "workRef", "depends_on": "dependsOn"} {
+		if a, ok := args[k]; ok {
+			args[v] = a
+			delete(args, k)
 		}
-		values = append(values, v)
-		delete(args, key)
 	}
-	if name == "shell" && string(args["wait_seconds"]) == "0" {
+	if call.Name == "execute_command" && string(args["wait_seconds"]) == "0" {
 		delete(args, "wait_seconds")
-		args["background"] = json.RawMessage("true")
+		args["mode"] = json.RawMessage(`"background"`)
+		if string(args["service"]) == "true" {
+			delete(args, "service")
+			args["mode"] = json.RawMessage(`"service"`)
+		}
 	}
-	if len(args) > 0 {
-		for k, v := range map[string]string{"start_line": "startLine", "end_line": "endLine"} {
+	if call.Name == "discuss" {
+		for k, v := range map[string]string{"mentions": "to", "reply_to": "replyTo"} {
 			if a, ok := args[k]; ok {
 				args[v] = a
 				delete(args, k)
 			}
 		}
-		options, _ := json.Marshal(args)
-		values = append(values, string(options))
 	}
-	return "tools." + name + "(" + strings.Join(values, ",") + ")"
+	if call.Name == "read_team_messages" {
+		args["source"] = json.RawMessage(`"messages"`)
+	}
+	if call.Name == tool.BrowserInspect {
+		if v, ok := args["view"]; ok {
+			args["action"] = v
+			delete(args, "view")
+		} else {
+			args["action"] = json.RawMessage(`"more"`)
+		}
+	}
+	body, _ := json.Marshal(args)
+	return fmt.Sprintf("tools.%s(%s)", route.Group, body)
 }

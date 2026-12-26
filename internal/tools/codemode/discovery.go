@@ -19,7 +19,7 @@ func inlineHelp(d tool.Definition) bool {
 	if !d.Native {
 		return len(d.Description) <= 256 && len(d.Parameters) <= 4
 	}
-	return d.Name == "delegate"
+	return false
 }
 
 func summary(d tool.Definition) string {
@@ -38,28 +38,6 @@ func summary(d tool.Definition) string {
 		text = text[:n] + "…"
 	}
 	return strings.ReplaceAll(text, "*/", "* /")
-}
-
-func writeHelp(out catalogWriter, defs []tool.Definition, name string, shared Role) {
-	out.WriteString(pageTypes)
-	// A grouped action may use types declared by another operation.
-	writeDeclarations(out, defs, name)
-	out.WriteString("declare const tools: {\n")
-	if name == "history" {
-		out.WriteString(historyAPI)
-	}
-	if name == "swarm" {
-		out.WriteString(shared.types())
-	}
-	for i := range defs {
-		d := &defs[i]
-		f := primary(d)
-		if f.name != name {
-			continue
-		}
-		writeEntry(out, *d, f, true)
-	}
-	out.WriteString("};")
 }
 
 // Only strip access syntax that the catalog emits. Never evaluate a lookup.
@@ -88,35 +66,20 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "catalog lookup")
 		}
 		remaining--
-		if args[0] == "roots" {
-			roots := []string{"tools", "runtime"}
-			for _, d := range defs {
-				if !d.Native {
-					continue
-				}
-				switch d.Name {
-				case "search_skills":
-					roots = append(roots, "skills")
-				case "mcp":
-					roots = append(roots, "mcp")
-				}
-			}
-			return catalogEntries(roots), nil
-		}
 		if args[0] == "describe" && q == "runtime" {
 			return catalogText(hostTypes), nil
 		}
 		q = lookupName(q)
 		if args[0] == "describe" {
-			if q == "history" || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d).name == q }) {
+			if q == "history" || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d) == q }) {
 				var count catalogCount
-				writeHelp(&count, defs, q, shared)
+				writeSurface(&count, defs, shared, q)
 				if count > MaxResultBytes {
 					return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool description")
 				}
 				var b strings.Builder
 				b.Grow(int(count))
-				writeHelp(&b, defs, q, shared)
+				writeSurface(&b, defs, shared, q)
 				return catalogText(b.String()), nil
 			}
 			return nil, fault.New(diag.InvalidArgument, diag.CodeUnknownTool, q)
@@ -140,7 +103,7 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 		query := searchmatch.NewToolQuery[string](q, len(defs)+1)
 		for i := range defs {
 			f := primary(&defs[i])
-			query.Consider(f.name, f.name, searchText[i], params[i])
+			query.Consider(f, f, searchText[i], params[i])
 		}
 		query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
 		if shared != 0 {

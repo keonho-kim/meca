@@ -56,6 +56,15 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			item := &page.Items[i]
 			item.Title = s.runner.Redact(item.Title)
 			item.Target = excerpt(s.runner.Redact(item.Target), 256)
+			// Board labels predate the native operation names in private journals.
+			if s.runner.Board != nil {
+				switch item.Tool {
+				case "shell":
+					item.Tool = "execute_command"
+				case "read":
+					item.Tool = "read_file"
+				}
+			}
 			item.Tool = s.runner.Redact(codemode.PublicName(item.Tool))
 		}
 		for {

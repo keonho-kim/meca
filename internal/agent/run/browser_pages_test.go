@@ -31,7 +31,7 @@ func containsPage(messages []modelapi.Message, text string) bool {
 func TestBrowserPageDeliveredOnce(t *testing.T) {
 	page1 := `{"next_cursor":"page2","text":"first body"}`
 	page2 := `{"text":"second body"}`
-	g := &generator{replies: []string{codeCall(`await tools.browser({action:"text"})`), codeCall(`await tools.browser({action:"more",cursor:"page2"})`), "done"}}
+	g := &generator{replies: []string{codeCall(`await tools.web({action:"text"})`), codeCall(`await tools.web({action:"more",cursor:"page2"})`), "done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: []byte(page1)}, {Content: []byte(page2)}}}
 	j := &journal{}
 	r := fixture(g, e, j)
@@ -88,9 +88,9 @@ func TestBrowserScreenshotDeliveredOnce(t *testing.T) {
 
 func TestSelectedFindingsSurviveFollowupCalls(t *testing.T) {
 	g := &generator{replies: []string{
-		codeCall(`const {value}=await tools.browser({action:"text"}); return value.text?.split(" ")[0]`),
-		codeCall(`const {value}=await tools.browser({action:"text"}); console.log(value.text)`),
-		codeCall(`await tools.browser({action:"close"})`),
+		codeCall(`const {value}=await tools.web({action:"text"}); return value.text?.split(" ")[0]`),
+		codeCall(`const {value}=await tools.web({action:"text"}); console.log(value.text)`),
+		codeCall(`await tools.web({action:"close"})`),
 		"done",
 	}}
 	e := &executor{outcomes: []toolapi.Result{{Content: []byte(`{"content":"north ignored"}`)}, {Content: []byte(`{"content":"south"}`)}, {Content: []byte(`{}`)}}}

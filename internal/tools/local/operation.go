@@ -1,7 +1,7 @@
 // Purpose: Bind target metadata and one-shot admission shared by concrete prepared tool operations.
 // Pattern: One-shot operation lifecycle.
 // Usage: Concrete file, directory, command, control and image executions claim their own gate.
-// Related: internal/tools/local/prepare.go, internal/tools/local/textedit/edit.go.
+// Related: internal/tools/local/prepare.go, internal/tools/local/textedit/patch.go.
 package local
 
 import (

@@ -1,7 +1,7 @@
 // Purpose: Verify format metadata and frozen file previews match the bytes written.
 // Pattern: File tool integration contract tests.
 // Usage: go test ./internal/tools/local -run TestFormat.
-// Related: internal/tools/local/candidate.go, internal/tools/local/textedit/edit.go.
+// Related: internal/tools/local/candidate.go, internal/tools/local/textedit/patch.go.
 package local
 
 import (

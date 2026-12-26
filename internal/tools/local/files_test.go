@@ -1,7 +1,7 @@
 // Purpose: Verify scoped file tools, one-shot execution and stale-change rejection.
 // Pattern: Filesystem behavior tests.
 // Usage: go test ./internal/tools/local.
-// Related: internal/tools/local/executor.go, internal/tools/local/textedit/edit.go, internal/policy/policy.go.
+// Related: internal/tools/local/executor.go, internal/tools/local/textedit/patch.go, internal/policy/policy.go.
 
 package local
 
@@ -259,9 +259,9 @@ func TestIncrementalFilePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	var execution string
-	prepare := func(name, field, value string) (toolapi.Execution, error) {
-		args, _ := json.Marshal(map[string]string{"path": "notes", field: value})
-		c := call(name, string(args))
+	prepare := func(value string) (toolapi.Execution, error) {
+		args, _ := json.Marshal(map[string]string{"path": "notes", "diff": value})
+		c := call("patch_file", string(args))
 		c.ExecutionID = execution
 		op, err := e.Prepare(t.Context(), policy.System, c)
 		if err == nil {
@@ -269,10 +269,10 @@ func TestIncrementalFilePublication(t *testing.T) {
 		}
 		return op, err
 	}
-	if _, err := prepare("patch_file", "diff", "@@\n-A\n+a\n@@\n-missing\n+x"); err == nil {
+	if _, err := prepare("@@\n-A\n+a\n@@\n-missing\n+x"); err == nil {
 		t.Fatal("accepted partial patch")
 	}
-	op, err := prepare("patch_file", "diff", "@@\n-A\n+a\n@@\n-C\n+c")
+	op, err := prepare("@@\n-A\n+a\n@@\n-C\n+c")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestIncrementalFilePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, execution = range []string{"first", "second"} {
-		op, err = prepare("append_file", "content", "D\r\n")
+		op, err = prepare("@@ EOF\n+D\n")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -291,7 +291,7 @@ func TestIncrementalFilePublication(t *testing.T) {
 			t.Fatal("replayed effect")
 		}
 	}
-	if _, err = prepare("append_file", "content", "D\r\n"); err == nil {
+	if _, err = prepare("@@ EOF\n+D\n"); err == nil {
 		t.Fatal("accepted duplicate execution after publication")
 	}
 	execution = "third"
@@ -299,10 +299,10 @@ func TestIncrementalFilePublication(t *testing.T) {
 	if err != nil || string(got) != "a\r\nB\r\nc\r\nD\r\nD\r\n" {
 		t.Fatal(string(got), err)
 	}
-	if _, err = prepare("patch_file", "diff", "@@\n-D\n+d"); err == nil {
+	if _, err = prepare("@@\n-D\n+d"); err == nil {
 		t.Fatal("ambiguous hunk")
 	}
-	op, err = prepare("append_file", "content", "E")
+	op, err = prepare("@@ EOF\n+E")
 	if err != nil {
 		t.Fatal(err)
 	}

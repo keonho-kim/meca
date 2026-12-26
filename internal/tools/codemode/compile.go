@@ -6,6 +6,7 @@ package codemode
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -18,39 +19,39 @@ import (
 
 // A single discriminated input keeps diagnostics on the invalid field,
 // including when the last available action has unrelated arguments.
-func swarmDeclaration(out *strings.Builder, defs []tool.Definition, role Role) bool {
-	start := out.Len()
-	begin := func() {
-		if start == out.Len() {
-			out.WriteString("type SwarmCall = [")
-		} else {
+func actionTypes(out *strings.Builder, defs []tool.Definition, role Role) []string {
+	var groups []string
+	if role != 0 {
+		groups = append(groups, "swarm")
+	}
+	for i := range defs {
+		group := route(&defs[i]).Group
+		if group != "" && group != "history" && !slices.Contains(groups, group) {
+			groups = append(groups, group)
+		}
+	}
+	for _, group := range groups {
+		out.WriteString("type Calls_" + group + " = never")
+		if group == "swarm" {
+			for _, a := range role.actions() {
+				out.WriteString("|[" + a.args + "," + a.result + "]")
+			}
+		}
+		for i := range defs {
+			d := &defs[i]
+			a := route(d)
+			if a.Group != group {
+				continue
+			}
 			out.WriteString("|[")
+			a.arguments(out, *d)
+			out.WriteByte(',')
+			writeActionResult(out, d)
+			out.WriteByte(']')
 		}
+		out.WriteString(";\n")
 	}
-	for _, a := range role.actions() {
-		begin()
-		out.WriteString(a.args + "," + a.result + "]")
-	}
-	for _, d := range defs {
-		a := route(&d)
-		if a.Group != "swarm" {
-			continue
-		}
-		begin()
-		a.arguments(out, d)
-		out.WriteByte(',')
-		if d.ResultType == "" {
-			out.WriteString("unknown")
-		} else {
-			writeReturnType(out, &d)
-		}
-		out.WriteByte(']')
-	}
-	if start == out.Len() {
-		return false
-	}
-	out.WriteString(";\n")
-	return true
+	return groups
 }
 
 // Include discoverable tools omitted from the prompt and the exact path aliases
@@ -60,14 +61,16 @@ func declarations(defs []tool.Definition, shared Role) string {
 	out.WriteString(hostTypes)
 	out.WriteString(pageTypes + "declare const agent: {readonly name:string};\n")
 	writeDeclarations(&out, defs, "")
-	swarm := swarmDeclaration(&out, defs, shared)
+	groups := actionTypes(&out, defs, shared)
+	out.WriteString(`type ActionResult<C,A> = C extends [{action:infer V},infer R] ? A extends V ? R : never : never;`)
 	out.WriteString("\ntype MecaTools = {\n")
 	out.WriteString(historyAPI)
-	if swarm {
-		out.WriteString(`swarm<A extends SwarmCall[0]["action"]>(args:SwarmCall[0]&{action:A}): Promise<Extract<SwarmCall,[{action:A},unknown]>[1]>;` + "\n")
+	for _, name := range groups {
+		calls := "Calls_" + name
+		out.WriteString(name + "<A extends " + calls + "[0][\"action\"]>(args:" + calls + "[0]&{action:A}): Promise<ActionResult<" + calls + ",A>>;\n")
 	}
 	for _, d := range defs {
-		if route(&d).Group == "swarm" {
+		if group := route(&d).Group; group != "" && group != "history" {
 			continue
 		}
 		writeSignature(&out, d, primary(&d))
@@ -75,13 +78,13 @@ func declarations(defs []tool.Definition, shared Role) string {
 	out.WriteString("};\ntype ToolPaths = {\n")
 	out.WriteString(`"tools.history":MecaTools["history"];`)
 	seen := map[string]bool{}
-	if swarm {
+	if shared != 0 {
 		out.WriteString(`"tools.swarm":MecaTools["swarm"];`)
 		seen["swarm"] = true
 	}
 	seen["history"] = true
 	for _, d := range defs {
-		name := primary(&d).name
+		name := primary(&d)
 		if seen[name] {
 			continue
 		}
@@ -96,26 +99,6 @@ func declarations(defs []tool.Definition, shared Role) string {
 	out.WriteString(`declare const catalog: {
  search(query?:string): Promise<ToolResult<Entries<SearchKey>>>;
  describe(path:string):Promise<ToolResult<TextValue>>;
- browse():Promise<ToolResult<Entries<string>>>;
- browse(path:"tools", options?:{query?:string}):Promise<ToolResult<Entries<SearchKey>>>;
- browse(path:"runtime"):Promise<ToolResult<TextValue>>;
-`)
-	out.WriteString(" browse(path:`tools/${string}` | SearchKey):Promise<ToolResult<TextValue>>;\n")
-	for i := range defs {
-		d := &defs[i]
-		if !d.Native {
-			continue
-		}
-		switch d.Name {
-		case "search_skills":
-			out.WriteString(` browse(path:"skills",options?:{query?:string;cursor?:string}):Promise<`)
-			writeReturnType(&out, d)
-			out.WriteString(">;\n")
-		case "mcp":
-			out.WriteString(" browse(path:\"mcp\"):Promise<ToolResult<Entries<McpServer>>>;\n")
-		}
-	}
-	out.WriteString(` browse(path:string, options?:Record<string,unknown>):Promise<ToolResult<Record<string,unknown>>>;
 };`)
 	return out.String()
 }

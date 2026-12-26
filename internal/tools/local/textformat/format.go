@@ -1,7 +1,7 @@
 // Purpose: Preserve existing EOF and newline conventions before a change candidate is frozen.
 // Pattern: Local newline handling for an exact edit.
 // Usage: Exact-text edits call Preserve to keep newline and EOF conventions.
-// Related: internal/tools/local/candidate.go, internal/tools/local/textedit/edit.go.
+// Related: internal/tools/local/candidate.go, internal/tools/local/textedit/patch.go.
 package textformat
 
 import (

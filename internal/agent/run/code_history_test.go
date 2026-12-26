@@ -49,7 +49,7 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(files.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`await tools.shell("cat paths; echo once >> runs");`), "done"}}
+	g := &generator{replies: []string{codeCall(`await tools.command({action:"run",command:"cat paths; echo once >> runs"});`), "done"}}
 	runner.Generator = g
 	if _, err := runner.Run(t.Context(), "inspect", emit); err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestResultHistory(t *testing.T) {
 	if err = os.WriteFile(path, []byte(strings.Repeat("a", 8190)+"late-key-12345"+strings.Repeat("가", 24000)+"late-key-12345 MARK"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`await tools.read("data.txt"); return await tools.read("data.txt");`), "done"}}
+	g := &generator{replies: []string{codeCall(`await tools.io({action:"read",path:"data.txt"}); return await tools.io({action:"read",path:"data.txt"});`), "done"}}
 	runner.Generator = g
 	if _, err = runner.Run(ctx, "read", emit); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestResultHistory(t *testing.T) {
 	}
 	g.replies = append(g.replies, codeCall(`
  const [item]=(await tools.history({action:"list"})).value.entries;
- if(item.tool!=="read" || item.target!=="data.txt" || item.status) throw Error("Unexpected entry");
+ if(item.tool!=="io.read" || item.target!=="data.txt" || item.status) throw Error("Unexpected entry");
 
  const old=await tools.history({action:"read",ref:item.ref});
  if(old.value.truncated)throw Error("Unexpected continuation");
@@ -128,7 +128,7 @@ func TestResultHistory(t *testing.T) {
 	if err = os.WriteFile(path, []byte("kept in journal"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`return (await tools.read("data.txt")).value.text.length`), "done")
+	g.replies = append(g.replies, codeCall(`return (await tools.io({action:"read",path:"data.txt"})).value.text.length`), "done")
 	if _, err = runner.Run(ctx, "measure", emit); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestHistoryDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := latestCodeOutput(g.requests[1])
-	if !strings.Contains(out, `["shell","interrupted",null,"Diagnostic [redacted]"]`) || !strings.Contains(out, `["shell","rejected",null,"Diagnostic [redacted]"]`) || strings.Contains(out, "private") {
+	if !strings.Contains(out, `["command.run","interrupted",null,"Diagnostic [redacted]"]`) || !strings.Contains(out, `["command.run","rejected",null,"Diagnostic [redacted]"]`) || strings.Contains(out, "private") {
 		t.Fatal(out)
 	}
 }

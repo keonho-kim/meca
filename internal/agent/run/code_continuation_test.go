@@ -25,7 +25,7 @@ func (*interruptedScript) Generate(context.Context, model.Request, func(model.Ev
 	panic("unprepared")
 }
 func (m *interruptedScript) Prepare(_ context.Context, r model.Request) (model.PreparedGeneration, error) {
-	const start = "const doc='doc';\nconst title='start';\nawait tools.write(doc,ti"
+	const start = "const doc='doc';\nconst title='start';\nawait tools.io({action:'write',path:doc,content:ti"
 	return model.PreparedGeneration{Budget: model.InputBudget{Window: 32768, InputTokens: 3000, OutputTokens: 1024}, Send: func(_ context.Context, send func(model.Event) error) error {
 		m.step++
 		switch m.step {
@@ -35,9 +35,9 @@ func (m *interruptedScript) Prepare(_ context.Context, r model.Request) (model.P
 			if !strings.Contains(r.Messages[len(r.Messages)-2].Content, start) {
 				panic("missing draft")
 			}
-			tail := "const title='start';\nawait tools.write(doc,title);\nawait tools.append(doc,' end')"
+			tail := "const title='start';\nawait tools.io({action:'write',path:doc,content:title+' end'})"
 			if m.bad {
-				tail = "await tools.write('doc','wrong')"
+				tail = "await tools.io({action:'write',path:'doc',content:'wrong'})"
 			}
 			args, _ := json.Marshal(map[string]string{"code": tail})
 			return send(model.Event{Done: true, Calls: []tool.Call{{ID: "continued", Name: "codemode", Arguments: args}}})

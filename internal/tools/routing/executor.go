@@ -33,7 +33,7 @@ func New(base *local.Executor, registry *host.Registry, context host.Context) (*
 	}
 	definitions := remote.Definitions()
 	for _, d := range definitions {
-		if teamcatalog.IsTool(d.Name) || d.Name == "team" || d.Name == "work" {
+		if teamcatalog.IsTool(d.Name) || d.Name == "team" || d.Name == "swarm" || d.Name == "history" {
 			return nil, fault.New(diag.Conflict, diag.HostInvalid, "reserved agent tool name")
 		}
 	}

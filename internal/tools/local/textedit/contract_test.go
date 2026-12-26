@@ -1,7 +1,7 @@
 // Purpose: Verify source matching, reported lines and newline preservation.
 // Pattern: Feature-level behavior tests.
 // Usage: go test ./internal/tools/local/textedit.
-// Related: internal/tools/local/textedit/edit.go, internal/tools/local/candidate.go.
+// Related: internal/tools/local/textedit/patch.go, internal/tools/local/candidate.go.
 package textedit
 
 import (
@@ -13,33 +13,41 @@ import (
 
 func TestAmbiguousAndMissingSourceReturnSpecificFailures(t *testing.T) {
 	for _, tc := range []struct{ source, old, code string }{
-		{"aaaa", "aa", "ambiguous_text"},
+		{"a\na\na", "a\na", "ambiguous_text"},
 		{"a\nrepeat\nb\nrepeat", "repeat", "ambiguous_text"},
 		{"current", "previous", "text_not_found"},
 		{"one\ntwo\nthree", "two\nfour", "text_not_found"},
 	} {
-		after, _, err := Replace("/source", []byte(tc.source), tc.old, "new", func(text string, start, end int) (string, error) {
-			return strings.ReplaceAll(text[start:end], "repeat", "[masked]"), nil
-		})
+		after, _, err := Patch([]byte(tc.source), "@@\n-"+strings.ReplaceAll(tc.old, "\n", "\n-")+"\n+new")
 		if err == nil || faults.FailureOf(err).Code != tc.code || after != nil {
 			t.Fatalf("%+v: result=%q err=%v", tc, after, err)
-		}
-		if tc.old == "two\nfour" && !strings.Contains(faults.FailureOf(err).Next, "line 2") {
-			t.Fatal(err)
-		}
-		if tc.old == "repeat" && (!strings.Contains(err.Error(), "lines 2 and 4") || !strings.Contains(faults.FailureOf(err).Next, "[masked]") || strings.Contains(faults.FailureOf(err).Next, "repeat")) {
-			t.Fatal(err)
 		}
 	}
 }
 
 func TestCRLFAndFinalNewlineRemainPreserved(t *testing.T) {
-	after, spans, err := Replace("/source", []byte("a\r\nb\r\n"), "b\r\n", "B\nC", nil)
+	after, spans, err := Patch([]byte("a\r\nb\r\n"), "@@\n-b\n+B\n+C")
 	if err != nil || len(spans) != 1 || spans[0].OldStartLine != 2 || spans[0].NewEndLine != 3 || string(after) != "a\r\nB\r\nC\r\n" {
 		t.Fatalf("result=%q err=%v", after, err)
 	}
-	after, _, err = Replace("/source", []byte("abc"), "b", "", nil)
+	after, _, err = Patch([]byte("abc"), "@@\n-abc\n+ac")
 	if err != nil || string(after) != "ac" {
 		t.Fatalf("result=%q err=%v", after, err)
+	}
+}
+
+func TestAppendLines(t *testing.T) {
+	for _, tc := range []struct{ before, diff, want string }{
+		{"", "@@ EOF\n+first", "first\n"},
+		{"start", "@@ EOF\n+next\n+\n", "start\nnext\n\n"},
+		{"start\r\n", "@@ EOF\r\n+end", "start\r\nend\r\n"},
+	} {
+		out, _, err := Patch([]byte(tc.before), tc.diff)
+		if err != nil || string(out) != tc.want {
+			t.Fatalf("%q: %q %v", tc.diff, out, err)
+		}
+	}
+	if _, _, err := Patch([]byte("start"), "@@ EOF\n+good\n-bad"); err == nil {
+		t.Fatal("accepted a deletion at EOF")
 	}
 }

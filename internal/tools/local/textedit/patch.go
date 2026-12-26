@@ -1,7 +1,7 @@
 // Purpose: Resolve ordered line hunks against one immutable UTF-8 source.
 // Pattern: Exact matching followed by a single allocation for the changed file.
 // Usage: File preparation validates every hunk before any effect can be admitted.
-// Related: internal/tools/local/candidate.go, internal/tools/local/textedit/edit.go.
+// Related: internal/tools/local/candidate.go, internal/tools/local/textformat/format.go.
 package textedit
 
 import (
@@ -44,17 +44,21 @@ func uniqueLines(src, old []byte) (int, error) {
 			continue
 		}
 		if found >= 0 {
-			return 0, fault.New(diag.AmbiguousText, diag.PatchAnchor)
+			return 0, &fault.Failure{Code: diag.AmbiguousText, Detail: diag.Text(diag.PatchAnchor), Next: diag.Text(diag.ToolInspectState)}
 		}
 		found = at
 	}
 	if found < 0 {
-		return 0, fault.New(diag.TextNotFound, diag.PatchAnchor)
+		return 0, &fault.Failure{Code: diag.TextNotFound, Detail: diag.Text(diag.PatchAnchor), Next: diag.Text(diag.ToolInspectState)}
 	}
 	return found, nil
 }
 
 func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
+	if IsTail(delta) {
+		result, err := appendLines(src, delta)
+		return result, nil, err
+	}
 	sep := "\n"
 	if textformat.LineEndings(src) == "crlf" {
 		sep = "\r\n"
@@ -107,7 +111,6 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 		next := after.String()
 		if end == len(src) {
 			next = strings.TrimSuffix(next, sep)
-
 		} else {
 			if !bytes.HasPrefix(src[end:], []byte(sep)) {
 				return nil, nil, invalid
@@ -148,4 +151,34 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 	}
 	out, err := textformat.Preserve(src, out)
 	return out, spans, err
+}
+
+// IsTail distinguishes an end-of-file addition from an anchored replacement.
+func IsTail(diff string) bool {
+	line, _, ok := strings.Cut(diff, "\n")
+	return ok && strings.TrimSuffix(line, "\r") == "@@ EOF"
+}
+
+// Reuse the capacity reserved during capture. The preview still sees the original slice.
+func appendLines(src []byte, delta string) ([]byte, error) {
+	_, rest, _ := strings.Cut(delta, "\n")
+	if rest == "" {
+		return nil, fault.New(diag.InvalidArgument, diag.PatchFormat)
+	}
+	sep := "\n"
+	if textformat.LineEndings(src) == "crlf" {
+		sep = "\r\n"
+	}
+	out := src
+	if len(out) > 0 && out[len(out)-1] != '\n' {
+		out = append(out, sep...)
+	}
+	for line := range strings.SplitSeq(strings.TrimSuffix(rest, "\n"), "\n") {
+		if !strings.HasPrefix(line, "+") {
+			return nil, fault.New(diag.InvalidArgument, diag.PatchFormat)
+		}
+		out = append(out, strings.TrimSuffix(line[1:], "\r")...)
+		out = append(out, sep...)
+	}
+	return out, nil
 }

@@ -18,7 +18,7 @@ import (
 
 func TestNativeEntryRejectsUnknownToolAndExtraArguments(t *testing.T) {
 	g := &generator{replies: []string{
-		`native:{"name":"codemode","arguments":{"code":"await tools.write('wrong','bad')","content":"unused"}}`,
+		`native:{"name":"codemode","arguments":{"code":"await tools.io({action:'write',path:'wrong',content:'bad'})","content":"unused"}}`,
 		nativeCall("missing_tool", nil),
 		nativeCall("inspect_fixture", map[string]any{"path": "a", "unexpected": true}),
 		nativeCall("inspect_fixture", map[string]any{"path": "a"}), "Review the file",
@@ -67,8 +67,8 @@ func TestNativeEntryRejectsMultipleScriptsBeforeEffectsAndAcceptsOneCorrection(t
 		switch turn {
 		case 1:
 			return send(modelapi.Event{Done: true, Calls: []toolapi.Call{
-				script("a", `await tools.write("first","premature")`),
-				script("b", `await tools.write("second","premature")`),
+				script("a", `await tools.io({action:"write",path:"first",content:"premature"})`),
+				script("b", `await tools.io({action:"write",path:"second",content:"premature"})`),
 			}})
 		case 2:
 			if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
@@ -84,7 +84,7 @@ func TestNativeEntryRejectsMultipleScriptsBeforeEffectsAndAcceptsOneCorrection(t
 				t.Fatalf("non-execution receipts: %v", rejected)
 			}
 			return send(modelapi.Event{Done: true, Calls: []toolapi.Call{
-				script("c", `return await Promise.all([tools.write("first","ok"), tools.write("second","ok")])`),
+				script("c", `return await Promise.all([tools.io({action:"write",path:"first",content:"ok"}), tools.io({action:"write",path:"second",content:"ok"})])`),
 			}})
 		default:
 			return send(modelapi.Event{Done: true, Delta: "Done"})

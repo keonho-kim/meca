@@ -136,7 +136,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 		case 1:
 			call(toolapi.BrowserInspect, map[string]any{"view": "text", "selector": "#proof"})
 		case 2:
-			if err := json.Unmarshal(codeOutput(toolResult, "browser"), &pinned); err != nil || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next == "" {
+			if err := json.Unmarshal(codeOutput(toolResult, "web"), &pinned); err != nil || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next == "" {
 				t.Errorf("invalid first page: %v", err)
 			}
 			next()
@@ -161,7 +161,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 			if req.Max != 196608 || toolResult != pending {
 				t.Error("lost or changed the pending page or output policy")
 			}
-			if len(live) != 1 || live[0].Tool != "browser" || live[0].Cursor == "" || live[0].Cursor == pinned.Next {
+			if len(live) != 1 || live[0].Tool != "web.more" || live[0].Cursor == "" || live[0].Cursor == pinned.Next {
 				t.Errorf("lost live continuation cursor: %+v", live)
 			} else {
 				pinned.Next = live[0].Cursor

@@ -16,7 +16,7 @@ import (
 
 func TestBatchFailureHasOneEventPerCall(t *testing.T) {
 	calls := []toolapi.Call{
-		batchCall("missing", "edit_file", map[string]any{"path": "missing", "old_text": "before", "new_text": "after"}),
+		batchCall("missing", "patch_file", map[string]any{"path": "missing", "diff": "@@\n-before\n+after"}),
 		batchCall("other", "write_file", map[string]any{"path": "other", "content": "new"}),
 	}
 	r, _, _, j, _ := realBatchRunner(t, calls)
@@ -72,7 +72,7 @@ func (j *uncertainSkipJournal) Commit(ctx context.Context, session string, entri
 
 func TestCodeDoesNotRetryUncertainSkippedResult(t *testing.T) {
 	g := &generator{replies: []string{codeCall(`return await Promise.all([
-		tools.inspect_fixture({path:"a"}), tools.write("b","must not run")
+		tools.inspect_fixture({path:"a"}), tools.io({action:"write",path:"b",content:"must not run"})
 	]);`)}}
 	e := &executor{outcomes: []toolapi.Result{{Failed: true, Content: []byte(`{}`)}}}
 	j := &uncertainSkipJournal{journal: &journal{}}

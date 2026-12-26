@@ -75,7 +75,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			}
 		}()
 	}
-	for _, text := range []string{input.Content, input.OldText, input.NewText, input.Command, input.Stdin, input.Query, input.URL, input.Value, input.Target, input.Selector, string(input.Params)} {
+	for _, text := range []string{input.Content, input.Command, input.Stdin, input.Query, input.URL, input.Value, input.Target, input.Selector, string(input.Params)} {
 		if textformat.RedactSource(text, executor.redact) != text {
 			return nil, faults.Errorf(diagcatalog.LocalToolArgumentsContainAProtectedCredential)
 		}
@@ -143,7 +143,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		op.preparation.Target = op.source.absolute
 		op.preparation.Paths = []string{op.source.absolute}
 		return op, nil
-	case "write_file", "edit_file", "append_file", "patch_file":
+	case "write_file", "patch_file":
 		op := &fileOperation{}
 		initialize(&op.operation)
 		op.source, err = executor.resolve(scope, input.Path)

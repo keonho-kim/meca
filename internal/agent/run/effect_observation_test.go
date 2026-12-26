@@ -36,7 +36,7 @@ func (o observedOperation) Execute(context.Context) (tool.Result, error) {
 func TestObservedEffectStart(t *testing.T) {
 	for _, known := range []bool{true, false} {
 		t.Run(map[bool]string{true: "observed-not-started", false: "uncertain"}[known], func(t *testing.T) {
-			g := &generator{replies: []string{codeCall(`return await tools.write("canvas","save");`), "The app did not permit the write."}}
+			g := &generator{replies: []string{codeCall(`return await tools.io({action:"write",path:"canvas",content:"save"});`), "The app did not permit the write."}}
 			j := &journal{}
 			r := fixture(g, &executor{}, j)
 			r.Tools = &observedTools{known: known}

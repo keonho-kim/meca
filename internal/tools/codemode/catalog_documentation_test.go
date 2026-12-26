@@ -38,27 +38,24 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
    return value.text;
  };
  const past = await first("history");
- const {value: toolsPage} = await catalog.browse("tools");
+ const {value: toolsPage} = await catalog.search();
  const paths = toolsPage.entries;
- const {value: historyHelp} = await catalog.browse(past);
- if (past !== "tools.history" || !paths.includes(past) ||
-     await help(past) !== historyHelp.text || typeof tools.history !== "function") {
-   throw Error("Cannot discover previous outputs");
- }
+ if (past !== "tools.history" || !paths.includes(past)) throw Error("Cannot discover previous outputs");
  const {value: empty}=await catalog.search("noMatchedToolForThisTask");
  if (empty.entries.length) throw Error("expected empty search");
  if (new Set(paths).size!==paths.length) throw Error("repeated function");
  for (const path of paths) {
-   if (typeof tools[path] !== "function" || !(await help(path)).includes(path + "(")) {
+   if (typeof tools[path] !== "function" || !(await help(path)).includes(path.startsWith("tools[") ? path : path.slice("tools.".length))) {
      throw new Error("Unusable catalog path: " + path);
    }
  }
- const path = await first("list");
- if (path !== "tools.list" || typeof tools.list !== "function" || typeof Reflect.get(globalThis,"list") !== "undefined") {
+ const path = await first("list directory");
+ if (path !== "tools.io" || typeof tools.io !== "function" || typeof Reflect.get(globalThis,"list") !== "undefined") {
    throw new Error("Directory lookup and execution disagree");
  }
- const work = await first("work");
- const {value: workHelp} = await catalog.browse("tools/work");
+ if (await first("modify file") !== "tools.io") throw Error("Wrong mutation group");
+ const work = await first("claim");
+ const {value: workHelp} = await catalog.describe("tools.team");
  if (await help(work) !== workHelp.text) throw Error("Tool help disagrees with search");
  const app = await first("9lookup");
  return [work, app];
@@ -88,7 +85,7 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
 	defs := local.AvailableDefinitions(false, false, "sample")
 	program := codemode.Program{Code: `
- const {value: servers}=await catalog.browse("mcp");
+ const {value: servers}=await tools.mcp({action:"list"});
  const [server]=servers.entries;
  const {value: result}=await tools.mcp({action:"tools/search",server:server.name,params:{query:"read"}});
  const first=result.tools[0];

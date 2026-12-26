@@ -20,7 +20,7 @@ import (
 type imageCatalogTools struct{ *executor }
 
 func (e imageCatalogTools) Definitions() []toolapi.Definition {
-	return append(e.executor.Definitions(), toolapi.Definition{Name: "view_image", Description: "Read image pixels", Effect: policy.Read})
+	return append(e.executor.Definitions(), toolapi.Definition{Native: true, Name: "view_image", Description: "Read image pixels", Effect: policy.Read})
 }
 
 type imageRejectingModel struct{ requests []modelapi.Request }
@@ -47,7 +47,7 @@ func TestCodeCatalogRefreshesAfterImageRejection(t *testing.T) {
 		if len(request.Tools) != 1 {
 			t.Fatal("missing code tool declaration")
 		}
-		available := strings.Contains(request.Tools[0].Description, "tools.view_image(")
+		available := strings.Contains(request.Tools[0].Description, `action:"image"`)
 		if available != (i == 0) {
 			t.Fatalf("request %d retained stale image capability", i)
 		}

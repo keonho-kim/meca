@@ -5,7 +5,7 @@
 package catalog
 
 const (
-	PatchFormat               Message = "Use ordered non-overlapping @@ hunks. Prefix each line with space, - or +. Include at least one original nonempty line per hunk."
+	PatchFormat               Message = "Use ordered non-overlapping @@ hunks. Prefix each line with space, - or +. Match a nonempty original line per hunk. For additions at the end use @@ EOF followed by +lines."
 	PatchAnchor               Message = "Each hunk must match one exact original line range. Check the current file and include enough unchanged context."
 	PromptContractMismatch    Message = "The custom system prompt references a tool or action outside the current declaration. Review the active profile in ~/.meca/prompts. Your edits are preserved."
 	CommandKeepUnavailable    Message = "Only an active running command can be kept in an open session. Inspect its current status."
@@ -15,14 +15,14 @@ const (
 	InvalidWaitSelector       Message = "Select exactly one wait target with path, member or positive workRef."
 	InvalidFileOffset         Message = "Use value.nextCursor from the preceding page or start a fresh read."
 	StaleReadRevision         Message = "The file changed during or since the last operation."
-	MissingTeamWork           Message = "There is no work to release. Claim paths with tools.work({action:\"claim\", summary, paths}) before finishing."
+	MissingTeamWork           Message = "There is no work to release. Claim paths with tools.team({action:\"claim\", summary, paths}) before finishing."
 	TeamClaimHeld             Message = "Work already claimed by %s (work #%d). Return the conflict or choose independent work."
 	TeamInvalidDependency     Message = "Work %d is unknown or yours. Current peer work numbers: %s. Use only the number of the required input."
 	TeamNoDependency          Message = "Work %d is unknown or yours. No peer has active work. Inspect available files or ask the peer for a handoff instead of retrying wait."
 	TeamDependencyCycle       Message = "Waiting on work %d would create a cycle. Complete or release your own contribution first."
 	TeamDependencyPending     Message = "Work %d is %s. For failed inputs, inspect the handoff and declare fresh work without that dependency before continuing."
 	TeamWaitRunning           Message = "Settle your active commands before waiting or releasing work."
-	TeamWorkFinish            Message = "No matching active claim. Use tools.work({action:\"finish\", status}) only after acquiring work. Do not change the status of released work."
+	TeamWorkFinish            Message = "No matching active claim. Use tools.team({action:\"finish\", status}) only after acquiring work. Do not change the status of released work."
 	BranchNoTurn              Message = "no completed answer at this position in the active conversation"
 	ResourceCycle             Message = "Workspace cycle detected. The pending operation was released before execution. Settle outstanding commands first."
 	SwarmPending              Message = "Choose a pending assignment number from the board."

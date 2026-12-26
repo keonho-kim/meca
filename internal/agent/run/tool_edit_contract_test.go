@@ -34,7 +34,7 @@ func TestToolReadThenEditIsAutomatic(t *testing.T) {
 					return err
 				}
 				old := strings.SplitAfter(read.Content, "\n")[1]
-				g.replies[1] = nativeCall("edit_file", map[string]any{"path": "note.txt", "old_text": old, "new_text": "status: done"})
+				g.replies[1] = nativeCall("patch_file", map[string]any{"path": "note.txt", "diff": "@@\n-" + old + "+status: done"})
 			}
 			return nil
 		})
@@ -60,9 +60,9 @@ func TestInvalidEditReturnsPairedFeedback(t *testing.T) {
 	if err := os.WriteFile(path, []byte("status: pending\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args := map[string]any{"path": "note.txt", "old_text": "status: pending", "new_text": "status: done"}
-	invalid := codeCall(`return await tools.edit("note.txt","status: pending",JSON.parse("false"))`)
-	g := &generator{replies: []string{invalid, nativeCall("edit_file", args), "Status updated."}}
+	args := map[string]any{"path": "note.txt", "diff": "@@\n-status: pending\n+status: done"}
+	invalid := codeCall(`return await tools.io({action:"patch",path:"note.txt",diff:JSON.parse("false")})`)
+	g := &generator{replies: []string{invalid, nativeCall("patch_file", args), "Status updated."}}
 	r.Generator = g
 	result, err := r.Run(t.Context(), "Update the status.", emit)
 	if err != nil || result.Status != runrecord.Answered || len(g.requests) != 3 {
@@ -73,7 +73,7 @@ func TestInvalidEditReturnsPairedFeedback(t *testing.T) {
 	}
 	for _, message := range g.requests[1].Messages {
 		if message.Role == "tool" && message.ToolCallID == "call_1" {
-			if !strings.Contains(message.Content, "tools.edit(") || !strings.Contains(message.Content, "newText") || !strings.Contains(message.Content, "boolean") {
+			if !strings.Contains(message.Content, "tools.io(") || !strings.Contains(message.Content, "diff") || !strings.Contains(message.Content, "boolean") {
 				t.Fatalf("unexpected edit correction: %s", message.Content)
 			}
 			if got, err := os.ReadFile(path); err != nil || string(got) != "status: done\n" {

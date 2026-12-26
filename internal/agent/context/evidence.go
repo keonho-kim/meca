@@ -132,7 +132,7 @@ func archivedReceipt(body string) string {
 	}
 	if len(v.Result) == 0 && len(v.Refs) == 0 {
 		for _, o := range v.Fallback.Outputs {
-			if o.Saved == "" || o.Tool != "read" {
+			if o.Saved == "" || (o.Tool != "io.read" && o.Tool != "read") {
 				return ""
 			}
 			v.Refs = append(v.Refs, o.Saved)

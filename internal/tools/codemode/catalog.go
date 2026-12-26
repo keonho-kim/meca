@@ -23,7 +23,7 @@ const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
 const executionContract = `Write one async TypeScript body. Use declared APIs only. No imports or direct I/O.
-Destructure results as const {status, value} = await tools.history({action:"list"}). Compute locally, return only findings. Group independent calls with Promise.all.
+Call each built-in as a function with one action object. Destructure {status, value}. Return only findings. Group independent calls with Promise.all.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -50,53 +50,47 @@ Omit afterReport for independent work.
 		}
 	} else {
 		description.WriteString(`TS7 checks before execution. ES2022 with Intl and text codecs. No wrappers or type suppression.
-One path per call. Use [{value: files}, {value: file}] for list/read in Promise.all. For full scans use for await on the page. Check effects before retrying.
+Use for await on a page to scan it. Check effects before retrying.
 Discover via catalog.search(query) and catalog.describe(path). Your name is agent.name. ` + historyHelp + "\n")
 	}
-	description.WriteString(pageTypes)
-	writeDeclarations(description, tools, "")
-	description.WriteString("declare const tools: {\n")
-	description.WriteString(historyAPI)
-	description.WriteString(c.Shared.types())
-	seen := map[string]bool{}
-	for i := range tools {
-		f := primary(&tools[i])
-		if a := route(&tools[i]); a.Group != "" {
-			if !seen[a.Group] {
-				groupHelp(description, a.Group)
-				seen[a.Group] = true
-			}
-			if tools[i].Name == "delegate" {
-				description.WriteString("/** " + tools[i].Description + " */\n")
-			}
-			a.signature(description, tools[i])
-			continue
-		}
-		writeEntry(description, tools[i], f, inlineHelp(tools[i]))
-	}
-	description.WriteString("};")
+	writeSurface(description, tools, c.Shared, "")
 }
 
-func writeEntry(description catalogWriter, tool toolapi.Definition, f binding, detailed bool) {
-	if f.positional > 0 {
-		if detailed {
-			description.WriteString("/** " + resultBinding + Reference(f.name) + "(")
-			for i, param := range tool.Parameters[:min(f.positional, len(tool.Parameters))] {
-				if !param.Required {
-					break
-				}
-				if i > 0 {
-					description.WriteString(", ")
-				}
-				description.WriteString(publicKey(param.Name))
-			}
-			description.WriteString(") */\n")
+// The model and exact lookup must show the same active capabilities.
+func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, only string) {
+	out.WriteString(pageTypes)
+	writeDeclarations(out, tools, only)
+	out.WriteString("declare const tools: {\n")
+	if only == "" || only == "history" {
+		if only != "" {
+			out.WriteString("/** " + historyHelp + " */\n")
 		}
-		writeFunctionHelp(description, f)
-	} else {
-		writeToolDocumentation(description, tool, detailed)
+		out.WriteString(historyAPI)
 	}
-	writeSignature(description, tool, f)
+	if only == "" || only == "swarm" {
+		out.WriteString(shared.types())
+	}
+	var seen []string
+	for i := range tools {
+		d := &tools[i]
+		name := primary(d)
+		if only != "" && only != name {
+			continue
+		}
+		if a := route(d); a.Group != "" {
+			if !slices.Contains(seen, name) {
+				groupHelp(out, name, tools)
+				seen = append(seen, name)
+			}
+			if d.Name == "delegate" {
+				out.WriteString("/** " + d.Description + " */\n")
+			}
+		} else {
+			writeToolDocumentation(out, *d, only != "" || inlineHelp(*d))
+		}
+		writeSignature(out, *d, name)
+	}
+	out.WriteString("};")
 }
 
 func optionalFields(fields []toolapi.Parameter) bool {
@@ -108,34 +102,29 @@ func optionalFields(fields []toolapi.Parameter) bool {
 	return true
 }
 
-func writeSignature(description catalogWriter, tool toolapi.Definition, f binding) {
+func writeSignature(description catalogWriter, tool toolapi.Definition, name string) {
 	if a := route(&tool); a.Group != "" {
 		a.signature(description, tool)
 		return
 	}
-	if isIdentifier(f.name) {
-		description.WriteString(f.name)
+	if isIdentifier(name) {
+		description.WriteString(name)
 	} else {
-		writeLiteral(description, f.name)
+		writeLiteral(description, name)
 	}
 	if tool.Native && tool.Name == "mcp" {
 		description.WriteString(": <A extends " + tool.ArgumentType + ">(args:A)=>Promise<" + tool.ResultType + ">;\n")
 		return
 	}
-	description.WriteString(": (")
-	if f.positional > 0 {
-		f.writeArgs(description, tool.Parameters)
+	description.WriteString(": (args")
+	if tool.ArgumentType == "" && (len(tool.Parameters) == 0 || tool.Native && optionalFields(tool.Parameters)) {
+		description.WriteByte('?')
+	}
+	description.WriteString(": ")
+	if tool.Native && tool.ArgumentType != "" {
+		description.WriteString(tool.ArgumentType)
 	} else {
-		description.WriteString("args")
-		if tool.ArgumentType == "" && (len(tool.Parameters) == 0 || tool.Native && optionalFields(tool.Parameters)) {
-			description.WriteByte('?')
-		}
-		description.WriteString(": ")
-		if tool.Native && tool.ArgumentType != "" {
-			description.WriteString(tool.ArgumentType)
-		} else {
-			writeFields(description, tool.Parameters, tool.Native)
-		}
+		writeFields(description, tool.Parameters, tool.Native)
 	}
 	description.WriteString(")=>Promise<")
 	if tool.Native && tool.ResultType != "" {
@@ -200,8 +189,8 @@ func writeDeclarations(out catalogWriter, tools []toolapi.Definition, only strin
 	var seen []string
 	for i := range tools {
 		tool := &tools[i]
-		if only != "" && primary(tool).name != only {
-			if (only == "team" || only == "history") && tool.Name == "set_work" {
+		if only != "" && primary(tool) != only {
+			if only == "history" && tool.Name == "set_work" {
 				writeInputTypes(out, *tool)
 			}
 			continue

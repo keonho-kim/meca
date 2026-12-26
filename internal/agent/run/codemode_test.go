@@ -27,7 +27,7 @@ func codeCall(code string) string {
 }
 
 func TestCodeComposesToolsAndRetainsOriginalsOutsideModelContext(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`const r = await tools.inspect_fixture({path:"a"}); await tools.write("b",(r.value as {selected:string}).selected); return {written:"b"};`), "Done"}}
+	g := &generator{replies: []string{codeCall(`const r = await tools.inspect_fixture({path:"a"}); await tools.io({action:"write",path:"b",content:(r.value as {selected:string}).selected}); return {written:"b"};`), "Done"}}
 	e := &executor{outcomes: []toolapi.Result{{Content: json.RawMessage(`{"selected":"chosen","unneeded":"private-large-intermediate"}`)}}}
 	j := &journal{}
 	r := fixture(g, e, j)
@@ -62,7 +62,7 @@ func TestCodeComposesToolsAndRetainsOriginalsOutsideModelContext(t *testing.T) {
 func TestCodeExceptionPreservesReceiptAndDiscardsLocals(t *testing.T) {
 	g := &generator{replies: []string{
 		codeCall(`const previous = await tools.inspect_fixture({path:"a"}); throw Error("stopped");`),
-		codeCall(`await tools.write("b", String(previous));`),
+		codeCall(`await tools.io({action:"write",path:"b",content: String(previous)});`),
 		"Stopped without writing.",
 	}}
 	e := &executor{outcomes: []toolapi.Result{{Summary: "Reserved by Hana (work #7)", Content: json.RawMessage(`{"private":"raw intermediate"}`)}}}
@@ -78,7 +78,7 @@ func TestCodeExceptionPreservesReceiptAndDiscardsLocals(t *testing.T) {
 }
 
 func TestCodeStopsAfterUncertainResultCommit(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`await tools.write("a","x"); await tools.write("b","y");`)}}
+	g := &generator{replies: []string{codeCall(`await tools.io({action:"write",path:"a",content:"x"}); await tools.io({action:"write",path:"b",content:"y"});`)}}
 	e, j := &executor{}, &journal{failKind: "tool_succeeded"}
 	r := fixture(g, e, j)
 	_, err := r.Run(t.Context(), "write", emit)
@@ -106,8 +106,8 @@ func TestCodeSyntaxFailureCanBeCorrectedWithoutEffects(t *testing.T) {
 
 func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T) {
 	g := &generator{replies: []string{
-		codeCall(`await tools.write("a","one"); return await inspect_fixture({path:"a"});`),
-		codeCall(`await tools.write("a","one"); return await tools.inspect_fixture({path:"a"});`),
+		codeCall(`await tools.io({action:"write",path:"a",content:"one"}); return await inspect_fixture({path:"a"});`),
+		codeCall(`await tools.io({action:"write",path:"a",content:"one"}); return await tools.inspect_fixture({path:"a"});`),
 		"Done",
 	}}
 	e := &executor{}
@@ -128,7 +128,7 @@ func TestCodeMissingToolPrefixCanBeCorrectedWithoutRepeatingWrites(t *testing.T)
 func TestCodeCannotPersistOrExecuteSynthesizedCredential(t *testing.T) {
 	vault := &credentials.Vault{}
 	vault.Remember("provider-secret")
-	g := &generator{replies: []string{codeCall(`try { await tools.write("a",["provider","secret"].join("-")); } catch {} return true;`)}}
+	g := &generator{replies: []string{codeCall(`try { await tools.io({action:"write",path:"a",content:["provider","secret"].join("-")}); } catch {} return true;`)}}
 	e, j := &executor{}, &journal{}
 	r := fixture(g, e, j)
 	r.Redact = vault.Redact
@@ -166,7 +166,7 @@ func (e deniedCodeTools) Prepare(ctx context.Context, scope policy.Scope, call t
 }
 
 func TestCodeCannotCatchAPolicyDenialAndContinueEffects(t *testing.T) {
-	g := &generator{replies: []string{codeCall(`try { await tools.inspect_fixture({path:"blocked"}); } catch {} await tools.write("a","not allowed");`)}}
+	g := &generator{replies: []string{codeCall(`try { await tools.inspect_fixture({path:"blocked"}); } catch {} await tools.io({action:"write",path:"a",content:"not allowed"});`)}}
 	e, j := &executor{}, &journal{}
 	r := fixture(g, e, j)
 	r.Tools = deniedCodeTools{e}
@@ -199,7 +199,7 @@ func (j *canceledCodeJournal) Commit(ctx context.Context, session string, entrie
 func TestCodeCancellationBeforeStartupStillRecordsItsOutcome(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	g := &generator{replies: []string{codeCall(`await tools.write("a","must not run");`)}}
+	g := &generator{replies: []string{codeCall(`await tools.io({action:"write",path:"a",content:"must not run"});`)}}
 	e, j := &executor{}, &journal{}
 	r := fixture(g, e, j)
 	r.Journal = &canceledCodeJournal{journal: j, cancel: cancel}

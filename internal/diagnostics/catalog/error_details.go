@@ -11,7 +11,6 @@ const (
 	ContextFailureRecovery     Message = "Restore the failed context or journal access before making another decision. Inspect saved outcomes and the latest user instructions before considering any remaining work."
 	InterruptedBatchRecovery   Message = "Execution was interrupted or its budget ended. Inspect saved outcomes and any partial effects before resuming only work the user still requires."
 	EditContext                Message = "Nearby source: %q"
-	EditFailure                Message = "%s: %s"
 	CommandCaptureUnavailable  Message = "command effects may have completed but its output could not be finalized; inspect saved state and partial effects before retrying"
 	CommandCaptureFailed       Message = "command %s output could not be preserved: %s"
 	UnexpectedFailure          Message = "an unexpected internal failure interrupted work; inspect recorded effects before restarting"

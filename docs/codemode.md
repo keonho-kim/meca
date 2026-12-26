@@ -12,10 +12,10 @@ Tools run without interactive approval. The prompt asks for a Preflight Summary 
 
 ## Calling tools
 
-Use `tools` for workspace operations and `catalog` to discover available signatures. Omit imports, wrappers, Markdown fences and suppression directives. Use erasable TypeScript and return the information needed for the next decision.
+Call a built-in with one object. Its `action` selects the operation and determines the remaining fields and result type. Use `catalog` to discover the active signatures. External app functions keep their own schemas. Omit imports, wrappers, Markdown fences and suppression directives. Use erasable TypeScript and return the information needed for the next decision.
 
 ```typescript
-const { status, value } = await tools.list();
+const { status, value } = await tools.io({action:"list"});
 if (status !== "ok") return status;
 return value.entries.map(entry => entry.name);
 ```
@@ -35,7 +35,7 @@ Alias bindings to keep different results distinct. Destructure mixed tuples in i
 
 ```typescript
 const [{ status: readStatus, value: file }, { status: listStatus, value: files }] =
-  await Promise.all([tools.read("README.md"), tools.list("src")]);
+  await Promise.all([tools.io({action:"read", path:"README.md"}), tools.io({action:"list", path:"src"})]);
 return {
   heading: readStatus === "ok" ? file.text.split("\n")[0] : readStatus,
   files: listStatus === "ok" ? files.entries : listStatus
@@ -46,7 +46,7 @@ return {
 
 - `const { value: matches } = await catalog.search("keywords")` returns tool paths in `matches.entries`.
 - `const { value: help } = await catalog.describe(path)` returns signatures and input rules in `help.text`. Use `"runtime"` for script APIs.
-- `const { value: roots } = await catalog.browse()` lists roots. Browse `"tools"` or a particular path such as `"tools/skill"`. Select one `action` per resource call.
+- `const { value } = await catalog.search()` lists each available function once. Choose an action from its declaration.
 - [Skill search, activation and reference reads](skills.md#using-a-skill) use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
 
 ## Script environment
@@ -73,27 +73,25 @@ On a successful write MECA records the changed paths. When an earlier read of th
 
 | Task | Functions under `tools` |
 | --- | --- |
-| Run and monitor commands | `shell`, `command` (list, status, wait, stop, keep) |
-| Inspect files and directories | `read`, `list` |
-| Edit project files | `mkdir`, `write`, `append`, `edit`, `patch` |
-| Inspect images | `view_image` with a compatible model |
+| Run and monitor commands | `command` (run, list, status, wait, stop, keep) |
+| Inspect and change files | `io` (list, read, image with a vision model, mkdir, write, patch) |
 | Read instructions | `skill` (search, load, read) |
-| Use enabled servers | `mcp` |
-| Read and interact with pages | `web_fetch`, `browser` |
-| [Coordinate a team](#team-coordination) | `team` (discuss, members, invite), `work` (claim, wait, finish) |
+| Use enabled servers | `mcp` (list and supported protocol actions) |
+| Read and interact with pages | `web` (fetch, open, snapshot, click and other browser actions when available) |
+| [Coordinate a team](#team-coordination) | `team` (discuss, members, invite, claim, wait, finish) |
 | [Recover evidence](#reusing-tool-results) | `history` (list, read) |
-| [Coordinate agents](#sharing-a-result) | `swarm` (delegate, instruct, report, status, wait, stop according to role) |
+| [Coordinate agents](#sharing-a-result) | `swarm` (delegate, resume, instruct, report, status, wait, stop according to role) |
 
-For project text and file names, use `tools.shell("rg -n -i 'session' src")` or `tools.shell("rg --files src")`. For syntax, use `tools.shell("ast-grep run -l typescript -p 'fetch($$$ARGS)' src")`. Quote patterns to keep the shell from expanding dollar signs. A ripgrep exit code of 1 means no matches.
+For project text and file names, use `tools.command({action:"run", command:"rg -n -i 'session' src"})` or `tools.command({action:"run", command:"rg --files src"})`. For syntax, use `tools.command({action:"run", command:"ast-grep run -l typescript -p 'fetch($$$ARGS)' src"})`. Quote patterns to keep the shell from expanding dollar signs. A ripgrep exit code of 1 means no matches.
 
 MECA detects literal `rg` and `ast-grep` names in the submitted command or stdin and adds the corresponding private directories to that shell's PATH. Scripts that construct a name dynamically or invoke it only in another file should not assume a bundled executable is on PATH. Shell commands run with the user's permissions.
 
 ### Running commands
 
-Use `tools.shell(command)` for a POSIX shell. To pass text without shell quoting or an extra newline, supply `stdin`.
+Use `tools.command({action:"run", command})` for a POSIX shell. To pass text without shell quoting or an extra newline, supply `stdin`.
 
 ```typescript
-const { status, value } = await tools.shell("python3 -", {stdin: 'print("hello")\n'});
+const { status, value } = await tools.command({action:"run", command:"python3 -", stdin: 'print("hello")\n'});
 return { status, state: value.state, exit: value.exitCode, output: value.stdout, error: value.stderr };
 ```
 
@@ -103,7 +101,7 @@ Use `"$MECA_SCRATCH"` for temporary shell files. MECA creates a private director
 
 ### Command lifetime
 
-For a finite build use `tools.shell(command, {background:true})` to receive an ID while retaining its workspace reservation. For a **temporary service that does not write project files**, use `const {status, value} = await tools.shell("python3 server.py", {service:true})`. The service releases the workspace after launch. This declaration is not a sandbox. Check readiness before use and stop the service by ID when finished. Unkept services stop at the end of the request. A daemon outside the process group, including a detached container, requires its own cleanup.
+For a finite build use `tools.command({action:"run", command, mode:"background"})` to receive an ID while retaining its workspace reservation. For a **temporary service that does not write project files**, use `const {status, value} = await tools.command({action:"run", command:"python3 server.py", mode:"service"})`. The service releases the workspace after launch. This declaration is not a sandbox. Check readiness before use and stop the service by ID when finished. Unkept services stop at the end of the request. A daemon outside the process group, including a detached container, requires its own cleanup.
 
 - Stop temporary work with `tools.command({action:"stop", id})`.
 - Inspect a command immediately with `tools.command({action:"status", id})`.
@@ -129,7 +127,7 @@ An RTK preview marked `truncated` can omit details. The script receives the norm
 Use `value.text` or `value.entries` and check `value.truncated` for another page. For a full scan, keep the original page and destructure its fields separately. The page owns the async iterator. Iteration starts with the first line or item, including the preview. Stop as soon as you have the answer.
 
 ```typescript
-const page = await tools.read("build.log");
+const page = await tools.io({action:"read", path:"build.log"});
 const { status } = page;
 if (status !== "ok") return status;
 for await (const line of page) {
@@ -141,7 +139,7 @@ return null;
 Text yields strings without LF or CRLF endings. Lines can cross internal read boundaries. Use the original `value.text` for exact formatting or edits. Lists yield individual entries.
 
 ```typescript
-const page = await tools.list("src");
+const page = await tools.io({action:"list", path:"src"});
 const { status } = page;
 if (status !== "ok") return status;
 for await (const entry of page) {
@@ -160,7 +158,7 @@ Use current context first. Use only references supplied by MECA or listed in `va
 
 ```typescript
 const { value: history } = await tools.history({action:"list", query:"go test"});
-const check = history.entries.find(item => item.tool === "shell");
+const check = history.entries.find(item => item.tool === "command.run");
 if (!check) return "No match on this page";
 const { status, value } = await tools.history({action:"read", ref:check.ref});
 return { status, output: value.stdout, error: value.stderr, diagnostic: value.text };
@@ -196,9 +194,9 @@ A child sends a requested milestone with `report`. Use `decision: true` when pro
 
 ## Reading files
 
-Use `tools.read(path)` for a page of UTF-8 text or `tools.read(path, {startLine: 5, endLine: 20})` for an inclusive range. Line numbers start at one. Check `status` before using `value.text`. An absent file returns `status: "missing"` without throwing. A file can be `ok`, `missing`, `binary`, `not_file` or `changed`. Only Team can return `pending`. In that case, `value.owner` and `value.workRef` identify the peer and the pending work.
+Use `tools.io({action:"read", path})` for a page of UTF-8 text or `tools.io({action:"read", path, startLine: 5, endLine: 20})` for an inclusive range. Line numbers start at one. Check `status` before using `value.text`. An absent file returns `status: "missing"` without throwing. A file can be `ok`, `missing`, `binary`, `not_file` or `changed`. Only Team can return `pending`. In that case, `value.owner` and `value.workRef` identify the peer and the pending work.
 
-Use `tools.list()` for the root or `tools.list(path, {limit: 50})` for a directory. The result includes the requested `value.path` and defaults to 100 entries per batch. For a continuation in a new script, pass `{cursor: value.nextCursor}` to the same tool with the same path. A file cursor keeps the selected line range. If the status is `changed`, restart without a cursor.
+Use `tools.io({action:"list"})` for the root or `tools.io({action:"list", path, limit: 50})` for a directory. The result includes the requested `value.path` and defaults to 100 entries per batch. For a continuation in a new script, pass `{cursor: value.nextCursor}` to the same tool with the same path. A file cursor keeps the selected line range. If the status is `changed`, restart without a cursor.
 
 ### Changing files
 
@@ -206,42 +204,40 @@ Each operation accepts one path. Use independent calls for unrelated files.
 
 | Operation | Effect |
 | --- | --- |
-| `tools.write(path, content)` | Write a complete UTF-8 file with the supplied line endings, creating missing parents. |
-| `tools.edit(path, oldText, newText)` | Replace one unique nonempty literal match. An empty replacement deletes it. Missing or ambiguous matches leave the file intact. |
-| `tools.append(path, content)` | Add exactly the supplied text to an existing UTF-8 file. Supply the line endings. |
-| `tools.patch(path, diff)` | Apply one or more ordered full-line replacements in one file. All hunks must match before publication. |
-| `tools.mkdir(path)` | Create a directory and any missing parents. |
+| `tools.io({action:"write", path, content})` | Write a complete UTF-8 file with the supplied line endings, creating missing parents. |
+| `tools.io({action:"patch", path, diff})` | Apply one or more ordered full-line replacements in one file. All hunks must match before publication. |
+| `tools.io({action:"mkdir", path})` | Create a directory and any missing parents. |
 
 Read an existing file before replacing it. MECA tracks the last file read or written at each path by this executor. All file changes check for changes during preparation and again before publication. On `file_changed`, read the current file and reconcile changes before retrying. Shell commands do not establish a file version.
 
-For a literal inside a line, use `edit`. For multiple line changes, start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint and in file order. Omit filenames and line numbers.
+To change part of a line, replace the whole line. Start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint and in file order. Omit filenames and line numbers.
 
 ```ts
-const { status, value } = await tools.patch("settings.ts", [
+const { status, value } = await tools.io({action:"patch", path:"settings.ts", diff:[
   "@@",
   "-const retries = 2",
   "+const retries = 3",
   "@@",
   "-const logging = false",
   "+const logging = true",
-].join("\n"))
+].join("\n")})
 return { status, value }
 ```
 
-Write complete sections in order when extending a document. Append publishes a verified replacement atomically. Each successful section is visible independently. Inspect the current tail after interruption. A new append containing the same text intentionally repeats it. Generate repeated structures locally and use `Promise.all` only for independent paths.
+To append complete lines, use one `@@ EOF` header followed by `+` lines. MECA inserts a separator if the file lacks a final newline and terminates each added line using the file’s newline convention. For example, `await tools.io({action:"patch", path:"notes.md", diff:"@@ EOF\n+Next steps\n+Review the build."})` adds two lines atomically. Each successful section is visible independently. Inspect the current tail after interruption. A new append containing the same text intentionally repeats it. Generate repeated structures locally and use `Promise.all` only for independent paths.
 
 ## Team coordination
 
 Peers share work numbers for the current request, including within a Swarm Team child. Use the file operations directly for individual changes. MECA holds a short file reservation through the committed outcome. It respects existing claims without changing your work number. An identical replacement returns `value.changed === false` after rechecking the file.
 
-Use `tools.work({action:"claim", summary, paths})` to reserve planned work, declare shell outputs or arrange a handoff. Supply the complete intended scope. A successful change replaces your previous declaration and can fail outstanding dependencies on it. Check the returned `status`.
+Use `tools.team({action:"claim", summary, paths})` to reserve planned work, declare shell outputs or arrange a handoff. Supply the complete intended scope. A successful change replaces your previous declaration and can fail outstanding dependencies on it. Check the returned `status`.
 
 Submit independent operations together. Team updates publish in order. A message that depends on the claim outcome must wait for that result.
 
 ```typescript
 const [{ status, value }, { status: readStatus }] = await Promise.all([
-  tools.work({action:"claim", summary: "Implement the cache", paths: ["cache.go"]}),
-  tools.read("cache.go")
+  tools.team({action:"claim", summary: "Implement the cache", paths: ["cache.go"]}),
+  tools.io({action:"read", path:"cache.go"})
 ]);
 if (status !== "acquired") return { status, value };
 return { work: value.sequence, readStatus };
@@ -249,12 +245,12 @@ return { work: value.sequence, readStatus };
 
 - `acquired` gives the work number in `value.sequence`. Return a `conflict` as a normal result. It identifies the owner and lists the caller’s retained paths in `value.owned`. Choose independent work or arrange a handoff. Conflicting edits remain blocked.
 - Set `dependsOn` to up to 16 peer work numbers for a dependent claim. Omit it for independent work. For a domain or invitation, omit `workRef` unless you have the sequence returned by `tools.team({action:"discuss", message})` for that proposal.
-- Call `tools.work({action:"wait", path})` alone with exactly one of `path`, `member` or `workRef`. Here `workRef` is a work number. A parent instruction can resume a suspended wait with `notified`. Check the prerequisite again when needed. An immediate result may be `ready`, `failed`, `blocked`, `unassigned` or `ambiguous`. A path without an active owner is unassigned even when the file exists. Inspect candidates or resolve a cycle before trying again.
+- Call `tools.team({action:"wait", path})` alone with exactly one of `path`, `member` or `workRef`. Here `workRef` is a work number. A parent instruction can resume a suspended wait with `notified`. Check the prerequisite again when needed. An immediate result may be `ready`, `failed`, `blocked`, `unassigned` or `ambiguous`. A path without an active owner is unassigned even when the file exists. Inspect candidates or resolve a cycle before trying again.
 - Waiting on an unfinished prerequisite ends the script and releases the VM. The next decision receives `ready`, `failed` or `superseded` after user steering.
-- A plain answer releases the current claim and hands off the result. Use `tools.work({action:"finish", status: "ready"})` only to release early while continuing other work. It wakes dependents without forcing every peer to generate a new answer. Signal a blocked handoff with `status: "failed"`. An identical, reviewed handoff does not need a second review.
+- A plain answer releases the current claim and hands off the result. Use `tools.team({action:"finish", status: "ready"})` only to release early while continuing other work. It wakes dependents without forcing every peer to generate a new answer. Signal a blocked handoff with `status: "failed"`. An identical, reviewed handoff does not need a second review.
 - Use `tools.team({action:"members"})` and `tools.history({action:"list",source:"messages"})` for details omitted from the overview. Iterate the returned list for additional entries. Use `catalog.describe("team")` or `catalog.describe("history")` for signatures. Invite one available peer with `action:"invite"` only when work is uncovered.
 
-Run builds and tests with `tools.shell("go test ./api")`. Agree on one owner for a shared check after handoff. On failure, share the failing input and expected and actual results with the file owner. Repeat a check after a relevant change or when the outcome is unclear. Each call starts a new command.
+Run builds and tests with `tools.command({action:"run", command:"go test ./api"})`. Agree on one owner for a shared check after handoff. On failure, share the failing input and expected and actual results with the file owner. Repeat a check after a relevant change or when the outcome is unclear. Each call starts a new command.
 
 The overview shows active commands and recent passive results. Failures reach teammates through the shared conversation. Check that the result still applies before relying on it.
 
@@ -354,9 +350,9 @@ return { status, error: value.isError, content: value.content };
 
 Stop running MECA processes and run `meca install --ext browser` as the execution account. The installer checks Chrome or Chromium and can provision a managed browser. Set `MECA_BROWSER_EXECUTABLE` to an absolute path to select an installed executable.
 
-- Use `tools.web_fetch(url)` for text, Markdown and JavaScript-rendered HTML. Iterate the text or resume with `tools.web_fetch({cursor: value.nextCursor})` without the URL. Extraction runs locally. Private or local addresses must match the URL supplied by the user. HTML rendering restricts resource requests to validated same-origin reads.
-- Use `tools.browser({action:"snapshot"})` to inspect controls. The same interface accepts navigation, input, text, errors, screenshot and close actions. Screenshots require image support. Iterate the text or resume with `tools.browser({action:"more", cursor: value.nextCursor})`.
-- Open a static page with `tools.browser({action: "open", path: "site/index.html"})`. Supply either a project-relative HTML path or an HTTP(S) URL. The file path may be relative or absolute within the project. Local previews use a session-owned loopback server restricted to the page directory and static resources. Hidden entries and symbolic links are excluded. Use the application’s own server for API calls and root-relative routes.
+- Use `tools.web({action:"fetch", url})` for text, Markdown and JavaScript-rendered HTML. Iterate the text or resume with `tools.web({action:"fetch", cursor: value.nextCursor})` without the URL. Extraction runs locally. Private or local addresses must match the URL supplied by the user. HTML rendering restricts resource requests to validated same-origin reads.
+- Use `tools.web({action:"snapshot"})` to inspect controls. The same interface accepts navigation, input, text, errors, screenshot and close actions. Screenshots require image support. Iterate the text or resume with `tools.web({action:"more", cursor: value.nextCursor})`.
+- Open a static page with `tools.web({action: "open", path: "site/index.html"})`. Supply either a project-relative HTML path or an HTTP(S) URL. The file path may be relative or absolute within the project. Local previews use a session-owned loopback server restricted to the page directory and static resources. Hidden entries and symbolic links are excluded. Use the application’s own server for API calls and root-relative routes.
 - Read `value.text` for text. If the managed browser is unavailable, reuse existing project checks or inspect the files and report which interactions remain unverified.
 - Swarm parents can use the installed interactive browser for integration checks after all child assignments have settled. Opening the current page preserves its state. A recent document can return `reused: true` for read-only inspection. Request a snapshot or reload before interacting.
 - Interactive sessions use private profiles. Close the session when finished. `MECA_BROWSER_MAX_SESSIONS` sets the combined browser slot limit, which defaults to three.

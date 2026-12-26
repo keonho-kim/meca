@@ -14,7 +14,7 @@ func (op *fileOperation) prepareChange() error {
 	var err error
 	var before []byte
 	extra := 0
-	if op.spec.Name == "append_file" {
+	if op.spec.Name == "patch_file" && textedit.IsTail(op.input.Content) {
 		extra = len(op.input.Content)
 	}
 	op.original, before, err = captureWithSpace(op.source, true, extra)
@@ -31,16 +31,9 @@ func (op *fileOperation) prepareChange() error {
 	if op.original.exists && op.original.info.IsDir() {
 		return faults.Errorf(diagcatalog.LocalTargetIsADirectory)
 	}
-	switch op.spec.Name {
-	case "edit_file":
-		op.replacement, op.editSpans, err = textedit.Replace(op.source.absolute, before, op.input.OldText, op.input.NewText, op.executor.redactRange)
-	case "patch_file":
+	if op.spec.Name == "patch_file" {
 		op.replacement, op.editSpans, err = textedit.Patch(before, op.input.Content)
-	case "append_file":
-		// captureWithSpace owns this backing array. Extending it preserves the
-		// before slice for previews and avoids a second full-sized buffer.
-		op.replacement = append(before, op.input.Content...)
-	default:
+	} else {
 		op.replacement = []byte(op.input.Content)
 	}
 	if err != nil {
@@ -50,6 +43,6 @@ func (op *fileOperation) prepareChange() error {
 		return err
 	}
 	// Execution owns the frozen bytes; decoded arguments are no longer needed.
-	op.input.Content, op.input.OldText, op.input.NewText = "", "", ""
+	op.input.Content = ""
 	return nil
 }

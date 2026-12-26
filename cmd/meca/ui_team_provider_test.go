@@ -61,7 +61,7 @@ func uiTeamPresentationReply(w http.ResponseWriter, messages []uiFixtureMessage)
 	}
 	delta := map[string]any{}
 	reason := "tool_calls"
-	name, arguments := "work", `{"action":"claim","summary":"TEAM_WORK_PROSE_CANARY: I own API verification.","paths":[],"contract":"TEAM_CONTRACT_CANARY: Preserve typed completion statistics."}`
+	name, arguments := "team", `{"action":"claim","summary":"TEAM_WORK_PROSE_CANARY: I own API verification.","paths":[],"contract":"TEAM_CONTRACT_CANARY: Preserve typed completion statistics."}`
 	if work {
 		delta["content"] = "TEAM_FINAL_RESPONSE_CANARY: All checks finished."
 		reason = "stop"

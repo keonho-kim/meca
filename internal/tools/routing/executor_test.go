@@ -78,7 +78,7 @@ func TestRoutingCatalogAndSchemaOwnership(t *testing.T) {
 }
 
 func TestRoutingRejectsReservedAndCollidingNames(t *testing.T) {
-	for _, name := range []string{"write_file", "read", "list", "edit", "write", "shell", "set_work"} {
+	for _, name := range []string{"write_file", "io", "skill", "command", "set_work", "team", "swarm", "history"} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := routingFixture(t, name, false); err == nil {
 				t.Fatal("ambiguous tool ownership was accepted")

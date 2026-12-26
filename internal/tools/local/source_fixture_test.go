@@ -1,7 +1,7 @@
 // Purpose: Obtain exact fixture source for file-tool tests.
 // Pattern: Test fixture.
 // Usage: File mutation tests call observedEdit with inclusive line numbers.
-// Related: internal/tools/local/files_test.go, internal/tools/local/version.go, internal/tools/local/textedit/edit.go.
+// Related: internal/tools/local/files_test.go, internal/tools/local/version.go, internal/tools/local/textedit/patch.go.
 package local
 
 import (
@@ -28,9 +28,9 @@ func observedEdit(t *testing.T, e *Executor, path string, first, last int, repla
 		t.Fatal("missing source range")
 	}
 	old := strings.Join(lines[first-1:last], "")
-	args, err := json.Marshal(map[string]any{"path": path, "old_text": old, "new_text": replacement})
+	args, err := json.Marshal(map[string]any{"path": path, "diff": "@@\n-" + strings.ReplaceAll(strings.TrimSuffix(old, "\n"), "\n", "\n-") + "\n+" + strings.ReplaceAll(strings.TrimSuffix(replacement, "\n"), "\n", "\n+")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return call("edit_file", string(args))
+	return call("patch_file", string(args))
 }

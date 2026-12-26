@@ -33,7 +33,7 @@ func TestCatalogDefinitionsDoNotExposePrivateSchema(t *testing.T) {
 	if err != nil || string(before) != string(after) {
 		t.Fatal("returned definitions exposed shared mutable schemas")
 	}
-	if _, _, err := Parse(toolapi.Call{ID: "call_catalog", Name: "edit_file", Arguments: json.RawMessage(`{"path":"a","old_text":"old","new_text":"new"}`)}); err != nil {
+	if _, _, err := Parse(toolapi.Call{ID: "call_catalog", Name: "patch_file", Arguments: json.RawMessage(`{"path":"a","diff":"@@\n-old\n+new"}`)}); err != nil {
 		t.Fatal("a caller changed private argument validation:", err)
 	}
 }

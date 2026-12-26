@@ -19,4 +19,4 @@ Keep one observable check per risk. Use a unit test for isolated logic, an integ
 
 ## File changes
 
-Group code by responsibility. Keep a single file when the task requires it. Generate repeated sections from local data. Use a focused read, then one exact edit or several ordered line hunks in one patch. For a long document, append complete sections at natural boundaries. Check the actual tail on resumption, including whitespace. Never repeat a committed section just because its acknowledgement was interrupted.
+Group code by responsibility. Keep a single file when the task requires it. Generate repeated sections from local data. Read the relevant lines and patch related changes together. Extend a long document one complete section at a time with an EOF patch. Check the actual tail on resumption, including whitespace. Never repeat a committed section just because its acknowledgement was interrupted.

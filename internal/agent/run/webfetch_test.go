@@ -108,7 +108,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{modeltest.Observe(toolapi.Call{Name: toolapi.WebFetch, ID: fmt.Sprintf("call_page_%d", step), Arguments: body})}})
 		}
 		next := func() error {
-			if len(live) != 1 || live[0].Tool != toolapi.WebFetch || live[0].Cursor == "" {
+			if len(live) != 1 || live[0].Tool != "web.fetch" || live[0].Cursor == "" {
 				t.Fatalf("step %d, unexpected continuation: %+v", step, live)
 			}
 			return call(map[string]any{"cursor": live[0].Cursor})
@@ -119,7 +119,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 		switch step {
 		case 1:
 			if !slices.ContainsFunc(request.Tools, func(d toolapi.Definition) bool {
-				return d.Name == "codemode" && strings.Contains(d.Description, "tools."+toolapi.WebFetch+"(")
+				return d.Name == "codemode" && strings.Contains(d.Description, `action:"fetch"`)
 			}) {
 				t.Fatal("configured code function is missing")
 			}

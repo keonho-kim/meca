@@ -64,8 +64,8 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 		var code string
 		switch step {
 		case 1:
-			code = `await tools.write("prelude.txt","done");
-				await tools.shell("printf 'once\\n' >> counter.txt; cat source.txt");`
+			code = `await tools.io({action:"write",path:"prelude.txt",content:"done"});
+				await tools.command({action:"run",command:"printf 'once\\n' >> counter.txt; cat source.txt"});`
 		case 2:
 			body := latestCodeOutput(request)
 			var response struct {
@@ -80,7 +80,7 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 			if len(response.Fallback.Outputs) != 2 || response.Fallback.Truncated {
 				return fmt.Errorf("missing completed outputs: %s", body)
 			}
-			if response.Fallback.Outputs[0].Tool != "write" || response.Fallback.Outputs[1].Tool != "shell" {
+			if response.Fallback.Outputs[0].Tool != "io.write" || response.Fallback.Outputs[1].Tool != "command.run" {
 				return fmt.Errorf("wrong completed operations: %+v", response.Fallback.Outputs)
 			}
 			var output struct{ Value struct{ Stdout string } }
@@ -158,7 +158,7 @@ func TestCodeUncertainCommitStopsBeforeFallbackDelivery(t *testing.T) {
 	r, project := recoveryRunner(t)
 	db := r.Journal.(*sqlite.Store)
 	r.Journal = uncertainResultCommit{db}
-	g := &generator{replies: []string{codeCall(`await tools.shell("printf 'once\\n' >> counter.txt");`)}}
+	g := &generator{replies: []string{codeCall(`await tools.command({action:"run",command:"printf 'once\\n' >> counter.txt"});`)}}
 	r.Generator = g
 	_, err := r.Run(t.Context(), "Run the effect once.", emit)
 	if !errors.Is(err, errRuntimeRecord) || len(g.requests) != 1 {
@@ -279,7 +279,7 @@ func TestReadReplacedByCommittedWrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "a.txt"), []byte("ORIGINAL SNAPSHOT"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`await tools.read("a.txt"); await tools.edit("a.txt","ORIGINAL SNAPSHOT","updated");`), "done"}}
+	g := &generator{replies: []string{codeCall(`await tools.io({action:"read",path:"a.txt"}); await tools.io({action:"patch",path:"a.txt",diff:"@@\n-ORIGINAL SNAPSHOT\n+updated"});`), "done"}}
 	r.Generator = g
 	if _, err := r.Run(t.Context(), "Update the file", emit); err != nil {
 		t.Fatal(err)

@@ -70,7 +70,7 @@ const (
 	LocalCapturedLogChangedWhileReading                    Message = "captured log changed while reading"
 	LocalCapturedOutputDirectoryMustBePrivateAnd           Message = "captured-output directory must be private and owned by the current user"
 	LocalCapturedOutputLeasesRequireAUnixPlatform          Message = "captured-output leases require a Unix platform"
-	LocalCommandAdmissionRequiresAnExecuteCommandCandidate Message = "command admission requires a tools.shell candidate"
+	LocalCommandAdmissionRequiresAnExecuteCommandCandidate Message = "command admission requires a command run candidate"
 	LocalCommandIsStillRunningWaitForCompletion            Message = "command is still running; wait for completion before acknowledgement"
 	LocalCommandOutputIsAlreadyBorrowedForCommit           Message = "command output is already borrowed for commit; acknowledge this command before collecting it again"
 	LocalCommandResultArchiveFailed                        Message = "command result archive failed: %s"

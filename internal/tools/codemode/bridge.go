@@ -13,7 +13,7 @@ var workerModule = bridgeSource + bootstrap
 
 const bridgeSource = `
 function install(o, invoke, write) {
-	const {Bindings: bindings, Skills: skills, MCP: mcp, Limit: limit, Pending: pendingLimit,
+	const {Bindings: bindings, Limit: limit, Pending: pendingLimit,
 		Console: consoleLimit, Platform: platform, Arch: arch, Directory: cwd, Agent: agentName} = o;
 	const lookup = (...args) => invoke("catalog", args);
 	const past = (continuation, ...args) => invoke("history", args, undefined, undefined, continuation);
@@ -28,7 +28,7 @@ function install(o, invoke, write) {
 	for (let i = 0; i < bindings.length; i++) {
 		// Each callable must keep its own native index, including grouped overloads.
 		const index = i;
-		const {Name: name, Path: path, Native: native, Keys: keys, Options: optionsAllowed, Actions: actions, IDField: field, Operation: op, Continue: carry, Fields: fields} = bindings[i];
+		const {Name: name, Path: path, Actions: actions, IDField: field, Operation: op, Continue: carry, Fields: fields} = bindings[i];
 		const send = (args = {}, continuation = false) => {
 			if (fields) {
 				args = {...args};
@@ -65,6 +65,14 @@ function install(o, invoke, write) {
 					delete args.to;
 					delete args.replyTo;
 				}
+				if (op === "execute_command") {
+					const {mode} = args;
+					if ("wait_seconds" in args || "service" in args || (mode !== undefined && mode !== "service" && mode !== "background"))
+						throw new ToolError("Use mode background or service for asynchronous commands.");
+					delete args.mode;
+					if (mode !== undefined) args.wait_seconds = 0;
+					if (mode === "service") args.service = true;
+				}
 				if (op === "wait_command") {
 					if (Object.hasOwn(args, "wait_seconds")) throw new ToolError("Use action status to inspect or wait for completion.");
 					if (action === "status") args.wait_seconds = 0;
@@ -75,7 +83,7 @@ function install(o, invoke, write) {
 					delete args.id;
 				}
 				if (op === "browser_inspect") {
-					if (Object.hasOwn(args, "view")) throw new ToolError("Use action for tools.browser");
+					if (Object.hasOwn(args, "view")) throw new ToolError("Use action for tools.web");
 					if (action !== "more") args.view = action;
 				}
 				return send(args);
@@ -86,36 +94,6 @@ function install(o, invoke, write) {
 				if (!input || typeof input.action !== "string" || !Object.hasOwn(routes, input.action))
 					throw new ToolError("Invalid action for tools."+name+". Use const {status, value} = await catalog.describe('tools."+name+"').");
 				return routes[input.action](input);
-			};
-		} else if (native && name === "web_fetch") {
-			tools[name] = (...values) => {
-				const [input] = values;
-				if (values.length !== 1 || (typeof input !== "string" &&
-					(!input || typeof input.cursor !== "string" || Object.keys(input).length !== 1)))
-					throw new ToolError("Use tools.web_fetch(url) or tools.web_fetch({cursor}).");
-				return send(typeof input === "string" ? {url:input} : input);
-			};
-		} else if (keys) {
-			const limit = keys.length + (optionsAllowed ? 1 : 0);
-			tools[name] = (...values) => {
-				const options = values[keys.length];
-				if (values.length > limit || (options !== undefined &&
-					(options === null || typeof options !== "object" || Array.isArray(options)))) {
-					throw new ToolError("Invalid arguments for tools." + name);
-				}
-				const args = {...options};
-				if (native && name === "shell") {
-					const {background} = args;
-					if (Object.hasOwn(args, "wait_seconds") || (background !== undefined && typeof background !== "boolean"))
-						throw new ToolError("Use tools.shell(command, {stdin?, background?, service?}).");
-					delete args.background;
-					if (background || args.service) args.wait_seconds = 0;
-				}
-				for (let i = 0; i < keys.length; i++) {
-					if (Object.hasOwn(args, keys[i])) throw new ToolError("Duplicate " + keys[i]);
-					args[keys[i]] = values[i];
-				}
-				return send(args);
 			};
 		} else tools[name] = send;
 		if (name !== "history" && name !== "swarm") Object.defineProperty(tools, path, {value: tools[name]});

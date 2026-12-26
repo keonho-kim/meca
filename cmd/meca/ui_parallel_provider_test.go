@@ -19,9 +19,9 @@ func uiParallelReply(w http.ResponseWriter, completed, skip bool) {
 		delta["content"] = "Parallel fixtures inspected."
 	} else {
 		finish = "tool_calls"
-		calls := []string{`tools.shell("printf parallel-first; exit 7")`, `tools.shell("printf parallel-second")`}
+		calls := []string{`tools.command({action:"run",command:"printf parallel-first; exit 7"})`, `tools.command({action:"run",command:"printf parallel-second"})`}
 		if skip {
-			calls = []string{`tools.edit("missing","a","b")`, `tools.write("other","blocked")`}
+			calls = []string{`tools.io({action:"patch",path:"missing",diff:"@@\n-a\n+b"})`, `tools.io({action:"write",path:"other",content:"blocked"})`}
 		}
 		code, _ := json.Marshal(map[string]string{"code": "return await Promise.all([" + strings.Join(calls, ",") + "]);"})
 		delta["tool_calls"] = []any{map[string]any{"index": 0, "id": "parallel-code", "type": "function", "function": map[string]string{"name": "codemode", "arguments": string(code)}}}
