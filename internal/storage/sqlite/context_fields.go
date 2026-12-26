@@ -1,6 +1,6 @@
 // Purpose: Hydrate text and call arguments directly into a selected model message.
 // Pattern: Typed projection with an unchanged general decoder for unfamiliar paths.
-// Usage: contextRecord handles image filtering and shared team provenance first.
+// Usage: Context and compaction share placeholder checks and page-local content.
 // Related: internal/storage/sqlite/message_fields.go, internal/storage/sqlite/block_stream.go.
 package sqlite
 
@@ -18,7 +18,7 @@ import (
 )
 
 // Caller already reserved the page including its original text sizes.
-func (s *Store) contextFields(ctx context.Context, r storedRecord, refs map[string]string, shared map[string]string) (model.Message, bool, error) {
+func (s *Store) contextFields(ctx context.Context, body []byte, refs map[string]string, shared map[string]string) (model.Message, bool, error) {
 	var m model.Message
 	for key := range refs {
 		if key != `["content"]` && key != `["reasoning"]` && !strings.HasPrefix(key, `["calls","`) {
@@ -31,41 +31,18 @@ func (s *Store) contextFields(ctx context.Context, r storedRecord, refs map[stri
 		Content   json.RawMessage `json:"content"`
 		Reasoning json.RawMessage `json:"reasoning"`
 	}
-	if err := json.Unmarshal(r.body, &view); err != nil {
+	if err := json.Unmarshal(body, &view); err != nil {
 		return m, true, err
 	}
 	m = model.Message(view.metadata)
-	for _, f := range []struct {
-		path   string
-		raw    json.RawMessage
-		target *string
-	}{
-		{`["content"]`, view.Content, &m.Content}, {`["reasoning"]`, view.Reasoning, &m.Reasoning},
-	} {
-		ref, found := refs[f.path]
-		if !found {
-			if f.raw != nil {
-				if err := json.Unmarshal(f.raw, f.target); err != nil {
-					return m, true, err
-				}
-			}
-			continue
-		}
-		if string(f.raw) != "null" {
-			return m, true, fault.Errorf(diag.ContentInvalidStoredPayloadPlaceholder)
-		}
-		if text, ok := shared[ref]; ok && f.target == &m.Content {
-			*f.target = text
-			continue
-		}
-		text, err := s.loadContextText(ctx, ref)
-		if err != nil {
-			return m, true, err
-		}
-		if shared != nil && f.target == &m.Content {
-			shared[ref] = text
-		}
-		*f.target = text
+	var err error
+	m.Content, err = s.contextText(ctx, refs, `["content"]`, view.Content, shared)
+	if err != nil {
+		return m, true, err
+	}
+	m.Reasoning, err = s.contextText(ctx, refs, `["reasoning"]`, view.Reasoning, nil)
+	if err != nil {
+		return m, true, err
 	}
 	for key, ref := range refs {
 		if !strings.HasPrefix(key, `["calls","`) {
@@ -88,6 +65,29 @@ func (s *Store) contextFields(ctx context.Context, r storedRecord, refs map[stri
 		}
 	}
 	return m, true, nil
+}
+
+func (s *Store) contextText(ctx context.Context, refs map[string]string, key string, raw json.RawMessage, shared map[string]string) (string, error) {
+	ref, found := refs[key]
+	if !found {
+		if raw == nil {
+			return "", nil
+		}
+		var text string
+		err := json.Unmarshal(raw, &text)
+		return text, err
+	}
+	if string(raw) != "null" {
+		return "", fault.Errorf(diag.ContentInvalidStoredPayloadPlaceholder)
+	}
+	if text, ok := shared[ref]; ok {
+		return text, nil
+	}
+	text, err := s.loadContextText(ctx, ref)
+	if err == nil && shared != nil {
+		shared[ref] = text
+	}
+	return text, err
 }
 
 func (s *Store) loadContextText(ctx context.Context, ref string) (string, error) {

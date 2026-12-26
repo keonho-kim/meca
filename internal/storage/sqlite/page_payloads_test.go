@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 func TestPagePayloadReleasesLastUseAndRechecksNextPage(t *testing.T) {
@@ -86,5 +87,27 @@ func TestPagePayloadBudgetDoesNotRestrictLargeOriginals(t *testing.T) {
 	body, err := p.unpack(0, page[0], nil)
 	if err != nil || !strings.Contains(string(body), text) || p.bytes != 0 {
 		t.Fatal("cache budget constrained an accepted original", err)
+	}
+}
+
+func TestNestedCodeResultRestoresRepeatedOriginals(t *testing.T) {
+	s, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	leaf := `{"id":9007199254740993,"text":"` + strings.Repeat(`한글\n\"`, 6000) + `"}`
+	combined := `{"result":[` + leaf + `,{"copy":` + leaf + `},[]]}`
+	var ref runrecord.EventReference
+	for _, op := range []struct{ name, value string }{{"read_file", leaf}, {"codemode", combined}} {
+		call := &tool.Call{ID: op.name, Name: op.name, Arguments: json.RawMessage("{}")}
+		e := runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: call, Output: json.RawMessage(op.value)}
+		if err := s.Commit(t.Context(), s.Session().ID, []runrecord.Entry{{Event: &e, Receipt: &ref}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := s.ReadToolOutput(t.Context(), ref)
+	if err != nil || string(raw) != combined {
+		t.Fatal("nested result changed during journal round trip", err)
 	}
 }

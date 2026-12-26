@@ -7,10 +7,31 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
+
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/storage/content"
 )
+
+func selectedReferences(body []byte, fields map[string]bool) (map[string]string, error) {
+	if string(body) == "{}" {
+		return nil, nil
+	}
+	var refs map[string]string
+	if err := json.Unmarshal(body, &refs); err != nil {
+		return nil, err
+	}
+	for key := range refs {
+		var path []string
+		if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) == 0 {
+			return nil, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPath)
+		}
+		if !fields[path[0]] {
+			delete(refs, key)
+		}
+	}
+	return refs, nil
+}
 
 func (s *Store) contextReadSizes(ctx context.Context, page []storedRecord, fields []map[string]bool) ([]int, error) {
 	sizes := make([]int, len(page))
@@ -22,18 +43,11 @@ func (s *Store) contextReadSizes(ctx context.Context, page []storedRecord, field
 			continue
 		}
 		sizes[i] = len(record.body)
-		var refs map[string]string
-		if err := json.Unmarshal(record.refs, &refs); err != nil {
+		refs, err := selectedReferences(record.refs, fields[i])
+		if err != nil {
 			return nil, err
 		}
-		for key, id := range refs {
-			var path []string
-			if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) == 0 {
-				return nil, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPath)
-			}
-			if !fields[i][path[0]] {
-				continue
-			}
+		for _, id := range refs {
 			number, err := payloadNumber(id)
 			if err != nil {
 				return nil, err

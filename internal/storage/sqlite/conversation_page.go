@@ -180,7 +180,7 @@ func parseConversationCursor(cursor, project string) (conversationCursor, error)
 	if err != nil {
 		return value, invalid
 	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder := json.NewDecoder(bytes.NewBuffer(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&value); err != nil {
 		return value, invalid

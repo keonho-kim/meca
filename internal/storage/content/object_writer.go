@@ -19,18 +19,26 @@ import (
 )
 
 type objectWriter struct {
-	ctx     context.Context
+	blockWriter
+	ctx    context.Context
+	max    int
+	syntax rawJSONSyntax
+}
+
+type blockWriter struct {
 	codec   *Codec
-	max     int
 	digest  hash.Hash
-	syntax  rawJSONSyntax
+	decoder *blockText
 	index   BlockIndex
 	scratch []byte
 	put     func(int, []byte) error
 }
 
 func (c *Codec) EncodeObject(ctx context.Context, maximum int, write func(io.Writer) error, put func(int, []byte) error) (BlockIndex, error) {
-	w := &objectWriter{ctx: ctx, codec: c, max: min(maximum, MaxBytes), digest: sha256.New(), put: put}
+	w := &objectWriter{
+		blockWriter: blockWriter{codec: c, digest: sha256.New(), put: put},
+		ctx:         ctx, max: min(maximum, MaxBytes),
+	}
 	if err := write(w); err != nil {
 		return BlockIndex{}, err
 	}
@@ -56,12 +64,13 @@ func (w *objectWriter) Write(data []byte) (int, error) {
 	if err := w.ctx.Err(); err != nil {
 		return 0, err
 	}
-	if w.index.String && len(data) > w.max-w.index.RawBytes {
-		return 0, fault.Errorf(diag.ModelMessageExceedsSizeLimits)
-	}
-	if !w.index.String && (len(data) > w.max-w.index.RawBytes || ((w.index.RawBytes == 0 && data[0] != '{') || !w.syntax.write(data))) {
+	if len(data) > w.max-w.index.RawBytes || w.index.RawBytes == 0 && data[0] != '{' || !w.syntax.write(data) {
 		return 0, fault.Errorf(diag.RecordInvalidCapturedOutput)
 	}
+	return w.append(data)
+}
+
+func (w *blockWriter) append(data []byte) (int, error) {
 	w.digest.Write(data)
 	if w.scratch == nil {
 		w.scratch = make([]byte, 0, BlockBytes)
@@ -83,7 +92,7 @@ func (w *objectWriter) Write(data []byte) (int, error) {
 					}
 				}
 			}
-			if w.index.String {
+			if w.decoder != nil {
 				end = JSONStringChunkEnd(w.scratch, end)
 			}
 			if err := w.flush(end); err != nil {
@@ -94,7 +103,7 @@ func (w *objectWriter) Write(data []byte) (int, error) {
 	return total, nil
 }
 
-func (w *objectWriter) flush(n int) error {
+func (w *blockWriter) flush(n int) error {
 	if n == 0 && len(w.scratch) == 0 {
 		return nil
 	}
@@ -108,8 +117,8 @@ func (w *objectWriter) flush(n int) error {
 	}
 	block.RawStart = w.index.RawBytes - len(w.scratch)
 	block.TextStart, block.TextBytes = w.index.TextBytes, n
-	if w.index.String {
-		text, err := BlockText(piece, true)
+	if w.decoder != nil {
+		text, err := w.decoder.decode(piece, true)
 		if err != nil {
 			return err
 		}
@@ -128,8 +137,9 @@ func (w *objectWriter) flush(n int) error {
 // WriteText uses the same escaping as small detached fields. A nil sink
 // only measures the string representation of an existing JSON payload.
 func (c *Codec) WriteText(ctx context.Context, text string, put func(int, []byte) error) (BlockIndex, error) {
-	w := objectWriter{ctx: ctx, codec: c, put: put, max: MaxBytes - 2, index: BlockIndex{String: true}}
+	w := blockWriter{codec: c, put: put, index: BlockIndex{String: true}}
 	if put != nil {
+		w.decoder = new(blockText)
 		w.digest = sha256.New()
 		w.digest.Write([]byte{'"'})
 		w.index.TrimStart = len(text) - len(strings.TrimLeftFunc(text, unicode.IsSpace))
@@ -147,7 +157,11 @@ func (c *Codec) WriteText(ctx context.Context, text string, put func(int, []byte
 		buf, _ = jsontext.AppendQuote(buf[:0], text[:end])
 		if put == nil {
 			w.index.RawBytes += len(buf) - 2
-		} else if _, err := w.Write(buf[1 : len(buf)-1]); err != nil {
+		} else if err := ctx.Err(); err != nil {
+			return BlockIndex{}, err
+		} else if len(buf) > MaxBytes-w.index.RawBytes {
+			return BlockIndex{}, fault.Errorf(diag.ModelMessageExceedsSizeLimits)
+		} else if _, err := w.append(buf[1 : len(buf)-1]); err != nil {
 			return BlockIndex{}, err
 		}
 		text = text[end:]

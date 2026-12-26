@@ -9,6 +9,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -58,6 +59,23 @@ func TestStreamTextDecodesEscapesAcrossChunks(t *testing.T) {
 	}
 }
 
+func TestStreamTextKeepsRunesAcrossAFullSegment(t *testing.T) {
+	// The final rune used to fill the segment before its last two bytes arrived.
+	want := strings.Repeat("a", (32<<10)+3) + "한" + strings.Repeat("\n\"\\끝", 1<<14)
+	raw, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got strings.Builder
+	err = StreamText(t.Context(), 0, len(raw), ID(raw), bytes.NewReader(raw), false, nil, func(piece []byte) error {
+		_, err := got.Write(piece)
+		return err
+	})
+	if err != nil || got.String() != want {
+		t.Fatalf("multi-byte text incomplete: bytes=%d err=%v", got.Len(), err)
+	}
+}
+
 func TestStreamTextRejectsChangedSourceAndCancellation(t *testing.T) {
 	raw := []byte(`"saved text"`)
 	if err := StreamText(t.Context(), 0, len(raw), ID([]byte(`"other"`)), bytes.NewReader(raw), false, nil, func([]byte) error { return nil }); err == nil {
@@ -67,6 +85,15 @@ func TestStreamTextRejectsChangedSourceAndCancellation(t *testing.T) {
 	cancel()
 	if err := StreamText(ctx, 0, len(raw), ID(raw), bytes.NewReader(raw), false, nil, func([]byte) error { return nil }); err == nil {
 		t.Fatal("canceled source accepted")
+	}
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	err := StreamText(ctx, 0, len(raw), ID(raw), bytes.NewReader(raw), false, nil, func([]byte) error {
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("lost cancellation during final delivery: %v", err)
 	}
 }
 
@@ -96,6 +123,7 @@ func (r *bytewiseTextReader) Read(output []byte) (int, error) {
 func TestStreamTextHandlesSingleByteSourceReads(t *testing.T) {
 	for _, raw := range [][]byte{
 		[]byte(`"prefix\uD83D\uDE00\n끝\\suffix"`),
+		[]byte(`  "quoted \"end\" and slash \\"  `),
 		[]byte(`{"value":"` + strings.Repeat("x", 10) + `끝"}`),
 	} {
 		var output strings.Builder
@@ -116,6 +144,16 @@ func TestStreamTextHandlesSingleByteSourceReads(t *testing.T) {
 			if err := json.Unmarshal(raw, &want); err != nil || output.String() != want {
 				t.Fatalf("quoted single-byte source changed: %v", err)
 			}
+		}
+	}
+}
+
+func TestStreamTextRejectsMalformedStringsWithMatchingDigest(t *testing.T) {
+	for _, raw := range []string{`not a string`, `"open`, `"bad\q"`, `"bad\u001"`, "\"control\t\"", `"first" "second"`} {
+		body := []byte(raw)
+		reader := &bytewiseTextReader{remaining: body}
+		if err := StreamText(t.Context(), 0, len(body), ID(body), reader, false, nil, func([]byte) error { return nil }); err == nil {
+			t.Fatalf("accepted invalid text %q", raw)
 		}
 	}
 }

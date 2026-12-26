@@ -15,10 +15,12 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-// Stream keeps callbacks provisional until complete original length, JSON and digest verification.
+// Stream lends each piece to emit until it returns. Results are provisional
+// until complete original length, JSON and digest verification.
 func (index BlockIndex) Stream(raw bool, load func(int) ([]byte, error), emit func([]byte) error) error {
 	digest := sha256.New()
 	var syntax rawJSONSyntax
+	var decoder blockText
 	accept := func(body []byte) error {
 		_, _ = digest.Write(body)
 		if !index.String && !syntax.write(body) {
@@ -61,8 +63,7 @@ func (index BlockIndex) Stream(raw bool, load func(int) ([]byte, error), emit fu
 			return err
 		}
 		if !raw || index.String {
-			text, decodeErr := BlockText(body, index.String)
-			err = decodeErr
+			text, err := decoder.decode(body, index.String)
 			if err != nil {
 				return err
 			}
@@ -105,6 +106,7 @@ func (index BlockIndex) ReadAt(output []byte, offset int64, raw bool, load func(
 		return 0, nil
 	}
 	written := 0
+	var decoder blockText
 	for len(output) > 0 && offset < int64(maximum) {
 		at := int(offset)
 		if raw && index.String {
@@ -134,7 +136,7 @@ func (index BlockIndex) ReadAt(output []byte, offset int64, raw bool, load func(
 		b := index.Blocks[block]
 		start, size := b.RawStart, b.RawBytes
 		if !raw {
-			body, err = BlockText(body, index.String)
+			body, err = decoder.decode(body, index.String)
 			if err != nil {
 				return written, err
 			}

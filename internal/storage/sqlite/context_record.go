@@ -10,10 +10,39 @@ import (
 	json "github.com/goccy/go-json"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/team/source"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	recordcontent "github.com/keonho-kim/meca/internal/storage/content"
 )
+
+// Compaction admits speech by content length. Only selected fields may be
+// restored, even when the same record also has a detached script or image.
+func (s *Store) memoryMessage(ctx context.Context, record storedRecord, shared map[string]string) (modelapi.Message, error) {
+	fields := map[string]bool{"source": true, "role": true, "content": true, "incomplete": true}
+	refs, err := selectedReferences(record.refs, fields)
+	if err != nil {
+		return modelapi.Message{}, err
+	}
+	for key := range refs {
+		if key != `["content"]` {
+			// Preserve validation for unfamiliar paths in older journals.
+			message, _, err := s.contextRecord(ctx, record, fields, shared)
+			return message, err
+		}
+	}
+	var speech struct {
+		Source     *source.Public  `json:"source"`
+		Role       string          `json:"role"`
+		Content    json.RawMessage `json:"content"`
+		Incomplete bool            `json:"incomplete"`
+	}
+	if err := json.Unmarshal(record.body, &speech); err != nil {
+		return modelapi.Message{}, err
+	}
+	text, err := s.contextText(ctx, refs, `["content"]`, speech.Content, shared)
+	return modelapi.Message{Role: speech.Role, Source: speech.Source, Content: text, Incomplete: speech.Incomplete}, err
+}
 
 func (s *Store) contextRecord(ctx context.Context, record storedRecord, fields map[string]bool, shared map[string]string) (modelapi.Message, int, error) {
 	if fields == nil && s.room != nil {
@@ -28,7 +57,7 @@ func (s *Store) contextRecord(ctx context.Context, record storedRecord, fields m
 			return modelapi.Message{}, 0, err
 		}
 		if fields == nil {
-			if message, ok, err := s.contextFields(ctx, record, refs, shared); ok || err != nil {
+			if message, ok, err := s.contextFields(ctx, record.body, refs, shared); ok || err != nil {
 				return message, record.size, err
 			}
 		}

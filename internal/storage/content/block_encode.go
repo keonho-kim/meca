@@ -7,13 +7,18 @@ package content
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 )
 
-// JSONStringChunkEnd keeps escape, surrogate and UTF-8 pairs together in a validated string fragment.
+// JSONStringChunkEnd keeps escapes, surrogate pairs and UTF-8 sequences together.
 func JSONStringChunkEnd(body []byte, end int) int {
-	for end < len(body) && !utf8.RuneStart(body[end]) {
+	// Invalid UTF-8 in a legacy string is decoded as replacement characters.
+	// Retreat at most one rune, even for an arbitrary run of continuation bytes.
+	start := max(0, end-(utf8.UTFMax-1))
+	for end > start && end < len(body) && !utf8.RuneStart(body[end]) {
 		end--
 	}
 	for at := 0; at < end; {
@@ -41,18 +46,29 @@ func JSONStringChunkEnd(body []byte, end int) int {
 	return end
 }
 
-func BlockText(raw []byte, quoted bool) ([]byte, error) {
-	if !quoted {
+// One stream owns both buffers. The result borrows raw or decoded only until
+// the next block, so a reader never retains an original-sized copy.
+type blockText struct {
+	encoded, decoded []byte
+}
+
+func (d *blockText) decode(raw []byte, quoted bool) ([]byte, error) {
+	if !quoted || !bytes.ContainsAny(raw, jsonStringStops) && utf8.Valid(raw) {
 		return raw, nil
 	}
-	if !bytes.ContainsAny(raw, jsonStringStops) && utf8.Valid(raw) {
-		return raw, nil
+	d.encoded = slices.Grow(d.encoded[:0], len(raw)+2)
+	d.encoded = append(d.encoded, '"')
+	d.encoded = append(d.encoded, raw...)
+	d.encoded = append(d.encoded, '"')
+	decoded, err := jsontext.AppendUnquote(d.decoded[:0], d.encoded)
+	if err == nil {
+		d.decoded = decoded
+		return decoded, nil
 	}
-	encoded := make([]byte, len(raw)+2)
-	encoded[0], encoded[len(encoded)-1] = '"', '"'
-	copy(encoded[1:], raw)
+	// Keep encoding/json's replacement behavior for lone surrogate escapes
+	// in older originals while still rejecting malformed string fragments.
 	var text string
-	if err := json.Unmarshal(encoded, &text); err != nil {
+	if err := json.Unmarshal(d.encoded, &text); err != nil {
 		return nil, err
 	}
 	return []byte(text), nil

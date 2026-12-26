@@ -34,6 +34,7 @@ func (c *Codec) WriteBlocks(ctx context.Context, source io.Reader, size int, exp
 	copy(index.Digest[:], expected)
 	digest := sha256.New()
 	var syntax rawJSONSyntax
+	var decoder blockText
 	accept := func(piece []byte) bool { _, _ = digest.Write(piece); return index.String || syntax.write(piece) }
 	remaining := size
 	if index.String {
@@ -71,7 +72,7 @@ func (c *Codec) WriteBlocks(ctx context.Context, source io.Reader, size int, exp
 		if !utf8.Valid(piece) || !accept(piece) {
 			return invalid()
 		}
-		text, err := BlockText(piece, index.String)
+		text, err := decoder.decode(piece, index.String)
 		if err != nil {
 			return BlockIndex{}, err
 		}

@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -66,19 +67,25 @@ func (p *journalEncoder) composeValue(id string, raw []byte) (storedValue, bool,
 		if value[0] != '{' && value[0] != '[' {
 			return nil
 		}
-		decoder := json.NewDecoder(bytes.NewReader(value))
-		opening, err := decoder.Token()
+		// ReadValue borrows each child until the next decoder operation.
+		// Only offsets and digests survive the recursive visit.
+		decoder := jsontext.NewDecoder(bytes.NewBuffer(value), json.DefaultOptionsV1())
+		_, err := decoder.ReadToken()
 		if err != nil {
 			return err
 		}
-		for decoder.More() {
-			if opening == json.Delim('{') {
-				if _, err := decoder.Token(); err != nil {
+		end := jsontext.Kind(']')
+		if value[0] == '{' {
+			end = '}'
+		}
+		for decoder.PeekKind() != end {
+			if value[0] == '{' {
+				if _, err := decoder.ReadToken(); err != nil {
 					return err
 				}
 			}
-			var child json.RawMessage
-			if err := decoder.Decode(&child); err != nil {
+			child, err := decoder.ReadValue()
+			if err != nil {
 				return err
 			}
 			start := int(decoder.InputOffset()) - len(child)
@@ -86,7 +93,7 @@ func (p *journalEncoder) composeValue(id string, raw []byte) (storedValue, bool,
 				return err
 			}
 		}
-		_, err = decoder.Token()
+		_, err = decoder.ReadToken()
 		return err
 	}
 	if err := inspect(raw, 0, 0); err != nil {

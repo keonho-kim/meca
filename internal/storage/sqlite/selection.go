@@ -62,7 +62,7 @@ func (s *Store) Selection(ctx context.Context, session string) (modelconn.Select
 		return modelconn.Selection{}, faults.Errorf(diagcatalog.SqliteModelSelectionExceedsLimit)
 	}
 	var selected modelconn.Selection
-	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder := json.NewDecoder(bytes.NewBuffer(body))
 	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&selected)
 	if err != nil {

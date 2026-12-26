@@ -57,6 +57,7 @@ type jsonOriginalStream struct {
 	output          io.Writer
 	newMask         func() func(string, bool) string
 	quotedText      QuotedText
+	decoder         blockText
 	quoted, escaped bool
 	pending         []byte
 	mask            func(string, bool) string
@@ -136,7 +137,7 @@ func (s *jsonOriginalStream) flush(final bool) error {
 	if !final {
 		end = JSONStringChunkEnd(s.pending, 8<<10)
 	}
-	text, err := BlockText(s.pending[:end], true)
+	text, err := s.decoder.decode(s.pending[:end], true)
 	if err != nil {
 		return err
 	}

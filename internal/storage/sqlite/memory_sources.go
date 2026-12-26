@@ -137,7 +137,6 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 			return nil, cursor, err
 		}
 	}
-	fields := map[string]bool{"source": true, "role": true, "content": true, "incomplete": true}
 	var sequences []any
 	for _, e := range page {
 		if e.public > 0 {
@@ -153,7 +152,10 @@ func (s *Store) MemoryRecords(ctx context.Context, session string, after, throug
 	}
 	for _, e := range page {
 		if e.record.kind == "message" {
-			message, _, err := s.contextRecord(ctx, e.record, fields, shared)
+			if shared == nil && len(e.record.refs) > 2 {
+				shared = make(map[string]string)
+			}
+			message, err := s.memoryMessage(ctx, e.record, shared)
 			if err != nil {
 				return nil, cursor, err
 			}

@@ -23,7 +23,7 @@ func (s *Store) restoreComposition(ctx context.Context, size int, digest, body [
 		return nil, invalid()
 	}
 	var parts []payloadPart
-	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder := json.NewDecoder(bytes.NewBuffer(body))
 	decoder.DisallowUnknownFields()
 	opening, err := decoder.Token()
 	if err != nil || opening != json.Delim('[') {

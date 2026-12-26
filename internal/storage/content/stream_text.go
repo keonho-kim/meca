@@ -9,10 +9,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
-	"unicode/utf8"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -85,116 +83,64 @@ func StreamText(ctx context.Context, codec, size int, id string, source io.Reade
 	if total != size || hex.EncodeToString(digest.Sum(nil)) != id {
 		return fault.Errorf(diag.ContentStoredPayloadIntegrityCheckFailed)
 	}
-	return parser.finish(emit)
+	if err := parser.finish(emit); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
+// Leave room in the 32 KiB decoding buffers for two framing quotes.
+// A full segment keeps enough lookahead for an escaped surrogate pair.
+const stringSegmentBytes = (32 << 10) - 2
+
 type streamedJSONString struct {
-	segment     []byte
-	state       byte
-	digits      byte
-	codeUnit    uint16
-	pendingHigh bool
+	segment       []byte
+	decoder       blockText
+	started, done bool
 }
 
 func (p *streamedJSONString) write(body []byte, emit func([]byte) error) error {
 	for len(body) > 0 {
-		if p.state == 1 {
-			plain := bytes.IndexAny(body, `"\`)
-			if plain < 0 {
-				plain = len(body)
-			}
-			if plain > 0 {
-				if bytes.IndexFunc(body[:plain], func(value rune) bool { return value < 0x20 }) >= 0 {
-					return fault.Errorf(diag.ContentInvalidStoredTextControlCharacter)
-				}
-				for plain > 0 {
-					take := min(plain, (32<<10)+utf8.UTFMax-len(p.segment))
-					if take == 0 {
-						return fault.Errorf(diag.ContentInvalidStoredTextPrefix)
-					}
-					p.segment = append(p.segment, body[:take]...)
-					body, plain = body[take:], plain-take
-					p.pendingHigh = false
-					if len(p.segment) >= 32<<10 && completeTextRune(p.segment) {
-						if err := p.flush(emit); err != nil {
-							return err
-						}
-					}
-				}
-				continue
-			}
-		}
-		value := body[0]
-		body = body[1:]
-		switch p.state {
-		case 0:
+		if !p.started || p.done {
+			value := body[0]
+			body = body[1:]
 			if jsonSpace(value) {
 				continue
+			}
+			if p.done {
+				return fault.Errorf(diag.ContentInvalidStoredTextSuffix)
 			}
 			if value != '"' {
 				return fault.Errorf(diag.ContentStoredTextMustBeAJSONString)
 			}
-			p.state = 1
-		case 1:
-			if value == '"' {
-				if err := p.flush(emit); err != nil {
-					return err
-				}
-				p.state = 4
+			p.started = true
+			continue
+		}
+
+		take := min(len(body), stringSegmentBytes-len(p.segment))
+		quote := bytes.IndexByte(body[:take], '"')
+		if quote >= 0 {
+			take = quote + 1
+		}
+		p.segment = append(p.segment, body[:take]...)
+		body = body[take:]
+		if quote >= 0 {
+			// The backslashes can begin in the preceding source read.
+			end := len(p.segment) - 1
+			start := end
+			for start > 0 && p.segment[start-1] == '\\' {
+				start--
+			}
+			if (end-start)%2 == 0 {
+				p.segment = p.segment[:end]
+				p.done = true
 				continue
 			}
-			if value < 0x20 {
-				return fault.Errorf(diag.ContentInvalidStoredTextControlCharacter)
-			}
-			p.segment = append(p.segment, value)
-			if value == '\\' {
-				p.state = 2
-			} else {
-				p.pendingHigh = false
-			}
-		case 2:
-			p.segment = append(p.segment, value)
-			switch value {
-			case '"', '\\', '/', 'b', 'f', 'n', 'r', 't':
-				p.state, p.pendingHigh = 1, false
-			case 'u':
-				p.state, p.digits, p.codeUnit = 3, 4, 0
-			default:
-				return fault.Errorf(diag.ContentInvalidStoredTextEscape)
-			}
-		case 3:
-			p.segment = append(p.segment, value)
-			var digit uint16
-			switch {
-			case value >= '0' && value <= '9':
-				digit = uint16(value - '0')
-			case value >= 'a' && value <= 'f':
-				digit = uint16(value-'a') + 10
-			case value >= 'A' && value <= 'F':
-				digit = uint16(value-'A') + 10
-			default:
-				return fault.Errorf(diag.ContentInvalidStoredTextUnicodeEscape)
-			}
-			p.codeUnit = p.codeUnit<<4 | digit
-			p.digits--
-			if p.digits == 0 {
-				p.state = 1
-				p.pendingHigh = p.codeUnit >= 0xD800 && p.codeUnit <= 0xDBFF
-			}
-		case 4:
-			if !jsonSpace(value) {
-				return fault.Errorf(diag.ContentInvalidStoredTextSuffix)
-			}
 		}
-		if len(p.segment) >= 32<<10 && p.state == 1 {
-			if p.pendingHigh && len(p.segment) >= (32<<10)+6 {
-				if err := p.flushPrefix(len(p.segment)-6, emit); err != nil {
-					return err
-				}
-			} else if !p.pendingHigh && completeTextRune(p.segment) {
-				if err := p.flush(emit); err != nil {
-					return err
-				}
+		if len(p.segment) == stringSegmentBytes {
+			end := JSONStringChunkEnd(p.segment, stringSegmentBytes-12)
+			if err := p.flushPrefix(end, emit); err != nil {
+				return err
 			}
 		}
 	}
@@ -202,45 +148,23 @@ func (p *streamedJSONString) write(body []byte, emit func([]byte) error) error {
 }
 
 func (p *streamedJSONString) finish(emit func([]byte) error) error {
-	if p.state != 4 {
+	if !p.done {
 		return fault.Errorf(diag.ContentIncompleteStoredText)
 	}
-	return p.flush(emit)
-}
-
-func (p *streamedJSONString) flush(emit func([]byte) error) error {
+	if len(p.segment) == 0 {
+		return nil
+	}
 	return p.flushPrefix(len(p.segment), emit)
 }
 
 func (p *streamedJSONString) flushPrefix(count int, emit func([]byte) error) error {
-	if count == 0 {
-		return nil
-	}
-	var value []byte
-	if bytes.IndexByte(p.segment[:count], '\\') < 0 && utf8.Valid(p.segment[:count]) {
-		value = p.segment[:count]
-	} else {
-		quoted := make([]byte, 0, count+2)
-		quoted = append(quoted, '"')
-		quoted = append(quoted, p.segment[:count]...)
-		quoted = append(quoted, '"')
-		var decoded string
-		if err := json.Unmarshal(quoted, &decoded); err != nil {
-			return err
-		}
-		value = []byte(decoded)
+	value, err := p.decoder.decode(p.segment[:count], true)
+	if err != nil {
+		return fault.Errorf(diag.ContentInvalidStoredTextPrefix)
 	}
 	if err := emit(value); err != nil {
 		return err
 	}
 	p.segment = append(p.segment[:0], p.segment[count:]...)
 	return nil
-}
-
-func completeTextRune(body []byte) bool {
-	at := len(body) - 1
-	for at > 0 && !utf8.RuneStart(body[at]) {
-		at--
-	}
-	return utf8.FullRune(body[at:])
 }

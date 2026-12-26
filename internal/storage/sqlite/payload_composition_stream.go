@@ -57,7 +57,7 @@ func (m *composedPayloadSource) openComposition(ctx context.Context) (*composedP
 		manifestLease.Close()
 		return nil, fault.New(diag.IntegrityFailed, diag.ContentStoredPayloadIntegrityCheckFailed)
 	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder := json.NewDecoder(bytes.NewBuffer(body))
 	decoder.DisallowUnknownFields()
 	var parts []payloadPart
 	if err := decoder.Decode(&parts); err != nil {
