@@ -1,5 +1,8 @@
 {
   "swarmSuspended": "一時停止",
+  "usageInference": "通常の推論",
+  "usageChildren": "うち子タスク",
+  "usageRetries": "うち再試行",
   "usagePlain": "通常入力",
   "usageCache": "キャッシュ",
   "usageReasoning": "推論",

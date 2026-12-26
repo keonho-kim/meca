@@ -74,6 +74,10 @@ func (p *Peer) ContextObservations(messages []model.Message) string {
 		snapshot = p.room.workSnapshot()
 	}
 	view := snapshot.view
+	if len(view.sources) == 0 || len(messages) == 0 {
+		p.contextView, p.contextText = nil, ""
+		return view.fullOverview()
+	}
 	count := len(view.scopes) + len(view.discussions)
 	if cap(p.coverageScratch) < count {
 		p.coverageScratch = make([]bool, count)
@@ -81,8 +85,8 @@ func (p *Peer) ContextObservations(messages []model.Message) string {
 	covered := p.coverageScratch[:count]
 	clear(covered)
 	anyCovered := false
-	for _, m := range messages {
-		sequence, _ := channel.Sequence(m)
+	for i := len(messages) - 1; i >= 0; i-- {
+		sequence, _ := channel.Sequence(messages[i])
 
 		if sequence == 0 {
 			continue

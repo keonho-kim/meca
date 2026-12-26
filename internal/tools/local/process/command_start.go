@@ -48,6 +48,9 @@ func (r *Registry) Start(ctx context.Context, command Command, identity CallIden
 	cancel := func() { cancelCause(context.Cause(owner)) }
 	id := "cmd_" + rand.Text()
 	j := &job{service: command.Service, state: State{Service: command.Service, ID: id, CallID: identity.CallID, ExecutionID: identity.ExecutionID, ParentExecutionID: identity.ParentExecutionID, BatchID: identity.BatchID, Command: command.Text, Directory: command.Directory, Status: "waiting"}, started: time.Now(), done: make(chan struct{}), cancel: cancel}
+	if !command.Service && (admit != nil || workspacegate.Bound(child)) {
+		child, j.blocked = admission.Watch(child)
+	}
 	if admit == nil && !command.Search {
 		j.launched = make(chan struct{})
 	}

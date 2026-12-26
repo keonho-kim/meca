@@ -58,6 +58,10 @@ func TestCostRetriesAndInterruption(t *testing.T) {
 			if summary == nil || summary.Usage == nil || summary.Usage.Cost == nil || math.Abs(*summary.Usage.Cost-want) > 1e-12 {
 				t.Fatalf("charge lost or duplicated: %+v", summary)
 			}
+			d := summary.Usage.Breakdown
+			if d.InferenceCalls != int64(count) || d.RetryCalls != int64(count-1) || math.Abs(d.InferenceUSD-want) > 1e-12 || math.Abs(d.RetryUSD-float64(count-1)*.003) > 1e-12 {
+				t.Fatalf("incorrect retry subset: %+v", d)
+			}
 			persisted := 0
 			for _, event := range j.events {
 				if event.Kind == "usage" {

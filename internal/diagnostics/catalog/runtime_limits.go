@@ -35,6 +35,7 @@ const (
 	SwarmUnavailable          Message = "delegation unavailable"
 	KeyringUnavailable        Message = "OS keyring unavailable or MECA private key missing"
 	KeyringWrite              Message = "cannot save MECA private key in OS keyring"
+	SwarmNotSettled           Message = "could not settle child work. Reopen the conversation to reconcile committed results: %w"
 	SwarmStale                Message = "stale child completion"
 	RunRepeatedInvalidCall    Message = "repeated invalid tool call without progress: %s"
 	RunRepeatedTool           Message = "repeated tool calls returned the same result without progress"

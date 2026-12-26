@@ -7,6 +7,7 @@ package process
 import "time"
 
 type State struct {
+	Blocking          bool   `json:"-"`
 	Service           bool   `json:"service,omitempty"`
 	ExecutionID       string `json:"-"`
 	ParentExecutionID string `json:"-"`

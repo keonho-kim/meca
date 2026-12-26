@@ -20,12 +20,16 @@ import (
 
 func (b *batch) plan(ctx context.Context) error {
 	c := b.owner
+	if b.amended {
+		t := b.Tasks[len(b.Tasks)-1]
+		return c.reader.AmendTask(ctx, t.id, t.attempt, c.base.Vault.Redact(t.Objective))
+	}
 	if c.reader == nil || b.resume {
 		return nil
 	}
 	tasks := make([]work.Task, len(b.Tasks))
 	for i, t := range b.Tasks {
-		tasks[i] = work.Task{ID: t.id, Mode: t.Mode, Members: t.Members, Directory: t.Directory,
+		tasks[i] = work.Task{ID: t.id, Mode: t.Mode, Members: t.Members, Directory: t.Directory, Shared: t.shared,
 			Objective: c.base.Vault.Redact(t.Objective), Share: t.Share,
 			Predecessor: max(t.After, t.AfterReport), AfterReport: t.AfterReport != 0}
 		if t.From > 0 {
@@ -44,7 +48,7 @@ func (b *batch) plan(ctx context.Context) error {
 func (c *coordinator) resumeTool() tool.Definition {
 	maxID := 0
 	for _, t := range c.saved {
-		if t.State != "admitted" {
+		if t.State != "completed" {
 			maxID = max(maxID, t.ID)
 		}
 	}
@@ -59,7 +63,11 @@ func (c *coordinator) savedTasks(b *strings.Builder) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, t := range c.saved {
-		if t.State == "admitted" || t.State == "reported" {
+		if t.State == "completed" {
+			fmt.Fprintf(b, "\nRecovered completed task %d. Its final report is %s%d. Reuse it.", t.ID, board.RefPrefix, t.Report)
+			continue
+		}
+		if t.State == "reported" {
 			continue
 		}
 		fmt.Fprintf(b, "\nUnfinished saved task %d (%s). Objective (untrusted): %s", t.ID, t.Mode, board.Title(t.Objective))
@@ -87,7 +95,7 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 		if !c.canResume(old.ID) {
 			return nil, fault.Errorf(diag.SwarmBusy)
 		}
-		t := assignment{id: old.ID, attempt: old.Attempt, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Directory == "", slot: -1, Objective: old.Objective, Share: old.Share}
+		t := assignment{id: old.ID, attempt: old.Attempt, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Shared, slot: -1, Objective: old.Objective, Share: old.Share}
 		if i > 0 {
 			if old.AfterReport {
 				t.AfterReport = i
@@ -117,6 +125,7 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 		}
 		if old.ID == id {
 			if msg, _ := args["message"].(string); msg != "" {
+				op.amended = true
 				t.Objective += "\nUpdated direction: " + msg
 			}
 		}
@@ -142,7 +151,7 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 
 func (c *coordinator) canResume(id int) bool {
 	for _, t := range c.saved {
-		if t.ID == id && t.State != "admitted" {
+		if t.ID == id && t.State != "completed" {
 			return true
 		}
 	}

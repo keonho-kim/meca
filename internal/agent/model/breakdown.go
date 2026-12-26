@@ -5,6 +5,13 @@
 package model
 
 type Breakdown struct {
+	InferenceCalls int64   `json:"inference_calls,omitempty"`
+	InferenceUSD   float64 `json:"inference_usd,omitempty"`
+	ChildCalls     int64   `json:"child_calls,omitempty"`
+	ChildUSD       float64 `json:"child_usd,omitempty"`
+	RetryCalls     int64   `json:"retry_calls,omitempty"`
+	RetryUSD       float64 `json:"retry_usd,omitempty"`
+
 	SingleTokens   int64   `json:"single_tokens,omitempty"`
 	TeamTokens     int64   `json:"team_tokens,omitempty"`
 	SwarmTokens    int64   `json:"swarm_tokens,omitempty"`
@@ -18,6 +25,12 @@ type Breakdown struct {
 }
 
 func (b *Breakdown) Merge(d Breakdown) {
+	b.InferenceCalls += d.InferenceCalls
+	b.InferenceUSD += d.InferenceUSD
+	b.ChildCalls += d.ChildCalls
+	b.ChildUSD += d.ChildUSD
+	b.RetryCalls += d.RetryCalls
+	b.RetryUSD += d.RetryUSD
 	b.SingleTokens += d.SingleTokens
 	b.TeamTokens += d.TeamTokens
 	b.SwarmTokens += d.SwarmTokens

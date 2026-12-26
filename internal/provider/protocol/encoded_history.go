@@ -9,10 +9,9 @@ import (
 )
 
 type encodedMessage struct {
-	key       wireIdentity
-	source    sourceIdentity
-	hasSource bool
-	json      []byte
+	key    wireIdentity
+	source sourcePosition
+	json   []byte
 }
 
 func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, int, error) {
@@ -53,8 +52,8 @@ func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, i
 			}
 			entry.json = content
 			if !message.transient && i == len(e.history) {
-				if message.source != nil {
-					entry.source, entry.hasSource = *message.source, true
+				if message.source.group != nil {
+					entry.source = message.source
 				} else {
 					entry.key = identifyWire(message)
 				}
@@ -133,8 +132,8 @@ func (e encodedMessage) retainedBytes() int {
 }
 
 func (e encodedMessage) matches(message Message) bool {
-	if message.source != nil {
-		return e.hasSource && e.source == *message.source
+	if message.source.group != nil {
+		return e.source == message.source
 	}
-	return !e.hasSource && e.key == identifyWire(message)
+	return e.source.group == nil && e.key == identifyWire(message)
 }

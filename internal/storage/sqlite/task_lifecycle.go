@@ -1,0 +1,124 @@
+// Purpose: Preserve task intent, cancel dependent work and settle orphaned attempts.
+// Pattern: Generation-guarded reconciliation against the child journal.
+// Usage: The parent owns its session lease when opening a new Swarm request.
+// Related: internal/storage/sqlite/task_plan.go, internal/storage/sqlite/board_delivery.go.
+package sqlite
+
+import (
+	"context"
+	"errors"
+
+	"github.com/keonho-kim/meca/internal/agent/work"
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+)
+
+const lifecycleSchema = `
+ALTER TABLE swarm_tasks ADD COLUMN shared INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE swarm_tasks ADD COLUMN abandoned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE swarm_tasks ADD COLUMN report_floor INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX task_predecessor ON swarm_tasks(predecessor) WHERE predecessor IS NOT NULL;
+UPDATE swarm_tasks AS t SET predecessor=NULL WHERE after_report AND EXISTS(
+ SELECT 1 FROM channel_delivery d JOIN board_posts p ON p.sequence=d.post
+ WHERE d.recipient='task/'||t.id AND p.branch=(SELECT child FROM swarm_tasks WHERE id=t.predecessor));
+WITH RECURSIVE stopped(id) AS (
+ SELECT id FROM swarm_tasks LEFT JOIN swarm_jobs USING(child)
+ WHERE status='cancelled' OR (child IS NULL AND pending IS NULL)
+ UNION SELECT t.id FROM swarm_tasks t JOIN stopped ON t.predecessor=stopped.id
+) UPDATE swarm_tasks SET abandoned=1,pending=NULL WHERE id IN stopped;`
+
+func (s *Store) AmendTask(ctx context.Context, id, attempt int, objective string) error {
+	result, err := s.execWrite(ctx, `UPDATE swarm_tasks SET pending=? WHERE id=? AND attempt=? AND abandoned=0 AND
+ (child IS NULL OR child IN (SELECT child FROM swarm_jobs WHERE status IN ('suspended','failed')))`, objective, id, attempt)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(err, fault.Errorf(diag.SwarmStale))
+	}
+	return nil
+}
+
+// An early report removes its edge at commit. Only still-dependent work is stopped.
+func (s *Store) CancelTask(ctx context.Context, id int) error {
+	_, err := s.execWrite(ctx, `WITH RECURSIVE stopped(id) AS (
+ SELECT id FROM swarm_tasks LEFT JOIN swarm_jobs USING(child) WHERE id=? AND coalesce(status,'queued')!='completed'
+ UNION SELECT t.id FROM swarm_tasks t JOIN stopped ON t.predecessor=stopped.id
+ ) UPDATE swarm_tasks SET abandoned=1,pending=NULL WHERE id IN stopped`, id)
+	return err
+}
+
+// Only an unclosed generation needs a private journal opened. The child's
+// final report is committed with its answer before it is forwarded.
+func (s *Store) reconcileChildren(ctx context.Context) ([]work.Task, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id,j.child,j.generation,t.abandoned FROM swarm_tasks t JOIN swarm_jobs j USING(child) WHERE j.status='running'`)
+	if err != nil {
+		return nil, err
+	}
+	type attempt struct {
+		id                int
+		child, generation string
+		stopped           bool
+	}
+	var pending []attempt
+	for rows.Next() {
+		var a attempt
+		if err = rows.Scan(&a.id, &a.child, &a.generation, &a.stopped); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		pending = append(pending, a)
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	var completed []work.Task
+	for _, a := range pending {
+		t, err := s.reconcileChild(ctx, a.id, a.child, a.generation, a.stopped)
+		if err != nil {
+			return nil, err
+		}
+		if t.Report > 0 {
+			completed = append(completed, t)
+		}
+	}
+	return completed, nil
+}
+
+func (s *Store) reconcileChild(ctx context.Context, id int, childID, generation string, stopped bool) (out work.Task, err error) {
+	catalog, err := s.teamSessions()
+	if err != nil {
+		return out, err
+	}
+	child, err := catalog.Open(ctx, s.session.ProjectRoot, childID)
+	if err != nil {
+		return out, err
+	}
+	lease, err := child.LeaseSession()
+	if err != nil {
+		return out, errors.Join(err, child.Close())
+	}
+	defer func() { err = errors.Join(err, child.Close(), lease.Close()) }()
+	child.boardRoot = s
+	if err = child.resumeEvidence(ctx); err != nil {
+		return out, err
+	}
+	var report int64
+	err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(sequence),0) FROM board_posts
+ WHERE branch=? AND tool='report' AND source>0 AND sequence>(SELECT report_floor FROM swarm_tasks WHERE id=?)`, childID, id).Scan(&report)
+	if err != nil {
+		return out, err
+	}
+	usage, err := child.TokenUsage(ctx, childID)
+	if err != nil {
+		return out, err
+	}
+	status := "suspended"
+	if stopped {
+		status = "cancelled"
+	} else if report > 0 {
+		status = "completed"
+		out = work.Task{ID: id, State: status, Report: report}
+	}
+	return out, s.FinishSwarmChild(ctx, childID, generation, status, &usage)
+}

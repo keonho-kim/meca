@@ -61,7 +61,7 @@ func (e *Encoder) Encode(kind connection.ProviderKind, baseURL string, info *con
 	}
 	e.kind, e.model, e.functionTools = kind, request.ModelID, controls.FunctionTools
 	size, text := textHistorySize(messages)
-	prepared := len(messages) > 0 && messages[0].source != nil
+	prepared := len(messages) > 0 && messages[0].source.group != nil
 	if !prepared && (!text || size < cacheThreshold) {
 		e.clearHistory()
 		if len(request.Tools) == 0 {
@@ -108,7 +108,7 @@ func (e *Encoder) singleBody(kind connection.ProviderKind, baseURL string, info 
 func textHistorySize(messages []Message) (int, bool) {
 	total := 0
 	for _, m := range messages {
-		if m.source != nil && m.encoded != nil {
+		if m.source.group != nil && m.encoded != nil {
 			total += m.sourceBytes
 			continue
 		}

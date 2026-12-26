@@ -46,10 +46,10 @@ The parent can answer from context. For fresh inspection or implementation it de
 
 For example, one child can define an API and share the contract with another building the client. The client can start as soon as it receives the contract. Work that needs a completed prerequisite waits for success.
 
-- **Capacity** — Each queued or running assignment uses one slot, including a Team. The [global limit](configuration.md#resource-limits) is 1–16, initially four. Slots become available as work settles.
+- **Capacity** — New assignments reserve one slot each, including a Team. A restored dependency chain can be longer than the current limit. Only ready tasks run, within the selected concurrency. The [global limit](configuration.md#resource-limits) is 1–16, initially four. Slots become available as work settles.
 - **Coordination** — Routine progress updates the board. A child can ask for a decision or send findings directly to another assignment. The parent normally waits for the batch. Send a message to request a status update or redirect work.
 - **Workspace** — When all active children have separate directories, the parent can edit shared files outside those scopes. Shell commands and browser actions become available to the parent after the children finish.
-- **Stopping and continuing** — Esc from the terminal input or **Stop** in the WebUI interrupts running work. Ask the parent to continue unfinished work in the same conversation to reuse the saved child sessions. The parent selects which tasks to resume. Queued assignments retain their instructions and dependencies. Resuming a dependent task also reopens its unfinished prerequisites. Lowering concurrency serializes the work that no longer fits side by side. A confirmed handoff keeps the original session separate. A new attempt keeps prior results and rechecks partial effects. A process that exited is not restarted automatically.
+- **Stopping and continuing** — Esc from the terminal input or **Stop** in the WebUI interrupts running work. Ask the parent to continue unfinished work in the same conversation to reuse the saved child sessions. The parent selects which tasks to resume. Queued assignments retain their instructions and dependencies. Resuming a dependent task also reopens its unfinished prerequisites. Lowering concurrency serializes the work that no longer fits side by side. A confirmed handoff keeps the original session separate. Stopping one assignment also cancels work that still depends on it. A recipient that already received its requested early report can continue. A new attempt keeps prior results and rechecks partial effects. A process that exited is not restarted automatically.
 
 ### Swarm board
 
@@ -61,7 +61,7 @@ The board sits above the parent conversation. Each list shows up to five rows at
 | Activity | One live row per assignment with the most recent state, tool or message. Directed notes show the sender and recipient. |
 | Details | Select a row to expand the full instructions, progress or failure. Use **Collapse** to return. |
 
-A retry keeps its number and shows the attempt count (`↻2`). A handoff starts a new session and identifies the original assignment (`← #2`). Changing a child between Single and Team requires a handoff.
+Within one request a retry keeps its board number and shows the attempt count (`↻2`). A handoff starts a new session and identifies the original assignment (`← #2`). Changing a child between Single and Team requires a handoff.
 
 Press **F2** to focus Activity and Tab to switch lists. Up and Down select a row, Enter expands it and Esc collapses it. Esc from a list or F2 returns to the draft. Scrolling pauses automatic following. Press End in Activity or choose **Follow latest** to resume.
 
@@ -92,7 +92,7 @@ The terminal header and the WebUI composer show conversation totals. The complet
 
 Type `!usage` in the terminal to see the combined cost, input and output tokens, and cache read share of all saved conversations. Switch between all conversations and the current one with Tab or Left/Right. Press Enter to refresh, scroll the model breakdown with Up/Down or the mouse wheel, and press Esc to return to chat.
 
-When space permits, the dashboard separates plain input from cache reads and writes. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Compaction charges are included in the total, so do not add them again. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
+When space permits, the dashboard separates plain input from cache reads and writes. The output split covers only calls reporting reasoning detail. Estimated component prices are shown when available. Inference and compaction show separate counts and charges. Child work and retries are subsets of those amounts and may overlap. A retried child call counts once toward total spending. Counts in this breakdown cover attempts with reported usage. Mode totals count input and output together. Swarm includes every child once. Reasoning details and price components cover only calls with those measurements. Older records may lack these details.
 
 The charts cover the last 14 UTC days of completed requests. A narrow terminal prioritizes the cost chart. Totals include settled calls, so an unfinished request can contribute to the total before it appears in the charts. Bars in the model list show each provider and model’s share of known spending.
 

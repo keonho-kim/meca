@@ -405,8 +405,15 @@ type Usage struct {
 	SingleTokens        int64                  `protobuf:"varint,18,opt,name=single_tokens,json=singleTokens,proto3" json:"single_tokens,omitempty"`
 	TeamTokens          int64                  `protobuf:"varint,19,opt,name=team_tokens,json=teamTokens,proto3" json:"team_tokens,omitempty"`
 	SwarmTokens         int64                  `protobuf:"varint,20,opt,name=swarm_tokens,json=swarmTokens,proto3" json:"swarm_tokens,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Child and retry costs are overlapping subsets of inference and compaction.
+	InferenceCalls int64   `protobuf:"varint,21,opt,name=inference_calls,json=inferenceCalls,proto3" json:"inference_calls,omitempty"`
+	InferenceUsd   float64 `protobuf:"fixed64,22,opt,name=inference_usd,json=inferenceUsd,proto3" json:"inference_usd,omitempty"`
+	ChildCalls     int64   `protobuf:"varint,23,opt,name=child_calls,json=childCalls,proto3" json:"child_calls,omitempty"`
+	ChildUsd       float64 `protobuf:"fixed64,24,opt,name=child_usd,json=childUsd,proto3" json:"child_usd,omitempty"`
+	RetryCalls     int64   `protobuf:"varint,25,opt,name=retry_calls,json=retryCalls,proto3" json:"retry_calls,omitempty"`
+	RetryUsd       float64 `protobuf:"fixed64,26,opt,name=retry_usd,json=retryUsd,proto3" json:"retry_usd,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Usage) Reset() {
@@ -575,6 +582,48 @@ func (x *Usage) GetTeamTokens() int64 {
 func (x *Usage) GetSwarmTokens() int64 {
 	if x != nil {
 		return x.SwarmTokens
+	}
+	return 0
+}
+
+func (x *Usage) GetInferenceCalls() int64 {
+	if x != nil {
+		return x.InferenceCalls
+	}
+	return 0
+}
+
+func (x *Usage) GetInferenceUsd() float64 {
+	if x != nil {
+		return x.InferenceUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetChildCalls() int64 {
+	if x != nil {
+		return x.ChildCalls
+	}
+	return 0
+}
+
+func (x *Usage) GetChildUsd() float64 {
+	if x != nil {
+		return x.ChildUsd
+	}
+	return 0
+}
+
+func (x *Usage) GetRetryCalls() int64 {
+	if x != nil {
+		return x.RetryCalls
+	}
+	return 0
+}
+
+func (x *Usage) GetRetryUsd() float64 {
+	if x != nil {
+		return x.RetryUsd
 	}
 	return 0
 }
@@ -1849,7 +1898,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x10\n" +
 	"\x03usd\x18\x03 \x01(\x01R\x03usd\x12\x1c\n" +
-	"\testimated\x18\x04 \x01(\bR\testimated\"\xb8\x05\n" +
+	"\testimated\x18\x04 \x01(\bR\testimated\"\x82\a\n" +
 	"\x05Usage\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\x03R\x05input\x12\x16\n" +
 	"\x06output\x18\x02 \x01(\x03R\x06output\x12\x17\n" +
@@ -1877,7 +1926,15 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\rsingle_tokens\x18\x12 \x01(\x03R\fsingleTokens\x12\x1f\n" +
 	"\vteam_tokens\x18\x13 \x01(\x03R\n" +
 	"teamTokens\x12!\n" +
-	"\fswarm_tokens\x18\x14 \x01(\x03R\vswarmTokensB\a\n" +
+	"\fswarm_tokens\x18\x14 \x01(\x03R\vswarmTokens\x12'\n" +
+	"\x0finference_calls\x18\x15 \x01(\x03R\x0einferenceCalls\x12#\n" +
+	"\rinference_usd\x18\x16 \x01(\x01R\finferenceUsd\x12\x1f\n" +
+	"\vchild_calls\x18\x17 \x01(\x03R\n" +
+	"childCalls\x12\x1b\n" +
+	"\tchild_usd\x18\x18 \x01(\x01R\bchildUsd\x12\x1f\n" +
+	"\vretry_calls\x18\x19 \x01(\x03R\n" +
+	"retryCalls\x12\x1b\n" +
+	"\tretry_usd\x18\x1a \x01(\x01R\bretryUsdB\a\n" +
 	"\x05_costB\x0e\n" +
 	"\f_session_tps\"\xfd\x05\n" +
 	"\n" +

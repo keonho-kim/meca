@@ -135,7 +135,7 @@ func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
 			case "ExitCode", "exit_code":
 				exit = append(exit[:0], v...)
 				continue
-			case "state", "kept", "output_unavailable", "output_pending", "stdout", "stderr", "started", "truncated", "stdout_path", "stderr_path":
+			case "state", "blocking", "kept", "output_unavailable", "output_pending", "stdout", "stderr", "started", "truncated", "stdout_path", "stderr_path":
 			case "Stdout", "Stderr", "Started", "Truncated", "StdoutPath", "StderrPath":
 				field = lowerFirst(field)
 			default:

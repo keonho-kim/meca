@@ -67,6 +67,10 @@ func MergeCosts(a, b []ModelCost) []ModelCost {
 	}
 	rows := make([]ModelCost, len(a), len(a)+len(b))
 	copy(rows, a)
+	return mergeRows(rows, b)
+}
+
+func mergeRows(rows, b []ModelCost) []ModelCost {
 	for _, item := range b {
 		index := slices.IndexFunc(rows, func(row ModelCost) bool {
 			return row.Provider == item.Provider && row.Model == item.Model

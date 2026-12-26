@@ -44,6 +44,13 @@ type reference struct {
 	Sequence  int64  `json:"sequence,string"`
 }
 type usage struct {
+	InferenceCalls int64   `json:"inferenceCalls,string,omitempty"`
+	InferenceUSD   float64 `json:"inferenceUsd,omitempty"`
+	ChildCalls     int64   `json:"childCalls,string,omitempty"`
+	ChildUSD       float64 `json:"childUsd,omitempty"`
+	RetryCalls     int64   `json:"retryCalls,string,omitempty"`
+	RetryUSD       float64 `json:"retryUsd,omitempty"`
+
 	Reasoning      int64             `json:"reasoning,string,omitempty"`
 	MeasuredOutput int64             `json:"measuredOutput,string,omitempty"`
 	SingleTokens   int64             `json:"singleTokens,string,omitempty"`
@@ -90,7 +97,14 @@ func publicUsage(value *model.TokenUsage) *usage {
 	if value == nil {
 		return nil
 	}
-	return &usage{Reasoning: value.Breakdown.Reasoning, MeasuredOutput: value.Breakdown.MeasuredOutput, SingleTokens: value.Breakdown.SingleTokens, TeamTokens: value.Breakdown.TeamTokens, SwarmTokens: value.Breakdown.SwarmTokens, CompactCalls: value.Breakdown.CompactCalls, InputUSD: value.Breakdown.InputUSD, CacheUSD: value.Breakdown.CacheUSD, OutputUSD: value.Breakdown.OutputUSD, CompactUSD: value.Breakdown.CompactUSD,
+	return &usage{
+		InferenceCalls: value.Breakdown.InferenceCalls,
+		InferenceUSD:   value.Breakdown.InferenceUSD,
+		ChildCalls:     value.Breakdown.ChildCalls,
+		ChildUSD:       value.Breakdown.ChildUSD,
+		RetryCalls:     value.Breakdown.RetryCalls,
+		RetryUSD:       value.Breakdown.RetryUSD,
+		Reasoning:      value.Breakdown.Reasoning, MeasuredOutput: value.Breakdown.MeasuredOutput, SingleTokens: value.Breakdown.SingleTokens, TeamTokens: value.Breakdown.TeamTokens, SwarmTokens: value.Breakdown.SwarmTokens, CompactCalls: value.Breakdown.CompactCalls, InputUSD: value.Breakdown.InputUSD, CacheUSD: value.Breakdown.CacheUSD, OutputUSD: value.Breakdown.OutputUSD, CompactUSD: value.Breakdown.CompactUSD,
 		Costs: value.Costs, Input: value.Input, Output: value.Output, Cost: value.Cost, CostPartial: value.CostPartial, CacheRead: value.CacheRead, CacheWrite: value.CacheWrite}
 }
 

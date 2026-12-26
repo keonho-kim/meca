@@ -52,3 +52,24 @@ test('locale changes update numeric separators without losing integer precision'
   expect(french.join(' ')).toContain('1,25');
   expect(french.join(' ')).toContain('$');
 });
+
+test('inference and compaction split the total while child retries remain subsets', () => {
+  const usage = {
+    cost: 1.25,
+    inferenceCalls: '4',
+    inferenceUsd: 1,
+    compactCalls: '1',
+    compactUsd: 0.25,
+    childCalls: '2',
+    childUsd: 0.5,
+    retryCalls: '1',
+    retryUsd: 0.1,
+  };
+  const details = measurementFormatters('en').usageDetails(usage, (key) => key);
+  const amountFor = (key: string) => details.find((line) => line.includes(key));
+  expect(amountFor('usageInference')).toContain('$1');
+  expect(amountFor('swarmCompacting')).toContain('$0.25');
+  expect(amountFor('usageChildren')).toContain('$0.5');
+  expect(amountFor('usageRetries')).toContain('$0.1');
+  expect(tokenSummary(usage, (key) => key).join(' ')).toContain('$1.25');
+});

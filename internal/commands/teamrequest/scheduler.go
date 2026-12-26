@@ -29,6 +29,10 @@ func (c *coordinator) start(ctx context.Context) {
 // Only outstanding assignments consume concurrent slots. Only the
 // parent consumes reports, and only at an assignment or decision boundary.
 func (c *coordinator) schedule(ctx context.Context) {
+	if c.settlement != nil {
+		signal(c.changed)
+		return
+	}
 	c.completed, c.pressureWait = c.admit(ctx, c.completed)
 	if len(c.completed) > 0 {
 		signal(c.changed)

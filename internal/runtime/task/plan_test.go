@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
+	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/runtime/task"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
@@ -81,5 +83,78 @@ func TestRestartWithPendingWork(t *testing.T) {
 	chain, err = task.Recover(ctx, db, tasks[1].ID)
 	if err != nil || len(chain) != 1 || chain[0].Objective != "Integrate" {
 		t.Fatalf("replayed completed dependency %+v %v", chain, err)
+	}
+}
+
+func TestStoppedDependencyDoesNotReturnAsQueued(t *testing.T) {
+	ctx, project := t.Context(), t.TempDir()
+	sessions, err := sqlite.OpenSessions(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sessions.Create(ctx, project, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	batch := []work.Task{{Objective: "A"}, {Objective: "B", Predecessor: 1}, {Objective: "C", Predecessor: 2}, {Objective: "D"}}
+	if err = db.Plan(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CancelTask(ctx, batch[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	rest, err := db.SuspendedTasks(ctx)
+	if err != nil || len(rest) != 1 || rest[0].Objective != "D" {
+		t.Fatalf("unreachable tasks offered on restart: %v %v", rest, err)
+	}
+}
+
+func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
+	ctx, project := t.Context(), t.TempDir()
+	sessions, err := sqlite.OpenSessions(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sessions.Create(ctx, project, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tasks := []work.Task{{Mode: "single", Objective: "Compile", Directory: project, Shared: true}, {Objective: "Check", Predecessor: 1}}
+	if err = db.Plan(ctx, tasks); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AmendTask(ctx, tasks[1].ID, 0, "Check the revised API"); err != nil {
+		t.Fatal(err)
+	}
+	child, lease, _, err := db.OpenSwarmChild(ctx, tasks[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := child.Session().ID
+	post := board.Post{Actor: board.Actor{Space: "Swarm", Session: id, Branch: id, Name: "Ren"}, Tool: "report", Key: "final", Title: "Compile"}
+	var ref record.MessageReference
+	if err = child.Commit(ctx, id, []record.Entry{{Message: &model.Message{Role: "assistant", Content: "Complete"}, MessageReceipt: &ref, Board: &post}}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate process loss between durable final output and parent settlement.
+	child.Close()
+	lease.Close()
+	available, err := db.SuspendedTasks(ctx)
+	if err != nil || len(available) != 2 || available[0].Report == 0 {
+		t.Fatal(available, err)
+	}
+	done, err := db.LoadTask(ctx, tasks[0].ID)
+	if err != nil || done.State != "completed" || !done.Shared {
+		t.Fatal(done, err)
+	}
+	rest, err := task.Recover(ctx, db, tasks[1].ID)
+	if err != nil || len(rest) != 1 || rest[0].Objective != "Check the revised API" {
+		t.Fatal(rest, err)
+	}
+	again, err := db.SuspendedTasks(ctx)
+	if err != nil || len(again) != 1 || again[0].ID != tasks[1].ID {
+		t.Fatal("duplicate recovery", again, err)
 	}
 }

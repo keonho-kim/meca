@@ -57,7 +57,11 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 		instructionRevision: s.instructionRevision,
 	}
 	d.wire = processmemory.NewContextLease()
-	if err = d.wire.Resize(contextMessageBytes(request.Messages) + s.context.catalogBytes); err != nil {
+	size := contextMessageBytes(request.Messages) + s.context.catalogBytes
+	if memory := s.runner.Memory; memory != nil {
+		memory.ProjectedInput = memory.Occupancy.Estimate(request.Messages, size)
+	}
+	if err = d.wire.Resize(size); err != nil {
 		d.close()
 		if s.context.skillCatalog != "" {
 			s.context.skillCatalog = ""
@@ -138,6 +142,7 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 	defer release()
 	started := time.Now()
 	err = s.prepareAgentRequest(ctx, draft.continuation, d)
+	diagnostics.Phase(ctx, "request_prepare", started)
 	s.statistics.AddTiming(0, time.Since(started))
 	s.traceSwarm(ctx, "request_prepared", "duration_ms", time.Since(started).Milliseconds())
 	if err == nil {

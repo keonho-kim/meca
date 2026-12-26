@@ -6,6 +6,7 @@ package teamrequest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -42,10 +43,11 @@ type report struct {
 	Warning  string            `json:"warning,omitempty"`
 	Issues   *issues           `json:"issues,omitempty"`
 
-	ref       record.MessageReference
-	evidence  failure
-	Paths     []string `json:"changed_files,omitempty"`
-	seenPaths map[string]bool
+	settlement error
+	ref        record.MessageReference
+	evidence   failure
+	Paths      []string `json:"changed_files,omitempty"`
+	seenPaths  map[string]bool
 }
 
 // A saved path has only one initially runnable root. A lower setting may
@@ -125,7 +127,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		return err
 	}
 	defer func() {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil && out.Status != "completed" {
 			out.Status = "cancelled"
 		} else if err != nil {
 			out.Status = "failed"
@@ -136,7 +138,9 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 			out.Status = status
 		}
 		if finishErr := w.Finish(status); finishErr != nil {
-			out.Warning = strings.TrimSpace(out.Warning + " Session finalization: " + fault.PublicMessage(finishErr, o.Vault.Redact))
+			out.settlement = fault.New(diag.CompletionNotSaved, diag.SwarmNotSettled, finishErr)
+			err = errors.Join(out.settlement, err)
+			out.Status = "failed"
 		}
 	}()
 	o.Meter = c.base.Meter.Child()

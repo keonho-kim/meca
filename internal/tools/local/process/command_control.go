@@ -59,7 +59,23 @@ func (r *Registry) Wait(ctx context.Context, id string, duration time.Duration) 
 	if err != nil {
 		return State{}, err
 	}
-	return j.snapshotAfter(ctx, duration, tool.ObservationWake(ctx))
+	wake := tool.ObservationWake(ctx)
+	// Finite observation windows, monitoring and stop must retain their normal
+	// semantics. Only an explicit open-ended wait yields on contention.
+	if duration < 0 && j.blocked != nil {
+		select {
+		case <-j.done:
+		case <-ctx.Done():
+			return State{}, ctx.Err()
+		case <-wake:
+		case <-j.blocked:
+			state := j.snapshot()
+			state.Blocking = state.Status == "running"
+			return state, ctx.Err()
+		}
+		return j.snapshot(), ctx.Err()
+	}
+	return j.snapshotAfter(ctx, duration, wake)
 }
 
 func (j *job) snapshotAfter(ctx context.Context, duration time.Duration, wake <-chan struct{}) (State, error) {

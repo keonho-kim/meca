@@ -1,6 +1,9 @@
 {
   "Swarm suspended": {"other": "已暂停"},
   "Plain input": {"other": "普通输入"},
+  "Inference calls": {"other": "常规推理"},
+  "Including child calls": {"other": "其中子任务"},
+  "Including retry calls": {"other": "其中重试"},
   "Usage cache": {"other": "缓存"},
   "Reasoning tokens": {"other": "推理"},
   "Other output": {"other": "其他输出"},

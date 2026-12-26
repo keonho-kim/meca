@@ -40,7 +40,7 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 			return c.executeChild(ctx, options, i, t, inputs, &result)
 		})
 		if ctx.Err() != nil {
-			if result.Status != "suspended" {
+			if result.Status != "suspended" && result.Status != "completed" && result.settlement == nil {
 				result.Status = "cancelled"
 			}
 		} else if err != nil {
@@ -82,9 +82,11 @@ func (c *coordinator) finish(i int, r report) report {
 	if c.base.Board.Shared() {
 		r.Received = c.base.Board.Group.Finish(i + 1)
 	}
-	if (r.Status == "failed" || r.Status == "blocked") && j.id > 0 && c.reader != nil {
+	if r.settlement != nil {
+		c.settlement = r.settlement
+	} else if (r.Status == "failed" || r.Status == "blocked") && j.id > 0 && c.reader != nil {
 		r.Saved = j.id
-		c.saved = append(c.saved, work.Task{ID: j.id, Objective: board.Title(j.objective), Mode: j.mode, Session: r.Session, State: "reported"})
+		c.saved = append(c.saved, work.Task{ID: j.id, State: "reported"})
 	}
 	j.status = r.Status
 	j.task = assignment{shared: j.task.shared}
@@ -95,6 +97,15 @@ func (c *coordinator) finish(i int, r report) report {
 		r.Report = fmt.Sprintf("↳ #%d", j.predecessor+1)
 	}
 	j.report = handoff{paths: r.Paths, ref: r.ref, size: len(r.Report)}
+	if c.reader != nil && r.ref.BoardPost > 0 && len(r.Report) > 32<<10 {
+		// Large committed evidence has one source for the parent and dependants.
+		// A grant is installed only when a dependent session actually starts.
+		ref := fmt.Sprintf("%s%d", board.RefPrefix, r.ref.BoardPost)
+		j.report.sharedRef = ref
+		j.report.ref.Sequence = 0
+		r.Report = board.Title(r.Report) + fmt.Sprintf("\nFull report: const {status, value} = await tools.history({action:'read',ref:'%s'})", ref)
+		j.report.size = len(r.Report)
+	}
 	if j.report.ref.Sequence == 0 || c.service.StreamReport == nil {
 		j.report.text = r.Report
 	}
@@ -104,11 +115,6 @@ func (c *coordinator) finish(i int, r report) report {
 		diagnostics.Log(c.requestCtx, diag.SwarmPhase, "assignment", i+1, "phase", "finished", "session_id", r.Session, "status", r.Status, "count", len(r.Received))
 	}
 	c.publishResult(i, r)
-	// Keep full handoffs for dependants. The parent can stream a large
-	// published original instead of carrying every body in a single message.
-	if r.ref.BoardPost > 0 && len(r.Report) > 32<<10 {
-		r.Report = board.Title(r.Report) + fmt.Sprintf("\nFull report: const {status, value} = await tools.history({action:'read',ref:'%s%d'})", board.RefPrefix, r.ref.BoardPost)
-	}
 	return r
 }
 
@@ -170,6 +176,10 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			if parent.active() {
 				continue
 			}
+			if parent.status == "cancelled" {
+				reports = append(reports, c.finish(i, report{Task: i + 1, Mode: t.Mode, Status: "cancelled"}))
+				continue
+			}
 			if parent.status != "completed" {
 				reports = append(reports, c.finish(i, report{Task: i + 1, Mode: t.Mode, Status: "blocked"}))
 				continue
@@ -200,6 +210,11 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 		}
 		if t.input != nil && t.input.task != j.predecessor+1 {
 			inputs = append(inputs, *t.input)
+		}
+		for _, prior := range inputs {
+			if prior.sharedRef != "" && !slices.Contains(t.Share, prior.sharedRef) {
+				t.Share = append(t.Share, prior.sharedRef)
+			}
 		}
 		c.launch(ctx, i, t, inputs)
 		running++

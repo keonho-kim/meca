@@ -94,15 +94,21 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 	if dispatch == nil || len(calls) == 0 {
 		return result, fault.New(diag.FailedPrecondition, diag.CodeInvalidBridge)
 	}
-	// TS7 proved there is no value consumer or continuation. Close the VM
-	// before a potentially blocking admission, without replaying any call.
-	if compiled.TerminalBatch {
+	// TS7 certifies a sequence of discarded direct awaits. Count full host
+	// waves, never individual Promise.all replies. An inline handler may absorb
+	// a wave, in which case the VM safely runs through completion.
+	batch := uint32(1)
+	retire := func() {
+		if compiled.TerminalBatch != batch {
+			return
+		}
 		w.Close()
 		w = nil
 		s.worker = nil
 		release()
 		result.Value = json.RawMessage("null")
 	}
+	retire()
 	err = dispatch(ctx, calls, func(id int, reply Reply) ([]Call, error) {
 		if !s.active[id] || s.done {
 			return nil, fault.New(diag.Internal, diag.CodeDispatchMismatch)
@@ -111,7 +117,7 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 		if len(reply.Value) > MaxToolResultBytes {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool result size")
 		}
-		if compiled.TerminalBatch {
+		if w == nil {
 			if reply.Error != "" {
 				result.ToolRejected = true
 				return nil, runtimeError(reply.Error)
@@ -120,10 +126,15 @@ func (p Program) Run(ctx context.Context, defs []tool.Definition, dispatch Dispa
 			return nil, nil
 		}
 		// The journal and bounded observation already own a discarded result.
-		if compiled.ObserveOnly && reply.Error == "" {
+		if compiled.TerminalBatch > 0 && reply.Error == "" {
 			reply.Value = nil
 		}
-		return s.advance(ctx, []response{{ID: id, Value: reply.Value, Error: reply.Error, Tool: true}})
+		next, err := s.advance(ctx, []response{{ID: id, Value: reply.Value, Error: reply.Error, Tool: true}})
+		if err == nil && len(next) > 0 {
+			batch++
+			retire()
+		}
+		return next, err
 	})
 	if err == nil && (!s.done || len(s.active) > 0) {
 		err = fault.New(diag.Internal, diag.CodeDispatchMismatch)

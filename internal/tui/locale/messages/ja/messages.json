@@ -1,6 +1,9 @@
 {
   "Swarm suspended": {"other": "一時停止"},
   "Plain input": {"other": "通常入力"},
+  "Inference calls": {"other": "通常の推論"},
+  "Including child calls": {"other": "うち子タスク"},
+  "Including retry calls": {"other": "うち再試行"},
   "Usage cache": {"other": "キャッシュ"},
   "Reasoning tokens": {"other": "推論"},
   "Other output": {"other": "その他出力"},

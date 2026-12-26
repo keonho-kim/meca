@@ -30,6 +30,7 @@ type Registry struct {
 }
 
 type job struct {
+	blocked        <-chan struct{}
 	service        bool
 	mu             sync.Mutex
 	state          State

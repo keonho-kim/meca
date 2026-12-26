@@ -52,8 +52,8 @@ func (s *Store) Plan(ctx context.Context, tasks []work.Task) error {
 				return err
 			}
 		}
-		err = tx.QueryRowContext(ctx, `INSERT INTO swarm_tasks(scope,members,pending,predecessor,after_report,handoff,grants)
- VALUES(?,?,?,nullif(?,0),?,nullif(?,0),?) RETURNING id`, t.Directory, t.Members, t.Objective, dep, t.AfterReport, t.Handoff, string(refs)).Scan(&t.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO swarm_tasks(scope,members,pending,predecessor,after_report,handoff,grants,shared)
+ VALUES(?,?,?,nullif(?,0),?,nullif(?,0),?,?) RETURNING id`, t.Directory, t.Members, t.Objective, dep, t.AfterReport, t.Handoff, string(refs), t.Shared || t.Directory == "").Scan(&t.ID)
 		if err != nil {
 			return err
 		}
@@ -61,33 +61,20 @@ func (s *Store) Plan(ctx context.Context, tasks []work.Task) error {
 	return tx.Commit()
 }
 
-func (s *Store) CancelQueued(ctx context.Context, id int) error {
-	tx, release, err := s.beginWrite(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, "UPDATE swarm_tasks SET pending=NULL WHERE id=? AND child IS NULL", id); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE swarm_jobs SET status='cancelled' WHERE child=(SELECT child FROM swarm_tasks WHERE id=?) AND status IN ('suspended','failed','running')", id); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 const taskRows = ` FROM swarm_tasks t LEFT JOIN swarm_jobs j USING(child) `
-const taskState = `coalesce(j.status,CASE WHEN t.pending IS NULL THEN 'cancelled' ELSE 'queued' END)`
+const taskState = `CASE WHEN t.abandoned THEN 'cancelled' ELSE coalesce(j.status,CASE WHEN t.pending IS NULL THEN 'cancelled' ELSE 'queued' END) END`
 
 func (s *Store) SuspendedTasks(ctx context.Context) ([]work.Task, error) {
+	tasks, err := s.reconcileChildren(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT t.id,coalesce(t.child,''),substr(coalesce(t.pending,j.objective),1,161),t.members,`+taskState+`,coalesce(t.predecessor,0)`+taskRows+`
  WHERE `+taskState+` IN ('queued','running','suspended','failed') AND coalesce(t.pending,j.objective)<>'' ORDER BY t.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var tasks []work.Task
 	for rows.Next() {
 		var t work.Task
 		if err = rows.Scan(&t.ID, &t.Session, &t.Objective, &t.Members, &t.State, &t.Predecessor); err != nil {
@@ -107,12 +94,9 @@ func (s *Store) LoadTask(ctx context.Context, id int) (work.Task, error) {
 	var refs string
 	err := s.db.QueryRowContext(ctx, `SELECT t.id,coalesce(t.child,''),coalesce(j.mode,CASE WHEN t.members>=2 THEN 'team' ELSE 'single' END),
  coalesce(t.pending,j.objective,''),t.scope,t.members,t.attempt,
- CASE WHEN t.after_report AND EXISTS(
- SELECT 1 FROM channel_delivery d JOIN board_posts p ON p.sequence=d.post
- WHERE d.recipient='task/'||t.id AND p.branch=(SELECT child FROM swarm_tasks WHERE id=t.predecessor)
- ) THEN 0 ELSE coalesce(t.predecessor,0) END,t.after_report,coalesce(t.handoff,0),t.grants,`+taskState+`,
- coalesce((SELECT sequence FROM board_posts WHERE branch=t.child AND tool='report' ORDER BY sequence DESC LIMIT 1),0)
- `+taskRows+" WHERE t.id=?", id).Scan(&t.ID, &t.Session, &t.Mode, &t.Objective, &t.Directory, &t.Members, &t.Attempt, &t.Predecessor, &t.AfterReport, &t.Handoff, &refs, &t.State, &t.Report)
+ t.shared,coalesce(t.predecessor,0),t.after_report,coalesce(t.handoff,0),t.grants,`+taskState+`,
+ coalesce((SELECT sequence FROM board_posts WHERE branch=t.child AND tool='report' AND sequence>t.report_floor ORDER BY sequence DESC LIMIT 1),0)
+ `+taskRows+" WHERE t.id=?", id).Scan(&t.ID, &t.Session, &t.Mode, &t.Objective, &t.Directory, &t.Members, &t.Attempt, &t.Shared, &t.Predecessor, &t.AfterReport, &t.Handoff, &refs, &t.State, &t.Report)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = fault.Errorf(diag.SwarmStale)
 	}

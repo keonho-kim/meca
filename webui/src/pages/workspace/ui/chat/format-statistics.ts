@@ -77,17 +77,23 @@ function createMeasurementFormatters(locale: string) {
       parts.push(
         `Single ${displayCount(u.singleTokens ?? '0')} · Team ${displayCount(u.teamTokens ?? '0')} · Swarm ${displayCount(u.swarmTokens ?? '0')}`
       );
-    if (u.compactCalls)
-      parts.push(
-        `${t('swarmCompacting')} ×${u.compactCalls} ${
-          u.compactUsd
-            ? costAmount(
-                Number(u.compactUsd),
-                u.costs?.some((row) => row.estimated)
-              )
-            : ''
-        }`
-      );
+    const estimated = u.costs?.some((row) => row.estimated);
+    const appendCalls = (
+      label: string,
+      calls?: string,
+      usd?: NonNullable<StatisticsJson['usage']>['cost']
+    ) => {
+      if (!calls || calls === '0') return;
+      const charge =
+        typeof usd === 'number' && Number.isFinite(usd) && usd > 0
+          ? ` · ${costAmount(usd, estimated)}`
+          : '';
+      parts.push(`${label} ×${displayCount(calls)}${charge}`);
+    };
+    appendCalls(t('usageInference'), u.inferenceCalls, u.inferenceUsd);
+    appendCalls(t('swarmCompacting'), u.compactCalls, u.compactUsd);
+    appendCalls(t('usageChildren'), u.childCalls, u.childUsd);
+    appendCalls(t('usageRetries'), u.retryCalls, u.retryUsd);
     if (u.inputUsd || u.cacheUsd || u.outputUsd)
       parts.push(
         `${t('inputTokens')} ${costAmount(Number(u.inputUsd ?? 0), true)} · ${t('usageCache')} ${costAmount(Number(u.cacheUsd ?? 0), true)} · ${t('outputTokens')} ${costAmount(Number(u.outputUsd ?? 0), true)}`

@@ -8,8 +8,8 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	json "github.com/goccy/go-json"
 	"github.com/keonho-kim/meca/internal/agent/work"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
@@ -121,7 +121,7 @@ func (s *Store) withChildUsage(ctx context.Context, own model.TokenUsage) (model
 	total := own.Clone()
 	for rows.Next() {
 		var u model.TokenUsage
-		var costs, detail []byte
+		var costs, detail sql.RawBytes
 		if err := rows.Scan(&u.Input, &u.Output, &u.Cost, &u.CacheRead, &u.CacheWrite, &u.CostPartial, &costs, &detail); err != nil {
 			return model.TokenUsage{}, err
 		}
@@ -134,7 +134,7 @@ func (s *Store) withChildUsage(ctx context.Context, own model.TokenUsage) (model
 		if err := u.CheckTotals(); err != nil {
 			return model.TokenUsage{}, err
 		}
-		total = total.Add(u)
+		total.Accumulate(u)
 	}
 	if err := rows.Err(); err != nil {
 		return model.TokenUsage{}, err

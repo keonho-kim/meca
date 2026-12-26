@@ -81,14 +81,13 @@ func (x *Request) GetTypes() string {
 type Result struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Js            string                 `protobuf:"bytes,1,opt,name=js,proto3" json:"js,omitempty"`
-	ObserveOnly   bool                   `protobuf:"varint,2,opt,name=observe_only,json=observeOnly,proto3" json:"observe_only,omitempty"`
 	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	Tool          string                 `protobuf:"bytes,4,opt,name=tool,proto3" json:"tool,omitempty"`
 	Missing       string                 `protobuf:"bytes,5,opt,name=missing,proto3" json:"missing,omitempty"`
 	Syntax        bool                   `protobuf:"varint,6,opt,name=syntax,proto3" json:"syntax,omitempty"`
 	Line          int32                  `protobuf:"varint,7,opt,name=line,proto3" json:"line,omitempty"`
 	Column        int32                  `protobuf:"varint,8,opt,name=column,proto3" json:"column,omitempty"`
-	TerminalBatch bool                   `protobuf:"varint,9,opt,name=terminal_batch,json=terminalBatch,proto3" json:"terminal_batch,omitempty"`
+	TerminalBatch uint32                 `protobuf:"varint,9,opt,name=terminal_batch,json=terminalBatch,proto3" json:"terminal_batch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -128,13 +127,6 @@ func (x *Result) GetJs() string {
 		return x.Js
 	}
 	return ""
-}
-
-func (x *Result) GetObserveOnly() bool {
-	if x != nil {
-		return x.ObserveOnly
-	}
-	return false
 }
 
 func (x *Result) GetMessage() string {
@@ -179,11 +171,11 @@ func (x *Result) GetColumn() int32 {
 	return 0
 }
 
-func (x *Result) GetTerminalBatch() bool {
+func (x *Result) GetTerminalBatch() uint32 {
 	if x != nil {
 		return x.TerminalBatch
 	}
-	return false
+	return 0
 }
 
 var File_compiler_proto protoreflect.FileDescriptor
@@ -193,17 +185,16 @@ const file_compiler_proto_rawDesc = "" +
 	"\x0ecompiler.proto\x12\rmeca.compiler\"3\n" +
 	"\aRequest\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x14\n" +
-	"\x05types\x18\x02 \x01(\tR\x05types\"\xee\x01\n" +
+	"\x05types\x18\x02 \x01(\tR\x05types\"\xd1\x01\n" +
 	"\x06Result\x12\x0e\n" +
-	"\x02js\x18\x01 \x01(\tR\x02js\x12!\n" +
-	"\fobserve_only\x18\x02 \x01(\bR\vobserveOnly\x12\x18\n" +
+	"\x02js\x18\x01 \x01(\tR\x02js\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x12\n" +
 	"\x04tool\x18\x04 \x01(\tR\x04tool\x12\x18\n" +
 	"\amissing\x18\x05 \x01(\tR\amissing\x12\x16\n" +
 	"\x06syntax\x18\x06 \x01(\bR\x06syntax\x12\x12\n" +
 	"\x04line\x18\a \x01(\x05R\x04line\x12\x16\n" +
 	"\x06column\x18\b \x01(\x05R\x06column\x12%\n" +
-	"\x0eterminal_batch\x18\t \x01(\bR\rterminalBatchBDZBgithub.com/keonho-kim/meca/internal/tools/codemode/tscompiler/wireb\x06proto3"
+	"\x0eterminal_batch\x18\t \x01(\rR\rterminalBatchJ\x04\b\x02\x10\x03BDZBgithub.com/keonho-kim/meca/internal/tools/codemode/tscompiler/wireb\x06proto3"
 
 var (
 	file_compiler_proto_rawDescOnce sync.Once

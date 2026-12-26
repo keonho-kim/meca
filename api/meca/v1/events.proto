@@ -46,6 +46,13 @@ message Usage { int64 input = 1; int64 output = 2; optional double cost = 3; int
   int64 single_tokens = 18;
   int64 team_tokens = 19;
   int64 swarm_tokens = 20;
+  // Child and retry costs are overlapping subsets of inference and compaction.
+  int64 inference_calls = 21;
+  double inference_usd = 22;
+  int64 child_calls = 23;
+  double child_usd = 24;
+  int64 retry_calls = 25;
+  double retry_usd = 26;
 }
 message Statistics {
   int64 code_executions = 5;

@@ -7,6 +7,7 @@ package run
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
@@ -81,22 +82,41 @@ func (s *execution) loadContext(ctx context.Context, through int64) error {
 	if err != nil {
 		return errors.Join(err, s.reserveContext(0))
 	}
+	size := contextMessageBytes(messages)
+	if memory := s.runner.Memory; memory != nil {
+		text, err := memory.Pinned(ctx)
+		if err != nil {
+			return err
+		}
+		if !contextbuild.ContainsRequest(messages, text) {
+			pin := modelapi.Message{Role: "user", Content: text}
+			size += int64(pin.ContextBytes())
+			if err = s.reserveContext(size); err != nil {
+				return err
+			}
+			messages = slices.Insert(messages, 0, pin)
+		}
+	}
 	s.context.messages = messages
-	s.context.historyBytes = contextMessageBytes(messages)
+	s.context.historyBytes = size
 	s.restoreObservationReads()
 	return nil
 }
 
 // Reprepare under input pressure before asking the model to summarize history.
 func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
-	if b.InputTokens <= 0 {
+	input := int64(b.InputTokens)
+	if b.InputTokens == 0 && s.runner.Memory != nil {
+		input = s.runner.Memory.ProjectedInput
+	}
+	if input <= 0 {
 		return false
 	}
 	window := b.Window
 	if memory := s.runner.Memory; memory != nil && memory.ContextWindow > 0 && (window == 0 || memory.ContextWindow < window) {
 		window = memory.ContextWindow
 	}
-	if window <= 0 || b.InputTokens < compact.Threshold(window) && b.OutputTokens <= window-b.InputTokens {
+	if window <= 0 || input < int64(compact.Threshold(window)) && (b.InputTokens == 0 || b.OutputTokens <= window-b.InputTokens) {
 		return false
 	}
 	return s.shedOptionalContext()

@@ -1,6 +1,9 @@
 {
   "Swarm suspended": {"other": "En pause"},
   "Plain input": {"other": "Entrée directe"},
+  "Inference calls": {"other": "Inférence"},
+  "Including child calls": {"other": "Dont sous-tâches"},
+  "Including retry calls": {"other": "Dont nouvelles tentatives"},
   "Usage cache": {"other": "Cache"},
   "Reasoning tokens": {"other": "Raisonnement"},
   "Other output": {"other": "Autre sortie"},

@@ -67,15 +67,20 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 			return tool.Result{Started: true}, err
 		}
 		c.mu.Lock()
+		if err := c.settlement; err != nil {
+			c.mu.Unlock()
+			return tool.Result{Started: true}, err
+		}
 		if stop >= 0 {
 			j := &c.jobs[stop]
-			if j.status == "queued" {
-				if c.reader != nil && j.id > 0 {
-					if err := c.reader.CancelQueued(ctx, j.id); err != nil {
-						c.mu.Unlock()
-						return tool.Result{}, err
-					}
+			if j.active() && c.reader != nil && j.id > 0 && !j.stopping {
+				if err := c.reader.CancelTask(ctx, j.id); err != nil {
+					c.mu.Unlock()
+					return tool.Result{}, err
 				}
+				j.stopping = true
+			}
+			if j.status == "queued" {
 				c.completed = append(c.completed, c.finish(stop, report{Task: stop + 1, Mode: j.mode, Status: "cancelled"}))
 				c.schedule(ctx)
 			} else if j.cancel != nil {
@@ -104,6 +109,10 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 		case <-notes:
 		}
 		c.mu.Lock()
+		if err := c.settlement; err != nil {
+			c.mu.Unlock()
+			return tool.Result{Started: true}, err
+		}
 		reports := c.takeReports()
 		c.mu.Unlock()
 		return encodeReports(reports)

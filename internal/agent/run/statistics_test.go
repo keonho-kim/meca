@@ -117,6 +117,11 @@ func TestRunStatisticsUsage(t *testing.T) {
 				var first *modelapi.TokenUsage
 				var summary *runrecord.Statistics
 				emitted := 0
+				var expected modelapi.TokenUsage
+				if tc.final != nil {
+					expected = *tc.final
+					expected.Breakdown.InferenceCalls = 1
+				}
 				_, err := r.Run(t.Context(), "hello", func(e runrecord.Event) error {
 					if e.Statistics != nil {
 						summary = e.Statistics
@@ -126,7 +131,7 @@ func TestRunStatisticsUsage(t *testing.T) {
 					}
 					if e.Kind == "usage" {
 						emitted++
-						if e.Usage == nil || tc.final == nil || !e.Usage.Equal(*tc.final) {
+						if e.Usage == nil || tc.final == nil || !e.Usage.Equal(expected) {
 							t.Fatalf("unexpected final usage: %+v", e.Usage)
 						}
 					}
@@ -147,7 +152,7 @@ func TestRunStatisticsUsage(t *testing.T) {
 					}
 					return
 				}
-				if stored != 1 || emitted != 1 || summary.Usage == nil || !summary.Usage.Equal(*tc.final) || summary.GenerationMillis != 1000 {
+				if stored != 1 || emitted != 1 || summary.Usage == nil || !summary.Usage.Equal(expected) || summary.GenerationMillis != 1000 {
 					t.Fatalf("stored=%d emitted=%d summary=%+v", stored, emitted, summary)
 				}
 				if tc.final.Output > 0 && (first == nil || first.Output != 2) {

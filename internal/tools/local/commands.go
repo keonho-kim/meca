@@ -72,6 +72,7 @@ func (e *Executor) CollectCommands() ([]toolapi.CommandCompletion, error) {
 }
 
 type pendingResult struct {
+	Blocking         bool   `json:"blocking,omitempty"`
 	CommandID        string "json:\"command_id\""
 	Status           string "json:\"Status\""
 	Stdout           string
@@ -95,7 +96,7 @@ func (e *Executor) runningCommand(state process.State) (toolapi.Result, error) {
 	}
 	stdout, stdoutPath := captures[0].excerpt, captures[0].path
 	stderr, stderrPath := captures[1].excerpt, captures[1].path
-	body := pendingResult{state.ID, state.Status, stdout, stderr, stdoutPath, stderrPath, state.ElapsedMillis, state.LastOutputMillis, toolapi.CommandManagementHint, pending}
+	body := pendingResult{state.Blocking, state.ID, state.Status, stdout, stderr, stdoutPath, stderrPath, state.ElapsedMillis, state.LastOutputMillis, toolapi.CommandManagementHint, pending}
 	result, err := resultfmt.Encode(body, "Command "+state.Status+": "+state.ID)
 	result.Started, result.Process = metadata.Started, metadata.Process
 	return result, err

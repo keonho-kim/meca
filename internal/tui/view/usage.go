@@ -123,13 +123,20 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		if d.InputUSD+d.CacheUSD+d.OutputUSD > 0 {
 			line(fmt.Sprintf("≈ %s $%.4f  ·  %s $%.4f  ·  %s $%.4f", lang.Text("INPUT"), d.InputUSD, lang.Text("Usage cache"), d.CacheUSD, lang.Text("OUTPUT"), d.OutputUSD))
 		}
-		if d.CompactCalls > 0 {
-			text := fmt.Sprintf("%s ×%d", lang.Text("Swarm compacting"), d.CompactCalls)
-			if d.CompactUSD > 0 {
-				text += "  ·  " + lang.Amount(&d.CompactUSD, total.Estimated())
+		show := func(key string, n int64, usd float64) {
+			if n == 0 || y >= height-3 {
+				return
+			}
+			text := fmt.Sprintf("%s ×%d", lang.Text(key), n)
+			if usd > 0 {
+				text += "  ·  " + lang.Amount(&usd, total.Estimated())
 			}
 			line(text)
 		}
+		show("Inference calls", d.InferenceCalls, d.InferenceUSD)
+		show("Swarm compacting", d.CompactCalls, d.CompactUSD)
+		show("Including child calls", d.ChildCalls, d.ChildUSD)
+		show("Including retry calls", d.RetryCalls, d.RetryUSD)
 	}
 	if report.Unavailable > 0 {
 		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), usageColor(3))

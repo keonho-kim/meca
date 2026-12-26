@@ -68,6 +68,12 @@ var requiredSchemaRevisions = []schemaRevision{{
 }, {
 	id: "29.task_graph", checksum: sha256.Sum256([]byte(planSchema)),
 	apply: func(ctx context.Context, tx *sql.Tx) error { _, err := tx.ExecContext(ctx, planSchema); return err },
+}, {
+	id: "29.task_lifecycle", objects: []string{"task_predecessor"}, checksum: sha256.Sum256([]byte(lifecycleSchema)),
+	apply: func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, lifecycleSchema)
+		return err
+	},
 }}
 
 type revisionReader interface {

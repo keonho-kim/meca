@@ -27,13 +27,19 @@ func Bootstrap(root *os.Root) error {
 		}
 		defaults := prompt.DefaultsFor(profile)
 		for name, text := range defaults.Files() {
-			if err := statefs.PublishMissing(root, filepath.Join("prompts", string(profile), name), []byte(*text)); err != nil {
+			path := filepath.Join("prompts", string(profile), name)
+			if _, err := root.Lstat(path); err == nil {
+				continue
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if err := statefs.PublishMissing(root, path, []byte(*text)); err != nil {
 				return err
 			}
 		}
 	}
-	_, err := Load(root.Name())
-	return err
+	// Validate the selected profile at use, before constructing a model request.
+	return nil
 }
 
 func prepareDirectory(root *os.Root) error {

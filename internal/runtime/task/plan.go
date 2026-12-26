@@ -19,7 +19,8 @@ type Ledger interface {
 	Plan(context.Context, []work.Task) error
 	SuspendedTasks(context.Context) ([]work.Task, error)
 	LoadTask(context.Context, int) (work.Task, error)
-	CancelQueued(context.Context, int) error
+	CancelTask(context.Context, int) error
+	AmendTask(context.Context, int, int, string) error
 }
 
 func Recover(ctx context.Context, store Ledger, id int) ([]work.Task, error) {

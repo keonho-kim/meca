@@ -105,8 +105,11 @@ func compile(code, types string) *wire.Result {
 		return &wire.Result{Message: "No JavaScript was emitted."}
 	}
 	body := task.Statements.Nodes[0].Body()
-	discarded := observationsOnly(body)
-	return &wire.Result{Js: js, ObserveOnly: discarded, TerminalBatch: discarded && len(body.Statements()) == 1}
+	out := &wire.Result{Js: js}
+	if observationsOnly(body) {
+		out.TerminalBatch = uint32(len(body.Statements()))
+	}
+	return out
 }
 
 // Only complete scripts made of discarded direct awaits can skip reply data.

@@ -1,5 +1,8 @@
 {
   "swarmSuspended": "Paused",
+  "usageInference": "Inference",
+  "usageChildren": "Including child calls",
+  "usageRetries": "Including retries",
   "usagePlain": "Plain input",
   "usageCache": "Cache",
   "usageReasoning": "Reasoning",

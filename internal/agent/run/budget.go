@@ -7,6 +7,8 @@ package run
 import (
 	"context"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/diagnostics"
 )
 
 // One permit covers preparation and transmission. Compaction, sampling and
@@ -17,6 +19,7 @@ func (s *execution) acquireModel(ctx context.Context) error {
 	}
 	start := time.Now()
 	release, err := s.runner.AcquireModel(ctx)
+	diagnostics.Phase(ctx, "model_queue", start)
 	s.statistics.AddTiming(time.Since(start), 0)
 	s.traceSwarm(ctx, "model_slot", "duration_ms", time.Since(start).Milliseconds())
 	if err != nil {

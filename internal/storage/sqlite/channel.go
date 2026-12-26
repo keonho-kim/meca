@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
 )
@@ -32,6 +33,12 @@ func (s *Store) Send(ctx context.Context, p board.Post, recipients []string, urg
 		return 0, err
 	}
 	for _, name := range recipients {
+		if key, ok := strings.CutPrefix(name, "task/"); ok && p.Branch != "" {
+			// Persist the satisfied dependency in the same transaction as delivery.
+			if _, err = tx.ExecContext(ctx, `UPDATE swarm_tasks SET predecessor=NULL WHERE id=? AND after_report AND predecessor=(SELECT id FROM swarm_tasks WHERE child=?)`, key, p.Branch); err != nil {
+				return 0, err
+			}
+		}
 		if _, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO channel_delivery VALUES(?,?,?)", name, id, urgent); err != nil {
 			return 0, err
 		}

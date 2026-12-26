@@ -15,6 +15,7 @@ import (
 type handoff struct {
 	task, size              int
 	objective, status, text string
+	sharedRef               string
 	paths                   []string
 	ref                     record.MessageReference
 }

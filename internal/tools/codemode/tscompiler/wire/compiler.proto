@@ -12,12 +12,12 @@ message Request {
 }
 message Result {
   string js = 1;
-  bool observe_only = 2;
+  reserved 2;
   string message = 3;
   string tool = 4;
   string missing = 5;
   bool syntax = 6;
   int32 line = 7;
   int32 column = 8;
-  bool terminal_batch = 9;
+  uint32 terminal_batch = 9;
 }

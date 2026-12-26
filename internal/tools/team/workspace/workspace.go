@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
 
@@ -26,6 +27,7 @@ type Access struct {
 	writes  map[*Lease][]target
 }
 type Lease struct {
+	owner     *admission.Contention
 	once      sync.Once
 	workspace *Access
 	command   bool

@@ -35,6 +35,7 @@ type coordinator struct {
 	requestCtx   context.Context
 	shutdown     context.CancelFunc
 	stopped      chan struct{}
+	settlement   error
 	pressureWait bool
 	publishing   sync.Mutex
 	receiving    map[int]time.Time
@@ -95,6 +96,7 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 }
 
 type job struct {
+	stopping                         bool
 	id                               int
 	session, objective, mode, status string
 	key                              [32]byte
@@ -108,7 +110,7 @@ type job struct {
 func (c *coordinator) Ready() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.activeSlots) == 0 && len(c.completed) > 0
+	return c.settlement != nil || len(c.activeSlots) == 0 && len(c.completed) > 0
 }
 
 func (c *coordinator) BindParent(ctx context.Context) (context.Context, func()) {

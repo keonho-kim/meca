@@ -65,7 +65,7 @@ func run(ctx context.Context, path, code, types string) (*wire.Result, error) {
 	defer cancel()
 	cmd := exec.CommandContext(child, path)
 	cmd.Dir = filepath.Dir(path)
-	cmd.Env = []string{"GOMAXPROCS=1", "GOMEMLIMIT=64MiB", "GOTRACEBACK=none"}
+	cmd.Env = []string{"GOMAXPROCS=1", "GOGC=200", "GOMEMLIMIT=64MiB", "GOTRACEBACK=none"}
 	cmd.Stdin = bytes.NewReader(input)
 	var output bytes.Buffer
 	cmd.Stdout = &output

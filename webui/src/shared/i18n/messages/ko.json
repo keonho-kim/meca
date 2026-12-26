@@ -1,5 +1,8 @@
 {
   "swarmSuspended": "일시 중단",
+  "usageInference": "일반 추론",
+  "usageChildren": "그중 하위 작업",
+  "usageRetries": "그중 재시도",
   "usagePlain": "일반 입력",
   "usageCache": "캐시",
   "usageReasoning": "추론",

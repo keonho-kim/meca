@@ -36,12 +36,25 @@ const tokenFields = [
   'cacheWrite',
   'reasoning',
   'measuredOutput',
+  'inferenceCalls',
+  'childCalls',
+  'retryCalls',
   'compactCalls',
   'singleTokens',
   'teamTokens',
   'swarmTokens',
 ];
-const chargeFields = ['cost', 'inputUsd', 'outputUsd', 'cacheUsd', 'compactUsd', 'sessionTps'];
+const chargeFields = [
+  'cost',
+  'inputUsd',
+  'outputUsd',
+  'cacheUsd',
+  'compactUsd',
+  'inferenceUsd',
+  'childUsd',
+  'retryUsd',
+  'sessionTps',
+];
 const usageFields = [
   ...tokenFields,
   ...chargeFields,

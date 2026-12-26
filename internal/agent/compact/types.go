@@ -15,6 +15,7 @@ type Record struct {
 	Role, Text string
 }
 type Memory struct {
+	Pinned                int64 `json:"pinned,omitempty"`
 	Revision              int
 	Through, UsageThrough int64
 	Markdown              string

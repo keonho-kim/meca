@@ -7,6 +7,8 @@ package workspace
 import (
 	"context"
 	"slices"
+
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 type waiter struct {
@@ -19,8 +21,9 @@ func (w *Access) ready(keys []target, command bool, self *waiter) bool {
 	if !command && w.files >= 16 {
 		return false
 	}
-	for _, held := range w.writes {
+	for lease, held := range w.writes {
 		if conflicts(held, keys) {
+			lease.owner.Signal()
 			return false
 		}
 	}
@@ -95,7 +98,7 @@ func (w *Access) reserve(ctx context.Context, paths []string, command bool, obso
 				w.mu.Unlock()
 				return nil, err
 			}
-			value := &Lease{workspace: w, command: command}
+			value := &Lease{workspace: w, command: command, owner: admission.Owner(ctx)}
 			w.writes[value] = keys
 			if !command {
 				w.files++

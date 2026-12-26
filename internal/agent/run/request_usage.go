@@ -27,5 +27,8 @@ func (s *execution) countRequest(ctx context.Context, request modelapi.Request, 
 		}
 		count = compact.EstimateBytes(inputBytes + outputBytes)
 	}
+	if usage != nil && inputTokens == 0 {
+		s.runner.Memory.Occupancy.Observe(request.Messages, contextMessageBytes(request.Messages)+s.context.catalogBytes, usage.Input)
+	}
 	return s.runner.Memory.Observe(ctx, count)
 }

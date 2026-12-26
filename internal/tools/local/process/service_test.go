@@ -71,3 +71,36 @@ func TestQueuedShellCanBeStoppedBeforeLaunch(t *testing.T) {
 		t.Fatal("cancelled command had an effect", err)
 	}
 }
+
+func TestWaitYieldsToBlockedPeerWithoutEndingCommand(t *testing.T) {
+	var gate workspacegate.Gate
+	first, done := workspacegate.Bind(t.Context(), &gate)
+	defer done()
+	second, closeSecond := workspacegate.Bind(t.Context(), &gate)
+	defer closeSecond()
+	var r Registry
+	r.Begin(first)
+	defer r.End()
+	id, err := r.Start(first, Command{Directory: t.TempDir(), Text: "exec sleep 600"}, CallIdentity{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := make(chan error, 1)
+	go func() {
+		release, err := workspacegate.Acquire(second)
+		if release != nil {
+			release()
+		}
+		ready <- err
+	}()
+	st, err := r.Wait(first, id, DefaultWait)
+	if err != nil || !st.Blocking || st.Status != "running" {
+		t.Fatal(st, err)
+	}
+	if _, err = r.Cancel(first, id); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-ready; err != nil {
+		t.Fatal(err)
+	}
+}

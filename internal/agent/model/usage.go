@@ -74,10 +74,37 @@ func (u TokenUsage) Clone() TokenUsage {
 
 // Add combines snapshots while keeping missing cost distinct from a reported zero.
 func (u TokenUsage) Add(other TokenUsage) TokenUsage {
+	u.mergeCounts(other)
+	u.Costs = MergeCosts(u.Costs, other.Costs)
+	if other.Cost != nil || u.Cost != nil {
+		var cost float64
+		if u.Cost != nil {
+			cost = *u.Cost
+		}
+		if other.Cost != nil {
+			cost += *other.Cost
+		}
+		u.Cost = new(cost)
+	}
+	return u
+}
+
+// Accumulate appends into a private accumulator. The receiver must be
+// newly allocated or cloned, never an already published snapshot.
+func (u *TokenUsage) Accumulate(other TokenUsage) {
+	u.mergeCounts(other)
+	u.Costs = mergeRows(u.Costs, other.Costs)
+	if other.Cost != nil {
+		if u.Cost == nil {
+			u.Cost = new(float64)
+		}
+		*u.Cost += *other.Cost
+	}
+}
+func (u *TokenUsage) mergeCounts(other TokenUsage) {
 	u.CostPartial = u.CostPartial || other.CostPartial ||
 		(u.Cost != nil && other.Cost == nil && (other.Input > 0 || other.Output > 0)) ||
 		(other.Cost != nil && u.Cost == nil && (u.Input > 0 || u.Output > 0))
-	u.Costs = MergeCosts(u.Costs, other.Costs)
 	u.Breakdown.Merge(other.Breakdown)
 	u.CacheRead += other.CacheRead
 	u.CacheWrite += other.CacheWrite
@@ -85,14 +112,5 @@ func (u TokenUsage) Add(other TokenUsage) TokenUsage {
 	u.TimedMillis += other.TimedMillis
 	u.Input += other.Input
 	u.Output += other.Output
-	if other.Cost != nil {
-		cost := *other.Cost
-		if u.Cost != nil {
-			cost += *u.Cost
-		}
-		u.Cost = new(cost)
-	} else if u.Cost != nil {
-		u.Cost = new(*u.Cost)
-	}
-	return u
+
 }

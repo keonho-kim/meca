@@ -20,7 +20,7 @@ func commandSpecifications() []Specification {
 	wait := commandWait("Omit to wait for exit. Zero inspects immediately. Expiration returns the pending state without stopping the command.")
 	return []Specification{
 		{"list_command_runs", "Listing commands", "List active and kept commands in this session: including completed results awaiting collection. Does not inspect system processes or consume results.", nil, policy.ProcessControl},
-		{"wait_command", "Waiting for command", "Use status for an immediate snapshot. Use wait for finite work only.", []toolapi.Parameter{id, wait}, policy.ProcessControl},
+		{"wait_command", "Waiting for command", "Wait for finite work. If blocking is true, a peer needs the workspace. Stop temporary servers by ID.", []toolapi.Parameter{id, wait}, policy.ProcessControl},
 		{"keep_command", "Keeping command", "Keep a running service until session close only on user request. Output capture ends at handoff. Use the stop action to end it.", []toolapi.Parameter{id}, policy.ProcessControl},
 		{"cancel_command", "Cancelling command", "Cancel an owned command and its ordinary child process group, wait for cleanup, and return actual status and partial output. A command already finished returns its recorded result. Cancellation does not undo changes.", []toolapi.Parameter{id}, policy.ProcessControl},
 	}

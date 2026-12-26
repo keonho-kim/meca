@@ -19,8 +19,13 @@ type sourceIdentity struct {
 	incomplete                                 bool
 	calls, state                               [32]byte
 	images                                     [32]byte
-	group                                      *sourceGroup
-	ordinal                                    int
+}
+
+// A wire entry needs a position inside the verified source group, not a
+// second fingerprint of the entire model message.
+type sourcePosition struct {
+	group   *sourceGroup
+	ordinal int
 }
 
 type sourceGroup struct {
@@ -87,8 +92,8 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 			entries := e.history[group.from : group.from+group.count]
 			group.from = len(out)
 			for j, entry := range entries {
-				key := sourceIdentity{group: group, ordinal: j}
-				out = append(out, Message{Role: group.roles[j], Content: "", encoded: entry.json, source: &key, sourceBytes: 512 + len(entry.json), hasImages: group.images[j]})
+				key := sourcePosition{group: group, ordinal: j}
+				out = append(out, Message{Role: group.roles[j], Content: "", encoded: entry.json, source: key, sourceBytes: 512 + len(entry.json), hasImages: group.images[j]})
 			}
 			e.groups = append(e.groups, group)
 			i = end
@@ -113,8 +118,8 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 		}
 		group = &sourceGroup{keys: keys, from: len(out), count: len(converted), images: make([]bool, len(converted)), roles: make([]string, len(converted))}
 		for j, message := range converted {
-			key := sourceIdentity{group: group, ordinal: j}
-			message.source = &key
+			key := sourcePosition{group: group, ordinal: j}
+			message.source = key
 			group.images[j] = message.HasImages()
 			group.roles[j] = message.Role
 			out = append(out, message)

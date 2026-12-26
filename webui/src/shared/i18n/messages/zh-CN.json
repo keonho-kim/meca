@@ -1,5 +1,8 @@
 {
   "swarmSuspended": "已暂停",
+  "usageInference": "常规推理",
+  "usageChildren": "其中子任务",
+  "usageRetries": "其中重试",
   "usagePlain": "普通输入",
   "usageCache": "缓存",
   "usageReasoning": "推理",

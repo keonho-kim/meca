@@ -8,7 +8,7 @@ type Task struct {
 	ID, Attempt, Predecessor, Handoff   int
 	State                               string
 	Report                              int64
-	AfterReport                         bool
+	Shared, AfterReport                 bool
 	Session, Mode, Objective, Directory string
 	Members                             int
 	Share                               []string

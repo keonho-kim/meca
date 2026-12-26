@@ -37,6 +37,9 @@ func (s *Store) publishEvidence(ctx context.Context, records []record.Entry) err
 			return err
 		}
 		if r.MessageReceipt != nil {
+			// Inline posts have no block-stream sequence. Their board handle
+			// still belongs to the writer and is readable through History.
+			r.MessageReceipt.Session = p.Session
 			r.MessageReceipt.BoardPost = p.Published
 		}
 	}

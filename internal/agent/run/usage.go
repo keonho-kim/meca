@@ -16,7 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/presentation"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	accounting "github.com/keonho-kim/meca/internal/agent/usage"
-	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -163,7 +163,12 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 			if live {
 				metrics.activity.ReceivedBytes += int64(n)
 			}
-			if metrics.observe(event, now) || live && now.Sub(lastUpdate) >= time.Second {
+			first := metrics.activity.FirstOutput.IsZero()
+			observed := metrics.observe(event, now)
+			if first && !metrics.activity.FirstOutput.IsZero() {
+				diagnostics.Phase(ctx, "first_output", started)
+			}
+			if observed || live && now.Sub(lastUpdate) >= time.Second {
 				lastUpdate = now
 				attempt.Observe(nil, metrics.activity)
 				copy := metrics.activity
@@ -184,26 +189,11 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 			outputBytes += int64(len(call.ID) + len(call.Name) + len(call.Arguments))
 		}
 		if event.Usage != nil {
-			snapshot := event.Usage.Clone()
-			s.runner.Pricing.Attribute(&snapshot)
+			owner := accounting.Classification{Role: role, Number: int(generation.Attempt), Child: s.runner.Delegated}
 			if board := s.runner.Board; board != nil {
-				// The conversation mode owns all descendant calls exactly once.
-				tokens := snapshot.Input + snapshot.Output
-				switch board.Space {
-				case work.Single.String():
-					snapshot.Breakdown.SingleTokens = tokens
-				case work.Team.String():
-					snapshot.Breakdown.TeamTokens = tokens
-				case work.Swarm.String():
-					snapshot.Breakdown.SwarmTokens = tokens
-				}
+				owner.Space = board.Space
 			}
-			if role == inference.Compaction {
-				snapshot.Breakdown.CompactCalls = 1
-				if snapshot.Cost != nil {
-					snapshot.Breakdown.CompactUSD = *snapshot.Cost
-				}
-			}
+			snapshot := owner.Attribute(event.Usage, s.runner.Pricing)
 			if usage != nil && usage.Equal(snapshot) {
 				return consume(event)
 			}

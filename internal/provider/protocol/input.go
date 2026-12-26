@@ -16,7 +16,7 @@ import (
 type Message struct {
 	cloudSource      *cloudSourceID
 	encoded          []byte
-	source           *sourceIdentity
+	source           sourcePosition
 	sourceBytes      int
 	hasImages        bool
 	transient        bool

@@ -1,5 +1,8 @@
 {
   "swarmSuspended": "Pausado",
+  "usageInference": "Inferência",
+  "usageChildren": "Das quais, subtarefas",
+  "usageRetries": "Das quais, novas tentativas",
   "usagePlain": "Entrada direta",
   "usageCache": "Cache",
   "usageReasoning": "Raciocínio",

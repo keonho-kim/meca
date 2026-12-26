@@ -57,6 +57,7 @@ type assignment struct {
 
 type batch struct {
 	resume    bool
+	amended   bool
 	owner     *coordinator
 	workspace *filesystem.Boundary
 	round     int

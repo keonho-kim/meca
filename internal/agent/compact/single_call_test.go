@@ -110,3 +110,32 @@ func TestSingleGenerationAcrossStoragePages(t *testing.T) {
 		t.Fatalf("changed=%t calls=%d pages=%d through=%d err=%v", changed, calls, repo.pages, repo.memory.Through, err)
 	}
 }
+
+func TestLongActiveInstructionSurvivesCompactionAndReopen(t *testing.T) {
+	long := "Build the tutorial\n" + strings.Repeat("preserve this example ", 10000) + "last constraint"
+	repo := &repository{mark: Watermark{Tokens: 300000, Usage: 1, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: long}, {Sequence: 2, Role: "outcome", Text: "compiled"}}}
+	c := Controller{ActiveRequest: long, Model: "m", Session: "s", Repository: repo, Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	calls := 0
+	generate := func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
+		calls++
+		if strings.Contains(r.Messages[1].Content, "last constraint") {
+			t.Fatal("resent pinned source to summarizer")
+		}
+		return emit(modelapi.Event{Delta: "compiled", Done: true})
+	}
+	c.Occupancy.Observe(nil, 300000, 240000)
+	c.ProjectedInput = c.Occupancy.Estimate(nil, 30000)
+	if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate); err != nil || changed || calls != 0 {
+		t.Fatal("retired input still triggered compaction", err)
+	}
+	if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{InputTokens: 240000}, nil, generate); err != nil || !changed || calls != 1 {
+		t.Fatal("exact count must prevail", err)
+	}
+	reopened := Controller{Repository: repo, Settings: c.Settings, Session: c.Session, Prompt: c.Prompt, Redact: c.Redact}
+	if err := reopened.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := reopened.Pinned(t.Context()); err != nil || got != long {
+		t.Fatal("original instruction was lost", err)
+	}
+}

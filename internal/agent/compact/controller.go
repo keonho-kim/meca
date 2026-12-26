@@ -16,6 +16,8 @@ import (
 )
 
 type Controller struct {
+	Occupancy              Occupancy
+	ProjectedInput         int64
 	ContextWindow          int
 	Inference              *inference.Settings
 	Repository             Repository
@@ -23,6 +25,7 @@ type Controller struct {
 	Settings               Settings
 	Redact                 func(string) string
 	ActiveRequest          string
+	pinnedText             string
 	memory                 Memory
 	loaded                 bool
 }
@@ -42,7 +45,11 @@ func (c *Controller) Observe(ctx context.Context, count TokenCount) error {
 // Refresh checks the current input when tokenization is available and otherwise uses the saved estimate.
 func (c *Controller) Refresh(ctx context.Context, budget modelapi.InputBudget, started func(modelapi.ContextMeasurement) error, generate Generate) (bool, error) {
 	c.observeWindow(budget.Window)
-	return c.refresh(ctx, started, generate, thresholdCompaction, modelapi.ContextMeasurement{Input: int64(budget.InputTokens), Source: "tokenizer", OutputBudget: budget.OutputTokens})
+	input := modelapi.ContextMeasurement{Input: int64(budget.InputTokens), Source: "tokenizer", OutputBudget: budget.OutputTokens}
+	if input.Input == 0 && c.ProjectedInput > 0 {
+		input.Input, input.Source = c.ProjectedInput, "estimate"
+	}
+	return c.refresh(ctx, started, generate, thresholdCompaction, input)
 }
 
 func (c *Controller) observeWindow(window int) {
@@ -151,6 +158,18 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 		return false, err
 	}
 	sources := sourceBuffer{limit: budget.sourceBytes}
+	if next.Pinned != 0 {
+		old, err := c.Pinned(ctx)
+		if err != nil {
+			return false, err
+		}
+		if old != c.ActiveRequest {
+			if err := sources.add(Record{Role: "user", Text: old}, c.Redact); err != nil {
+				return false, err
+			}
+			next.Pinned = 0
+		}
+	}
 	cursor := next.Through
 	for cursor < boundary {
 		if err := ctx.Err(); err != nil {
@@ -166,6 +185,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 		for _, record := range records {
 			// The active request is pinned by context.Build outside the memo.
 			if record.Role == "user" && record.Text == c.ActiveRequest {
+				next.Pinned = record.Sequence
 				continue
 			}
 			if err := sources.add(record, c.Redact); err != nil {
@@ -191,6 +211,12 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 		return false, err
 	}
 	c.memory = next
+	c.Occupancy = Occupancy{}
+	c.ProjectedInput = 0
+	c.pinnedText = ""
+	if next.Pinned > 0 {
+		c.pinnedText = c.ActiveRequest
+	}
 	return true, nil
 }
 func (c *Controller) Context() (string, int64) {

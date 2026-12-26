@@ -26,11 +26,12 @@ type Gate struct {
 	waiting []*waiter
 }
 type lease struct {
-	id     uint64
-	gate   *Gate
-	closed bool
-	holds  int
-	paths  []string
+	id       uint64
+	gate     *Gate
+	closed   bool
+	commands map[*admission.Contention]struct{}
+	holds    int
+	paths    []string
 }
 type waiter struct{ owner *lease }
 
@@ -62,6 +63,8 @@ func (g *Gate) wake() {
 		g.changed = nil
 	}
 }
+
+func Bound(ctx context.Context) bool { return ctx.Value(key{}) != nil }
 
 func Acquire(ctx context.Context) (func(), error) {
 	l, ok := ctx.Value(key{}).(*lease)
@@ -108,10 +111,18 @@ func Acquire(ctx context.Context) (func(), error) {
 			}
 			g.owners[l] = struct{}{}
 			l.holds++
+			owner := admission.Owner(ctx)
+			if owner != nil {
+				if l.commands == nil {
+					l.commands = make(map[*admission.Contention]struct{})
+				}
+				l.commands[owner] = struct{}{}
+			}
 			return sync.OnceFunc(func() {
 				g.mu.Lock()
 				defer g.mu.Unlock()
 				l.holds--
+				delete(l.commands, owner)
 				if l.holds == 0 {
 					delete(g.owners, l)
 					g.wake()
@@ -148,6 +159,9 @@ func (g *Gate) blocker(owner *lease, ticket *waiter) uint64 {
 	}
 	for active := range g.owners {
 		if overlaps(owner.paths, active.paths) {
+			for command := range active.commands {
+				command.Signal()
+			}
 			return active.id
 		}
 	}

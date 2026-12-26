@@ -59,10 +59,8 @@ func (b *batch) publishBatch() {
 	at := now.Format("15:04:05")
 	for i := range b.Tasks {
 		t := &b.Tasks[i]
-		for k := range c.saved {
-			if t.id != 0 && c.saved[k].ID == t.id {
-				c.saved[k].State = "admitted"
-			}
+		if t.id != 0 && b.resume {
+			c.saved = slices.DeleteFunc(c.saved, func(prior work.Task) bool { return prior.ID == t.id })
 		}
 		if t.slot < 0 {
 			t.slot = len(rows)
@@ -72,6 +70,7 @@ func (b *batch) publishBatch() {
 		}
 		j := &c.jobs[t.slot]
 		j.id = t.id
+		j.stopping = false
 		if j.key != t.key || j.objective != t.Objective {
 			j.key, j.objective = t.key, c.base.Vault.Redact(t.Objective)
 			rows[t.slot].Title = j.objective

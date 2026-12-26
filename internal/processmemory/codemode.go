@@ -34,13 +34,36 @@ func (b *aggregateBudget) available() int64 {
 	return min(b.limit-b.used, b.limit-b.limit/8-b.working)
 }
 
+// Plan against the same footprint for scheduling and reservation. Leave
+// space for process control including the engine's native baseline. With no
+// active isolate, let one caller make progress within the process budget.
+func (b *aggregateBudget) codeCharge(heap int64, ordinary bool) (int64, bool) {
+	available := b.available()
+	charge := heap + b.baseline
+	if b.heaps == 0 && available < charge {
+		charge = heap
+	}
+	if available < charge || b.heaps+heap > CodeBytes {
+		return 0, false
+	}
+	if ordinary && b.heaps > 0 {
+		workers := b.heaps / IsolateBytes
+		native := (workers + 2) * b.baseline // live workers, candidate, control
+		if b.heaps+heap+IsolateBytes+native > CodeBytes {
+			return 0, false
+		}
+	}
+	return charge, true
+}
+
 // CodePressure is an admission hint, not a reservation. A lone child can
 // always attempt to make progress even when extra concurrency would not fit.
 func CodePressure() bool {
 	b := processBudget()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.heaps+IsolateBytes > CodeBytes || b.available() < IsolateBytes+b.baseline
+	_, ok := b.codeCharge(IsolateBytes, true)
+	return !ok
 }
 
 // CodeCapacityChange wakes queued Swarm admissions when reserved bytes return.
@@ -49,7 +72,7 @@ func CodeCapacityChange() <-chan struct{} {
 	b := processBudget()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.heaps+IsolateBytes <= CodeBytes && b.available() >= IsolateBytes+b.baseline {
+	if _, ok := b.codeCharge(IsolateBytes, true); ok {
 		return nil
 	}
 	if b.changed == nil {
@@ -64,7 +87,8 @@ func AcquireCode(ctx context.Context, heap int64) (func(), error) {
 
 func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), error) {
 	limit := CodeBytes
-	if admission.ReserveControl(ctx) {
+	ordinary := admission.ReserveControl(ctx)
+	if ordinary {
 		limit -= IsolateBytes
 	}
 	if heap < 1 || heap > limit {
@@ -80,11 +104,7 @@ func (b *aggregateBudget) acquireCode(ctx context.Context, heap int64) (func(), 
 			b.mu.Unlock()
 			return nil, b.err
 		}
-		charge := heap + b.baseline
-		if b.heaps == 0 && b.available() < charge {
-			charge = heap
-		}
-		if b.heaps+heap <= limit && b.available() >= charge {
+		if charge, ok := b.codeCharge(heap, ordinary); ok {
 			b.heaps += heap
 			b.inFlight += charge
 			_ = b.adjust(charge, true)

@@ -67,6 +67,12 @@ COALESCE(SUM(json_extract(body,'$.usage.breakdown.cache_usd')),0),
 COALESCE(SUM(json_extract(body,'$.usage.breakdown.output_usd')),0),
 COALESCE(SUM(json_extract(body,'$.usage.cost')) FILTER (WHERE json_extract(body,'$.generation.role')='compaction'),0),
  COUNT(*) FILTER (WHERE kind='usage' AND json_extract(body,'$.generation.role')='compaction'),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.inference_calls')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.inference_usd')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.child_calls')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.child_usd')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.retry_calls')),0),
+ COALESCE(SUM(json_extract(body,'$.usage.breakdown.retry_usd')),0),
  COALESCE(SUM(json_extract(body,'$.usage.breakdown.single_tokens')),0),
  COALESCE(SUM(json_extract(body,'$.usage.breakdown.team_tokens')),0),
  COALESCE(SUM(json_extract(body,'$.usage.breakdown.swarm_tokens')),0),
@@ -106,6 +112,7 @@ COALESCE(SUM(json_extract(body,'$.usage.cost')) FILTER (WHERE json_extract(body,
 		var last int64
 		if err := rows.Scan(&last, &row.Provider, &row.Model, &row.Estimated, &delta.Input, &delta.Output, &cost, &delta.CostPartial, &delta.CacheRead, &delta.CacheWrite,
 			&delta.Breakdown.Reasoning, &delta.Breakdown.MeasuredOutput, &delta.Breakdown.InputUSD, &delta.Breakdown.CacheUSD, &delta.Breakdown.OutputUSD, &delta.Breakdown.CompactUSD, &delta.Breakdown.CompactCalls,
+			&delta.Breakdown.InferenceCalls, &delta.Breakdown.InferenceUSD, &delta.Breakdown.ChildCalls, &delta.Breakdown.ChildUSD, &delta.Breakdown.RetryCalls, &delta.Breakdown.RetryUSD,
 			&delta.Breakdown.SingleTokens, &delta.Breakdown.TeamTokens, &delta.Breakdown.SwarmTokens, &delta.TimedOutput, &delta.TimedMillis, &invalid); err != nil {
 			return modelapi.TokenUsage{}, err
 		}
