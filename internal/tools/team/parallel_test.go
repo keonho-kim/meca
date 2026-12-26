@@ -64,7 +64,7 @@ func TestTeamCommandsOverlapAcrossPeersAndNativeBatch(t *testing.T) {
 			return run.Result{}, err
 		}
 		defer native.Close()
-		if _, err := peer.Inbox(ctx); err != nil {
+		if _, err := peer.PollContext(ctx, ""); err != nil {
 			return run.Result{}, err
 		}
 		peer.BeginDecision()

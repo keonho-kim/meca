@@ -64,7 +64,7 @@ func (s *Service) emit(r *request, value record.Event) {
 	}
 	if !streaming {
 		s.publish(Event{Task: r.task.ID, Record: value})
-		if value.Kind == "team_notice" && value.Text == "left" {
+		if value.TeamEnded() {
 			if draft := r.drafts[value.Agent]; draft != nil {
 				draft.clearPreviews()
 			}

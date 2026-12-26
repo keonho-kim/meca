@@ -27,11 +27,11 @@ type contextJournal interface {
 }
 
 // admitContext preserves all received content and returns only whether another decision is needed.
-func (s *execution) admitContext(ctx context.Context) (bool, error) {
+func (s *execution) admitContext(ctx context.Context, answer string) (bool, error) {
 	if s.runner.PollContext == nil {
 		return false, nil
 	}
-	batch, err := s.runner.PollContext(ctx)
+	batch, err := s.runner.PollContext(ctx, answer)
 	if err != nil {
 		return false, err
 	}
@@ -99,7 +99,7 @@ func (s *execution) continueContext(ctx context.Context, reply modelapi.Response
 	if s.runner.PollContext == nil {
 		return false, nil
 	}
-	reconsider, err := s.admitContext(ctx)
+	reconsider, err := s.admitContext(ctx, reply.Text)
 	if err != nil || !reconsider {
 		return reconsider, err
 	}

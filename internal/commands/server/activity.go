@@ -23,7 +23,7 @@ func (r *request) observe(value record.Event) {
 			draft.HistorySequence = value.HistorySequence
 		}
 	}
-	if value.Kind == "team_notice" && value.Text == "left" {
+	if value.TeamEnded() {
 		for key := range r.activity {
 			if strings.HasPrefix(key, value.Agent+"/") {
 				delete(r.activity, key)

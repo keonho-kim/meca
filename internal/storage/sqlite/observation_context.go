@@ -49,7 +49,7 @@ func (s *Store) decisionPage(ctx context.Context, completed, bound int64, tail b
 		// Tail selection needs pair metadata only, never the event payload.
 		query = selectRecords + "0" + source + " WHERE t.sequence<? ORDER BY t.sequence DESC LIMIT ?"
 	}
-	page, err := s.readRecordPage(ctx, true, query, completed, toolapi.ObservationRead, bound, decisionPageSize)
+	page, err := s.readRecordPage(ctx, true, nil, query, completed, toolapi.ObservationRead, bound, decisionPageSize)
 	for i := range page {
 		record := &page[i]
 		if record.transientObservation && record.sequence < completed {

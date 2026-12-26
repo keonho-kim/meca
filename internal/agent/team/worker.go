@@ -9,6 +9,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/identity"
+	"github.com/keonho-kim/meca/internal/agent/record"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -23,7 +24,7 @@ func (r *Room) reserve(member identity.Member, ticket *invitationReservation) *p
 		live.invitationID = ticket.id
 		live.inviteStarted = ticket.started
 	}
-	delete(r.completedPeers, member.ID)
+	r.setCompletedLocked(member.ID, false)
 	r.active[member.ID] = live
 	r.invalidateWorkLocked()
 	r.mu.Unlock()
@@ -31,7 +32,7 @@ func (r *Room) reserve(member identity.Member, ticket *invitationReservation) *p
 }
 func (r *Room) launch(live *participant) error {
 	member := live.member
-	if err := r.notice(member.ID, "joined"); err != nil {
+	if err := r.notice(member.ID, record.TeamWorking); err != nil {
 		r.mu.Lock()
 		live.closed = true
 		r.settleLocked(live, "failed")
@@ -58,10 +59,12 @@ func (r *Room) worker(live *participant) {
 			delete(r.active, peer.ID)
 		}
 		r.pruneChangesLocked()
-		r.mu.Unlock()
-		if r.ctx.Err() == nil {
-			_ = r.notice(peer.ID, "left")
+		state := "left"
+		if r.completedPeers[peer.ID] {
+			state = record.TeamComplete
 		}
+		r.mu.Unlock()
+		_ = r.notice(peer.ID, state)
 		r.memberMu.Unlock()
 		r.notify()
 	}()
@@ -89,6 +92,7 @@ func (r *Room) worker(live *participant) {
 		// fail completion; an earlier one must reach the final peer's inbox.
 		r.logMu.Lock()
 		r.mu.Lock()
+		r.setCompletedLocked(peer.ID, false)
 		r.failures = errors.Join(r.failures, faults.Errorf(diagcatalog.TeamWrappedCause, peer.ID, err))
 		finished := r.finished
 		r.mu.Unlock()

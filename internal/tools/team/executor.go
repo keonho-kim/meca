@@ -63,14 +63,11 @@ func (e *Executor) Definitions() []toolapi.Definition {
 }
 
 func (e *Executor) ValidateCallArguments(call toolapi.Call, definition toolapi.Definition) error {
-	if call.Name == "wait" {
-		_, err := catalog.Parse(call)
-		return err
+	if catalog.IsTool(call.Name) {
+		return catalog.Validate(call)
 	}
-	if !catalog.IsTool(call.Name) {
-		if validator, ok := e.Local.(toolapi.CallArgumentValidator); ok {
-			return validator.ValidateCallArguments(call, definition)
-		}
+	if validator, ok := e.Local.(toolapi.CallArgumentValidator); ok {
+		return validator.ValidateCallArguments(call, definition)
 	}
 	_, err := toolapi.ValidateArguments(definition, call.Arguments)
 	return err

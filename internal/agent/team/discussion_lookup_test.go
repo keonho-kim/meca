@@ -9,6 +9,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/identity"
 )
 
@@ -32,4 +33,14 @@ func TestDiscussionWithFormerMemberAndCancellation(t *testing.T) {
 	if r.latestPublic != through {
 		t.Fatal("cancelled feedback was published")
 	}
+}
+
+// Inspect durable public records without marking them read in a live peer's inbox.
+func (p *Peer) ReadMessages(ctx context.Context, after int64) ([]channel.Message, string, error) {
+	r := p.room
+	r.mu.Lock()
+	through := r.latestPublic
+	r.mu.Unlock()
+	rows, err := r.options.Store.TeamMessages(ctx, after, through, channel.PublicPage(100))
+	return rows, "", err
 }

@@ -31,7 +31,7 @@ func TestRepeatedObjectiveDoesNotHideInterveningUserRestriction(t *testing.T) {
 	tools := &executor{}
 	r := fixture(g, tools, &j.journal)
 	r.Journal = j
-	r.PollContext = func(context.Context) (ContextBatch, error) {
+	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if len(g.requests) == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 2, UserSequence: 2, Objective: "Continue implementation", Reconsider: true, Messages: []model.Message{{Role: "user", Content: "Do not modify auth.py."}, {Role: "user", Content: "Continue implementation"}}}, nil
 		}
@@ -71,7 +71,7 @@ func TestUserInstructionBetweenWavesPreservesOnlyCompletedEffects(t *testing.T) 
 		}
 		return emit(model.Event{Calls: modeltest.Calls(calls), Done: true})
 	})
-	r.PollContext = func(context.Context) (ContextBatch, error) {
+	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if tools.executed == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 2, UserSequence: 2, Objective: "Build files", Messages: []model.Message{{Role: "user", Content: "Keep second.py unchanged."}, {Role: "user", Content: "Build files"}}}, nil
 		}

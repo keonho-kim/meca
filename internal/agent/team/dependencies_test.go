@@ -7,6 +7,7 @@ package team
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 )
@@ -75,8 +76,8 @@ func waitForUnclaimedPeer(t *testing.T) {
 	if status, err := resume(r.ctx); err != nil || status != "notified" {
 		t.Fatal(status, err)
 	}
-	if _, err := a.Inbox(r.ctx); err != nil {
-		t.Fatal(err)
+	if batch, err := a.Inbox(r.ctx); err != nil || len(batch.Messages) != 1 || !strings.Contains(batch.Messages[0].Content, "Reviewing the contract") {
+		t.Fatal("missing explicitly awaited reply", batch, err)
 	}
 	a.BeginDecision()
 	_, resume, err = a.Wait(0, b.ID, "")

@@ -57,7 +57,6 @@ function install(o, invoke, write) {
 			const invoke = input => {
 				if (op === "browser_action") return send(input);
 				const {action, ...args} = input;
-				if (op === "read_team_messages") delete args.source;
 				if (op === "discuss") {
 					if ("mentions" in args || "reply_to" in args) throw new ToolError("Use to and replyTo");
 					if (args.to !== undefined) args.mentions = Array.isArray(args.to) ? args.to : [args.to];
@@ -96,7 +95,7 @@ function install(o, invoke, write) {
 				return routes[input.action](input);
 			};
 		} else tools[name] = send;
-		if (name !== "history" && name !== "swarm") Object.defineProperty(tools, path, {value: tools[name]});
+		if (name !== "swarm") Object.defineProperty(tools, path, {value: tools[name]});
 	}
 	tools.history = tools["tools.history"] = input => historyCall(input);
 	if (transmit) {

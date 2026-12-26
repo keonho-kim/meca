@@ -109,6 +109,10 @@ Reuse the same `start.key` and unchanged input after a lost acknowledgement. Use
 
 Closing the client leaves accepted tasks running. Selecting another conversation preserves explicitly kept processes in their original session. Use `closeSession` on the owning session to release them. Use `steer` to send additional text or paths to the current task. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
 
+### Team messages
+
+The event's `team` fields describe public links. `replyTo` identifies the immediate parent and `replyAuthor` names its author. `mentions` lists the intended recipients. `forward` and `forwardAuthor` identify the original message and author, while the event's `agent` is the sender. Resolve these numbers within the same room. They grant no access to private sessions.
+
 ### Swarm assignment updates
 
 Start with `state.assignments`. Apply `swarm_changed.assignmentUpdate` in cursor order using the [event schema](../api/meca/v1/events.proto).

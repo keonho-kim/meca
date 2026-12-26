@@ -78,21 +78,17 @@ func (r *Room) storePublic(message channel.Message) (channel.Message, error) {
 // acceptPublic makes the log cursor and related work visible at the same state boundary.
 func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel.Message, error) {
 	work := effect.work
-	var discussion discussionPreview
-	if value.Discussion && value.Note != nil && len(value.Note.Mentions) == 0 {
-		discussion = previewDiscussion(value)
-	}
 	r.mu.Lock()
 	previous := r.latestPublic
 	r.mu.Unlock()
 	fact := value
 	fact.ChangedPaths, fact.Reference = nil, nil
 	// A transient audience hint may be evicted. History still exposes all
-	// public notes and falls back to full delivery when relevance is unknown.
+	// public records. Use conservative delivery for an unknown work scope.
 	if value.Observation && len(value.ChangedPaths) > 0 && value.Reference != nil && effect.command == nil || effect.progress {
 		r.mu.Lock()
 		for id, live := range r.active {
-			if id == value.From || live.closed || live.leaving || live.waitMember != "" || len(live.waiting) != 0 {
+			if id == value.From || !live.working() || live.waitMember != "" || len(live.waiting) != 0 {
 				continue
 			}
 			if task := r.tasks[live.workID]; task != nil && len(task.depends) != 0 {
@@ -104,6 +100,9 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 		}
 		r.mu.Unlock()
 	}
+	if fact.Discussion {
+		fact.Notice = chatNotice(&fact)
+	}
 	r.public.Append(fact, previous)
 	r.mu.Lock()
 	notifyEvidence := true
@@ -114,7 +113,7 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 		notifyEvidence = fresh || len(value.ChangedPaths) > 0
 	}
 	for id, live := range r.active {
-		if notifyEvidence && !live.closed && !live.leaving && r.needsAttentionLocked(value, id, effect) {
+		if notifyEvidence && live.working() && r.needsAttentionLocked(value, id, effect) {
 			live.attention = value.Sequence
 			if value.Discussion && (live.waitMember == value.From || value.Note != nil && (len(value.Note.Mentions) != 0 || value.Note.ReplyAuthor == id)) {
 				live.feedback = value.Sequence
@@ -133,10 +132,9 @@ func (r *Room) acceptPublic(value channel.Message, effect publicEffect) (channel
 		r.work.Commit(*work, value.Sequence)
 		r.workView = nil
 	}
-	if discussion.sequence > 0 {
+	if value.Discussion && value.Note != nil && len(value.Note.Mentions) == 0 {
 		if live := r.active[value.From]; live != nil {
-			live.discussion = discussion
-			r.latestDiscussion = value.Sequence
+			live.publicNote = value.Sequence
 		}
 	}
 	r.updateCommandStatus(value, effect.command)

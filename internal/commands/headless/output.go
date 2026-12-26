@@ -69,7 +69,7 @@ func (o *output) emit(event runrecord.Event) error {
 		if o.peers == nil {
 			o.peers = map[string]delta{}
 		}
-		if event.Kind == "team_notice" && event.Text == "left" {
+		if event.TeamEnded() {
 			delete(o.peers, event.Agent)
 		} else {
 			o.peers[event.Agent] = state

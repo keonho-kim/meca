@@ -46,7 +46,7 @@ var actions = map[string]Action{
 	"wait":               {"team", "wait", ""},
 	"add_team_member":    {"team", "invite", ""},
 	"list_team_members":  {"team", "members", ""},
-	"read_team_messages": {"history", "list", ""},
+	"read_team_messages": {"team", "messages", ""},
 	"discuss":            {"team", "discuss", ""},
 }
 
@@ -97,10 +97,6 @@ func writeActionResult(out catalogWriter, d *tool.Definition) {
 
 func (a Action) arguments(out catalogWriter, d tool.Definition) {
 	switch {
-	case d.Name == "read_team_messages":
-		out.WriteString(`{action:"list";source:"messages";cursor?:string}`)
-	case d.Name == "discuss":
-		out.WriteString(`{action:"discuss";message:string;to?:string|string[];replyTo?:number}`)
 	case d.Name == "execute_command":
 		out.WriteString(`{action:"run";command:string;stdin?:string;mode?:"background"|"service"}`)
 	case d.Name == "wait_command":
@@ -132,9 +128,6 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	has := func(operation string) bool {
 		return slices.ContainsFunc(tools, func(d tool.Definition) bool { return d.Native && d.Name == operation })
 	}
-	if name == "history" {
-		return
-	}
 	out.WriteString("/** ")
 	switch name {
 	case "io":
@@ -156,7 +149,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	case "swarm":
 		out.WriteString("Use task numbers. For a correction, resume with task and message in the same session. from starts a new session. Omit team for Single or set 2+ peers. after and afterReport use 1-based positions for completion and evidence. Wait and stop end the script.")
 	case "team":
-		out.WriteString(`const {status,value}=await tools.team({action:"discuss",message}). Use the current roster. Edits reserve paths. Finish releases a claim early. Wait alone for a dependency.`)
+		out.WriteString(`messages: unread by default, sequence or thread to open, index for older IDs. Public discuss: to mentions, forward by number. Edits reserve paths. Wait alone for a dependency.`)
 	}
 	out.WriteString(" */\n")
 }

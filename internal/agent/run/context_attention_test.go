@@ -22,7 +22,7 @@ func TestPeerAttentionControlsContinuationWithoutChangingUserObjective(t *testin
 			j := &contextJournalFixture{}
 			r := fixture(g, &executor{}, &j.journal)
 			r.Journal = j
-			r.PollContext = func(context.Context) (ContextBatch, error) {
+			r.PollContext = func(context.Context, string) (ContextBatch, error) {
 				if len(g.requests) == 1 && j.cursor == 0 {
 					return ContextBatch{Cursor: 7, Reconsider: reconsider, Messages: []modelapi.Message{{ID: "peer:Ren/7", Source: &source.Public{Author: "Ren", Kind: "team_message", Sequence: 7}, Role: "system", Content: "Public conversation — Ren\nMy tests cover the existing 423 response."}}}, nil
 				}

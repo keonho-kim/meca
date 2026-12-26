@@ -52,26 +52,26 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		}
 		return resultfmt.Encode(page, "Team members")
 	case "read_team_messages":
-		messages, next, err := e.Peer.ReadMessages(ctx, op.input.After)
+		var messages []channel.Message
+		var next string
+		var err error
+		if op.input.Thread != 0 {
+			messages, next, err = e.Peer.Thread(ctx, op.input.Thread, op.input.Cursor)
+		} else {
+			messages, next, err = e.Peer.Messages(ctx, op.input.Sequence, op.input.Index, op.input.Cursor)
+		}
 		if err != nil {
 			return toolapi.Result{}, err
 		}
-		// Omit private versions without mutating shared history.
-		for i, m := range messages {
-			messages[i].Presentation, messages[i].Passive = "", false
-			if m.Note != nil && m.Note.Work != nil {
-				note, work := *m.Note, *m.Note.Work
-				work.Revision = 0
-				note.Work = &work
-				messages[i].Note = &note
-			}
-		}
-		return resultfmt.Encode(struct {
-			Items []channel.Message `json:"items"`
-			Next  string            `json:"next_cursor"`
-		}{messages, next}, "Public conversation")
+		return messagePage(messages, next)
 	case "discuss":
-		sequence, err := e.Peer.Discuss(ctx, op.input.Message, op.input.ReplyTo, op.input.Mentions)
+		var sequence int64
+		var err error
+		if op.input.Forward != 0 {
+			sequence, err = e.Peer.Forward(ctx, op.input.Forward, op.input.ReplyTo, op.input.Mentions)
+		} else {
+			sequence, err = e.Peer.Discuss(ctx, op.input.Message, op.input.ReplyTo, op.input.Mentions)
+		}
 		if err != nil {
 			return toolapi.Result{}, err
 		}
@@ -162,4 +162,56 @@ func waitResult(response agentteam.WaitTarget, resume func(context.Context) (str
 		}
 	}
 	return result, err
+}
+
+// Project only public text and reply links. The journal retains attachments
+// and private tracking fields without serializing them into a model result.
+func messagePage(messages []channel.Message, next string) (toolapi.Result, error) {
+	// Serialize the public shape directly so Code Mode can forward long
+	// message bodies without decoding and re-encoding every nested field.
+	type domain struct {
+		Domain  string `json:"domain"`
+		WorkRef int64  `json:"workRef,omitempty"`
+	}
+	type work struct {
+		Paths    []string `json:"paths"`
+		Contract string   `json:"contract,omitempty"`
+		Domains  []domain `json:"domains,omitzero"`
+	}
+	type entry struct {
+		Sequence      int64    `json:"sequence"`
+		From          string   `json:"from"`
+		Text          string   `json:"text"`
+		Forward       int64    `json:"forward,omitempty"`
+		ForwardAuthor string   `json:"forwardAuthor,omitempty"`
+		ReplyTo       int64    `json:"replyTo,omitempty"`
+		To            []string `json:"to,omitempty"`
+		Final         bool     `json:"final,omitempty"`
+		Work          *work    `json:"work,omitempty"`
+	}
+	items := make([]entry, len(messages))
+	for i := range messages {
+		e, m := &items[i], &messages[i]
+		e.Sequence, e.From, e.Text, e.Final = m.Sequence, m.From, m.Text, m.Final
+		if m.Note == nil {
+			continue
+		}
+		e.ReplyTo, e.To = m.Note.ReplyTo, m.Note.Mentions
+		e.Forward, e.ForwardAuthor = m.Note.Forward, m.Note.ForwardAuthor
+		src := m.Note.Work
+		if src == nil {
+			continue
+		}
+		e.Work = &work{Paths: src.Paths, Contract: src.Contract}
+		if src.Domains != nil {
+			e.Work.Domains = make([]domain, len(src.Domains))
+			for j, d := range src.Domains {
+				e.Work.Domains[j] = domain{d.Domain, d.WorkRef}
+			}
+		}
+	}
+	return resultfmt.Encode(struct {
+		Items []entry `json:"items"`
+		Next  string  `json:"next_cursor,omitempty"`
+	}{items, next}, "Team messages")
 }

@@ -49,9 +49,9 @@ func (p *Peer) AddMember(ctx context.Context, invitation Invitation) (result map
 		}
 		if pressured {
 			r.mu.Lock()
-			count := r.countLocked()
+			count := r.remainingLocked()
 			r.mu.Unlock()
-			return map[string]any{"status": "capacity_full", "reason": "memory_pressure", "active": count}, nil
+			return map[string]any{"status": "capacity_full", "reason": "memory_pressure", "working": count}, nil
 		}
 	}
 	prepare := time.Now()
@@ -117,15 +117,15 @@ func (p *Peer) invitationStatusLocked(ctx context.Context, member string, work s
 	if r.finished || r.ctx.Err() != nil {
 		return nil, faults.Errorf(catalog.TeamTheCurrentTeamRequestHasEnded)
 	}
-	if inviter := r.active[p.ID]; inviter == nil || inviter.closed || inviter.leaving {
+	if !r.active[p.ID].working() {
 		return nil, faults.Errorf(catalog.TeamThisTeamMemberIsNoLongerActive)
 	}
 	if live := r.active[member]; live != nil {
-		status := "already_active"
+		status := "already_working"
 		if live.leaving {
 			status = "closing"
 		}
-		return map[string]any{"status": status, "member_name": member, "active": r.countLocked()}, nil
+		return map[string]any{"status": status, "member_name": member, "working": r.remainingLocked()}, nil
 	}
 	if owner := r.domainOwnerLocked(work, ""); owner != "" {
 		return map[string]any{"status": "domain_active", "domain": work.Domain, "work_ref": work.WorkRef, "member_name": owner}, nil
@@ -135,7 +135,7 @@ func (p *Peer) invitationStatusLocked(ctx context.Context, member string, work s
 
 func (r *Room) domainOwnerLocked(work source.WorkDomain, except string) string {
 	for name, live := range r.active {
-		if name != except && !live.closed && r.work.HoldsDomain(name, live.invited, work) {
+		if name != except && live.working() && r.work.HoldsDomain(name, live.invited, work) {
 			return name
 		}
 	}
@@ -155,7 +155,7 @@ func (p *Peer) activateInvitation(ctx context.Context, ticket *invitationReserva
 
 	r.mu.Lock()
 	status, err := p.invitationStatusLocked(ctx, member.ID, ticket.work)
-	count, observed := r.countLocked(), p.DecisionCursor
+	count, observed := r.remainingLocked(), p.DecisionCursor
 	r.mu.Unlock()
 	if status != nil || err != nil {
 		return status, false, err
@@ -176,5 +176,5 @@ func (p *Peer) activateInvitation(ctx context.Context, ticket *invitationReserva
 	if ticket.member != "" {
 		state = "restored"
 	}
-	return map[string]any{"status": state, "member_name": member.ID, "domain": ticket.work.Domain, "work_ref": ticket.work.WorkRef, "active": count + 1}, true, nil
+	return map[string]any{"status": state, "member_name": member.ID, "domain": ticket.work.Domain, "work_ref": ticket.work.WorkRef, "working": count + 1}, true, nil
 }

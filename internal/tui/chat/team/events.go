@@ -17,7 +17,7 @@ func (s *State) Apply(event runrecord.Event, f transcript.Formatter, output *vie
 	switch event.Kind {
 	case "team_notice":
 		peer := s.peer(event.Agent)
-		joined := event.Text == "joined"
+		joined := event.Text == runrecord.TeamWorking || event.Text == "joined"
 		changed := peer.active != joined
 		if joined && !peer.active {
 			s.members = append(s.members, event.Agent)

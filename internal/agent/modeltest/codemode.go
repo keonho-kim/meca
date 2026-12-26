@@ -74,9 +74,6 @@ func expression(call tool.Call) string {
 			}
 		}
 	}
-	if call.Name == "read_team_messages" {
-		args["source"] = json.RawMessage(`"messages"`)
-	}
 	if call.Name == tool.BrowserInspect {
 		if v, ok := args["view"]; ok {
 			args["action"] = v

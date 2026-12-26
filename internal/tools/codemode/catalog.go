@@ -198,9 +198,6 @@ func writeDeclarations(out catalogWriter, tools []toolapi.Definition, only strin
 	for i := range tools {
 		tool := &tools[i]
 		if only != "" && primary(tool) != only {
-			if only == "history" && tool.Name == "set_work" {
-				writeInputTypes(out, *tool)
-			}
 			continue
 		}
 		writeInputTypes(out, *tool)

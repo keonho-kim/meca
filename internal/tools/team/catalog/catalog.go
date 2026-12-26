@@ -24,21 +24,23 @@ func buildDefinitions() []toolapi.Definition {
 	workRef := toolapi.Parameter{Name: "work_ref", Description: "Optional sequence of the public proposal from tools.team({action:\"discuss\", message}) for this exact work. Reuse it across invitations and declarations even if the labels differ.", Kind: toolapi.Integer, Min: 1, Max: source.MaxWorkRef}
 	return []toolapi.Definition{
 		{
-			Name: "add_team_member",
-			Description: "Invite one peer for uncovered work; omit workRef unless copying a tools.team({action:\"discuss\", message}) proposal number. " +
-				"Review active teammates' current work, command progress and blockers in the team overview and public conversation. Include your own workload. " +
-				"Offer the work to an active teammate who can start without delaying their other work. If a likely candidate's availability is unclear, ask them with tools.team({action:\"discuss\", message}) with to and wait for their reply before inviting. " +
-				"Invite when no active teammate can take it now and your work can continue in parallel. " +
-				"Omit name for a new named session or name an inactive teammate to restore their history. An active name returns status without assigning work or waking that peer. " +
-				"Reuse an existing domain key or public workRef. If the work is already owned, an invitation is pending, or resources are unavailable, continue useful work within the active team.",
+			Name:        "add_team_member",
+			Description: "Invite one peer for uncovered work. Omit name for a new session, or invite a peer marked complete by name to resume. Reuse known domains and workRef.",
 			Parameters: []toolapi.Parameter{
 				domain, workRef,
-				text("message", "Expected result, exact paths or inspection area, boundaries, ready prerequisites, relevant interfaces and why no active teammate can take it now.", true),
-				text("member_name", "Optional inactive member's exact name from tools.team({action:\"members\"}).", false),
+				text("message", "Expected result, exact paths or inspection area, boundaries, ready prerequisites, relevant interfaces and what remains uncovered.", true),
+				text("member_name", "Optional returning peer's exact name from tools.team({action:\"members\"}).", false),
 			},
 		},
-		{Name: "list_team_members", Description: "Page active and closed peers, work, paths and agreements omitted from the overview. Use a closed name with tools.team({action:\"invite\", domain, message}) to resume.", Parameters: cursor},
-		{Name: "read_team_messages", Description: "Read public notes in order. Current updates arrive automatically.", Parameters: cursor},
+		{Name: "list_team_members", Description: "List working and complete peers, their work and agreements. Invite a peer marked complete by name to resume.", Parameters: cursor},
+		{Name: "read_team_messages", Description: "Open unread chat, a message by sequence, a thread with replies, or the room index.",
+			ArgumentType: `{sequence:number;thread?:never;index?:never;cursor?:never}|{sequence?:never;cursor?:string}&({thread?:number;index?:never}|{thread?:never;index?:boolean})`,
+			Parameters: []toolapi.Parameter{
+				{Name: "sequence", Kind: toolapi.Integer, Min: 1, Max: 1<<53 - 1, Description: "One public message number."},
+				{Name: "thread", Kind: toolapi.Integer, Min: 1, Max: 1<<53 - 1, Description: "Message number for a conversation with its replies."},
+				{Name: "index", Kind: toolapi.Boolean, Description: "Look up older public message numbers without reading their text."},
+				cursor[0],
+			}},
 		{
 			Name:        "set_work",
 			Description: "Reserve planned work or shell outputs. Success replaces your full declared scope. A conflict preserves it. Direct write and patch reserve their file automatically.",
@@ -60,7 +62,14 @@ func buildDefinitions() []toolapi.Definition {
 			{Name: "path", Kind: toolapi.LiteralPath, MaxBytes: 4096, Description: "Path owned by a teammate."},
 			text("member", "Name of the producer.", false),
 		}},
-		{Name: "discuss", Description: "Share a decision, question, objection or evidence. Address peers with to or replyTo. The message is public and does not assign work or wait for replies.", Parameters: []toolapi.Parameter{text("message", "Your concise role/Spec proposal, acceptance, feedback, question or evidence in the user's language.", true), reply, {Name: "mentions", Description: "Optional exact names of other teammates whose attention is useful. Never include your own name. Omit unless particular other teammates need attention. The message remains public; inactive teammates are not restarted.", Kind: toolapi.TextList, AllowEmpty: true, Max: team.MaxMentions, MaxBytes: 4096}}},
+		{Name: "discuss", Description: "Send a public message or forward one to peers. Use replyTo for replies.",
+			ArgumentType: `{replyTo?:number}&({message:string;to?:string|string[];forward?:never}|{forward:number;to:string|string[];message?:never})`,
+			Parameters: []toolapi.Parameter{
+				text("message", "Share a finding, question or decision.", false),
+				{Name: "forward", Kind: toolapi.Integer, Min: 1, Max: 1<<53 - 1, Description: "Public message number to forward."},
+				{Name: "mentions", Description: "Mention teammates by exact name. Required for forwarding.", Kind: toolapi.TextList, AllowEmpty: true, Max: team.MaxMentions, MaxBytes: 4096},
+				reply,
+			}},
 	}
 }
 
@@ -81,10 +90,8 @@ func Definitions() []toolapi.Definition {
 		out[i].Native = true
 		out[i].ResultType = resultType(out[i].Name)
 		switch out[i].Name {
-		case "list_team_members":
-			out[i].ResultDeclaration = memberTypes
-		case "read_team_messages":
-			out[i].ResultDeclaration = noteTypes
+		case "list_team_members", "read_team_messages":
+			out[i].ResultDeclaration = teamTypes
 		}
 		out[i].Parameters = slices.Clone(out[i].Parameters)
 		for j := range out[i].Parameters {

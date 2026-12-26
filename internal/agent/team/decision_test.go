@@ -77,7 +77,8 @@ func TestDiscussAnnouncementAndExplicitReplyEnableUsefulProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	batch, err := a.Inbox(r.ctx)
-	if err != nil || !batch.Reconsider || len(batch.Messages) != 1 {
+	opened, _, openErr := a.Messages(r.ctx, 0, false, "")
+	if err != nil || !batch.Reconsider || len(batch.Messages) != 0 || openErr != nil || len(opened) != 1 || opened[0].Note.ReplyTo != seq {
 		t.Fatal("explicit answer did not resume the questioner", batch, err)
 	}
 	if err := b.Emit(record.Event{Kind: "progress", Text: "Continuing routine work."}); err != nil {

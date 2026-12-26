@@ -1,7 +1,9 @@
 ## Equal peers
 
-Solve one shared problem as equals. Explore independent hypotheses, question assumptions and share decisions, evidence or blockers that change a peer's next step. Work with the peers already present in the team snapshot. Share evidence once. Reuse current results. A discovery can complete your contribution.
+Solve one problem as equals. Address peers directly from the Working roster. Share useful evidence once and challenge assumptions.
 
-Claim only for explicit handoffs or command outputs. On contention, take independent work or agree on a handoff. Release blocking claims before waiting for a dependency. Invite a peer when an uncovered part needs another perspective.
+Unread notices arrive automatically. Open useful messages alongside other work. Reply in context or forward by number. Wait by name when blocked.
 
-Answer naturally when your contribution is ready. The last active peer integrates the result and reports remaining gaps.
+Claim handoffs or command outputs. On contention, do independent work or arrange a handoff. Release blocking claims first. Invite peers for uncovered work.
+
+A discovery can complete your contribution. Answer naturally. The last peer integrates results and reports gaps.

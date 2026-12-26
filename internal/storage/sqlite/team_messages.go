@@ -1,4 +1,4 @@
-// Purpose: Store public messages once and read complete room messages in committed timeline order.
+// Purpose: Store public messages once and read notices or originals in committed timeline order.
 // Pattern: Room log adapter over the existing conversation journal.
 // Usage: Team serializes public appends separately; private sessions receive committed sequence cursors.
 // Related: internal/storage/sqlite/team_members.go, internal/agent/team/types.go.
@@ -66,29 +66,41 @@ func (s *Store) TeamMessages(ctx context.Context, after, through int64, budget t
 	if through == 0 {
 		through = 1 << 62
 	}
-	if after < 0 || through < after || budget.Entries < 1 || budget.Entries > 200 || budget.Bytes < 0 || budget.Bytes > teamchannel.PageBytes {
+	if after < 0 || through < after || budget.Thread < 0 || budget.Entries < 1 || budget.Entries > 200 || budget.Bytes < 0 || budget.Bytes > teamchannel.PageBytes {
 		return nil, faults.Errorf(diagcatalog.SqliteInvalidRoomPage)
 	}
-	// Select by declared size before projecting record bodies or frozen prefixes.
-	const query = `WITH candidates AS (
- SELECT t.sequence, t.kind, t.source_sequence, COALESCE(m.raw_bytes, e.raw_bytes) AS size
- FROM timeline t
- LEFT JOIN messages m ON t.kind='message' AND m.sequence=t.source_sequence
- LEFT JOIN tool_events e ON t.kind='event' AND e.sequence=t.source_sequence
- WHERE t.sequence>? AND t.sequence<=? AND (m.role='user' OR e.kind IN
- ('team_message','team_progress','team_work','team_discussion','team_observation','team_status'))
- ORDER BY t.sequence LIMIT ?
+	if budget.Index {
+		return s.teamIndex(ctx, after, through, budget.Entries)
+	}
+	// Routing metadata lives in the event envelope. Budget the notice alone
+	// and omit text references before any payload can be hydrated.
+	const candidates = `candidates AS (
+ SELECT t.sequence, t.kind, t.source_sequence, COALESCE(m.raw_bytes, e.raw_bytes) AS original_size,
+ CASE WHEN ? AND e.kind='team_discussion' THEN json_remove(e.body,'$.text') END AS notice` + teamPublicRows + ` AND t.sequence>? AND t.sequence<=?`
+	const pageQuery = ` ORDER BY t.sequence LIMIT ?
+), projected AS (
+ SELECT *,COALESCE(length(CAST(notice AS BLOB)),original_size) AS size FROM candidates
 ), budgeted AS (
  SELECT *, SUM(size) OVER (ORDER BY sequence) AS used, ROW_NUMBER() OVER (ORDER BY sequence) AS ordinal
- FROM candidates
+ FROM projected
 )
-SELECT p.sequence, p.kind, COALESCE(m.body,e.body), COALESCE(m.refs,e.refs), p.size
+SELECT p.sequence, p.kind, COALESCE(p.notice,m.body,e.body),
+ CASE WHEN p.notice IS NOT NULL THEN '{}' ELSE COALESCE(m.refs,e.refs) END, p.size`
+	const bodies = `
 FROM budgeted p
 LEFT JOIN messages m ON p.kind='message' AND m.sequence=p.source_sequence
 LEFT JOIN tool_events e ON p.kind='event' AND e.sequence=p.source_sequence
 WHERE p.used<=? OR (? AND p.ordinal=1)
 ORDER BY p.sequence`
-	page, err := s.recordPage(ctx, query, after, through, budget.Entries, budget.Bytes, budget.AllowOversizedFirst)
+	var page []storedRecord
+	var threadEnd int64
+	var err error
+	if budget.Thread > 0 {
+		const query = teamThread + candidates + ` AND t.sequence IN (SELECT id FROM thread)` + pageQuery + `, (SELECT MAX(id) FROM thread)` + bodies
+		page, err = s.readRecordPage(ctx, false, &threadEnd, query, through, budget.Thread, budget.Notices, after, through, budget.Entries, budget.Bytes, budget.AllowOversizedFirst)
+	} else {
+		page, err = s.recordPage(ctx, "WITH "+candidates+pageQuery+bodies, budget.Notices, after, through, budget.Entries, budget.Bytes, budget.AllowOversizedFirst)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +125,9 @@ ORDER BY p.sequence`
 		}
 		size += cost
 		out = append(out, message)
+	}
+	if len(out) > 0 && out[len(out)-1].Sequence < threadEnd {
+		out[len(out)-1].MoreReplies = true
 	}
 	return out, nil
 }

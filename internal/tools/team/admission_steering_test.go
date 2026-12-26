@@ -59,7 +59,7 @@ func TestSteeringInterruptsWorkspacePreparationBeforeConflictingCommandEnds(t *t
 			<-ctx.Done()
 			return run.Result{}, ctx.Err()
 		}
-		p.Inbox(ctx)
+		p.PollContext(ctx, "")
 		p.BeginDecision()
 		_, err := p.SetWork("Create api.py", []string{filepath.Join(root, "api.py")}, "", 0)
 		if err == nil {

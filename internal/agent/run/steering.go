@@ -13,7 +13,7 @@ import (
 )
 
 func (s *execution) admitInstructions(ctx context.Context) (bool, error) {
-	changed, err := s.admitContext(ctx)
+	changed, err := s.admitContext(ctx, "")
 	if err != nil {
 		return false, err
 	}
@@ -22,7 +22,7 @@ func (s *execution) admitInstructions(ctx context.Context) (bool, error) {
 }
 
 func (s *execution) checkInstructions(ctx context.Context, revision uint64) error {
-	if _, err := s.admitContext(ctx); err != nil {
+	if _, err := s.admitContext(ctx, ""); err != nil {
 		return err
 	}
 	return s.checkSteering(ctx, revision)

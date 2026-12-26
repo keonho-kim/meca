@@ -24,9 +24,15 @@ func TestCancellationJoinsEveryPeerWithoutRestarting(t *testing.T) {
 	defer cancel()
 	started := make(chan struct{}, 2)
 	var calls, closed atomic.Int32
+	notices := make(map[string]int)
 	finished := make(chan error, 1)
 	go func() {
-		_, err := Run(ctx, Options{Store: &memoryRoom{}, Emit: quiet,
+		_, err := Run(ctx, Options{Store: &memoryRoom{}, Emit: func(e runrecord.Event) error {
+			if e.Kind == "team_notice" {
+				notices[e.Text]++
+			}
+			return nil
+		},
 			Execute: func(ctx context.Context, _ identity.Member, _ string, _ *Peer) (run.Result, error) {
 				calls.Add(1)
 				started <- struct{}{}
@@ -44,6 +50,9 @@ func TestCancellationJoinsEveryPeerWithoutRestarting(t *testing.T) {
 	}
 	if calls.Load() != 2 || closed.Load() != 2 {
 		t.Fatalf("started=%d closed=%d", calls.Load(), closed.Load())
+	}
+	if notices["working"] != 2 || notices["left"] != 2 || notices["complete"] != 0 {
+		t.Fatal("interruption confused with completion", notices)
 	}
 }
 
@@ -68,8 +77,14 @@ func TestSharedDeliveryFailureStopsTheWholeRequest(t *testing.T) {
 
 func TestConcurrentRestorationStartsOnePrivateSession(t *testing.T) {
 	r := testRoom(t)
-	r.options.Store.(*memoryRoom).members = append(r.options.Store.(*memoryRoom).members, identity.Member{ID: "Arjun", Session: "session_abc"})
+	store := r.options.Store.(*memoryRoom)
+	store.members = append(store.members, identity.Member{ID: "Arjun", Session: "session_abc", Summary: "Prior finding"},
+		identity.Member{ID: "Mei", Session: "session_xyz"})
 	p := &Peer{ID: "Hana", room: r}
+	before, err := p.Members(r.ctx, "")
+	if err != nil || len(before.Members) != 4 || before.Members[2].State != "complete" || before.Members[3].State != "" {
+		t.Fatal("historical completion needs evidence", before, err)
+	}
 	var workers sync.WaitGroup
 	for range 20 {
 		workers.Go(func() {
@@ -79,10 +94,14 @@ func TestConcurrentRestorationStartsOnePrivateSession(t *testing.T) {
 		})
 	}
 	workers.Wait()
+	after, err := p.Members(r.ctx, "")
+	if err != nil || len(after.Members) != 4 || after.Members[2].State != "working" || after.Members[2].Summary != "Prior finding" {
+		t.Fatal("reinvitation lost the prior contribution", after, err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.countLocked() != 3 || len(r.options.Store.(*memoryRoom).members) != 3 {
-		t.Fatalf("active=%d identities=%d", r.countLocked(), len(r.options.Store.(*memoryRoom).members))
+	if r.countLocked() != 3 || r.active["Arjun"].member.Session != "session_abc" {
+		t.Fatal("restoration replaced the original participant")
 	}
 }
 
@@ -180,11 +199,11 @@ func TestInterruptedTeamResumesUnfinishedPeersWithMinimumPair(t *testing.T) {
 	var completed []string
 	for attempt := range 2 {
 		ctx, cancel := context.WithCancel(t.Context())
-		var started, left atomic.Int32
+		var started, finished atomic.Int32
 		var unfinished atomic.Bool
 		_, err := Run(ctx, Options{Store: store, InitialSize: 4, Restore: attempt > 0, CompletedPeers: completed,
 			Emit: func(e runrecord.Event) error {
-				if e.Kind == "team_notice" && e.Text == "left" && left.Add(1) == 3 {
+				if e.Kind == "team_notice" && e.Text == "complete" && finished.Add(1) == 3 {
 					cancel()
 				}
 				if e.Checkpoint != nil {

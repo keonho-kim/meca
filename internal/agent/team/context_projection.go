@@ -1,4 +1,4 @@
-// Purpose: Avoid repeating public bodies already present in one peer's uncompacted conversation.
+// Purpose: Project peer-local notices and omit work details already visible in context.
 // Pattern: Peer-owned projection cached by immutable snapshot and coverage mask.
 // Usage: The team runner supplies current history when assembling each model request.
 // Related: internal/agent/team/work_context.go, internal/agent/team/contribution/context.go.
@@ -15,31 +15,22 @@ import (
 func (v *workProjection) fullOverview() model.WorkView {
 	v.renderOnce.Do(func() {
 		if v.base != nil {
-			v.text = v.render(nil)
+			v.text = v.render(nil, "")
 		}
 	})
 	return v.text
 }
 
-func (v *workProjection) render(covered []bool) model.WorkView {
-	var coveredScopes, coveredDiscussion []bool
-	if covered != nil {
-		coveredScopes, coveredDiscussion = covered[:len(v.scopes)], covered[len(v.scopes):]
-	}
+func (v *workProjection) render(covered []bool, notice string) model.WorkView {
 	// Size the output from stable scopes without formatting a second copy.
-	size := len(v.base.roster.text) + 128
+	size := len(v.base.roster.text) + len(notice) + 128
 	for i, cost := range v.base.sizes {
-		if !coveredAt(coveredScopes, i) {
+		if !coveredAt(covered, i) {
 			size += cost
 		}
 	}
 	for _, status := range v.statuses {
 		size += len(status.from) + len(status.text) + 32
-	}
-	for i, item := range v.discussions {
-		if !coveredAt(coveredDiscussion, i) {
-			size += len(item.from) + len(item.text) + 64
-		}
 	}
 	var out overviewBuffer
 	out.body.Grow(min(size, teamOverviewBytes))
@@ -56,14 +47,18 @@ func (v *workProjection) render(covered []bool) model.WorkView {
 		}
 	}
 	writeCommandStatuses(&out, v.statuses)
-	writeDiscussions(&out, v.discussions, coveredDiscussion)
+	if notice == "" {
+		out.WriteString("No unread chat.\n")
+	} else {
+		out.WriteString(notice)
+	}
 	end := out.body.Len()
 	hasContributions := false
 	for i, scope := range v.scopes {
 		if out.shortened {
 			break
 		}
-		if !coveredAt(coveredScopes, i) {
+		if !coveredAt(covered, i) {
 			if !hasContributions {
 				out.WriteString("\nCurrent contributions:\n")
 				hasContributions = true
@@ -82,7 +77,9 @@ func coveredAt(covered []bool, index int) bool {
 	return index < len(covered) && covered[index]
 }
 
-func (p *Peer) releaseContext() { p.contextView, p.contextText = nil, model.WorkView{} }
+func (p *Peer) releaseContext() {
+	p.contextView, p.contextText, p.contextNotice = nil, model.WorkView{}, ""
+}
 
 func (p *Peer) releaseOverview() {
 	p.receivedView, p.decisionView = decisionSnapshot{}, decisionSnapshot{}
@@ -95,18 +92,19 @@ func (p *Peer) ContextObservations(messages []model.Message) model.WorkView {
 		snapshot = p.room.workSnapshot()
 	}
 	view := snapshot.view
-	if len(view.sources) == 0 || len(messages) == 0 {
+	notice := p.mail.notice()
+	if view.base == nil || notice == "" && (len(view.sources) == 0 || len(messages) == 0) {
 		p.releaseContext()
 		return view.fullOverview()
 	}
-	count := len(view.scopes) + len(view.discussions)
+	count := len(view.scopes)
 	if cap(p.coverageScratch) < count {
 		p.coverageScratch = make([]bool, count)
 	}
 	covered := p.coverageScratch[:count]
 	clear(covered)
 	anyCovered := false
-	for i := len(messages) - 1; i >= 0; i-- {
+	for i := len(messages) - 1; i >= 0 && count > 0; i-- {
 		sequence, _ := channel.Sequence(messages[i])
 
 		if sequence == 0 {
@@ -117,14 +115,15 @@ func (p *Peer) ContextObservations(messages []model.Message) model.WorkView {
 			anyCovered = true
 		}
 	}
-	if !anyCovered {
+	if !anyCovered && notice == "" {
 		p.releaseContext()
 		return view.fullOverview()
 	}
-	if p.contextView != view || !slices.Equal(p.contextCovered, covered) {
+	if p.contextView != view || p.contextNotice != notice || !slices.Equal(p.contextCovered, covered) {
 		p.contextView = view
 		p.contextCovered = append(p.contextCovered[:0], covered...)
-		p.contextText = view.render(covered)
+		p.contextNotice = notice
+		p.contextText = view.render(covered, notice)
 	}
 	return p.contextText
 }

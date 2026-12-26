@@ -186,6 +186,8 @@ func TestRoomRestoresInitialPairAndInvitedPeer(t *testing.T) {
 	}
 }
 
+func (p *Peer) Inbox(ctx context.Context) (run.ContextBatch, error) { return p.PollContext(ctx, "") }
+
 func testRoom(t *testing.T) *Room {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(context.Background())

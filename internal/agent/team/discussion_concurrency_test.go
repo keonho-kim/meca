@@ -36,10 +36,17 @@ func TestConcurrentDiscussionCoalescesAttentionWithoutDroppingPublicNotes(t *tes
 		t.Fatal("notifications were not coalesced")
 	}
 	batch, err := hana.Inbox(r.ctx)
-	if err != nil || len(batch.Messages) != 8 || !batch.Reconsider {
+	if err != nil || len(batch.Messages) != 0 || !batch.Reconsider {
 		t.Fatal("concurrent feedback was dropped", len(batch.Messages), batch, err)
 	}
 	hana.BeginDecision()
+	unread, next, err := hana.Messages(r.ctx, 0, false, "")
+	if err != nil || len(unread) != 8 || next != "" {
+		t.Fatal("missing concurrent feedback", unread, next, err)
+	}
+	if again, _, err := hana.Messages(r.ctx, 0, false, ""); err != nil || len(again) != 0 {
+		t.Fatal("opened messages remained unread", again, err)
+	}
 	if next, err := hana.Inbox(r.ctx); err != nil || next.Reconsider || len(next.Messages) != 0 {
 		t.Fatal("consumed attention forced another inference", next, err)
 	}

@@ -17,7 +17,7 @@ func paged(d *tool.Definition) bool {
 	return false
 }
 
-// Carry required identity fields, optional paths and optional page size.
+// Carry identity fields, optional paths, page size and message scope.
 // Initial selectors, search queries and URLs are already bound to the cursor.
 func continuationFields(d *tool.Definition) []string {
 	if !paged(d) {
@@ -25,7 +25,7 @@ func continuationFields(d *tool.Definition) []string {
 	}
 	fields := []string{}
 	for _, p := range d.Parameters {
-		if p.Name != "cursor" && (p.Required || p.Name == "path" || p.Name == "limit") {
+		if p.Name != "cursor" && (p.Required || p.Name == "path" || p.Name == "limit" || p.Name == "index" || p.Name == "thread") {
 			fields = append(fields, p.Name)
 		}
 	}

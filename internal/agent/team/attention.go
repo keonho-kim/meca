@@ -1,4 +1,4 @@
-// Purpose: Target additional peer inference while retaining universal public delivery.
+// Purpose: Separate chat availability from events that need another decision.
 // Pattern: Deterministic current-scope notification policy.
 // Usage: Ordered publication evaluates attention before replacing the source contribution.
 // Related: internal/agent/team/publication.go, internal/agent/team/contribution/state.go.
@@ -14,6 +14,11 @@ func (r *Room) needsAttentionLocked(value channel.Message, member string, effect
 	}
 	if value.Note != nil && value.Note.ReplyAuthor == member {
 		return true
+	}
+	if value.Discussion {
+		// Room chat is available at the next decision. A direct question or
+		// an explicitly awaited answer still unblocks its recipient.
+		return value.Note != nil && len(value.Note.Mentions) != 0 || r.active[member].waitMember == value.From
 	}
 	if value.Declaration && value.Note != nil && value.Note.Work != nil {
 		// Releasing ready files wakes waiters via settleLocked. A final answer

@@ -9,10 +9,16 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func (p *Peer) Emit(event runrecord.Event) error {
 	r := p.room
+	if event.CodeStats != nil {
+		p.mail.settle(event.Kind == "tool_succeeded")
+	} else if event.Kind == "tool_started" && event.Call != nil && event.Call.Name == codemode.Name {
+		p.mail.reading = true
+	}
 	if event.Kind == "generation_started" {
 		p.presentation = event.Presentation
 		r.mu.Lock()

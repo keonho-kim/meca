@@ -197,7 +197,7 @@ func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
 			return nil, err
 		}
 		out = append(out, ':')
-		if name == "list_team_members" || name == "read_team_messages" || field == "domains" || name == "search_skills" {
+		if name == "list_team_members" || (saved && name == "read_team_messages") || field == "domains" || name == "search_skills" {
 			out, err = appendPublic(out, v)
 			if err != nil {
 				return nil, err

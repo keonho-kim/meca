@@ -59,6 +59,8 @@
   "Team": {"other": "チーム"},
   " · Applies to the next request": {"other": " · 次のリクエストから適用"},
   "Team execution is unavailable": {"other": "チーム実行を利用できません"},
+  "Working": {"other": "作業中"},
+  "Complete": {"other": "完了"},
   "Joined": {"other": "参加しました"},
   "Left": {"other": "退出しました"},
   "Work results": {"other": "作業結果"},

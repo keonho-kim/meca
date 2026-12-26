@@ -95,10 +95,10 @@ func activityUpdate(old, current model.WorkView) string {
 		old.Text[old.ActivityEnd:] != current.Text[current.ActivityEnd:] {
 		return current.Text
 	}
-	const header = "Same team and scopes. Replace peer states, commands and feedback:"
+	const header = "Team activity now:\n"
 	body := current.Text[current.ActivityStart:current.ActivityEnd]
 	if body == "" {
-		body = " none."
+		body = "None."
 	}
 	if len(header)+len(body) >= len(current.Text) {
 		return current.Text

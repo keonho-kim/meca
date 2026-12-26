@@ -24,6 +24,7 @@ func TestDiscussionAndContractArguments(t *testing.T) {
 	for _, call := range []toolapi.Call{
 		{Name: "discuss", Arguments: []byte(`{"message":"The existing API uses 423.","reply_to":184,"mentions":["Hana"]}`)},
 		{Name: "discuss", Arguments: []byte(`{"message":"I found an alternative implementation."}`)},
+		{Name: "discuss", Arguments: []byte(`{"forward":88,"reply_to":120,"mentions":["Ren","Hana"]}`)},
 		{Name: "finish_work", Arguments: []byte(`{"status":"ready"}`)},
 		{Name: "wait", Arguments: []byte(`{"path":"api.go"}`)},
 		{Name: "set_work", Arguments: []byte(`{"summary":"Implement login errors","paths":["src/auth"],"contract":"Locked accounts return 423","reply_to":185}`)},
@@ -33,6 +34,7 @@ func TestDiscussionAndContractArguments(t *testing.T) {
 		}
 	}
 	for _, arguments := range []string{
+		`{"forward":42}`, `{"forward":42,"mentions":[]}`, `{"forward":42,"message":"change","mentions":["Ren"]}`,
 		`{"message":"Check this","reply_to":-1}`,
 		`{"message":"Check this","reply_to":"184"}`,
 		`{"message":"Check this","sender":"Hana"}`,
@@ -40,6 +42,14 @@ func TestDiscussionAndContractArguments(t *testing.T) {
 	} {
 		if _, err := Parse(toolapi.Call{Name: "discuss", Arguments: []byte(arguments)}); err == nil {
 			t.Fatal("invalid discussion accepted:", arguments)
+		}
+	}
+}
+
+func TestMessagesAcceptOnlyOneSelection(t *testing.T) {
+	for _, args := range []string{`{"sequence":12,"index":true}`, `{"sequence":12,"cursor":"5"}`, `{"sequence":12,"thread":3}`, `{"thread":12,"index":true}`} {
+		if _, err := Parse(toolapi.Call{Name: "read_team_messages", Arguments: []byte(args)}); err == nil {
+			t.Fatal("ambiguous selection admitted", args)
 		}
 	}
 }

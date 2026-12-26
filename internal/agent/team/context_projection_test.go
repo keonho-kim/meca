@@ -40,7 +40,7 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 		t.Fatal("unchanged projection changed")
 	}
 	afterCompaction := b.ContextObservations(nil).Text
-	if !strings.Contains(afterCompaction, "Locked accounts return 423") || !strings.Contains(afterCompaction, "Preserve existing client behavior") {
+	if !strings.Contains(afterCompaction, "Locked accounts return 423") || strings.Contains(afterCompaction, "Preserve existing client behavior") || !strings.Contains(afterCompaction, "unread") {
 		t.Fatal("compaction lost current collaboration details", afterCompaction)
 	}
 	orphan := []model.Message{{Role: "tool", ToolName: "set_work", ToolCallID: "missing", Content: "{\"sequence\":1}"}}
@@ -84,8 +84,8 @@ func TestScopeBoundsRetainedTextAndComparesFullContent(t *testing.T) {
 	if err != nil || changed.Revision != first.Revision+1 {
 		t.Fatal("equal previews hid a full-content change", err)
 	}
-	notes, _, err := p.ReadMessages(r.ctx, 0)
-	if err != nil || notes[len(notes)-1].Note.Work.Contract != contract+"different tail" {
+	notes, _, err := p.Messages(r.ctx, changed.Sequence, false, "")
+	if err != nil || len(notes) != 1 || notes[0].Note.Work.Contract != contract+"different tail" {
 		t.Fatal("full source was truncated", err)
 	}
 }
@@ -100,18 +100,14 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 	in := projection.Input{TeamUpdates: true, Projection: &projection.Projection{}, MaxBytes: 8192,
 		RedactionVersion: func() int { return version },
 		Redact:           func(s string) string { return strings.ReplaceAll(s, "private-status", "[masked]") }}
-	next := func(status, feedback string) string {
+	next := func(status string) string {
 		t.Helper()
 		r.mu.Lock()
 		r.latestStatus++
 		member := r.active["Ren"]
 		member.status = commandStatus{}
-		member.discussion = discussionPreview{}
 		if status != "" {
 			member.status = commandStatus{from: "Ren", sequence: r.latestStatus, text: status}
-		}
-		if feedback != "" {
-			member.discussion = discussionPreview{from: "Ren", sequence: r.latestStatus, text: feedback}
 		}
 		r.mu.Unlock()
 		in.Observations = p.ContextObservations(nil)
@@ -129,7 +125,7 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 		}
 		return result.Messages[len(result.Messages)-1].Content
 	}
-	if got := next("started", ""); !strings.Contains(got, "Inspect component") {
+	if got := next("started"); !strings.Contains(got, "Inspect component") {
 		t.Fatal("missing scope", got)
 	}
 	other := &Peer{ID: "Ren", room: r}
@@ -137,28 +133,28 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 	if err != nil || resume == nil {
 		t.Fatal("dependency unavailable", err)
 	}
-	if got := next("started", ""); strings.Contains(got, "Inspect component") || !strings.Contains(got, "waiting") {
+	if got := next("started"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "waiting") {
 		t.Fatal("waiting should change only current activity", got)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, _ = resume(ctx)
-	if got := next("done", "Looks good"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "done") || !strings.Contains(got, "Looks good") || strings.Contains(got, "waiting") {
+	if got := next("done"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "done") || strings.Contains(got, "waiting") {
 		t.Fatal("lost activity or repeated scope", got)
 	}
-	if got := next("", ""); strings.Contains(got, "done") || strings.Contains(got, "Looks good") || got == "" {
+	if got := next(""); strings.Contains(got, "done") || got == "" {
 		t.Fatal("stale result after activity cleared", got)
 	}
 	in.MaxBytes = 0
-	if got := next("merged", ""); got != in.Observations.Text || in.Projection.WorkBytes() != 0 {
+	if got := next("merged"); got != in.Observations.Text || in.Projection.WorkBytes() != 0 {
 		t.Fatal("evicted scope not restored", got)
 	}
 	in.MaxBytes = 8192
-	if got := next("private-status", ""); strings.Contains(got, "private-status") || !strings.Contains(got, "[masked]") {
+	if got := next("private-status"); strings.Contains(got, "private-status") || !strings.Contains(got, "[masked]") {
 		t.Fatal("unmasked activity", got)
 	}
 	version++
-	if got := next("done", ""); got != in.Observations.Text {
+	if got := next("done"); got != in.Observations.Text {
 		t.Fatal("reused a stale snapshot after credential change", got)
 	}
 }

@@ -150,7 +150,7 @@ func eventBytes(value Event) int {
 		n += len(e.Generation.ID) + len(e.Generation.Role)
 	}
 	if e.Team != nil {
-		n += len(e.Team.ReplyAuthor)
+		n += len(e.Team.ReplyAuthor) + len(e.Team.ForwardAuthor)
 		for _, m := range e.Team.Mentions {
 			n += len(m)
 		}

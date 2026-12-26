@@ -19,6 +19,9 @@ type PageBudget struct {
 	Entries             int
 	Bytes               int
 	AllowOversizedFirst bool
+	Index               bool  // Metadata only. Index browsing does not acknowledge a message.
+	Notices             bool  // Omit discussion bodies, never instructions or settled work.
+	Thread              int64 // A public root or reply. Resolve against the complete room journal.
 }
 
 func PublicPage(entries int) PageBudget {
@@ -29,7 +32,16 @@ func (p PageBudget) Fits(entries, used, cost int) bool {
 	return entries < p.Entries && (p.AllowOversizedFirst && entries == 0 || cost <= p.Bytes-used)
 }
 
+// Notice is an immutable address shared by peers. It never pins the body,
+// attachment or recipient list after the room's history window moves on.
+type Notice struct {
+	Sequence int64
+	From     string
+	Direct   bool
+}
+
 type Message struct {
+	Notice       *Notice                    `json:"-"`
 	Omit         []string                   `json:"-"`
 	Task         int                        `json:"-"`
 	MessageRef   runrecord.MessageReference `json:"-"`
@@ -39,6 +51,7 @@ type Message struct {
 	Prefix       *string                    `json:"-"`
 	Note         *runrecord.TeamNote        `json:"note,omitempty"`
 	Reference    *runrecord.EventReference  `json:"-"`
+	MoreReplies  bool                       `json:"-"` // True only at a nonterminal filtered page boundary.
 	Discussion   bool                       `json:"-"`
 	Passive      bool                       `json:"passive,omitempty"`
 	Declaration  bool                       `json:"-"`
@@ -110,6 +123,7 @@ type Reader interface {
 // Metadata identifies a public record without restoring its potentially large body.
 type Metadata struct {
 	Sequence   int64
+	Forward    int64
 	From, Kind string
 	Bytes      int
 }

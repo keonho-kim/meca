@@ -34,6 +34,7 @@ type communicatingTeamModel struct {
 	sawInspection bool
 	sawPeer       bool
 	sawDiscussion bool
+	sawNotice     bool
 }
 
 func (g *communicatingTeamModel) Generate(ctx context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
@@ -48,7 +49,18 @@ func (g *communicatingTeamModel) Generate(ctx context.Context, request modelapi.
 		for _, message := range request.Messages {
 			g.sawInspection = g.sawInspection || message.Role == "tool" && strings.Contains(message.Content, "inspection-ready")
 			g.sawPeer = g.sawPeer || message.Role == "user" && strings.Contains(message.Content, g.names[1]) && strings.Contains(message.Content, "I will implement b.txt")
-			g.sawDiscussion = g.sawDiscussion || message.Role == "user" && strings.Contains(message.Content, "The locked-account response is 423.")
+			if strings.Contains(message.Content, "The locked-account response is 423.") {
+				g.mu.Unlock()
+				return fmt.Errorf("message reached a peer before it was opened")
+			}
+			g.sawNotice = g.sawNotice || strings.Contains(message.Content, "unread")
+		}
+	}
+	if id == g.names[0] && step == 2 {
+		for _, m := range request.Messages {
+			if m.Role == "tool" && strings.Contains(m.Content, "The locked-account response is 423.") {
+				g.sawDiscussion = true
+			}
 		}
 	}
 	g.mu.Unlock()
@@ -65,14 +77,16 @@ func (g *communicatingTeamModel) Generate(ctx context.Context, request modelapi.
 	case id == g.names[0] && step == 0:
 		name, args = "execute_command", map[string]string{"command": "printf inspection-ready"}
 	case id == g.names[0] && step == 1:
-		name, args = "execute_command", map[string]string{"command": "printf unclaimed > silent.txt"}
+		name, args = "read_team_messages", map[string]any{}
 	case id == g.names[0] && step == 2:
+		name, args = "execute_command", map[string]string{"command": "printf unclaimed > silent.txt"}
+	case id == g.names[0] && step == 3:
 		name, args = "set_work", map[string]any{"summary": "Implement a.txt alongside " + g.names[1], "paths": []string{"a.txt"}}
 		text = g.names[1] + " is implementing b.txt; I will implement a.txt and keep b.txt unchanged."
 	case id == g.names[1] && step == 0:
 		name, args = "set_work", map[string]any{"summary": "Implement b.txt", "paths": []string{"b.txt"}}
 		text = "I will implement b.txt. " + g.names[0] + " can handle a.txt independently."
-	case id == g.names[0] && step == 3:
+	case id == g.names[0] && step == 4:
 		name, args = "write_file", map[string]string{"path": "a.txt", "content": "A contribution\n"}
 	case id == g.names[1] && step == 1:
 		name, args = "discuss", map[string]any{"message": "The locked-account response is 423.", "mentions": []string{g.names[0]}}
@@ -122,8 +136,8 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(project, "silent.txt")); !os.IsNotExist(err) || !unclaimedRejected {
 		t.Fatalf("unclaimed output was not rejected: %v", err)
 	}
-	if !model.sawInspection || !model.sawPeer || !model.sawDiscussion {
-		t.Fatalf("inspection=%t peer=%t discussion=%t", model.sawInspection, model.sawPeer, model.sawDiscussion)
+	if !model.sawInspection || !model.sawPeer || !model.sawNotice || !model.sawDiscussion {
+		t.Fatalf("inspection=%t peer=%t notified=%t discussion=%t", model.sawInspection, model.sawPeer, model.sawNotice, model.sawDiscussion)
 	}
 	for _, file := range []string{"a.txt", "b.txt"} {
 		if _, err := os.Stat(filepath.Join(project, file)); err != nil {

@@ -15,7 +15,12 @@ import (
 func (f Formatter) teamEvent(event runrecord.Event) []viewport.Block {
 	if event.Kind == "team_notice" {
 		label := "Joined"
-		if event.Text == "left" {
+		switch event.Text {
+		case runrecord.TeamWorking:
+			label = "Working"
+		case runrecord.TeamComplete:
+			label = "Complete"
+		case "left":
 			label = "Left"
 		}
 		return []viewport.Block{{Text: event.Agent + " · " + f.Language.Text(label), Thinking: true}}

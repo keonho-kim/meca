@@ -24,6 +24,10 @@ func TestAnswersHandOffBeforeOneReviewedReport(t *testing.T) {
 	if again, err := a.AfterAnswer(r.ctx, "first finding"); err != nil || again {
 		t.Fatal(again, err)
 	}
+	page, err := b.Members(r.ctx, "")
+	if err != nil || len(page.Members) != 2 || page.Members[0].State != "complete" || page.Members[1].State != "working" {
+		t.Fatalf("contribution state while cleanup is pending: %+v %v", page, err)
+	}
 	if again, err := b.AfterAnswer(r.ctx, "incomplete"); err != nil || !again {
 		t.Fatal("accepted answer before handoff", err)
 	}
@@ -38,13 +42,17 @@ func TestAnswersHandOffBeforeOneReviewedReport(t *testing.T) {
 	if len(final) != 1 || final[0].Text != "both findings" || r.result.Text != final[0].Text {
 		t.Fatal(final, r.result)
 	}
+	page, err = b.Members(r.ctx, "")
+	if err != nil || len(page.Members) != 2 || page.Members[1].State != "complete" || page.Members[1].Summary != final[0].Text {
+		t.Fatalf("last peer contribution missing: %+v %v", page, err)
+	}
 }
 
 func TestActiveInvitationDoesNotPublishOrRestart(t *testing.T) {
 	r := testRoom(t)
 	peer := &Peer{ID: "Hana", room: r}
 	result, err := peer.AddMember(r.ctx, Invitation{Member: "Ren", Domain: "active-peer-work", Message: "Replace the active peer's work"})
-	if err != nil || result["status"] != "already_active" {
+	if err != nil || result["status"] != "already_working" || result["working"] != 2 {
 		t.Fatalf("%+v %v", result, err)
 	}
 	messages, _, err := peer.ReadMessages(r.ctx, 0)
@@ -70,7 +78,11 @@ func TestOnlyReviewedDiscussionCanCoverFinalHandoff(t *testing.T) {
 		if _, err := b.Inbox(r.ctx); err != nil {
 			t.Fatal(err)
 		}
+		b.BeginDecision()
 		if tc.reviewed {
+			if msgs, _, err := b.Messages(r.ctx, 0, false, ""); err != nil || len(msgs) != 1 {
+				t.Fatal(msgs, err)
+			}
 			b.BeginDecision()
 		}
 		if again, err := a.AfterAnswer(r.ctx, tc.answer); err != nil || again {
@@ -95,7 +107,7 @@ func TestSlowDeliveryDoesNotHoldMembershipState(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- (&Peer{ID: "Hana", room: r}).Emit(runrecord.Event{Kind: "stream", Text: "answer"}) }()
 	<-entered
-	if work := (&Peer{ID: "Ren", room: r}).ContextObservations(nil).Text; !strings.Contains(work, "Active teammates: Hana, Ren") {
+	if work := (&Peer{ID: "Ren", room: r}).ContextObservations(nil).Text; !strings.Contains(work, "Hana, Ren") {
 		t.Fatal(work)
 	}
 	close(release)
@@ -116,5 +128,28 @@ func TestPrivateReasoningNeverEntersSharedDelivery(t *testing.T) {
 	}
 	if len(delivered) != 1 || delivered[0].Thinking != "" || delivered[0].Text == "" {
 		t.Fatalf("private data escaped to shared output: %+v", delivered)
+	}
+}
+
+func TestConcurrentIdenticalAnswerStillChecksOtherMessages(t *testing.T) {
+	for _, mention := range []bool{false, true} {
+		r := testRoom(t)
+		a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
+		b.BeginDecision()
+		if mention {
+			if _, err := a.Discuss(r.ctx, "There is another issue", 0, []string{b.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if again, err := a.AfterAnswer(r.ctx, "Both checks passed"); err != nil || again {
+			t.Fatal(again, err)
+		}
+		batch, err := b.PollContext(r.ctx, "Both checks passed")
+		if err != nil || batch.Reconsider != mention || len(batch.Messages) != 1 {
+			t.Fatal("review disposition", batch, err)
+		}
+		if again, err := b.AfterAnswer(r.ctx, "Both checks passed"); err != nil || again != mention {
+			t.Fatal("completion disposition", again, err)
+		}
 	}
 }

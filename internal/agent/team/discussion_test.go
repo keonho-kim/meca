@@ -43,8 +43,12 @@ func TestDiscussionIsPublicAndDoesNotAssignWork(t *testing.T) {
 		t.Fatal("feedback missing from public history", notes, err)
 	}
 	addressed, err := hana.Inbox(r.ctx)
-	if err != nil || !addressed.Reconsider || len(addressed.Messages) != 1 {
+	if err != nil || !addressed.Reconsider || len(addressed.Messages) != 0 {
 		t.Fatal("addressed feedback did not request a decision", addressed, err)
+	}
+	opened, _, err := hana.Messages(r.ctx, sequence, false, "")
+	if err != nil || len(opened) != 1 || !strings.Contains(opened[0].Text, "423") {
+		t.Fatal("addressed peer could not open a specific message", opened, err)
 	}
 	if err := hana.CheckWork([]string{"/project/auth/login.go"}); err != nil {
 		t.Fatal("a disagreement blocked an independent edit", err)
@@ -106,8 +110,12 @@ func TestDiscussionOwnFollowupStaysPublicWithoutReturningToItsAuthor(t *testing.
 		t.Fatal("public followup returned to its own author", own, err)
 	}
 	batch, err := b.Inbox(r.ctx)
-	if err != nil || len(batch.Messages) != 1 || !batch.Reconsider || !strings.Contains(batch.Messages[0].Content, "compatibility check") {
+	if err != nil || len(batch.Messages) != 0 || batch.Reconsider {
 		t.Fatal("an undirected public followup failed to reach the other peer", batch, err)
+	}
+	unread, _, err := b.Messages(r.ctx, 0, false, "")
+	if err != nil || len(unread) != 2 || !strings.Contains(unread[1].Text, "compatibility check") {
+		t.Fatal("missing public followup", unread, err)
 	}
 	stored, _, err := a.ReadMessages(r.ctx, original)
 	if err != nil || len(stored) != 1 || stored[0].Sequence != sequence || stored[0].Note.ReplyTo != original || stored[0].Note.ReplyAuthor != a.ID {

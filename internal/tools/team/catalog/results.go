@@ -8,11 +8,11 @@ package catalog
 func resultType(name string) string {
 	switch name {
 	case "add_team_member":
-		return "ToolResult<{name?:string;domain?:string;workRef?:number;active?:number;reason?:string;invitedBy?:string},string>"
+		return "ToolResult<{name?:string;domain?:string;workRef?:number;working?:number;reason?:string;invitedBy?:string},string>"
 	case "list_team_members":
 		return "Page<Entries<Member>,Member>"
 	case "read_team_messages":
-		return "Page<Entries<PublicNote>,PublicNote>"
+		return "Page<Entries<TeamMessage>,TeamMessage>"
 	case "set_work":
 		return `ToolResult<{name:string;paths:string[]|null;sequence:number;domains?:WorkDomain[]},"acquired">|ToolResult<{next:string;owner:string;owned:string[]|null;paths:string[]|null;sequence:number},"conflict">|ToolResult<{sequence:number},"failed">`
 	case "finish_work":
@@ -26,7 +26,7 @@ func resultType(name string) string {
 	return "ToolResult<Record<string,unknown>>"
 }
 
-const memberTypes = `type Member={name:string;active:boolean;domain?:string;workRef?:number;summary?:string;work?:{name:string;summary:string;paths:string[]|null;sequence:number;contract?:string;replyTo?:number;domains?:WorkDomain[]}};
-`
-const noteTypes = `type PublicNote={sequence:number;from:string;text:string;observation?:boolean;final?:boolean;images?:unknown[];note?:{replyTo?:number;replyAuthor?:string;mentions?:string[];basedOn?:number;work?:{paths:string[]|null;contract?:string;domains?:WorkDomain[]}}};
+const teamTypes = `type TeamWork={paths:string[]|null;contract?:string;domains?:WorkDomain[]};
+type Member={name:string;state?:"working"|"complete";domain?:string;workRef?:number;summary?:string;work?:TeamWork&{name:string;summary:string;sequence:number;replyTo?:number}};
+type TeamMessage={sequence:number;from:string;text:string;replyTo?:number;to?:string[];forward?:number;forwardAuthor?:string;final?:boolean;work?:TeamWork};
 `

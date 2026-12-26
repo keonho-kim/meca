@@ -85,7 +85,7 @@ func (d *requestDelivery) post(ctx context.Context, queue chan<- notice, n notic
 		}
 	}
 	err := d.peer(id).post(ctx, queue, n)
-	if n.Event != nil && n.Event.Kind == "team_notice" && n.Event.Text == "left" {
+	if n.Event.TeamEnded() {
 		delete(d.peers, id)
 		delete(d.texts, id)
 	}

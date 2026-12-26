@@ -22,6 +22,10 @@ func (p *Peer) Wait(ref int64, member, path string) (WaitTarget, func(context.Co
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if seq := p.mail.firstFrom(member); seq > 0 {
+		p.mail.awaited = member
+		return WaitTarget{Status: "notified"}, nil, nil
+	}
 	target := p.waitTargetLocked(ref, member, path)
 	if target.Status != "" {
 		return target, nil, nil
@@ -56,7 +60,7 @@ func (p *Peer) waitTargetLocked(ref int64, member, path string) WaitTarget {
 			ref = refs[0]
 		}
 	} else if member != "" {
-		if live := r.active[member]; live != nil && !live.closed && !live.leaving {
+		if live := r.active[member]; live.working() {
 			ref = live.workID
 			if ref == 0 {
 				ref = r.work.Scope(member).Sequence

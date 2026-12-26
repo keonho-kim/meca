@@ -6,7 +6,6 @@ package catalog
 
 import (
 	"encoding/json"
-	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -30,32 +29,54 @@ type Arguments struct {
 	Mentions   []string            `json:"mentions"`
 	ReplyTo    int64               `json:"reply_to"`
 	Paths      []string            `json:"paths"`
-	After      int64               `json:"-"`
+	Thread     int64               `json:"thread"`
+	Forward    int64               `json:"forward"`
+	Sequence   int64               `json:"sequence"`
+	Index      bool                `json:"index"`
+}
+
+// Validate checks selectors before any peer operation, without unmarshalling
+// message bodies into a second copy during pre-execution checks.
+func Validate(call toolapi.Call) error {
+	spec, ok := definition(call.Name)
+	if !ok {
+		return faults.Errorf(diagcatalog.CatalogUnknownCooperativeTool)
+	}
+	values, err := toolapi.ValidateRelated(spec, call.Arguments, func(values toolapi.Values) toolapi.ArgumentError {
+		var issues toolapi.ArgumentError
+		switch call.Name {
+		case "read_team_messages":
+			_, single := values["sequence"]
+			_, thread := values["thread"]
+			_, index := values["index"]
+			if single && len(values) > 1 {
+				issues.Add("sequence", "a single message without other selectors or cursor", "multiple selectors")
+			} else if thread && index {
+				issues.Add("thread", "a thread without index", "multiple selectors")
+			}
+		case "discuss":
+			_, message := values["message"]
+			_, forward := values["forward"]
+			if message == forward {
+				issues.Add("message", "either message or forward", "missing or conflicting content")
+			}
+			if to, _ := values["mentions"].([]string); forward && len(to) == 0 {
+				issues.Add("mentions", "one or more teammates for a forward", "missing")
+			}
+		}
+		return issues
+	})
+	if err == nil && call.Name == "wait" && len(values) != 1 {
+		return faults.Errorf(diagcatalog.InvalidWaitSelector)
+	}
+	return err
 }
 
 func Parse(call toolapi.Call) (Arguments, error) {
-	spec, ok := definition(call.Name)
-	if !ok {
-		return Arguments{}, faults.Errorf(diagcatalog.CatalogUnknownCooperativeTool)
-	}
-	values, err := toolapi.ValidateArguments(spec, call.Arguments)
-	if err != nil {
+	if err := Validate(call); err != nil {
 		return Arguments{}, err
 	}
 	var input Arguments
-	err = json.Unmarshal(call.Arguments, &input)
-	if err == nil && call.Name == "read_team_messages" && input.Cursor != "" {
-		input.After, err = strconv.ParseInt(input.Cursor, 10, 64)
-		if err != nil || input.After <= 0 {
-			var issues toolapi.ArgumentError
-			issues.Add("cursor", "the value.nextCursor of the preceding messages page", "invalid")
-			return Arguments{}, issues.Err()
-		}
-	}
-	if err == nil && call.Name == "wait" {
-		if len(values) != 1 || (input.WorkRef <= 0 && input.WaitMember == "" && input.Path == "") {
-			return Arguments{}, faults.Errorf(diagcatalog.InvalidWaitSelector)
-		}
-	}
+	err := json.Unmarshal(call.Arguments, &input)
 	return input, err
 }

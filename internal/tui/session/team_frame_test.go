@@ -31,7 +31,7 @@ func TestTeamFrameStatusKeepsBodyAndFinalAnswerVisible(t *testing.T) {
 	a.team.mode = work.Team
 	a.team.begin()
 	for _, name := range []string{"Hana", "Ren"} {
-		event := record.Event{Kind: "team_notice", Agent: name, Text: "joined"}
+		event := record.Event{Kind: "team_notice", Agent: name, Text: record.TeamWorking}
 		paintNotice(a, notice{Event: &event})
 	}
 	stream := record.Event{Kind: "stream", Agent: "Ren", Text: "남은 팀원의 응답"}
@@ -48,7 +48,7 @@ func TestTeamFrameStatusKeepsBodyAndFinalAnswerVisible(t *testing.T) {
 		{Kind: "team_notice", Agent: "Hana", Text: "left"},
 		{Kind: "stream", Agent: "Ren", Text: "최종 응답을 완료했습니다."},
 		{Kind: "team_progress", Agent: "Ren", Text: "최종 응답을 완료했습니다.", Final: true},
-		{Kind: "team_notice", Agent: "Ren", Text: "left"},
+		{Kind: "team_notice", Agent: "Ren", Text: record.TeamComplete},
 	} {
 		paintNotice(a, notice{Event: &event})
 	}

@@ -894,6 +894,8 @@ type Team struct {
 	Paths         []string               `protobuf:"bytes,5,rep,name=paths,proto3" json:"paths,omitempty"`
 	Contract      string                 `protobuf:"bytes,6,opt,name=contract,proto3" json:"contract,omitempty"`
 	Revision      uint64                 `protobuf:"varint,7,opt,name=revision,proto3" json:"revision,omitempty"`
+	Forward       int64                  `protobuf:"varint,8,opt,name=forward,proto3" json:"forward,omitempty"`
+	ForwardAuthor string                 `protobuf:"bytes,9,opt,name=forward_author,json=forwardAuthor,proto3" json:"forward_author,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -975,6 +977,20 @@ func (x *Team) GetRevision() uint64 {
 		return x.Revision
 	}
 	return 0
+}
+
+func (x *Team) GetForward() int64 {
+	if x != nil {
+		return x.Forward
+	}
+	return 0
+}
+
+func (x *Team) GetForwardAuthor() string {
+	if x != nil {
+		return x.ForwardAuthor
+	}
+	return ""
 }
 
 // Rendering bodies are exclusive; control events have no content.
@@ -1978,7 +1994,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x18\n" +
 	"\aattempt\x18\x03 \x01(\x05R\aattempt\x12%\n" +
 	"\x0eelapsed_millis\x18\x04 \x01(\x03R\relapsedMillis\x12'\n" +
-	"\x0fmeasured_millis\x18\x05 \x01(\x03R\x0emeasuredMillis\"\xc9\x01\n" +
+	"\x0fmeasured_millis\x18\x05 \x01(\x03R\x0emeasuredMillis\"\x8a\x02\n" +
 	"\x04Team\x12\x19\n" +
 	"\breply_to\x18\x01 \x01(\x03R\areplyTo\x12!\n" +
 	"\freply_author\x18\x02 \x01(\tR\vreplyAuthor\x12\x1a\n" +
@@ -1986,7 +2002,9 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\bbased_on\x18\x04 \x01(\x03R\abasedOn\x12\x14\n" +
 	"\x05paths\x18\x05 \x03(\tR\x05paths\x12\x1a\n" +
 	"\bcontract\x18\x06 \x01(\tR\bcontract\x12\x1a\n" +
-	"\brevision\x18\a \x01(\x04R\brevision\"\xca\x01\n" +
+	"\brevision\x18\a \x01(\x04R\brevision\x12\x18\n" +
+	"\aforward\x18\b \x01(\x03R\aforward\x12%\n" +
+	"\x0eforward_author\x18\t \x01(\tR\rforwardAuthor\"\xca\x01\n" +
 	"\x11TranscriptMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1a\n" +

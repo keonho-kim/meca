@@ -32,7 +32,7 @@ type DraftPage struct {
 }
 
 func (r *request) retainDraft(value record.Event, generation uint64) {
-	if value.Kind == "team_notice" && value.Text == "left" {
+	if value.TeamEnded() {
 		if d := r.originals[value.Agent]; d != nil {
 			d.mu.Lock()
 			r.draftCleanup = errors.Join(r.draftCleanup, d.text.close(), d.thinking.close())

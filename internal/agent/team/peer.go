@@ -23,6 +23,8 @@ type Peer struct {
 	contextCovered       []bool
 	coverageScratch      []bool
 	contextText          model.WorkView
+	contextNotice        string
+	mail                 mailbox
 	room                 *Room
 }
 

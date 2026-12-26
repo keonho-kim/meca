@@ -19,7 +19,6 @@ type workContextKey struct {
 	membership uint64
 	revision   uint64
 	status     int64
-	discussion int64
 }
 type workMember struct {
 	name    string
@@ -34,14 +33,13 @@ type workBase struct {
 	roster  overviewPart
 }
 type workProjection struct {
-	base        *workBase
-	key         workContextKey
-	text        model.WorkView
-	renderOnce  sync.Once
-	scopes      []contribution.Scope
-	statuses    []commandStatus
-	discussions []discussionPreview
-	sources     map[int64]int
+	base       *workBase
+	key        workContextKey
+	text       model.WorkView
+	renderOnce sync.Once
+	scopes     []contribution.Scope
+	statuses   []commandStatus
+	sources    map[int64]int
 }
 type decisionSnapshot struct {
 	view    *workProjection
@@ -56,7 +54,7 @@ func (r *Room) invalidateWorkLocked() {
 
 // workKeyLocked captures membership and contributions at the same boundary.
 func (r *Room) workKeyLocked() workContextKey {
-	return workContextKey{membership: r.membershipRevision, revision: r.work.Revision(), status: r.latestStatus, discussion: r.latestDiscussion}
+	return workContextKey{membership: r.membershipRevision, revision: r.work.Revision(), status: r.latestStatus}
 }
 
 func (r *Room) workSnapshot() decisionSnapshot {
@@ -80,12 +78,12 @@ func (r *Room) workSnapshot() decisionSnapshot {
 	}
 	through := r.latestPublic
 	baseKey := key
-	baseKey.status, baseKey.discussion = 0, 0
+	baseKey.status = 0
 	base := r.workBase
 	if base == nil || base.key != baseKey {
 		members := make([]workMember, 0, len(r.active))
 		for name, live := range r.active {
-			if !live.closed && !live.leaving {
+			if live.working() {
 				member := workMember{name: name, invited: live.invited}
 				if task := r.tasks[live.workID]; task != nil {
 					member.status = task.status
@@ -100,7 +98,6 @@ func (r *Room) workSnapshot() decisionSnapshot {
 		base = &workBase{key: baseKey, members: members, scopes: r.work.Snapshot()}
 	}
 	var statuses []commandStatus
-	var discussions []discussionPreview
 	for _, member := range base.members {
 		live := r.active[member.name]
 		if len(live.statuses) > 0 {
@@ -109,9 +106,6 @@ func (r *Room) workSnapshot() decisionSnapshot {
 			}
 		} else if live.status.sequence != 0 {
 			statuses = append(statuses, live.status)
-		}
-		if live.discussion.sequence != 0 {
-			discussions = append(discussions, live.discussion)
 		}
 	}
 	slices.SortFunc(statuses, func(a, b commandStatus) int { return cmp.Compare(a.sequence, b.sequence) })
@@ -123,14 +117,11 @@ func (r *Room) workSnapshot() decisionSnapshot {
 			base.sizes[i] = contribution.ContextSize(scope)
 		}
 	}
-	view := &workProjection{key: key, base: base, scopes: base.scopes, statuses: statuses, discussions: discussions}
-	if len(view.scopes)+len(view.discussions) > 0 {
-		view.sources = make(map[int64]int, len(view.scopes)+len(view.discussions))
+	view := &workProjection{key: key, base: base, scopes: base.scopes, statuses: statuses}
+	if len(view.scopes) > 0 {
+		view.sources = make(map[int64]int, len(view.scopes))
 		for i, scope := range view.scopes {
 			view.sources[scope.Sequence] = i
-		}
-		for i, note := range view.discussions {
-			view.sources[note.sequence] = len(view.scopes) + i
 		}
 	}
 	r.mu.Lock()
@@ -145,7 +136,7 @@ func (r *Room) workSnapshot() decisionSnapshot {
 
 func (b *workBase) renderRoster() overviewPart {
 	var out overviewBuffer
-	out.WriteString("Active teammates: ")
+	out.WriteString("Working (including you, address by name): ")
 	for i, member := range b.members {
 		if out.shortened {
 			break
@@ -161,7 +152,7 @@ func (b *workBase) renderRoster() overviewPart {
 			break
 		}
 		if member.invited.Domain != "" {
-			fmt.Fprintf(&out, "%s joined for domain %s\n", member.name, member.invited)
+			fmt.Fprintf(&out, "%s: %s\n", member.name, member.invited)
 		}
 	}
 	if len(b.members) == 1 {

@@ -24,10 +24,8 @@ const historySource = `
  attach(globalThis,"agent",{value:Object.freeze({name:agentName})});
  const historyCall=async (input, continuation=false)=>{
   if(!input || typeof input!=="object")throw new ToolError("Use tools.history({action,...})");
-  const {action,query,author,ref,cursor="",source}=input;
-  if(source==="messages" && action==="list" && groups.history && query===undefined && author===undefined && ref===undefined)
-    return groups.history.list(input);
-  if(source!==undefined || Object.keys(input).some(k=>!["action","query","author","ref","cursor"].includes(k))) throw new ToolError("Unknown history field");
+  const {action,query,author,ref,cursor=""}=input;
+  if(Object.keys(input).some(k=>!["action","query","author","ref","cursor"].includes(k))) throw new ToolError("Unknown history field");
   if(action==="list" && ref===undefined){
    const page=await past(continuation,"",cursor,stringify({query,author}));
    return continuation ? page : iterable(page,next=>historyCall({action,query,author,cursor:next},true));

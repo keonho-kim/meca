@@ -36,7 +36,7 @@ func TestRejoinedAgentRejectsOldDraftGeneration(t *testing.T) {
 	s.emit(r, record.Event{Kind: "generation_started", Agent: "Hana", RunID: "old"})
 	s.emit(r, record.Event{Kind: "stream", Agent: "Hana", RunID: "old", Text: strings.Repeat("old", 100)})
 	previous := r.drafts["Hana"].Generation
-	s.emit(r, record.Event{Kind: "team_notice", Agent: "Hana", Text: "left"})
+	s.emit(r, record.Event{Kind: "team_notice", Agent: "Hana", Text: record.TeamComplete})
 	s.emit(r, record.Event{Kind: "generation_started", Agent: "Hana", RunID: "new"})
 	s.emit(r, record.Event{Kind: "stream", Agent: "Hana", RunID: "new", Text: strings.Repeat("new", 100)})
 	page, err := s.ReadDraft(t.Context(), r.task.ID, "Hana", previous, 3, 16, false)

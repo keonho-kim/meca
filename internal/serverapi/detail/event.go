@@ -85,13 +85,15 @@ type statistics struct {
 	Usage             *usage   `json:"usage,omitempty"`
 }
 type team struct {
-	ReplyTo     int64    `json:"replyTo,string,omitempty"`
-	ReplyAuthor string   `json:"replyAuthor,omitempty"`
-	Mentions    []string `json:"mentions,omitempty"`
-	BasedOn     int64    `json:"basedOn,string,omitempty"`
-	Paths       []string `json:"paths,omitempty"`
-	Contract    string   `json:"contract,omitempty"`
-	Revision    uint64   `json:"revision,string,omitempty"`
+	Forward       int64    `json:"forward,string,omitempty"`
+	ForwardAuthor string   `json:"forwardAuthor,omitempty"`
+	ReplyTo       int64    `json:"replyTo,string,omitempty"`
+	ReplyAuthor   string   `json:"replyAuthor,omitempty"`
+	Mentions      []string `json:"mentions,omitempty"`
+	BasedOn       int64    `json:"basedOn,string,omitempty"`
+	Paths         []string `json:"paths,omitempty"`
+	Contract      string   `json:"contract,omitempty"`
+	Revision      uint64   `json:"revision,string,omitempty"`
 }
 
 func publicUsage(value *model.TokenUsage) *usage {
@@ -125,7 +127,7 @@ func publicEvent(value record.Event) *event {
 		e.Statistics = &statistics{ModelWaitMillis: s.ModelWaitMillis, PreparationMillis: s.PreparationMillis, TPS: s.TPS, ThroughputTPS: s.ThroughputTPS, ActiveMillis: s.ActiveMillis, FirstOutputMillis: s.FirstOutputMillis, CodeExecutions: s.CodeExecutions, ToolExecutions: s.ToolExecutions, Concurrent: s.Concurrent, ElapsedMillis: s.ElapsedMillis, GenerationMillis: s.GenerationMillis, Usage: publicUsage(s.Usage)}
 	}
 	if t := value.Team; t != nil {
-		e.Team = &team{ReplyTo: t.ReplyTo, ReplyAuthor: t.ReplyAuthor, Mentions: t.Mentions, BasedOn: t.BasedOn}
+		e.Team = &team{Forward: t.Forward, ForwardAuthor: t.ForwardAuthor, ReplyTo: t.ReplyTo, ReplyAuthor: t.ReplyAuthor, Mentions: t.Mentions, BasedOn: t.BasedOn}
 		if t.Work != nil {
 			e.Team.Paths, e.Team.Contract, e.Team.Revision = t.Work.Paths, t.Work.Contract, t.Work.Revision
 		}

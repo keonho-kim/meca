@@ -59,6 +59,8 @@
   "Team": {"other": "团队"},
   " · Applies to the next request": {"other": " · 从下一次请求起生效"},
   "Team execution is unavailable": {"other": "团队执行不可用"},
+  "Working": {"other": "工作中"},
+  "Complete": {"other": "已完成"},
   "Joined": {"other": "已加入"},
   "Left": {"other": "已离开"},
   "Work results": {"other": "工作结果"},

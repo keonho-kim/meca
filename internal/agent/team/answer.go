@@ -33,7 +33,7 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 	r.mu.Lock()
 	live := r.active[p.ID]
 	last := r.remainingLocked() == 1
-	valid := live != nil && !live.closed && !live.leaving && !r.finished
+	valid := live.working() && !r.finished
 	stale := p.checkUserDecisionLocked()
 	pending := live != nil && live.attention > p.DecisionCursor
 	r.mu.Unlock()
@@ -48,17 +48,9 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 	if err != nil {
 		return false, err
 	}
-	if last {
-		r.mu.Lock()
-		r.result.Text, r.result.Agent, r.finished = text, p.ID, true
-		if saved.Text == text {
-			r.result.MessageRef = saved.MessageRef
-		}
-		r.mu.Unlock()
-		r.notify()
-		return false, nil
-	}
-	summary := text
+	// The last contributor can be invited again too. Persist only the
+	// publicly committed text, including any credential masking.
+	summary := saved.Text
 	if len(summary) > 2048 {
 		summary = summary[:2048]
 		for !utf8.ValidString(summary) {
@@ -75,16 +67,21 @@ func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, result
 	r.work.Release(p.ID)
 	live.leaving = true
 	r.settleLocked(live, "ready")
-	if r.completedPeers == nil {
-		r.completedPeers = make(map[string]bool)
-	}
-	r.completedPeers[p.ID] = true
+	r.setCompletedLocked(p.ID, true)
 	r.invalidateWorkLocked()
+	if last {
+		r.result.Text, r.result.Agent, r.finished = text, p.ID, true
+		if saved.Text == text {
+			r.result.MessageRef = saved.MessageRef
+		}
+		r.notify()
+		return false, nil
+	}
 	// Streamed progress normally needs no reply. The remaining peer must
 	// have seen the handoff before publishing a final answer.
 	if r.remainingLocked() == 1 {
 		for id, other := range r.active {
-			if !other.closed && !other.leaving && !slices.Contains(message.Omit, id) {
+			if other.working() && !slices.Contains(message.Omit, id) {
 				other.attention = saved.Sequence
 			}
 		}
@@ -110,7 +107,7 @@ func (p *Peer) answerMessage(text string, final bool) channel.Message {
 	done := r.tasks[scope.Sequence]
 	ready := done != nil && done.status == "ready" && scope.Sequence > r.latestUser && scope.Summary == text
 	for id, other := range r.active {
-		if id == p.ID || other.closed || other.leaving {
+		if id == p.ID || !other.working() {
 			continue
 		}
 		note := other.received

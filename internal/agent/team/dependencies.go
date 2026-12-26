@@ -87,7 +87,7 @@ func (r *Room) commitPlanLocked(scope contribution.Scope, seq int64, plan WorkPl
 // claim fails its waiters instead of silently transferring them to another task.
 func (r *Room) settleLocked(live *participant, status string) {
 	a := r.tasks[live.workID]
-	if a == nil && !live.leaving && !live.closed {
+	if a == nil && live.working() {
 		return
 	}
 	// A peer without a claim can still have waiters for its final answer.
@@ -200,7 +200,7 @@ func (p *Peer) WaitFor(refs []int64) (string, func(context.Context) (string, err
 func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Context) (string, error), error) {
 	r := p.room
 	live := r.active[p.ID]
-	if live == nil || live.leaving || live.closed {
+	if !live.working() {
 		return "", nil, fault.Errorf(diag.TeamThisTeamMemberIsNoLongerActive)
 	}
 	if err := p.checkUserDecisionLocked(); err != nil {
@@ -235,7 +235,7 @@ func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Con
 			_, state := r.blockedLocked(live.waiting)
 			if producer != nil {
 				state = "waiting"
-				if producer.leaving || producer.closed || r.active[member] != producer || producer.discussion.sequence > p.DecisionCursor {
+				if !producer.working() || r.active[member] != producer || producer.publicNote > p.DecisionCursor {
 					state = "notified"
 				}
 			}
@@ -244,6 +244,10 @@ func (p *Peer) waitLocked(refs []int64, member string) (string, func(context.Con
 			}
 			if r.latestUser > p.DecisionUserSequence {
 				state = "superseded"
+			}
+			if state == "notified" && producer != nil {
+				// A wait on a named peer is already a request for its next answer.
+				p.mail.awaited = member
 			}
 			if state == "waiting" && r.workChanged == nil {
 				r.workChanged = make(chan struct{})

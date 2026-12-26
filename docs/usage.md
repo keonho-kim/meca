@@ -34,9 +34,11 @@ Each conversation has one mode. Changing between Single and Team during a task a
 
 ### Team mode
 
-Two equal peers start by default with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last active peer reports the combined result. When a task resumes, MECA can leave peers with confirmed contributions inactive. At least two peers participate, and teammates can invite someone back.
+Two equal peers start by default with independent contexts. They can investigate different explanations, share findings and agree on a solution. A useful discovery can be a full contribution. Only the last working peer reports the combined result. When a task resumes, MECA can leave peers with confirmed contributions inactive. At least two peers participate, and teammates can invite someone back.
 
-Each peer has a name. Use the [public discussion](codemode.md#sharing-a-result) for decisions and evidence. A targeted message stays in the public history. Unrelated routine activity can stay out of the next model request. Private file reads stay with their reader.
+Each peer has a name and a private context. The [Team chat](codemode.md#sharing-a-result) groups unread notices. A general message waits until the next decision. A mention or a reply alerts its recipient. Peers can open a single message, follow a thread or forward evidence. User instructions, relevant conflicts and final handoffs still reach the affected peers directly.
+
+A peer is **working** while contributing or waiting, and **complete** after finishing its contribution. Stopping a worker does not count as success. A new invitation can bring a completed peer back with its existing name and session. Unread counts belong to the current participation. The room retains earlier messages for lookup.
 
 MECA reserves individual file changes automatically. Use an explicit [claim](codemode.md#team-coordination) to coordinate a longer contribution, handoff or shell output. Competing changes stop before publication. Check the latest state before continuing and reuse any completed checks.
 
@@ -81,7 +83,7 @@ In the WebUI, `!config` opens execution settings. Select Swarm to enable the min
 
 The terminal header and the WebUI composer show conversation totals. The completion line covers one request, including Team peers, Swarm children, retries and context compaction. Resuming a child counts only its new calls toward the current request.
 
-- **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal configuration and WebUI execution details sum these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time.
+- **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal configuration and WebUI execution details sum these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time. A provider cooldown or retry delay releases the model slot. A waiting call reacquires a slot before sending again. Provider admission waits do not count as idle streaming time.
 - **Memory** shows the current RSS of MECA plus tracked workers for TypeScript, workerd, native search and RTK previews. Short tasks can finish between samples. Model servers, browsers and unrelated shell processes are excluded. Shared pages may count toward more than one process.
 - Live **TPS** is the arithmetic mean of fresh per-call rates. **Throughput** sums those rates. A call with no recent reading is excluded from both.
 - Final TPS divides the request’s reported output tokens by the sum of the individual measured generation intervals. Final throughput divides them by the time at least one model call was active. Overlapping calls count once for throughput. Tool-only work, waiting for slots and retry backoff are excluded.

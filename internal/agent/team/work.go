@@ -49,7 +49,7 @@ func (p *Peer) SetWork(summary string, paths []string, contract string, replyTo 
 	}
 	r.mu.Lock()
 	live := r.active[p.ID]
-	if live == nil || live.closed || live.leaving {
+	if !live.working() {
 		r.mu.Unlock()
 		return contribution.Scope{}, faults.Errorf(diagcatalog.TeamThisTeamMemberIsNoLongerActive)
 	}
@@ -150,6 +150,10 @@ func (p *Peer) BeginDecision() {
 	p.decisionView = p.receivedView
 	if live := r.active[p.ID]; live != nil {
 		live.reviewed = p.Cursor
+		if p.mail.review.sequence > 0 {
+			live.received = p.mail.review
+			p.mail.review = discussionReceipt{}
+		}
 	}
 	if p.contextView != p.decisionView.view {
 		p.releaseContext()
@@ -161,7 +165,7 @@ func (p *Peer) BeginDecision() {
 func (r *Room) pruneChangesLocked() {
 	through := r.latestPublic
 	for _, live := range r.active {
-		if !live.closed && !live.leaving {
+		if live.working() {
 			through = min(through, live.reviewed)
 		}
 	}

@@ -1,6 +1,6 @@
-// Purpose: Admit user steering and assemble unread public observations at safe model boundaries.
+// Purpose: Admit steering, chat notices and work evidence at safe model boundaries.
 // Pattern: Bounded receive-cursor projection.
-// Usage: The team runner calls Inbox before decisions, tools and post-compaction continuation.
+// Usage: The team runner calls PollContext before decisions, tools and post-compaction continuation.
 // Related: internal/agent/team/publication.go, internal/agent/run/context_inbox.go.
 package team
 
@@ -8,14 +8,13 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/run"
 )
 
-// Only an opinion actually delivered to this peer can cover a later handoff.
+// Only a message the peer opened can cover a later handoff.
 type discussionReceipt struct {
 	from     string
 	sequence int64
@@ -45,7 +44,10 @@ func (r *Room) admitUser() error {
 	}
 	return nil
 }
-func (p *Peer) Inbox(ctx context.Context) (run.ContextBatch, error) {
+
+// PollContext receives pending events before a decision or before accepting
+// an answer. A teammate can finish while this model is already answering.
+func (p *Peer) PollContext(ctx context.Context, answer string) (run.ContextBatch, error) {
 	r := p.room
 	if err := r.admitUser(); err != nil {
 		return run.ContextBatch{}, err
@@ -53,11 +55,25 @@ func (p *Peer) Inbox(ctx context.Context) (run.ContextBatch, error) {
 	view := r.workSnapshot()
 	through := view.through
 	batch := run.ContextBatch{}
-	var received discussionReceipt
+	var identicalHandoff bool
 	bytes := 0
 receive:
 	for p.Cursor < through {
+		before := len(p.mail.unread)
+		unread, upto := r.public.AppendNotices(p.Cursor, through, p.ID, p.mail.unread)
+		if upto > p.Cursor {
+			if len(unread) > before {
+				p.mail.unread = unread
+				p.mail.text = ""
+			}
+			p.Cursor, batch.Cursor = upto, upto
+			identicalHandoff = false
+			if upto == through {
+				break
+			}
+		}
 		page := channel.PublicPage(100)
+		page.Notices = true
 		page.Bytes -= bytes
 		page.AllowOversizedFirst = len(batch.Messages) == 0
 		messages, err := r.public.Read(ctx, r.options.Store, p.Cursor, through, page)
@@ -69,8 +85,16 @@ receive:
 		}
 		for _, observation := range messages {
 			message := observation.Message
-			directedElsewhere := message.Discussion && message.Note != nil && len(message.Note.Mentions) > 0 && !message.Attention(p.ID)
-			if !message.Passive && !directedElsewhere && !slices.Contains(message.Omit, p.ID) && (message.From != p.ID || message.OwnContext()) {
+			// Only a sole, byte-identical contribution can corroborate an
+			// in-flight answer. Any intervening event requires normal review.
+			identicalHandoff = answer != "" && p.Cursor == p.DecisionCursor && message.FromStream &&
+				message.From != p.ID && message.Text == answer
+			if message.Discussion {
+				if message.Attention(p.ID) {
+					p.mail.unread = append(p.mail.unread, chatNotice(&message))
+					p.mail.text = ""
+				}
+			} else if !message.Passive && !slices.Contains(message.Omit, p.ID) && (message.From != p.ID || message.OwnContext()) {
 				value := observation.Context
 				cost := message.ContextBytes()
 				if len(batch.Messages) > 0 && cost > channel.PageBytes-bytes {
@@ -78,9 +102,6 @@ receive:
 				}
 				batch.Messages = append(batch.Messages, value)
 				bytes += cost
-				if message.Discussion {
-					received = discussionReceipt{message.From, message.Sequence, progressPart(message.Text)}
-				}
 				if message.From == "user" {
 					batch.Objective = message.Text
 					p.UserSequence = message.Sequence
@@ -93,17 +114,33 @@ receive:
 			break
 		}
 	}
+	// A named wait opts into the matching reply only. Another sender's
+	// concurrent notification cannot satisfy that selection.
+	if seq := p.mail.firstFrom(p.mail.awaited); seq > 0 {
+		reply, err := p.open(ctx, seq)
+		if err != nil {
+			return batch, err
+		}
+		if len(batch.Messages) == 0 || reply.ContextBytes() <= channel.PageBytes-bytes {
+			batch.Messages = append(batch.Messages, reply.Context())
+			batch.Cursor = p.Cursor
+			p.opened([]channel.Message{reply})
+		}
+	}
+	p.mail.awaited = ""
 	r.mu.Lock()
 	if p.Cursor >= through {
 		p.receivedView = view
 	} else {
 		// A bounded receive page cannot use a newer snapshot as if its intervening notes were seen.
-		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: model.WorkView{Text: teamOverviewTitle + fmt.Sprintf("Public notes received through #%d. More recent notes remain available with tools.history({action:\"list\",source:\"messages\"}); tools.team({action:\"members\"}) provides current contributions.", p.Cursor)}}}
+		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: model.WorkView{Text: teamOverviewTitle + fmt.Sprintf("Team updates through #%d. Use tools.team({action:\"messages\"}) for unread messages and tools.team({action:\"members\"}) for current work.", p.Cursor)}}}
 		batch.Reconsider = true
 	}
 	if live := r.active[p.ID]; live != nil {
-		if received.sequence > 0 {
-			live.received = received
+		if identicalHandoff && !batch.Reconsider && p.Cursor == through && live.attention == through && r.latestPublic == through && len(batch.Messages) == 1 {
+			// FromStream requests attention only for the final handoff.
+			// A later publication can still invalidate this answer in AfterAnswer.
+			live.attention = p.DecisionCursor
 		}
 		batch.Reconsider = batch.Reconsider || live.attention > p.DecisionCursor && live.attention <= p.Cursor
 	}
@@ -113,23 +150,4 @@ receive:
 	batch.UserSequence = p.UserSequence
 	r.mu.Unlock()
 	return batch, nil
-}
-func (p *Peer) ReadMessages(ctx context.Context, after int64) ([]channel.Message, string, error) {
-	r := p.room
-	r.mu.Lock()
-	through := r.latestPublic
-	r.mu.Unlock()
-	values, err := r.public.Read(ctx, r.options.Store, after, through, channel.PublicPage(100))
-	if err != nil {
-		return nil, "", err
-	}
-	messages := make([]channel.Message, len(values))
-	for i, value := range values {
-		messages[i] = value.Message
-	}
-	var cursor string
-	if len(messages) > 0 && messages[len(messages)-1].Sequence < through {
-		cursor = strconv.FormatInt(messages[len(messages)-1].Sequence, 10)
-	}
-	return messages, cursor, nil
 }

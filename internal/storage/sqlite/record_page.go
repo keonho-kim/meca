@@ -15,10 +15,10 @@ import (
 )
 
 func (s *Store) recordPage(ctx context.Context, query string, args ...any) (records []storedRecord, err error) {
-	return s.readRecordPage(ctx, false, query, args...)
+	return s.readRecordPage(ctx, false, nil, query, args...)
 }
 
-func (s *Store) readRecordPage(ctx context.Context, classifyBrowser bool, query string, args ...any) (records []storedRecord, err error) {
+func (s *Store) readRecordPage(ctx context.Context, classifyBrowser bool, last *int64, query string, args ...any) (records []storedRecord, err error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -28,7 +28,10 @@ func (s *Store) readRecordPage(ctx context.Context, classifyBrowser bool, query 
 	// never the returned bytes.
 	var r storedRecord
 	values := []any{&r.sequence, &r.kind, &r.body, &r.refs, &r.size, &r.transientObservation, &r.resultSequence}
-	if !classifyBrowser {
+	if last != nil {
+		values[5] = last
+		values = values[:6]
+	} else if !classifyBrowser {
 		values = values[:5]
 	}
 	for rows.Next() {

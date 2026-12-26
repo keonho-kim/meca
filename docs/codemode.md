@@ -166,11 +166,23 @@ return { status, output: value.stdout, error: value.stderr, diagnostic: value.te
 
 The newest records appear first. Filter by `query` or `author`. A query can match a title, author or the displayed operation, such as `io.read` or `command.run`. These names are search labels. Invoke the function with an action object, for example `tools.io({action:"read", path})`. Lists contain metadata for saved file reads, completed commands, fetched documents and authorized messages or reports. Single can also list MCP calls and resource reads. File reads remain private even if the file later changes. A saved reference can only resolve within its original access scope.
 
-Complete tool results use the same `{status, value}` contract as live calls. A saved page can indicate truncation, but its original live cursor is not reusable. For an oversized saved output, MECA returns a bounded text window in `value.text`. A diagnostic also uses `value.text`. Use `for await` to stream a large saved result or list. A saved file read covers only its original range. Subsequent native reads retain their own history records. Restart after a credential mask change. Team members can also use `tools.history({action:"list",source:"messages"})` for the room's public messages in conversation order.
+Complete tool results use the same `{status, value}` contract as live calls. A saved page can indicate truncation, but its original live cursor is not reusable. For an oversized saved output, MECA returns a bounded text window in `value.text`. A diagnostic also uses `value.text`. Use `for await` to stream a large saved result or list. A saved file read covers only its original range. Subsequent native reads retain their own history records. Restart after a credential mask change.
 
 ### Sharing a result
 
-`agent.name` is your name. Team peers use `tools.team({action:"discuss",message})` for public discussion. Specify `to` for one or more names or `replyTo` for a public sequence. Addressing a peer requests attention. It does not grant file ownership. Use `tools.team({action:"members"})` for membership and work details missing from the live overview.
+Use `agent.name` and the working roster to address peers. Team chat is public within the room. Mentions and replies direct attention without assigning work or granting access to private sessions.
+
+| `tools.team` call | Result |
+| --- | --- |
+| `{action:"discuss", message, to:"Ren"}` | Send a message and return its `value.sequence`. Omit `to` for general chat or pass several names. |
+| `{action:"discuss", replyTo:12, message}` | Reply to message 12. Use the immediate parent number for a nested reply. |
+| `{action:"discuss", to:"Ren", forward:12}` | Share an existing public message by reference. The recipient can identify the sender and original author. |
+| `{action:"messages"}` | Open unread chat for this peer. Only the returned messages are marked read. |
+| `{action:"messages", sequence:12}` | Open one public message. A forward resolves to the original text and includes `forward` and `forwardAuthor`. |
+| `{action:"messages", thread:12}` | Open the conversation from its root, including nested replies in order. Unrelated chat stays unread. |
+| `{action:"messages", index:true}` | Browse numbers, senders, mentions and references without bodies, attachments or read receipts. |
+
+Read `value.entries` or iterate pages with `for await`. The index leaves `text` empty. If a script fails to deliver its result, its messages return to the unread queue. A forward keeps its own number. Replying to it starts a separate thread unless the sender linked it to an existing message. Open useful messages alongside independent work to avoid an extra model turn.
 
 ```typescript
 // Parent, using an assignment number returned by delegate
@@ -184,7 +196,7 @@ const { status, value } = await tools.swarm({action:"report", message:"The endpo
 return { status, ref: value.ref };
 ```
 
-Only the parent can redirect work. It addresses an assignment with `task` or uses `to` for an active name, an array of names or `"all"`. A queued assignment receives instructions and directed results on admission. A Team assignment delivers them to its active peers. Use paths relative to the assigned directory, including in follow-up instructions.
+Only the parent can redirect work. It addresses an assignment with `task` or uses `to` for a working peer’s name, an array of names or `"all"`. A queued assignment receives instructions and directed results on admission. A Team assignment delivers them to its working peers. Use paths relative to the assigned directory, including in follow-up instructions.
 
 An instruction returns `status: "queued"` with `value.count` and `value.ref`, or `unavailable` if any destination is absent. For a missing task recipient, check `value.current`. An instruction wakes a waiting child and supersedes a pending decision before new effects. A new instruction releases an outstanding shell observation so the child can act on it. The command remains owned and can be inspected or cancelled by ID. Only `stop` requests cancellation.
 
@@ -258,10 +270,10 @@ return { work: value.sequence, readStatus };
 
 - `acquired` gives the work number in `value.sequence`. Return a `conflict` as a normal result. It identifies the owner and lists the caller’s retained paths in `value.owned`. Choose independent work or arrange a handoff. Conflicting edits remain blocked.
 - Set `dependsOn` to up to 16 peer work numbers for a dependent claim. Omit it for independent work. For a domain or invitation, omit `workRef` unless you have the sequence returned by `tools.team({action:"discuss", message})` for that proposal.
-- Call `tools.team({action:"wait", path})` alone with exactly one of `path`, `member` or `workRef`. Here `workRef` is a work number. An active peer can be named before making a claim. Feedback, a handoff or a parent instruction can resume the wait with `notified`. Check the prerequisite again when needed. An immediate result may be `ready`, `failed`, `blocked`, `unassigned` or `ambiguous`. A path without an active owner is unassigned even when the file exists. Inspect candidates or resolve a cycle before trying again.
+- Call `tools.team({action:"wait", path})` alone with exactly one of `path`, `member` or `workRef`. Here `workRef` is a work number. A working peer can be named before making a claim. Waiting by name for an unclaimed peer requests their next reply, including a pending reply from that sender. Feedback, a handoff or a parent instruction can resume the wait with `notified`. Check the prerequisite again when needed. An immediate result may be `notified`, `ready`, `failed`, `blocked`, `unassigned` or `ambiguous`. A path without an active owner is unassigned even when the file exists. Inspect candidates or resolve a cycle before trying again.
 - Waiting on an unfinished prerequisite ends the script and releases the VM. The next decision receives `ready`, `failed` or `superseded` after user steering.
 - A plain answer releases the current claim and hands off the result. Use `tools.team({action:"finish", status: "ready"})` only to release early while continuing other work. It wakes dependents without forcing every peer to generate a new answer. If no work was claimed, the result is `unassigned` with `value.changed` set to false. No work is published. Signal a blocked handoff with `status: "failed"`. An identical handoff already reviewed by the recipient stays in public history without a second inbox delivery.
-- Use `tools.team({action:"members"})` and `tools.history({action:"list",source:"messages"})` for details omitted from the overview. Iterate the returned list for additional entries. Use `catalog.describe("team")` or `catalog.describe("history")` for signatures. Invite one available peer with `action:"invite"` only when work is uncovered.
+- Use `tools.team({action:"members"})` for details beyond the working roster. `state` is `working` during execution and waits, or `complete` after a committed contribution. A previous interruption without a confirmed outcome may have no state. Invite a completed peer by `name` to reuse the same session for new work. A mention alone never restarts a peer.
 
 Run builds and tests with `tools.command({action:"run", command:"go test ./api"})`. Agree on one owner for a shared check after handoff. On failure, share the failing input and expected and actual results with the file owner. Repeat a check after a relevant change or when the outcome is unclear. Each call starts a new command.
 

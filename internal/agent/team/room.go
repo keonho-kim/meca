@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -37,7 +36,7 @@ type participant struct {
 	reviewed        int64
 	attention       int64
 	feedback        int64
-	discussion      discussionPreview
+	publicNote      int64
 	received        discussionReceipt
 	status          commandStatus
 	statuses        map[string]commandStatus
@@ -68,7 +67,6 @@ type Room struct {
 	firstMessage                        int64
 	latestPublic                        int64
 	latestStatus                        int64
-	latestDiscussion                    int64
 	public                              channel.History
 	work                                contribution.State
 	workView                            *workProjection
@@ -218,16 +216,6 @@ func (r *Room) countLocked() int {
 	return n
 }
 
-func (r *Room) remainingLocked() int {
-	n := 0
-	for _, p := range r.active {
-		if !p.closed && !p.leaving {
-			n++
-		}
-	}
-	return n
-}
-
 func (r *Room) notify() {
 	select {
 	case r.changed <- struct{}{}:
@@ -252,7 +240,7 @@ func (r *Room) complete(cause error) (Result, error) {
 	r.result.Status = status
 	cp := runrecord.Checkpoint{Task: runrecord.CurrentTask(r.ctx), ID: r.runID, Objective: r.input, Status: status, Phase: "finished", ModelCalls: r.modelCalls, End: &work.End{Status: end}}
 	if status == runrecord.Interrupted {
-		cp.CompletedPeers = slices.Sorted(maps.Keys(r.completedPeers))
+		cp.CompletedPeers = r.completedNames()
 	}
 	if cause != nil {
 		cp.End.Reason = cause.Error()

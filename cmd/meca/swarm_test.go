@@ -50,7 +50,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 	if parent == hasSkill && r.Messages[len(r.Messages)-1].Content != "What is HTTP 404?" {
 		return fmt.Errorf("explicit skill delivery mismatch for parent=%t", parent)
 	}
-	if slices.ContainsFunc(r.Tools, func(d tool.Definition) bool { return strings.Contains(d.Description, "tools.team(") }) {
+	if slices.ContainsFunc(r.Tools, func(d tool.Definition) bool { return strings.Contains(d.Description, `action:"claim"`) }) {
 		text := fmt.Sprint(r.Messages)
 		if strings.Count(text, "review_verdict: string") != 1 || strings.Contains(text, "item_key: string") {
 			return fmt.Errorf("team member missing its own contract or inherited another one")

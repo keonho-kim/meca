@@ -76,7 +76,7 @@ func wireTeam(t *record.TeamNote) *v1.Team {
 	if t == nil {
 		return nil
 	}
-	value := &v1.Team{ReplyTo: t.ReplyTo, ReplyAuthor: t.ReplyAuthor, Mentions: slices.Clone(t.Mentions), BasedOn: t.BasedOn}
+	value := &v1.Team{Forward: t.Forward, ForwardAuthor: t.ForwardAuthor, ReplyTo: t.ReplyTo, ReplyAuthor: t.ReplyAuthor, Mentions: slices.Clone(t.Mentions), BasedOn: t.BasedOn}
 	if t.Work != nil {
 		value.Paths, value.Contract, value.Revision = slices.Clone(t.Work.Paths), t.Work.Contract, t.Work.Revision
 	}

@@ -31,7 +31,7 @@ type Invitation struct {
 type MemberStatus struct {
 	ID      string              `json:"member_name"`
 	Summary string              `json:"summary,omitempty"`
-	Active  bool                `json:"active"`
+	State   string              `json:"state,omitempty"`
 	Domain  string              `json:"domain,omitempty"`
 	WorkRef int64               `json:"work_ref,omitempty"`
 	Work    *contribution.Scope `json:"work,omitempty"`

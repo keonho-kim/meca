@@ -90,6 +90,8 @@ message Team {
   repeated string paths = 5;
   string contract = 6;
   uint64 revision = 7;
+  int64 forward = 8;
+  string forward_author = 9;
 }
 // Rendering bodies are exclusive; control events have no content.
 message TranscriptMessage {

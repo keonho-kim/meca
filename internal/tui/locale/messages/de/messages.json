@@ -59,6 +59,8 @@
   "Team": {"other": "Team"},
   " · Applies to the next request": {"other": " · Gilt ab der nächsten Anfrage"},
   "Team execution is unavailable": {"other": "Teamausführung nicht verfügbar"},
+  "Working": {"other": "In Arbeit"},
+  "Complete": {"other": "Abgeschlossen"},
   "Joined": {"other": "Beigetreten"},
   "Left": {"other": "Verlassen"},
   "Work results": {"other": "Arbeitsergebnisse"},

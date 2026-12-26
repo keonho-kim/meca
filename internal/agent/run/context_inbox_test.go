@@ -28,7 +28,7 @@ func TestSanitizedPeerContextDetachesFromItsOriginalSharedBytes(t *testing.T) {
 	r := fixture(&generator{replies: []string{"done"}}, &executor{}, &j.journal)
 	r.Journal = j
 	r.Redact = func(text string) string { return strings.ReplaceAll(text, "provider-secret", "[redacted]") }
-	r.PollContext = func(context.Context) (ContextBatch, error) {
+	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if j.cursor == 0 {
 			return ContextBatch{Cursor: 9, Messages: []modelapi.Message{{ID: "peer:Ren/9", Source: &source.Public{Author: "Ren", Kind: "team_message", Sequence: 9}, Role: "system", Content: "Public conversation — Ren\nprovider-secret"}}}, nil
 		}
@@ -64,7 +64,7 @@ func TestCooperativeContextDefersToolForNewUserInstruction(t *testing.T) {
 	tools := &executor{}
 	r := fixture(g, tools, &j.journal)
 	r.Journal = j
-	r.PollContext = func(context.Context) (ContextBatch, error) {
+	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if len(g.requests) == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 1, UserSequence: 1, Objective: "Do not create the file", Messages: []modelapi.Message{{Role: "user", Content: "Do not create the file"}}}, nil
 		}
@@ -104,7 +104,7 @@ func TestCooperativeContextArrivingDuringCompactionReachesFirstCall(t *testing.T
 	r.Journal = j
 	r.Memory = &compact.Controller{Repository: j, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 	pending := false
-	r.PollContext = func(context.Context) (ContextBatch, error) {
+	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if pending && j.cursor == 0 {
 			return ContextBatch{Cursor: 9, Messages: []modelapi.Message{{ID: "peer:Ren/9", Source: &source.Public{Author: "Ren", Kind: "team_message", Sequence: 9}, Role: "system", Content: "Public conversation — Ren\nUse the existing storage interface."}}}, nil
 		}
@@ -137,7 +137,7 @@ func TestContextCursorWithoutNewMessagesDoesNotRequestAnotherInference(t *testin
 	j := &contextJournalFixture{}
 	r := fixture(g, &executor{}, &j.journal)
 	r.Journal = j
-	r.PollContext = func(context.Context) (ContextBatch, error) {
+	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if len(g.requests) == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 7}, nil
 		}

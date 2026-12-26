@@ -59,6 +59,8 @@
   "Team": {"other": "팀"},
   " · Applies to the next request": {"other": " · 다음 요청부터 적용"},
   "Team execution is unavailable": {"other": "팀 실행 구성이 준비되지 않았습니다"},
+  "Working": {"other": "작업 중"},
+  "Complete": {"other": "완료"},
   "Joined": {"other": "입장했습니다"},
   "Left": {"other": "퇴장했습니다"},
   "Work results": {"other": "작업 결과"},

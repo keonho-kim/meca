@@ -13,11 +13,13 @@ import (
 )
 
 type TeamNote struct {
-	ReplyTo     int64     `json:"reply_to,omitempty"`
-	ReplyAuthor string    `json:"reply_author,omitempty"`
-	Mentions    []string  `json:"mentions,omitempty"`
-	BasedOn     int64     `json:"based_on,omitempty"`
-	Work        *TeamWork `json:"work,omitempty"`
+	Forward       int64     `json:"forward,omitempty"`
+	ForwardAuthor string    `json:"forward_author,omitempty"`
+	ReplyTo       int64     `json:"reply_to,omitempty"`
+	ReplyAuthor   string    `json:"reply_author,omitempty"`
+	Mentions      []string  `json:"mentions,omitempty"`
+	BasedOn       int64     `json:"based_on,omitempty"`
+	Work          *TeamWork `json:"work,omitempty"`
 }
 
 type TeamWork struct {
@@ -52,6 +54,9 @@ func (n *TeamNote) Check(kind string) error {
 	if kind != "team_discussion" && kind != "team_work" && kind != "team_progress" && kind != "team_message" {
 		return faults.Errorf(diagcatalog.RecordCollaborationMetadataRequiresAPublicPeerEvent)
 	}
+	if n.Forward < 0 || (n.Forward == 0) != (n.ForwardAuthor == "") || n.Forward > 0 && kind != "team_discussion" {
+		return faults.Errorf(diagcatalog.RecordInvalidPublicReplyReference)
+	}
 	if n.ReplyTo < 0 || n.BasedOn < 0 || (n.ReplyTo == 0) != (n.ReplyAuthor == "") {
 		return faults.Errorf(diagcatalog.RecordInvalidPublicReplyReference)
 	}
@@ -70,4 +75,15 @@ func (n *TeamNote) Check(kind string) error {
 		}
 	}
 	return nil
+}
+
+const (
+	TeamWorking  = "working"
+	TeamComplete = "complete"
+)
+
+// TeamEnded releases transient output for a finished or interrupted worker.
+// Older sessions use "left" without recording whether the work succeeded.
+func (e *Event) TeamEnded() bool {
+	return e != nil && e.Kind == "team_notice" && (e.Text == TeamComplete || e.Text == "left")
 }
