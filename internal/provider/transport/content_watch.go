@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+type watchKey struct{}
+
 type ContentWatch struct {
 	mu                  sync.Mutex
 	ctx                 context.Context
@@ -28,7 +30,9 @@ func WatchContent(parent context.Context, interval time.Duration) *ContentWatch 
 	w.timer = time.AfterFunc(interval, w.expire)
 	return w
 }
-func (w *ContentWatch) Context() context.Context { return w.ctx }
+func (w *ContentWatch) Context() context.Context {
+	return context.WithValue(w.ctx, watchKey{}, w)
+}
 func (w *ContentWatch) expire() {
 	w.mu.Lock()
 	defer w.mu.Unlock()

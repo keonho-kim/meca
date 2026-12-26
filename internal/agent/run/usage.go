@@ -19,6 +19,7 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 func (s *execution) generate(ctx context.Context, request modelapi.Request, role inference.Role, send modelapi.Stream, consume func(modelapi.Event) error) error {
@@ -119,7 +120,11 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		received = false
 		return err
 	}
-	err := s.observeModelIO(ctx, send, func(event modelapi.Event) error {
+	sendCtx := ctx
+	if s.releaseSlot != nil {
+		sendCtx = admission.WithModel(ctx, s.releaseModel, s.acquireModel)
+	}
+	err := s.observeModelIO(sendCtx, send, func(event modelapi.Event) error {
 		if event.Done && event.Retry == nil {
 			// Stop the active interval before provider cleanup and journal I/O.
 			defer func(a *accounting.Attempt) { a.Finish(measured) }(attempt)

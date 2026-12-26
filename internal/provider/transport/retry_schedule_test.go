@@ -14,6 +14,7 @@ import (
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 func TestAttemptsFixedScheduleAndLimit(t *testing.T) {
@@ -81,13 +82,21 @@ func TestAttemptsFixedScheduleKeepsLongerServerWait(t *testing.T) {
 		defer client.Close()
 		started := time.Now()
 		var offsets []time.Duration
-		err := client.Attempts(t.Context(), func() error {
+		held := true
+		ctx := admission.WithModel(t.Context(), func() { held = false }, nil)
+		err := client.Attempts(ctx, func() error {
 			offsets = append(offsets, time.Since(started))
 			if len(offsets) == 4 {
 				return nil
 			}
 			return ParseError(429, nil, "60")
-		}, nil)
+		}, func(modelapi.Retry) error {
+			if held {
+				t.Fatal("retry arrived before returning model capacity")
+			}
+			held = true
+			return nil
+		})
 		if want := []time.Duration{0, time.Minute, 2 * time.Minute, 3 * time.Minute}; err != nil || !slices.Equal(offsets, want) {
 			t.Fatalf("attempt offsets=%v, want %v; error=%v", offsets, want, err)
 		}

@@ -16,6 +16,7 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 type ConsumerError struct{ Cause error }
@@ -72,6 +73,10 @@ func (c *Client) Attempts(ctx context.Context, run func() error, restart func(mo
 				delay += rand.N(delay / 2)
 			}
 			delay = max(delay, response.retryAfter)
+		}
+		if restart != nil {
+			// The restart event takes a fresh permit after the delay.
+			admission.YieldModel(ctx)
 		}
 		timer := time.NewTimer(delay)
 		select {

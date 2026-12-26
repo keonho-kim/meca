@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 func TestContentWatchRequiresMeaningfulProgress(t *testing.T) {
@@ -49,6 +51,43 @@ func TestContentWatchPausesOwnedConsumerWork(t *testing.T) {
 		synctest.Wait()
 		if watch.Context().Err() == nil {
 			t.Fatal("pause reset a non-progress event's whole window")
+		}
+	})
+}
+
+func TestCooldownExcludesLocalWaitingFromGeneration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := New("", "")
+		defer c.Close()
+		held := true
+		ctx := admission.WithModel(t.Context(), func() { held = false }, func(ctx context.Context) error {
+			if held {
+				t.Fatal("the cooldown retained model capacity")
+			}
+			time.Sleep(2 * time.Second) // Another generation used the slot.
+			held = true
+			return ctx.Err()
+		})
+		watch := WatchContent(ctx, time.Second)
+		defer watch.Close()
+		req, err := c.NewRequest(watch.Context(), "POST", "https://cooldown.invalid", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.throttle(req, ParseError(429, nil, "60"))
+		defer func() {
+			overloads.Lock()
+			delete(overloads.entries, c.throttleKey(req))
+			overloads.Unlock()
+		}()
+		start := time.Now()
+		if err := c.waitForProvider(req); err != nil || !held || time.Since(start) < time.Minute {
+			t.Fatalf("provider admission %v held=%v elapsed=%s", err, held, time.Since(start))
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if watch.Context().Err() == nil {
+			t.Fatal("generation idle detection did not restart")
 		}
 	})
 }

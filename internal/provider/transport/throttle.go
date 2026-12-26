@@ -5,6 +5,7 @@
 package transport
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
 type cooldown struct {
@@ -73,24 +75,43 @@ func (c *Client) waitForProvider(req *http.Request) error {
 		if wait > 5*time.Minute {
 			return &PermanentError{Cause: fault.Errorf(diag.ProviderCooldown)}
 		}
-		if wait <= 0 {
-			if err := entry.pace.Wait(ctx); err != nil {
+		if wait > 0 || !entry.pace.Allow() {
+			if err := entry.wait(ctx, wait); err != nil {
 				return err
 			}
-			overloads.Lock()
-			if overloads.entries[id].pace == entry.pace {
-				overloads.Unlock()
-				return nil
-			}
-			continue
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
+		// A longer cooldown might have arrived while queued for the model.
 		overloads.Lock()
+		if overloads.entries[id].pace == entry.pace {
+			overloads.Unlock()
+			return nil
+		}
 	}
+}
+
+func (e cooldown) wait(ctx context.Context, delay time.Duration) error {
+	wait := func() error {
+		acquire := admission.YieldModel(ctx)
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+		if err := e.pace.Wait(ctx); err != nil {
+			return err
+		}
+		if acquire != nil {
+			return acquire(ctx)
+		}
+		return ctx.Err()
+	}
+	// No provider request is in flight during admission.
+	if watch, ok := ctx.Value(watchKey{}).(*ContentWatch); ok {
+		return watch.Consume(wait)
+	}
+	return wait()
 }
