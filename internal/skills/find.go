@@ -6,7 +6,6 @@ package skills
 
 import (
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,6 +76,7 @@ func (r *Reader) searchBatch(ctx context.Context, entries []catalogEntry, scope 
 	}
 	guides := map[string]guide{}
 	var paths []string
+	var buf documentBuffer
 	for _, entry := range entries {
 		if entry.ManualOnly || scope != "" && entry.ID != scope {
 			continue
@@ -90,7 +90,7 @@ func (r *Reader) searchBatch(ctx context.Context, entries []catalogEntry, scope 
 			return err
 		}
 		defer root.Close()
-		doc, err := r.documentAt(ctx, root, dir, source, actual, false)
+		doc, err := r.documentAt(ctx, root, dir, source, actual, documentRead{search: &buf})
 		if err != nil {
 			return err
 		}
@@ -104,7 +104,6 @@ func (r *Reader) searchBatch(ctx context.Context, entries []catalogEntry, scope 
 	if len(paths) == 0 {
 		return nil
 	}
-	var buf []byte
 	return searchbin.Files(ctx, r.home, paths, terms, MaxDocumentBytes, func(file string) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -119,23 +118,13 @@ func (r *Reader) searchBatch(ctx context.Context, entries []catalogEntry, scope 
 				if path == "SKILL.md" || !validResourcePath(path) || strings.ContainsAny(path, "\r\n\t") || r.clean(path) != path {
 					return nil
 				}
-				f, err := openRegular(g.root, path, MaxDocumentBytes)
+				f, info, err := openRegular(g.root, path, MaxDocumentBytes)
 				if err != nil {
 					return err
 				}
 				defer f.Close()
-				info, err := f.Stat()
+				data, err := buf.read(f, info.Size())
 				if err != nil {
-					return err
-				}
-				if info.Size() > MaxDocumentBytes {
-					return ErrLimit
-				}
-				if int64(cap(buf)) < info.Size() {
-					buf = make([]byte, max(8192, info.Size()))
-				}
-				data := buf[:info.Size()]
-				if _, err = io.ReadFull(f, data); err != nil {
 					return err
 				}
 				after, err := g.root.Lstat(path)

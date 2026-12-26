@@ -26,13 +26,15 @@ type candidate struct {
 }
 
 type Query struct {
-	terms []term
-	hits  []field
-	best  []candidate
+	terms  []term
+	hits   []field
+	lowest field
+	best   []candidate
 }
 
 func (q *Query) Add(id, path, description, text string) {
 	clear(q.hits)
+	q.lowest = missing
 	m := Match{ID: id, Path: path}
 	q.scan(&m, description, text)
 	score := 0

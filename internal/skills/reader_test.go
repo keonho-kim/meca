@@ -248,3 +248,26 @@ func TestSearchReadsCurrentAuthorizedGuides(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchDoesNotChangeMaskedDocumentRevisions(t *testing.T) {
+	r, project, _ := skillFixture(t)
+	root := filepath.Join(project, ".agents/skills")
+	body := "Findmark secret-value\n" + strings.Repeat("data ", MaxMetadataBytes/4)
+	writeSkill(t, root, "first", "Large guide", body)
+	writeSkill(t, root, "second", "Short guide", "Another example")
+	hits, err := r.Search(t.Context(), "", "findmark")
+	if err != nil || len(hits) != 1 || hits[0].ID != "project:first" || hits[0].Excerpt != "Findmark [redacted]" {
+		t.Fatal("search mixed guide bodies or exposed unmasked text", hits, err)
+	}
+	id := instruction.Selector{ID: "project:first"}
+	original, err := r.Load(t.Context(), id, false)
+	masked := strings.ReplaceAll(body, "secret-value", "[redacted]")
+	if err != nil || original.Body != masked || original.Revision == "" {
+		t.Fatal("could not load the masked document", err)
+	}
+	writeSkill(t, root, "first", "Large guide", masked)
+	reloaded, err := r.Load(t.Context(), id, false)
+	if err != nil || reloaded.Revision != original.Revision {
+		t.Fatal("the same visible document must have the same revision", err)
+	}
+}

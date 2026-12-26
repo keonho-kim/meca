@@ -15,7 +15,7 @@ import (
 )
 
 func readInvocationPolicy(root *os.Root, metadata *instruction.Metadata) (err error) {
-	file, err := openRegular(root, "agents/openai.yaml", MaxMetadataBytes)
+	file, _, err := openRegular(root, "agents/openai.yaml", MaxMetadataBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

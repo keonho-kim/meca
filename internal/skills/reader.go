@@ -162,7 +162,7 @@ func (r *Reader) Load(ctx context.Context, selected instruction.Selector, explic
 	if err != nil {
 		return instruction.Document{}, err
 	}
-	doc, actual, err := r.document(ctx, path, scope, false)
+	doc, actual, err := r.document(ctx, path, scope, documentRead{})
 	if err != nil {
 		return instruction.Document{}, err
 	}

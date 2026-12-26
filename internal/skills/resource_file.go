@@ -33,13 +33,9 @@ func (r *Reader) OpenFile(ctx context.Context, id, path string) (*ResourceFile, 
 	if err != nil {
 		return nil, err
 	}
-	file, err := openRegular(root, path, MaxResourceFileBytes)
+	file, info, err := openRegular(root, path, MaxResourceFileBytes)
 	if err != nil {
 		return nil, errors.Join(err, root.Close())
-	}
-	info, err := file.Stat()
-	if err != nil {
-		return nil, errors.Join(err, file.Close(), root.Close())
 	}
 	return &ResourceFile{reader: r, root: root, file: file, info: info, path: path, ID: canonicalID, Revision: resourceRevision(info, r.version())}, nil
 }

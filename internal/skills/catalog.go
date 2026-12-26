@@ -86,7 +86,7 @@ func (r *Reader) catalog(ctx context.Context, preview *modelPreview) ([]catalogE
 				return items, diagnostics, true, ctx.Err()
 			}
 			visited++
-			doc, actual, err := r.document(ctx, filepath.Join(source.path, name), source.name, true)
+			doc, actual, err := r.document(ctx, filepath.Join(source.path, name), source.name, documentRead{metadataOnly: true})
 			if ctx.Err() != nil {
 				return nil, nil, false, ctx.Err()
 			}

@@ -5,6 +5,7 @@
 package search
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -79,17 +80,33 @@ func (t term) match(word string, where field) field {
 	return missing
 }
 
-func (q *Query) count(text string, where field) bool {
+// A field can improve only terms below its strength. The first matching
+// body line still supplies the excerpt even when a title matched every term.
+func (q *Query) count(text string, where field, needExcerpt bool) bool {
+	if q.lowest >= where && !needExcerpt {
+		return false
+	}
 	hit := false
 	for word := range strings.FieldsFuncSeq(text, separator) {
 		for i, t := range q.terms {
-			if q.hits[i] >= where && (where != body || hit) {
+			old := q.hits[i]
+			if old >= where && (!needExcerpt || hit) {
 				continue
 			}
-			if strength := t.match(word, where); strength != missing {
-				q.hits[i] = max(q.hits[i], strength)
-				hit = true
+			strength := t.match(word, where)
+			if strength == missing {
+				continue
 			}
+			if strength > old {
+				q.hits[i] = strength
+				if old == q.lowest {
+					q.lowest = slices.Min(q.hits)
+				}
+			}
+			if q.lowest >= where {
+				return true
+			}
+			hit = true
 		}
 	}
 	return hit

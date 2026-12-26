@@ -30,7 +30,7 @@ func (r *Reader) resourceRoot(ctx context.Context, id, path string) (*os.Root, s
 	if err != nil {
 		return nil, "", err
 	}
-	doc, err := r.documentAt(ctx, root, dir, scope, actual, true)
+	doc, err := r.documentAt(ctx, root, dir, scope, actual, documentRead{metadataOnly: true})
 	if err != nil {
 		return nil, "", errors.Join(err, root.Close())
 	}

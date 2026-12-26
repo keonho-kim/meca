@@ -21,11 +21,14 @@ func clipped(s string) string {
 
 func (q *Query) scan(m *Match, description, text string) {
 	_, name, _ := strings.Cut(m.ID, ":")
-	q.count(name, metadata)
-	q.count(description, metadata)
-	q.count(strings.TrimSuffix(m.Path, ".md"), metadata)
+	q.count(name, metadata, false)
+	q.count(description, metadata, false)
+	q.count(strings.TrimSuffix(m.Path, ".md"), metadata, false)
 	var fence, first string
 	for line := range strings.SplitSeq(text, "\n") {
+		if q.lowest >= heading && m.Title != "" && m.Excerpt != "" {
+			return
+		}
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
@@ -42,23 +45,23 @@ func (q *Query) scan(m *Match, description, text string) {
 		}
 		// Comments can contain useful search terms, but never serve as previews.
 		if strings.HasPrefix(line, "<!--") && strings.HasSuffix(line, "-->") {
-			q.count(line, body)
+			q.count(line, body, false)
 			continue
 		}
 		if rest := strings.TrimLeft(line, "#"); len(rest) < len(line) && len(line)-len(rest) <= 6 && len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
 			v := strings.TrimSpace(rest)
 			if m.Title == "" {
 				m.Title = v
-				q.count(v, title)
+				q.count(v, title, false)
 			} else {
-				q.count(v, heading)
+				q.count(v, heading, false)
 			}
 			continue
 		}
 		if first == "" {
 			first = line
 		}
-		if q.count(line, body) && m.Excerpt == "" {
+		if q.count(line, body, m.Excerpt == "") && m.Excerpt == "" {
 			m.Excerpt = line
 		}
 	}
