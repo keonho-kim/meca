@@ -33,7 +33,7 @@ type completion struct {
 
 func (j *job) active() bool { return j.status == "running" || j.status == "queued" }
 
-func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []handoff) {
+func (c *coordinator) launch(ctx context.Context, i int, t assignment) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	c.jobs[i].cancel = cancel
 	c.jobs[i].status = "running"
@@ -47,7 +47,7 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment, inputs []
 	c.children.Go(func() {
 		result := report{Task: i, Mode: t.Mode, Status: "failed", Session: t.Session}
 		err := fault.Guard(func() error {
-			return c.executeChild(ctx, options, row, t, inputs, &result)
+			return c.executeChild(ctx, options, row, t, &result)
 		})
 		if ctx.Err() != nil {
 			if result.Status != "suspended" && result.Status != "completed" && result.settlement == nil {
@@ -96,11 +96,10 @@ func (c *coordinator) finish(i int, r report) report {
 		c.settlement = r.settlement
 	} else if (r.Status == "failed" || r.Status == "blocked") && c.reader != nil {
 		r.Resumable = true
-		j.resumable = true
-		c.retries++
 	}
 	j.status = r.Status
 	j.queued = nil
+	j.batchIDs = nil
 	if r.Session != "" {
 		j.started = true
 	}
@@ -191,6 +190,11 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 				reports = append(reports, c.finish(i, report{Task: i, Mode: t.Mode, Status: "blocked"}))
 				continue
 			}
+			// A later follow-up may reuse the producer while this consumer
+			// still waits for workspace or memory. Bind the settled attempt now.
+			t.inputs = append(t.inputs, parent.handoff)
+			j.queued.inputs = t.inputs
+			j.predecessor = 0
 		}
 		if limit := c.base.Config.SwarmConcurrency; limit > 0 && running >= limit {
 			continue
@@ -211,19 +215,12 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			c.phase(j.row, "memory", "", "")
 			continue
 		}
-		var inputs []handoff
-		if j.predecessor > 0 {
-			inputs = append(inputs, c.jobs[j.predecessor].handoff)
-		}
-		if t.input != nil && t.input.task != j.predecessor {
-			inputs = append(inputs, *t.input)
-		}
-		for _, prior := range inputs {
+		for _, prior := range t.inputs {
 			if prior.sharedRef != "" && !slices.Contains(t.Share, prior.sharedRef) {
 				t.Share = append(t.Share, prior.sharedRef)
 			}
 		}
-		c.launch(ctx, i, t, inputs)
+		c.launch(ctx, i, t)
 		running++
 	}
 	// Retries can precede their prerequisite in admission order.

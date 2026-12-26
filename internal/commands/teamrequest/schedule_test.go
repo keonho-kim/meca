@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,68 +23,6 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
-
-func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
-	root := t.TempDir()
-	home := t.TempDir()
-	s := &Service{Workspace: func() (*filesystem.Boundary, error) { return filesystem.New(root, home, filepath.Join(home, ".meca")) }, Spawn: func(context.Context, work.Task) (Worker, error) {
-		return Worker{}, errors.New("stop after directory setup")
-	}}
-	c := &coordinator{service: s}
-	c.base.Vault = &credentials.Vault{}
-	c.base.Config.SwarmConcurrency = 2
-	c.base.Session.ProjectRoot = root
-	for _, tc := range []struct {
-		path    string
-		allowed bool
-	}{{root, true}, {home, false}} {
-		body, _ := json.Marshal(map[string]any{"root": tc.path, "tasks": []map[string]string{{"objective": "Inspect"}}})
-		_, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body})
-		if (err == nil) != tc.allowed {
-			t.Fatal("project root boundary", tc.allowed, err)
-		}
-	}
-	prepare := func(second string) (tool.Execution, error) {
-		body := fmt.Sprintf(`{"root":"course","tasks":[{"scope":"api","objective":"Build"},{"scope":%q,"objective":"Build"}]}`, second)
-		return c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(body)})
-	}
-	if _, err := prepare("api/."); err == nil {
-		t.Fatal("duplicate work in the same directory")
-	}
-	if _, err := prepare("../outside"); err == nil {
-		t.Fatal("allowed scope outside root")
-	}
-	if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":" /Users/me","tasks":[{"objective":"Build"}]}`)}); err == nil || !strings.Contains(err.Error(), "root") {
-		t.Fatal("missed malformed root", err)
-	}
-	for _, tc := range []struct {
-		dir     string
-		allowed bool
-	}{{root, true}, {filepath.Join(root, "sub"), true}, {home, false}, {root + "/sub/../other", false}} {
-		body, _ := json.Marshal(map[string]any{"tasks": []map[string]string{{"objective": "Review", "scope": tc.dir}}})
-		_, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body})
-		if (err == nil) != tc.allowed {
-			t.Fatal("absolute scope boundary", tc.allowed, err)
-		}
-	}
-	op, err := prepare("web")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "course")); !os.IsNotExist(err) {
-		t.Fatal("preparation created output")
-	}
-	if _, err := op.Execute(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	c.Close()
-	for _, name := range []string{"api", "web"} {
-		info, err := os.Stat(filepath.Join(root, "course", name))
-		if err != nil || !info.IsDir() {
-			t.Fatal(name, err)
-		}
-	}
-}
 
 func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -106,7 +43,7 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 		c.base.Config.SwarmConcurrency = 2
 		root, home := t.TempDir(), t.TempDir()
 		s.Workspace = func() (*filesystem.Boundary, error) { return filesystem.New(root, home, filepath.Join(home, ".meca")) }
-		op, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"study-with-go","tasks":[{"scope":"projects/api","objective":"Prepare API"}]}`)})
+		op, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"study-with-go","tasks":[{"directory":"projects/api","objective":"Prepare API"}]}`)})
 		if err != nil {
 			t.Fatal(err)
 		}

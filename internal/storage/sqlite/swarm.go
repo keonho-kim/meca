@@ -52,7 +52,7 @@ func (s *Store) OpenSwarmChild(ctx context.Context, task work.Task) (*Store, *Se
 		if !sessionstate.ValidID(id) {
 			return nil, nil, "", fault.Errorf(diag.SwarmStale)
 		}
-		err = s.db.QueryRowContext(ctx, "SELECT mode FROM swarm_jobs WHERE child=?", id).Scan(&existing)
+		err = s.db.QueryRowContext(ctx, "SELECT mode FROM swarm_jobs JOIN swarm_tasks USING(child) WHERE child=? AND id=? AND attempt=? AND abandoned=0", id, task.ID, task.Attempt).Scan(&existing)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, nil, "", err
 		}

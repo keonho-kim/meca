@@ -46,7 +46,7 @@ type Entries<T>={entries:T[]};
 type TextValue={text:string};
 type DirectoryEntry={name:string;directory:boolean};
 type HistoryEntry={ref:string;tool:string;title?:string;target?:string;author?:string;task?:number;status?:string;isReply?:boolean};
-type SavedValue={text?:string;entries?:unknown[];stdout?:string;stderr?:string;state?:string;exitCode?:number;[key:string]:unknown};
+type SavedValue={text?:string;entries?:unknown[];path?:string;changed?:boolean;lineCount?:number;characters?:number;stdout?:string;stderr?:string;state?:string;exitCode?:number;[key:string]:unknown};
 `
 
 // Native and saved pages use the same lazy iterator. A resumed page is raw

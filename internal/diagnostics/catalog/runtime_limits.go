@@ -5,8 +5,11 @@
 package catalog
 
 const (
-	PatchFormat               Message = "Use non-overlapping @@ hunks. Prefix each line with space, - or +. Match a nonempty original line per hunk. For additions at the end use @@ EOF followed by +lines."
-	PatchAnchor               Message = "Each hunk must match one exact original line range. Check the current file and include enough unchanged context."
+	PatchFormat               Message = "Use @@ with space, - and + lines, or @@ text followed by one -old and one +new fragment. To append use @@ EOF with +lines."
+	PatchAnchor               Message = "Hunk %d does not match the original."
+	PatchAmbiguous            Message = "Hunk %d matches more than once (first two matches on lines %d and %d)."
+	PatchRefine               Message = "Check the relevant lines. Use a unique @@ text fragment or include unchanged context in @@."
+	PatchOverlap              Message = "Overlapping changes. Merge them or match separate ranges in the original."
 	PromptContractMismatch    Message = "The custom system prompt references a tool or action outside the current declaration. Review the active profile in ~/.meca/prompts. Your edits are preserved."
 	CommandKeepUnavailable    Message = "Only an active running command can be kept in an open session. Inspect its current status."
 	CommandReview             Message = "Commands still owned by this request: %s. Choose how to settle each before answering. Another unresolved final reply stops request-owned work. %s"
@@ -33,6 +36,7 @@ const (
 	SwarmPathOwned            Message = "Assignment %d owns this path. Work outside its scope or wait for completion."
 	SwarmProjectUnavailable   Message = "project directory unavailable"
 	SwarmInvalidDirectory     Message = "use a direct, non-sensitive project directory"
+	SwarmDirectoryConflict    Message = "Cannot use %q as a working directory. A file occupies this path or an ancestor. For a shared file, delegate without directory and name the file in objective."
 	SwarmAwaitChildren        Message = "Wait for children before using unrestricted commands or external tools. Use direct file tools for shared files."
 	SwarmCommandsActive       Message = "Wait for active parent commands to finish before delegating more work"
 	SwarmBusy                 Message = "Assignment capacity changed. Check active tasks and use available slots or wait."

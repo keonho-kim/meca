@@ -57,8 +57,8 @@ func compile(code, types string) *wire.Result {
 	}, true)
 	host := compiler.NewCompilerHost("/", bundled.WrapFS(files), bundled.LibPath(), nil, nil)
 	options := &core.CompilerOptions{
-		Target: core.ScriptTargetES2022, Module: core.ModuleKindES2022,
-		ModuleDetection: core.ModuleDetectionKindLegacy, Lib: []string{"lib.es2022.d.ts"}, Types: []string{},
+		Target: core.ScriptTargetES2023, Module: core.ModuleKindES2022,
+		ModuleDetection: core.ModuleDetectionKindLegacy, Lib: []string{"lib.es2023.d.ts"}, Types: []string{},
 		Strict: core.TSTrue, NoResolve: core.TSTrue, ErasableSyntaxOnly: core.TSTrue,
 		SingleThreaded: core.TSTrue, UseUnknownInCatchVariables: core.TSFalse,
 		// Keep checking the generated API and the task. The bundled ES declarations are immutable.

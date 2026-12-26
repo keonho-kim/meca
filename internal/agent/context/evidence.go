@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 func (p *Projection) retireEvidence(messages []model.Message, redact func(string) string) int {
@@ -99,4 +100,39 @@ func successful(checks []model.CheckResult) bool {
 		}
 	}
 	return true
+}
+
+// Compare only completed observations in this active request. No file data is
+// cached here. Replacement or compaction rebuilds the affected suffix from
+// its actual messages, so a receipt cannot outlive the original it relies on.
+func (p *Projection) linkRead(at, boundary int) {
+	e := &p.entries[at]
+	for j := at - 1; j >= boundary; j-- {
+		prior := &p.entries[j]
+		if prior.source.Role == "user" {
+			return
+		}
+		facts := prior.source.Evidence
+		if facts == nil {
+			continue
+		}
+		if len(facts.Writes) != 0 {
+			return
+		}
+		if facts.ReadKey == nil || *facts.ReadKey != *e.source.Evidence.ReadKey || prior.source.ResultSequence <= 0 {
+			continue
+		}
+		if prior.repeatOf != 0 || prior.visibleBytes != prior.bytes || prior.message.Role != "tool" {
+			continue
+		}
+		ref, _ := json.Marshal(struct {
+			Same  string `json:"same_read_as"`
+			Saved string `json:"saved_result"`
+		}{tool.HistoryCall(prior.source.ResultSequence), tool.HistoryCall(e.source.ResultSequence)})
+		if len(ref) < len(e.message.Content) {
+			e.repeatOf = j + 1
+			e.condensed = string(ref)
+		}
+		return
+	}
 }

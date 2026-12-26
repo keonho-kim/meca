@@ -23,7 +23,7 @@ func TestCodeFallbackBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g := &generator{replies: []string{codeCall(`for (const path of ["a","b","c"]) await tools.io({action:"read",path});`), "done"}}
+	g := &generator{replies: []string{codeCall(`for (const path of ["a","b","a","c"]) await tools.io({action:"read",path});`), "done"}}
 	r.Generator = g
 	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
 		t.Fatal(err)
@@ -83,5 +83,45 @@ func TestConsumedCalculationRestoresItsOwnResult(t *testing.T) {
 	}
 	if !strings.Contains(latestCodeOutput(g.requests[4]), `"result":"selected"`) {
 		t.Fatal("calculated value not restored")
+	}
+}
+
+func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
+	r, root, _, _ := historyRunner(t)
+	line := strings.Repeat("조각", 300)
+	if err := os.WriteFile(filepath.Join(root, "chapter"), []byte(line+"\n"+line+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	read := codeCall(`const {value}=await tools.io({action:"read",path:"chapter",startLine:1,endLine:1});return value.text`)
+	g := &generator{replies: []string{
+		read, read,
+		codeCall(`const {value}=await tools.io({action:"read",path:"chapter",startLine:2,endLine:2});return value.text`),
+		codeCall(`const {value}=await tools.io({action:"read",path:"chapter",startLine:2,endLine:2});return "new:"+value.text.split("\n").findLast(line=>line.length>0)`),
+		"done",
+	}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "read", emit); err != nil {
+		t.Fatal(err)
+	}
+	first := latestCodeOutput(g.requests[1])
+	repeated := latestCodeOutput(g.requests[2])
+	if !strings.Contains(first, line) || !strings.Contains(repeated, "same_read_as") || strings.Contains(repeated, line) {
+		t.Fatalf("read sizes %d -> %d: %.130s", len(first), len(repeated), repeated)
+	}
+	if !strings.Contains(latestCodeOutput(g.requests[3]), line) || !strings.Contains(latestCodeOutput(g.requests[4]), "new:"+line) {
+		t.Fatal("new range or computed value lost")
+	}
+	var ref struct {
+		Saved string `json:"saved_result"`
+	}
+	if err := json.Unmarshal([]byte(repeated), &ref); err != nil || ref.Saved == "" {
+		t.Fatal(err)
+	}
+	g.replies = append(g.replies, codeCall("const {value}="+ref.Saved+";return String(value.result).length"), "done")
+	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(latestCodeOutput(g.requests[6]), `"result":601`) {
+		t.Fatal("rechecked original not found")
 	}
 }

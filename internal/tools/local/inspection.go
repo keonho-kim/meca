@@ -5,7 +5,6 @@
 package local
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -163,22 +162,14 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 	if in.EndLine > 0 {
 		remaining = in.EndLine - max(in.StartLine, 1) + 1
 	}
-	if in.StartLine > 1 {
-		reader := bufio.NewReaderSize(io.LimitReader(f, size), 32<<10)
-		for line := 1; line < in.StartLine; {
-			if err := ctx.Err(); err != nil {
-				return page, err
-			}
-			part, readErr := reader.ReadSlice('\n')
-			start += int64(len(part))
-			if readErr == io.EOF {
-				break
-			}
-			if readErr == nil {
-				line++
-			} else if readErr != bufio.ErrBufferFull {
-				return page, readErr
-			}
+	if in.StartLine > 1 || in.StartLine < 0 {
+		start, err = lineStart(ctx, f, size, in.StartLine)
+		if err == io.EOF {
+			page.Status = "changed"
+			return page, nil
+		}
+		if err != nil {
+			return page, err
 		}
 	}
 	const margin = redaction.MaxCredentialBytes

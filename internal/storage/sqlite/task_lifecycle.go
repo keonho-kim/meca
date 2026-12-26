@@ -6,7 +6,12 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/keonho-kim/meca/internal/agent/board"
 
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -27,16 +32,70 @@ WITH RECURSIVE stopped(id) AS (
  UNION SELECT t.id FROM swarm_tasks t JOIN stopped ON t.predecessor=stopped.id
 ) UPDATE swarm_tasks SET abandoned=1,pending=NULL WHERE id IN stopped;`
 
+// AmendTask stages a direction before launch. A follow-up has its own
+// attempt on the same worker. Earlier reports and their grants stay valid.
 func (s *Store) AmendTask(ctx context.Context, id, attempt int, objective string) error {
-	result, err := s.execWrite(ctx, `UPDATE swarm_tasks SET pending=? WHERE id=? AND attempt=? AND abandoned=0 AND
- (child IS NULL OR child IN (SELECT child FROM swarm_jobs WHERE (status IN ('suspended','failed') OR (legacy AND status='cancelled'))))`, objective, id, attempt)
+	if strings.TrimSpace(objective) == "" {
+		return fault.Errorf(diag.SwarmStale)
+	}
+	tx, release, err := s.beginWrite(ctx)
 	if err != nil {
 		return err
 	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return errors.Join(err, fault.Errorf(diag.SwarmStale))
+	defer release()
+	defer tx.Rollback()
+	var child string
+	err = tx.QueryRowContext(ctx, `UPDATE swarm_tasks SET pending=? WHERE id=? AND attempt=? AND abandoned=0 AND
+ (child IS NULL OR child IN (SELECT child FROM swarm_jobs WHERE status IN ('suspended','failed')
+ OR (status='completed' AND objective<>?) OR (legacy AND status='cancelled'))) RETURNING coalesce(child,'')`, objective, id, attempt, objective).Scan(&child)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fault.Errorf(diag.SwarmStale)
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if child != "" {
+		result, e := tx.ExecContext(ctx, "UPDATE swarm_jobs SET status='suspended' WHERE child=? AND status='completed'", child)
+		if e != nil {
+			return e
+		}
+		changed, e := result.RowsAffected()
+		if e != nil {
+			return e
+		}
+		if changed == 1 {
+			if err = freezePriorReport(ctx, tx, id, child); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// A consumer already waiting for the previous generation owns its result,
+// even if the producer resumes or the parent stops before the consumer starts.
+func freezePriorReport(ctx context.Context, tx *sql.Tx, id int, child string) error {
+	var report int64
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(sequence),0) FROM board_posts
+ WHERE branch=? AND tool='report' AND source>0 AND sequence>(SELECT report_floor FROM swarm_tasks WHERE id=?)`, child, id).Scan(&report); err != nil {
+		return err
+	}
+	var ref any
+	if report > 0 {
+		ref = board.RefPrefix + strconv.FormatInt(report, 10)
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE swarm_tasks SET
+ grants=CASE WHEN ?2 IS NULL OR child IS NOT NULL THEN grants ELSE
+ json_insert(CASE WHEN json_type(grants)='array' THEN grants ELSE '[]' END,'$[#]',?2) END,
+ predecessor=nullif(predecessor,?1), after_report=CASE WHEN predecessor=?1 THEN 0 ELSE after_report END,
+ handoff=CASE WHEN child IS NULL THEN nullif(handoff,?1) ELSE handoff END
+ WHERE abandoned=0 AND (predecessor=?1 OR (child IS NULL AND handoff=?1))`, id, ref)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE swarm_tasks SET predecessor=NULL, after_report=0,
+ report_floor=coalesce((SELECT max(sequence) FROM board_posts),0) WHERE id=?`, id)
+	return err
 }
 
 // An early report removes its edge at commit. Only still-dependent work is stopped.

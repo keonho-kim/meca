@@ -7,8 +7,6 @@ package local
 import (
 	"context"
 
-	resultfmt "github.com/keonho-kim/meca/internal/tools/result"
-
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -34,10 +32,7 @@ func (op *fileOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 			return toolapi.Result{}, err
 		}
 		op.executor.observed.remember(op.source, "", versionValue(op.original), op.executionID)
-		result, err := resultfmt.Encode(struct {
-			Path    string `json:"path"`
-			Changed bool   `json:"changed"`
-		}{op.source.absolute, false}, "File unchanged")
+		result, err := op.receipt("File unchanged")
 		result.StartedKnown = true
 		return result, err
 	}

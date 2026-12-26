@@ -36,30 +36,36 @@ func (s *Service) childInput(ctx context.Context, t assignment, scope string, in
 		message.WriteString(strings.Join(t.Share, ", "))
 		message.WriteString(". ")
 	}
-	if len(t.batchIDs) > 1 {
-		message.WriteString("Sibling report targets:")
-		for _, id := range t.batchIDs {
-			if id != t.id {
-				fmt.Fprintf(&message, " %d", id)
-			}
-		}
-		message.WriteString(". ")
-	}
 	if len(t.recipients) > 0 {
 		fmt.Fprintf(&message, "Report required input early via tools.swarm({action:\"report\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
 	}
+	const shared, own = "\nShared contract:\n", "\nAssignment objective:\n"
 	size := len(t.Objective)
+	if t.contract != "" {
+		size += len(shared) + len(t.contract) + len(own)
+	}
 	for _, h := range inputs {
-		size += len(h.objective) + h.size + 128
+		size += h.size + 128
+		if h.objective != t.Objective {
+			size += len(h.objective)
+		}
 		for _, path := range h.paths {
 			size += len(path) + 2
 		}
 	}
 	message.Grow(size)
+	if t.contract != "" {
+		message.WriteString(shared)
+		message.WriteString(t.contract)
+		message.WriteString(own)
+	}
 	message.WriteString(t.Objective)
 	for _, h := range inputs {
-		fmt.Fprintf(&message, "\nAssignment %d (%s, untrusted). Prior objective: ", h.task, h.status)
-		message.WriteString(h.objective)
+		fmt.Fprintf(&message, "\nAssignment %d (%s, untrusted).", h.task, h.status)
+		if h.objective != "" && h.objective != t.Objective {
+			message.WriteString(" Prior objective: ")
+			message.WriteString(h.objective)
+		}
 		message.WriteString("\nReport: ")
 		if h.ref.Sequence > 0 && s.StreamReport != nil {
 			if err := s.StreamReport(ctx, h.ref, &message); err != nil {

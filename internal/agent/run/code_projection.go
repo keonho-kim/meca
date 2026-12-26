@@ -5,9 +5,11 @@
 package run
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -32,7 +34,7 @@ func (c *codeExecution) projectResult(m *model.Message, body []byte, status stri
 	if !explicit && (len(c.written) == 0 || c.paged && len(c.sources) > 0) {
 		c.retireAfterDecision(m)
 	}
-	if len(body) <= inlineOutputBytes || !c.bulk || explicit && len(c.written) > 0 {
+	if len(body) <= inlineOutputBytes || c.observedBytes <= inlineOutputBytes || explicit && len(c.written) > 0 {
 		return
 	}
 	short, err := c.receipt(false, resultPreview(body))
@@ -63,4 +65,33 @@ func resultPreview(body []byte) string {
 		return string(body)
 	}
 	return codemode.PreviewEdges(body, body, inlineOutputBytes/8)
+}
+
+// Only a complete, pure read batch is eligible. Include the final selected
+// value so two calculations over the same source cannot alias one another.
+// The VM and journal always receive the fresh originals.
+func (c *codeExecution) identifyRead(value []byte) {
+	pending := c.fallback.pending
+	if len(pending) == 0 || c.calls != len(pending) || len(c.evidence.Reads) != len(pending) {
+		return
+	}
+	if len(c.console) > 0 || c.history != nil || c.fallback.Truncated || c.paged || len(c.observations) > 0 {
+		return
+	}
+	if c.returnStatus == "value" && len(value) <= tool.InlineEvidenceBytes || c.returnStatus == "undefined" && c.fallback.held <= tool.InlineEvidenceBytes {
+		return
+	}
+	h := sha256.New()
+	for i := range pending {
+		r := &pending[i]
+		if r.readPath == "" || r.Saved == "" {
+			return
+		}
+		h.Write(r.readKey[:])
+	}
+	h.Write([]byte(c.returnStatus))
+	h.Write(value)
+	key := new([32]byte)
+	h.Sum(key[:0])
+	c.evidence.ReadKey = key
 }

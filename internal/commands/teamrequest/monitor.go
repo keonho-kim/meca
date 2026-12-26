@@ -16,6 +16,7 @@ import (
 )
 
 type statusRow struct {
+	Batch    []int             `json:"batch,omitempty"`
 	Received map[string]string `json:"receivedThrough,omitempty"`
 	row      int
 	Task     int      `json:"-"`
@@ -55,6 +56,10 @@ func (c *coordinator) snapshot(task int) []statusRow {
 		}
 		names, through := c.base.Board.Members(i)
 		r := statusRow{Mode: a.Mode, Task: i, row: pos, Status: a.Status, Members: names, Received: through, Activity: phase}
+		if task != 0 {
+			// Only explicit lookups need peer addresses. The batch is immutable.
+			r.Batch = c.jobs[i].batchIDs
+		}
 		// Internal peer speech stays in its room. Directed notes already
 		// arrive through the channel and need no second copy in context.
 		if a.Notify == "" && (a.Mode == "single" || a.Phase == "tool") {

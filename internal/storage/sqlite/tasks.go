@@ -36,13 +36,16 @@ func (s *Store) startTask(ctx context.Context, t work.Task, child, generation st
 	}
 	defer release()
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO swarm_jobs(child,generation,mode,objective,started,status) VALUES(?,?,?,?,?,'running')
- ON CONFLICT(child) DO UPDATE SET generation=excluded.generation,status='running',started=excluded.started,objective=excluded.objective`, child, generation, t.Mode, t.Objective, time.Now().UTC().Format(time.RFC3339Nano))
+	started, err := tx.ExecContext(ctx, `INSERT INTO swarm_jobs(child,generation,mode,objective,started,status) VALUES(?,?,?,?,?,'running')
+ ON CONFLICT(child) DO UPDATE SET generation=excluded.generation,status='running',started=excluded.started,objective=excluded.objective WHERE swarm_jobs.status NOT IN ('completed','running')`, child, generation, t.Mode, t.Objective, time.Now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return err
 	}
+	if n, e := started.RowsAffected(); e != nil || n != 1 {
+		return fault.Errorf(diag.SwarmStale)
+	}
 	if t.ID > 0 {
-		res, e := tx.ExecContext(ctx, `UPDATE swarm_tasks SET child=?,legacy=0,scope=?,pending=NULL,attempt=attempt+1,report_floor=coalesce((SELECT max(sequence) FROM board_posts),0) WHERE id=? AND attempt=? AND abandoned=0 AND (child=? OR (child IS NULL AND pending IS NOT NULL))`, child, t.Directory, t.ID, t.Attempt, child)
+		res, e := tx.ExecContext(ctx, `UPDATE swarm_tasks SET child=?,legacy=0,scope=?,pending=NULL,attempt=attempt+1,report_floor=coalesce((SELECT max(sequence) FROM board_posts),0) WHERE id=? AND attempt=? AND abandoned=0 AND (child=? OR (child IS NULL AND pending IS NOT NULL)) AND (pending IS NULL OR pending=?)`, child, t.Directory, t.ID, t.Attempt, child, t.Objective)
 		if e != nil {
 			return e
 		}
@@ -50,8 +53,7 @@ func (s *Store) startTask(ctx context.Context, t work.Task, child, generation st
 			return fault.Errorf(diag.SwarmStale)
 		}
 	} else {
-		_, err = tx.ExecContext(ctx, `INSERT INTO swarm_tasks(child,scope,members,attempt,shared,report_floor) VALUES(?,?,?,1,?,coalesce((SELECT max(sequence) FROM board_posts),0))
- ON CONFLICT(child) DO UPDATE SET attempt=attempt+1,report_floor=excluded.report_floor`, child, t.Directory, t.Members, t.Shared || t.Directory == "")
+		_, err = tx.ExecContext(ctx, `INSERT INTO swarm_tasks(child,scope,members,attempt,shared,report_floor) VALUES(?,?,?,1,?,coalesce((SELECT max(sequence) FROM board_posts),0))`, child, t.Directory, t.Members, t.Shared || t.Directory == "")
 		if err != nil {
 			return err
 		}

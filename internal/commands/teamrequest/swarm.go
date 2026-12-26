@@ -48,7 +48,6 @@ type coordinator struct {
 	pressure     func() (bool, error)
 	jobs         map[int]*job
 	byObjective  map[[8]byte]*job
-	retries      int
 	maxID        int
 	saved        []work.Task
 	reader       task.Ledger
@@ -75,6 +74,10 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 		// Resume loads the full objective through the ledger only after selection.
 		for i := range tasks {
 			tasks[i].Objective = board.Title(tasks[i].Objective)
+		}
+		parent.maxID, err = repo.LastTaskID(ctx)
+		if err != nil {
+			return session.Request{}, err
 		}
 		parent.saved = tasks
 		parent.reader = repo
@@ -107,13 +110,14 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 
 type job struct {
 	handoff
-	mode, directory                      string
-	row, predecessor                     int
-	stopping, shared, started, resumable bool
-	key                                  [32]byte
-	same                                 *job
-	queued                               *assignment
-	cancel                               context.CancelCauseFunc
+	mode, directory           string
+	row, predecessor          int
+	stopping, shared, started bool
+	key                       [32]byte
+	same                      *job
+	batchIDs                  []int
+	queued                    *assignment
+	cancel                    context.CancelCauseFunc
 }
 
 func (c *coordinator) Ready() bool {
@@ -149,10 +153,8 @@ func (c *coordinator) ParentTools(available []tool.Definition) ([]tool.Definitio
 	tools := make([]tool.Definition, 0, capacity)
 	if c.free() > 0 {
 		tools = append(tools, c.definition())
-		if len(c.saved) > 0 || c.retries > 0 {
-			if d := c.resumeTool(); d.Parameters[0].Max > 0 {
-				tools = append(tools, d)
-			}
+		if c.reader != nil && c.maxID > 0 {
+			tools = append(tools, c.resumeTool())
 		}
 	}
 	// A script can create work before its final wait. Check the live state

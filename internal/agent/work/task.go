@@ -12,4 +12,5 @@ type Task struct {
 	Session, Mode, Objective, Directory string
 	Members                             int
 	Share                               []string
+	Contract                            string
 }

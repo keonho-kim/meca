@@ -65,3 +65,28 @@ func TestDisjointHunksUseOriginalPositions(t *testing.T) {
 		t.Fatal("unchanged edit", err)
 	}
 }
+
+func TestFragmentAndLineEditsShareOriginalCoordinates(t *testing.T) {
+	before := []byte("첫 줄\r\n녹색 배와 작은 별.\r\n끝")
+	diff := "@@ text\n-작은 별\n+새벽달\n@@\n-첫 줄\n+1\n+2\n@@ text\n-녹색\n+푸른\n@@ text\n-끝\n+"
+	got, spans, err := Patch(before, diff)
+	if err != nil || string(got) != "1\r\n2\r\n푸른 배와 새벽달." || len(spans) != 3 || spans[1].OldStartLine != 2 || spans[1].NewStartLine != 3 || spans[1].NewEndLine != 3 || !spans[2].Removed {
+		t.Fatal(string(got), spans, err)
+	}
+}
+
+func TestInvalidFragmentsNeverApplyAnotherChange(t *testing.T) {
+	before := []byte("title\nbanana and plum\n")
+	for _, bad := range []struct{ diff, code string }{
+		{"@@ text\n-ana\n+X", "ambiguous_text"},
+		{"@@ text\n-cherry\n+X", "text_not_found"},
+		{"@@ text\n-plum\n+X\n@@ text\n-lum\n+Y", "invalid_argument"},
+		{"@@ text\n-plum", "invalid_argument"},
+		{"@@\n-plum\n+Y", "text_not_found"},
+	} {
+		got, _, err := Patch(before, "@@\n-title\n+new title\n"+bad.diff)
+		if err == nil || (faults.Code(err) != bad.code && faults.FailureOf(err).Code != bad.code) || got != nil || string(before) != "title\nbanana and plum\n" {
+			t.Fatalf("unsafe edit: %q, %v", got, err)
+		}
+	}
+}

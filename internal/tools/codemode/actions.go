@@ -138,9 +138,9 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	out.WriteString("/** ")
 	switch name {
 	case "io":
-		out.WriteString("One path. Read 1-based lines via value.text. ")
+		out.WriteString("Read value.text by 1-based range or startLine:-N for the last N lines. ")
 		if has("patch_file") {
-			out.WriteString(`Write creates missing parents. For existing files use tools.io({action:"patch",path,diff}) with unique full-line hunks @@\n-old\n+new in any order. Prefix EVERY line (- removed, + added, space unchanged). Append with @@ EOF\n+line.`)
+			out.WriteString(`Write creates parents. For a unique phrase: const {value}=await tools.io({action:"patch",path,diff:"@@ text\n-old\n+new"}). Use @@ for full lines (- remove, + add, space context), @@ EOF to append. Write/patch give value.characters and value.lineCount.`)
 		}
 	case "command":
 		out.WriteString("Run programs and tests. Check exitCode. Use background for finite jobs, service for temporary servers without workspace writes. Keep only on request.")
@@ -154,7 +154,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 			out.WriteString("Open interactive pages and inspect before interacting.")
 		}
 	case "swarm":
-		out.WriteString("Use returned task numbers for controls and handoffs. Omit team for Single or set it to 2+ peers. after waits for completion, afterReport for evidence (1-based earlier batch position). Only parents instruct. Wait requests early completion. Wait and stop end the script.")
+		out.WriteString("Use task numbers. For a correction, resume with task and message in the same session. from starts a new session. Omit team for Single or set 2+ peers. after and afterReport use 1-based positions for completion and evidence. Wait and stop end the script.")
 	case "team":
 		out.WriteString(`const {status,value}=await tools.team({action:"discuss",message}). Use the current roster. Edits reserve paths. Finish releases a claim early. Wait alone for a dependency.`)
 	}

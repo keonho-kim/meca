@@ -25,9 +25,6 @@ func (s *execution) channelRole() codemode.Role {
 	if c.Task == 0 {
 		return codemode.Parent
 	}
-	if c.Session != c.Branch {
-		return codemode.TeamChild
-	}
 	return codemode.Child
 }
 

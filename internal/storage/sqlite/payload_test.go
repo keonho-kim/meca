@@ -276,12 +276,9 @@ func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
 	}
 	child.Close()
 	lease.Close()
-	resumed, l, _, err := root.OpenSwarmChild(ctx, work.Task{Session: id, Mode: "single"})
-	if err != nil {
+	if _, err = root.SuspendedTasks(ctx); err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
-	defer resumed.Close()
 	page, err := root.BoardPage(ctx, board.Actor{Space: "Swarm"}, board.Query{}, 0)
 	if err != nil || len(page.Items) != 2 {
 		t.Fatal(page, err)

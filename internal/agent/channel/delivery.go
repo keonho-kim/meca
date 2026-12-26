@@ -146,6 +146,7 @@ func (c *Client) send(ctx context.Context, key string, to []string, body string,
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	targets := make(map[string]*Inbox)
+	var pendingTeam string
 	for _, name := range to {
 		task, _ := strconv.Atoi(name)
 		if c.Task != 0 && name != "parent" && (wake || task <= 0 || task == c.Task) || c.Task == 0 && name == "parent" || name == "" {
@@ -170,10 +171,23 @@ func (c *Client) send(ctx context.Context, key string, to []string, body string,
 		if !found {
 			return Receipt{Status: "unavailable"}, nil
 		}
+		// A directed sibling report addresses the task, even while its
+		// initial peers are still joining. Keep a durable task address for
+		// late joins without counting it as another live recipient.
+		if !wake && c.Task > 0 && task > 0 {
+			pendingTeam = g.queuedTeam[task]
+		}
 	}
-	recipients := make([]string, 0, len(targets))
+	n := len(targets)
+	if pendingTeam != "" {
+		n++
+	}
+	recipients := make([]string, 0, n)
 	for id := range targets {
 		recipients = append(recipients, id)
+	}
+	if pendingTeam != "" {
+		recipients = append(recipients, pendingTeam)
 	}
 	p := board.Post{Actor: c.Actor, Share: share, Tool: "channel", Title: board.Title(body), Body: body, Key: c.Session + "/channel/" + key}
 	g.mu.Unlock()

@@ -6,14 +6,17 @@ package teamrequest
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/keonho-kim/meca/internal/agent/team/contribution"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
@@ -43,9 +46,9 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 	root, _ := values["root"].(string)
 	for i, v := range tasks {
 		t := &b.Tasks[i]
-		scope, _ := v["scope"].(string)
-		t.shared = scope == ""
-		if scope == "" && root == "" {
+		directory, _ := v["directory"].(string)
+		t.shared = directory == ""
+		if directory == "" && root == "" {
 			if b.owner.reader != nil {
 				continue
 			}
@@ -70,7 +73,7 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 			}
 		}
 		if t.Directory == "" {
-			t.Directory = filepath.Join(b.workspace.Project(), root, scope)
+			t.Directory = filepath.Join(b.workspace.Project(), root, directory)
 		}
 		if err := b.checkDirectory(t.Directory); err != nil {
 			return err
@@ -156,14 +159,26 @@ func relativeDirectory(path string) bool {
 }
 
 func (b *batch) checkDirectory(path string) error {
-	canonical, err := b.workspace.ReadTarget(path)
-	if err != nil {
-		return err
-	}
-	if path != canonical || b.owner.base.Vault.Redact(path) != path {
+	project := b.workspace.Project()
+	if !filesystem.Within(project, path) || b.owner.base.Vault.Redact(path) != path {
 		return fault.New(diag.InvalidArgument, diag.SwarmInvalidDirectory)
 	}
-	return nil
+	canonical, err := b.workspace.ReadTarget(path)
+	if err == nil {
+		if path != canonical {
+			return fault.New(diag.InvalidArgument, diag.SwarmInvalidDirectory)
+		}
+		var info os.FileInfo
+		info, err = os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) || err == nil && info.IsDir() {
+			return nil
+		}
+	}
+	if err != nil && !errors.Is(err, syscall.ENOTDIR) {
+		return err
+	}
+	relative, _ := filepath.Rel(project, path)
+	return fault.New(diag.Conflict, diag.SwarmDirectoryConflict, relative)
 }
 
 func (b *batch) prepareDirectories(ctx context.Context) error {
@@ -188,6 +203,14 @@ func (b *batch) prepareDirectories(ctx context.Context) error {
 			return err
 		}
 		if err = b.checkDirectory(t.Directory); err != nil {
+			return err
+		}
+	}
+	for _, t := range b.Tasks {
+		if t.Directory == "" {
+			continue
+		}
+		if err = ctx.Err(); err != nil {
 			return err
 		}
 		relative, err := filepath.Rel(root.Name(), t.Directory)

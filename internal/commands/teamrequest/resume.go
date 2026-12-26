@@ -37,7 +37,7 @@ func (b *batch) plan(ctx context.Context) error {
 			tasks[i].Handoff = t.From
 		}
 	}
-	if err := c.reader.Plan(ctx, tasks); err != nil {
+	if err := c.reader.Plan(ctx, tasks, b.contract); err != nil {
 		return err
 	}
 	for i, t := range tasks {
@@ -47,20 +47,11 @@ func (b *batch) plan(ctx context.Context) error {
 }
 
 func (c *coordinator) resumeTool() tool.Definition {
-	maxID := 0
-	if c.retries > 0 {
-		maxID = c.maxID
-	}
-	for _, t := range c.saved {
-		if t.State != "completed" {
-			maxID = max(maxID, t.ID)
-		}
-	}
 	return tool.Definition{Name: "resume_task", Native: true, Effect: policy.Command,
-		Description: "Resume a saved task with its unfinished prerequisites.",
+		Description: "Continue an unfinished task. Completed tasks require a new message and reuse their session, team and working directory.",
 		ResultType:  assignmentResult,
-		Parameters: []tool.Parameter{{Name: "task", Kind: tool.Integer, Required: true, Min: 1, Max: maxID},
-			{Name: "message", Kind: tool.Text, Description: "New direction, if any.", MaxBytes: tool.MaxArgumentsBytes}}}
+		Parameters: []tool.Parameter{{Name: "task", Kind: tool.Integer, Required: true, Min: 1, Max: c.maxID},
+			{Name: "message", Kind: tool.Text, Description: "New direction, required for completed work.", MaxBytes: tool.MaxArgumentsBytes}}}
 }
 
 func (c *coordinator) savedTasks(b *strings.Builder) {
@@ -115,7 +106,7 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 		return nil, err
 	}
 	id := args["task"].(int)
-	if c.reader == nil || !c.canResume(id) {
+	if c.reader == nil {
 		return nil, fault.Errorf(diag.SwarmStale)
 	}
 	path, err := task.Recover(ctx, c.reader, id)
@@ -124,10 +115,10 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 	}
 	op := &batch{owner: c, round: c.submitted, resume: true}
 	for i, old := range path {
-		if !c.canResume(old.ID) {
+		if live := c.jobs[old.ID]; live != nil && live.active() {
 			return nil, fault.Errorf(diag.SwarmBusy)
 		}
-		t := assignment{id: old.ID, attempt: old.Attempt, From: old.Handoff, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Shared, Objective: old.Objective, Share: old.Share}
+		t := assignment{contract: c.base.Vault.Redact(old.Contract), id: old.ID, attempt: old.Attempt, From: old.Handoff, Session: old.Session, Mode: old.Mode, Directory: old.Directory, Members: old.Members, shared: old.Shared, Objective: old.Objective, Share: old.Share}
 		if old.Legacy && t.Directory == "" {
 			t.Directory = c.base.Session.ProjectRoot
 		}
@@ -153,8 +144,17 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 			}
 		}
 		if old.ID == id {
-			if msg, _ := args["message"].(string); msg != "" {
-				op.amended = true
+			msg, _ := args["message"].(string)
+			msg = c.base.Vault.Redact(msg)
+			op.amended = strings.TrimSpace(msg) != ""
+			if old.State == "completed" {
+				if !op.amended || old.Session == "" || objectiveKey(msg) == objectiveKey(old.Objective) {
+					var issues tool.ArgumentError
+					issues.Add("message", "a new direction for completed work", "absent or unchanged")
+					return nil, issues.Err()
+				}
+				t.Objective = msg
+			} else if op.amended {
 				t.Objective += "\nUpdated direction: " + msg
 			}
 		}
@@ -176,16 +176,4 @@ func (c *coordinator) resume(ctx context.Context, call tool.Call) (tool.Executio
 		op.Tasks = append(op.Tasks, t)
 	}
 	return op, nil
-}
-
-func (c *coordinator) canResume(id int) bool {
-	if j := c.jobs[id]; j != nil {
-		return j.resumable
-	}
-	for _, t := range c.saved {
-		if t.ID == id && t.State != "completed" {
-			return true
-		}
-	}
-	return false
 }

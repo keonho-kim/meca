@@ -127,7 +127,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 	if state != nil && ref != nil && ref.Sequence > 0 {
 		source = toolapi.HistoryCall(ref.Sequence)
 		state.sources = append(state.sources, source)
-		state.bulk = state.bulk || state.fallback.held+cap(content) > inlineOutputBytes
+		state.observedBytes += len(content)
 	}
 	if state != nil && (outcome.Await != nil || len(outcome.Images) != 0) {
 		if outcome.Await != nil {
@@ -159,6 +159,9 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		}
 		if source != "" {
 			o.readPath = outcome.ReadPath
+			if o.readPath != "" {
+				o.readKey = callSignature(o.readPath, v.call.Arguments, content)
+			}
 		}
 		return state.fallback.collect(o)
 	}

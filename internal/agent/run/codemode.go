@@ -26,6 +26,7 @@ var errCodeBoundary = faults.New(diag.FailedPrecondition, diag.CodeModelBoundary
 
 type codeObservation struct {
 	readPath     string
+	readKey      [32]byte
 	shellPreview bool
 	Tool         string          `json:"tool"`
 	Saved        string          `json:"saved_output,omitempty"`
@@ -58,7 +59,7 @@ type codeExecution struct {
 	instructionRevision uint64
 	paged               bool
 	sources             []string
-	bulk                bool
+	observedBytes       int
 	history             *toolapi.HistoryUsage
 	observedThrough     int
 	lastFailure         *codeObservation

@@ -40,16 +40,15 @@ func (c Catalog) writeDefinition(description catalogWriter) {
 	description.WriteString(executionContract)
 	if c.Assigning {
 		if !hasReportDependency(tools) {
-			description.WriteString("For new work delegate one task. Resume saved work when requested.\n")
+			description.WriteString("Delegate new work, or resume a saved task for a follow-up.\n")
 		} else {
-			description.WriteString(`Submit independent work together. MECA waits for the batch after this script.
-For a producer and consumer, submit both together, e.g.
-const {status, value} = await tools.swarm({action:"delegate",tasks:[{objective:"Send the requested input, then continue."},{objective:"Use the input.",afterReport:1}]})
-Omit afterReport for independent work.
+			description.WriteString(`For new work, share fixed interfaces once. If a detail is undecided, let one worker provide it:
+const {status,value}=await tools.swarm({action:"delegate",contract:"Shared format and names",tasks:[{objective:"Publish the remaining detail early."},{objective:"Use the detail.",afterReport:1}]})
+Omit afterReport for independent work. MECA waits for the batch.
 `)
 		}
 	} else {
-		description.WriteString(`TS7 checks ES2022 before execution. No type suppression. Pages support for await. agent.name identifies you.
+		description.WriteString(`TS7 checks ES2023 before execution. No type suppression. Pages support for await. agent.name identifies you.
 catalog.search(query) finds tools. catalog.describe(path) gives details. ` + historyHelp + "\n")
 	}
 	writeSurface(description, tools, c.Shared, "")

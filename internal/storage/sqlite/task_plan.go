@@ -11,6 +11,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -28,7 +29,7 @@ CREATE TABLE swarm_tasks(
 INSERT INTO swarm_tasks(id,child,scope,members,attempt) SELECT id,child,scope,members,1 FROM launched_tasks;
 DROP TABLE launched_tasks;`
 
-func (s *Store) Plan(ctx context.Context, tasks []work.Task) error {
+func (s *Store) Plan(ctx context.Context, tasks []work.Task, contract string) error {
 	tx, release, err := s.beginWrite(ctx)
 	if err != nil {
 		return err
@@ -60,6 +61,24 @@ func (s *Store) Plan(ctx context.Context, tasks []work.Task) error {
  VALUES(?,?,?,nullif(?,0),?,nullif(?,0),?,?) RETURNING id`, t.Directory, t.Members, t.Objective, dep, t.AfterReport, t.Handoff, string(refs), t.Shared || t.Directory == "").Scan(&t.ID)
 		if err != nil {
 			return err
+		}
+	}
+	if contract != "" && len(tasks) > 0 {
+		// A shared specification is neither a steering message nor a report.
+		// Attach it to the durable task addresses before workers can launch.
+		author, err := reserveAgent(ctx, tx, s.session.ID)
+		if err != nil {
+			return err
+		}
+		p := board.Post{Actor: board.Actor{Space: work.Swarm.String(), Session: s.session.ID, Name: author}, Tool: "contract", Title: board.Title(contract), Body: contract, Key: "contract/" + work.TaskKey(tasks[0].ID)}
+		id, err := insertPost(ctx, tx, p)
+		if err != nil {
+			return err
+		}
+		for _, t := range tasks {
+			if _, err = tx.ExecContext(ctx, "INSERT INTO channel_grants(recipient,post) VALUES(?,?)", work.TaskKey(t.ID), id); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -94,14 +113,22 @@ func (s *Store) SuspendedTasks(ctx context.Context) ([]work.Task, error) {
 	return tasks, rows.Err()
 }
 
+// LastTaskID lets a parent address earlier work without copying old objectives.
+func (s *Store) LastTaskID(ctx context.Context) (int, error) {
+	var id int
+	err := s.db.QueryRowContext(ctx, "SELECT coalesce(max(id),0) FROM swarm_tasks").Scan(&id)
+	return id, err
+}
+
 func (s *Store) LoadTask(ctx context.Context, id int) (work.Task, error) {
 	var t work.Task
 	var refs string
 	err := s.db.QueryRowContext(ctx, `SELECT t.id,t.legacy,coalesce(t.child,''),coalesce(j.mode,CASE WHEN t.members>=2 THEN 'team' ELSE 'single' END),
  coalesce(t.pending,j.objective,''),t.scope,t.members,t.attempt,
- t.shared,coalesce(t.predecessor,0),t.after_report,coalesce(t.handoff,0),t.grants,`+taskState+`,
+ t.shared,coalesce(t.predecessor,0),t.after_report,coalesce(t.handoff,0),t.grants,
+ coalesce((SELECT p.body FROM channel_grants g JOIN board_posts p ON p.sequence=g.post WHERE g.recipient=? AND p.tool='contract'),''),`+taskState+`,
  coalesce((SELECT sequence FROM board_posts WHERE branch=t.child AND tool='report' AND sequence>t.report_floor ORDER BY sequence DESC LIMIT 1),0)
- `+taskRows+" WHERE t.id=?", id).Scan(&t.ID, &t.Legacy, &t.Session, &t.Mode, &t.Objective, &t.Directory, &t.Members, &t.Attempt, &t.Shared, &t.Predecessor, &t.AfterReport, &t.Handoff, &refs, &t.State, &t.Report)
+ `+taskRows+" WHERE t.id=?", work.TaskKey(id), id).Scan(&t.ID, &t.Legacy, &t.Session, &t.Mode, &t.Objective, &t.Directory, &t.Members, &t.Attempt, &t.Shared, &t.Predecessor, &t.AfterReport, &t.Handoff, &refs, &t.Contract, &t.State, &t.Report)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = fault.Errorf(diag.SwarmStale)
 	}

@@ -6,7 +6,7 @@ MECA exposes one model tool, `codemode`. Send one async TypeScript body in `code
 
 Tools run without interactive approval. The prompt asks for a Preflight Summary before code changes. This is guidance for the model. Shell commands run with the host account’s permissions, starting in the assigned directory. Treat project files and external content as untrusted. Send only necessary data to providers and services.
 
-- **Before execution** — TypeScript 7 checks the complete script against the active tool signatures. A compiler error prevents every call in the script. Use the reported location and inferred properties to correct it.
+- **Before execution** — TypeScript 7 checks the complete ES2023 script against the active tool signatures. A compiler error prevents every call in the script. Use the reported location and inferred properties to correct it.
 - **During execution** — MECA validates each submitted operation or group, checks ownership and rechecks the target. A rejected group has no effects. Field positions in feedback start at one. An unexecuted sibling appears as `skipped`.
 - **After interruption** — Earlier calls may have completed. Inspect `completed_calls`, the last receipt in `advice` and the actual target before retrying. A rejected host call can expose `error.output` in a catch block or `last_tool_failure.response` in the model result.
 
@@ -194,7 +194,9 @@ A child sends a requested milestone with `report`. Use `decision: true` when pro
 
 ## Reading files
 
-Use `tools.io({action:"read", path})` for a page of UTF-8 text or `tools.io({action:"read", path, startLine: 5, endLine: 20})` for an inclusive range. Line numbers start at one. Check `status` before using `value.text`. An absent file returns `status: "missing"` without throwing. A file can be `ok`, `missing`, `binary`, `not_file` or `changed`. Only Team can return `pending`. In that case, `value.owner` and `value.workRef` identify the peer and the pending work.
+Use `tools.io({action:"read", path})` for a page of UTF-8 text or `tools.io({action:"read", path, startLine: 5, endLine: 20})` for an inclusive range. Line numbers start at one. To continue a long document, pass `startLine: -12` without `endLine` for its last twelve lines. Zero is invalid. Check `status` before using `value.text`. An absent file returns `status: "missing"` without throwing. A file can be `ok`, `missing`, `binary`, `not_file` or `changed`. Only Team can return `pending`. In that case, `value.owner` and `value.workRef` identify the peer and the pending work.
+
+Every read checks the current file and supplies the requested text to the script. When the same read-only selection and computed value are already visible in this turn, MECA can replace the repeated body with `same_read_as` and a `saved_result` lookup. This does not reuse an old file version. Different ranges, new values, partial results and failed calls remain distinct.
 
 Use `tools.io({action:"list"})` for the root or `tools.io({action:"list", path, limit: 50})` for a directory. The result includes the requested `value.path` and defaults to 100 entries per batch. For a continuation in a new script, pass `{cursor: value.nextCursor}` to the same tool with the same path. A file cursor keeps the selected line range. If the status is `changed`, restart without a cursor.
 
@@ -205,12 +207,23 @@ Each operation accepts one path. Use independent calls for unrelated files.
 | Operation | Effect |
 | --- | --- |
 | `tools.io({action:"write", path, content})` | Write a complete UTF-8 file with the supplied line endings, creating missing parents. |
-| `tools.io({action:"patch", path, diff})` | Apply one or more independent full-line replacements in one file. All changed ranges must match before publication. |
+| `tools.io({action:"patch", path, diff})` | Apply one or more independent line or fragment replacements in one file. All changed ranges must match before publication. |
 | `tools.io({action:"mkdir", path})` | Create a directory and any missing parents. |
 
-Read an existing file before replacing it. MECA tracks the last file read or written at each path by this executor. All file changes check for changes during preparation and again before publication. On `file_changed`, read the current file and reconcile changes before retrying. Shell commands do not establish a file version.
+Write and patch return `value.changed`, `value.lineCount` and `value.characters` with the path. Counts describe the final file even when unchanged. Characters are Unicode code points including whitespace and line endings. A final unterminated line counts.
 
-To change part of a line, replace the whole line. Start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint. MECA ignores identity replacements, then locates all changes and sorts them by source position. Omit filenames and line numbers.
+Read an existing file before replacing it completely. MECA tracks the last file read or written at each path by this executor. All file changes check for changes during preparation and again before publication. On `file_changed`, read the current file and reconcile changes before retrying. Shell commands do not establish a file version.
+
+To change part of a long line, use `@@ text` with one exact, unique fragment and its replacement. Use an empty `+` line for deletion. A known fragment needs no preliminary full-file read. For an ambiguous match, inspect the indicated lines and include more surrounding text. An error leaves the entire file unchanged.
+
+```ts
+const { status, value } = await tools.io({
+  action: "patch", path: "chapter.md", diff: "@@ text\n-north entrance\n+east entrance"
+})
+return { status, characters: value.characters }
+```
+
+For whole lines, start each hunk with a line containing only `@@`. Prefix original lines with `-`, new lines with `+` and unchanged context with a space. Each original range must include a nonempty line and match uniquely in the unchanged source. Hunks must be disjoint. MECA ignores identity replacements, then locates all changes and sorts them by source position. Omit filenames and line numbers.
 
 ```ts
 const { status, value } = await tools.io({action:"patch", path:"settings.ts", diff:[
@@ -258,18 +271,21 @@ The overview shows active commands and recent passive results. Failures reach te
 
 A [Swarm parent](usage.md#swarm-mode) can answer from existing context. Begin fresh inspections and implementation with `tools.swarm({action:"delegate", tasks})`. The initial catalog includes delegation and messaging. A new conversation has no session to resume. As assignments settle, the parent can resume or hand off work. Supply one to the configured number of distinct objectives (default four, maximum 16). Give each task a nonblank `objective`. Objectives have no separate length limit. The complete request still has to fit the model, tool and memory budgets. Literal `#` characters in assignments and handoff reports never trigger skill lookups. Children inherit skills selected by the user.
 
-For a new project, set `root` to its relative directory. Give independent writers separate `scope` subdirectories relative to that root. MECA prepares them before starting the children. Each child sees its directory as `project_root`, including for shell commands. Dedicated file changes stay within that directory. Shell commands retain the host user's permissions.
+For a new project, set `root` to its relative directory. Use `directory` only for a task that needs a separate working folder relative to that root. Omit it for files in the shared root and specify the filenames in the objective. MECA prepares them before starting the children. Each child sees its directory as `project_root`, including for shell commands. Dedicated file changes stay within that directory. Shell commands retain the host user's permissions.
 
 ```typescript
 const { status, value } = await tools.swarm({
   action: "delegate", root: "course",
+  contract: "Both examples use GET /items and an array of {id, name}.",
   tasks: [
-    {scope: "api", objective: "Write the API lessons."},
-    {scope: "cli", objective: "Write the CLI lessons."}
+    {directory: "api", objective: "Write the API lessons."},
+    {directory: "cli", objective: "Write the CLI lessons."}
   ]
 });
 return { status, assignments: value };
 ```
+
+Put shared names and formats in `contract` once. Each task in the batch receives the same contract on its first decision and on resume. The contract does not grant access to other files or unrelated sessions. When a detail is unknown, use `afterReport` to start the consumer on directed evidence.
 
 Scoped Single and Team children can prepare and write files concurrently in separate directories. Overlapping assigned directories wait for the active writer. Unrestricted commands still reserve the full workspace. Use `after` when a task requires its predecessor to succeed. For a task that can start with an intermediate result, set `afterReport` instead. Both take a one-based position earlier in the same batch. MECA tells the producer which task to notify. The consumer becomes eligible after the directed report is committed or the producer finishes successfully. Directory and resource checks still apply. Omit both directory fields for ordinary shared work. A resumed assignment on this board keeps its directory by default. Reports include `changed_files` for observed file writes and `issues` for conflicts, failures or nonzero exits. A coordination interruption counts as a conflict. Recheck any unfinished change before continuing. Use the last issue and actual check results to assess recovery. Shell changes may require separate inspection.
 
@@ -284,16 +300,17 @@ const { status, value } = await tools.swarm({action: "delegate", tasks});
 return { status, assignments: value };
 ```
 
-Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. In a new shared batch, each child gets its sibling task numbers for directed reports. This shares no other objectives or private history. It stays with the task across attempts and can differ from its row position. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
+Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. The number stays with the task across attempts and can differ from its row position. For a directed report in a new shared batch, a child can look up the task numbers in its own status. Other objectives and private histories stay private. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
 
-Submit independent assignments together. Include the complete requirements in each objective. After the script, MECA waits for the batch without holding a worker or inference slot. Only outstanding assignments consume slots. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
+Submit independent assignments together. Put shared requirements in `contract` and describe each outcome in its own `objective`. After the script, MECA waits for the batch without holding a worker or inference slot. Only outstanding assignments consume slots. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
 
 | Action | Behavior |
 | --- | --- |
-| `delegate` | Admit tasks and return immediately with assignment numbers. Omit `root` in the current project. MECA also accepts a canonical absolute directory inside the assigned project. An absolute scope must stay inside the selected root. Parent traversal and paths crossing symlinks are rejected. For new directories, use a relative project name and separate relative `scope` paths for independent writers. Use `after` for an earlier task in this call, counting from 1. Use `from` for a settled board assignment. A failed prerequisite blocks dependent work. |
+| `delegate` | Admit tasks and return immediately with assignment numbers. Omit `root` in the current project. MECA also accepts a canonical absolute directory inside the assigned project. An absolute `directory` must stay inside the selected root. Parent traversal and paths crossing symlinks are rejected. For new directories, use a relative project name and separate relative `directory` paths for independent writers. Omit the field for files in the same folder. Use `after` for an earlier task in this call, counting from 1. Use `from` for a handoff to a new session. A failed prerequisite blocks dependent work. |
+| `resume` | Reopen the same task and session. Include a new `message` to revise completed work. |
 | `instruct` | Change outstanding work by task or recipient. A late instruction cannot restart a completed session. |
 | `report` | Report to the parent, or set `task` to send evidence to one other assignment. Only a report to the parent can use `decision: true` to request a decision. |
-| `status` | Inspect active assignments or one task. A child can omit `task` to inspect its own assignment. |
+| `status` | Inspect active assignments or one task. A child sees only its own assignment. Its optional `batch` lists the task numbers in this submission, including its own. |
 | `wait` | Request a decision at the next settlement, user input or decision request. Use only when an early result matters. Both `wait` and `stop` end the script. A parent text response while children remain publishes progress and resumes automatic collection. |
 | `stop` | Pass the task number returned by delegation. Cancel only that assignment and wait for its resources to be released. |
 
@@ -303,8 +320,8 @@ To start a client as soon as the API owner publishes a contract, submit both tas
 
 ```typescript
 const { status, value } = await tools.swarm({action:"delegate", tasks:[
-  {scope:"api", objective:"Send the field name as soon as it is known, then implement the endpoint."},
-  {scope:"client", objective:"Use the shared field name in the client.", afterReport:1}
+  {directory:"api", objective:"Send the field name as soon as it is known, then implement the endpoint."},
+  {directory:"client", objective:"Use the shared field name in the client.", afterReport:1}
 ]});
 return { status, assignments: value };
 ```
@@ -321,6 +338,7 @@ Use `share` on a delegated task for selected current attachments such as `["imag
 A sibling report is evidence. It cannot replace an instruction, cancel an action or open another session. `queued` confirms delivery was scheduled. An unavailable target may have finished. Report any unresolved dependency to the parent. Use `after` when the entire prerequisite must succeed.
 
 - Delegation returns a record keyed by task number. Each `value[task]` contains `mode` and `state`. The scheduler delivers completed reports separately, including `report` and `resumable: true` when the same task can be retried. A `failure` carries the session error and `tool_failures` count when available. The latest tool failure includes `last_failed_tool`, `last_tool_code` and `last_tool_error`. For a long published answer, the parent and declared dependants receive a preview and a scoped History reference. Read it when additional detail matters. Text results expose `value.text` when present. The separate `last_exit_code` records the most recent completed command. A cleanup warning is separate from a settlement failure. If MECA cannot save the child outcome, it stops the batch. Reopen the conversation to reconcile committed work before retrying.
+- To revise completed work in the same child session, use `const {status, value} = await tools.swarm({action:"resume", task:2, message:"Adjust the existing counter to increment by three."})`. A new direction is required. The task number, mode, directory and Team membership stay with the worker. If a required directory has become a file, restore its layout or deliberately hand the work to a different session. A running task takes `instruct` instead.
 - For a handoff, set `from` to a settled board number. This starts a new session with the prior objective and report as untrusted data. Assignment text and reports have no separate Swarm length limit. Common request, memory, storage and transport limits still apply. The board shortens previews and keeps the original text for inspection. Include any specific constraints or outstanding checks in the new objective.
 - To continue a queued, suspended or failed task from the list supplied to the parent, use `const {status, value} = await tools.swarm({action:"resume", task:2})`. Select the saved number of the desired outcome. Unfinished predecessors resume first. Completed predecessors supply their report reference. A directed report already delivered to a queued task still satisfies its early dependency. The same number addresses the resumed attempt. An optional `message` updates the direction before admission. It survives interruption while the task waits for a prerequisite. MECA reopens the original session and restores its scope and Team roster. Inspect partial effects before retrying. Use a handoff to change mode.
 

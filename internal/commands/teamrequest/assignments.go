@@ -106,7 +106,7 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 	return encodeReports(reports)
 }
 
-func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, row int, t assignment, inputs []handoff, out *report) (err error) {
+func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, row int, t assignment, out *report) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		o.Session.ProjectRoot = t.Directory
 		o.WorkDirectory = t.Directory
 	}
-	o.Text, err = c.service.childInput(ctx, t, scope, inputs)
+	o.Text, err = c.service.childInput(ctx, t, scope, t.inputs)
 	if err != nil {
 		return err
 	}

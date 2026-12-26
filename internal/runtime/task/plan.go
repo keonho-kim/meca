@@ -16,8 +16,9 @@ import (
 // Ledger owns the durable task graph. Plan assigns IDs in submission order
 // before publishing the batch. Dependencies in new batches are one-based.
 type Ledger interface {
-	Plan(context.Context, []work.Task) error
+	Plan(ctx context.Context, tasks []work.Task, contract string) error
 	SuspendedTasks(context.Context) ([]work.Task, error)
+	LastTaskID(context.Context) (int, error)
 	LoadTask(context.Context, int) (work.Task, error)
 	CancelTask(context.Context, int) (bool, error)
 	AmendTask(context.Context, int, int, string) error
@@ -30,11 +31,16 @@ func Recover(ctx context.Context, store Ledger, id int) ([]work.Task, error) {
 		if err != nil {
 			return nil, err
 		}
-		if t.State == "completed" && len(path) > 0 {
-			break
-		}
-		if t.State == "completed" || t.State == "cancelled" || t.ID != id || t.Predecessor >= id {
+		if t.State == "cancelled" || t.State == "running" || t.ID != id || t.Predecessor >= id {
 			return nil, fault.Errorf(diag.SwarmStale)
+		}
+		// Only the requested task may receive a new direction. Its earlier
+		// prerequisites and already-completed effects are never replayed.
+		if t.State == "completed" {
+			if len(path) == 0 {
+				return []work.Task{t}, nil
+			}
+			break
 		}
 		path = append(path, t)
 		id = t.Predecessor

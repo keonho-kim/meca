@@ -20,6 +20,8 @@ const MaxResponseBytes = 256 * 1024 * 1024
 // Evidence ties an observation to the effects that can invalidate it.
 // Only committed receipts enter this journal-only metadata.
 type Evidence struct {
+	// ReadKey compares freshly validated read-only selections in this execution.
+	ReadKey *[32]byte     `json:"-"`
 	Reads   []string      `json:"reads,omitempty"`
 	Writes  []string      `json:"writes,omitempty"`
 	Checks  []CheckResult `json:"checks,omitempty"`

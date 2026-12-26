@@ -190,7 +190,7 @@ func (p *Projection) selectReceipts(input Input) int {
 		// A handoff or discussion alone does not finish using the latest
 		// file view. Keep it until a new filesystem observation or effect.
 		keepRead := false
-		if facts := e.source.Evidence; facts != nil && waitingForWork {
+		if facts := e.source.Evidence; facts != nil && waitingForWork && e.repeatOf == 0 {
 			keepRead = len(facts.Reads) > 0 && len(facts.Writes) == 0
 			waitingForWork = false
 		}

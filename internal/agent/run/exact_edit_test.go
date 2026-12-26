@@ -1,11 +1,12 @@
 // Purpose: Verify shell inspection followed by exact-text editing preserves frozen targets and line positions.
 // Pattern: Agent and filesystem integration test.
 // Usage: go test ./internal/agent/run -run TestExactEditDialogue.
-// Related: internal/tools/local/textedit/edit.go, internal/agent/run/codemode.go.
+// Related: internal/tools/local/textedit/patch.go, internal/agent/run/codemode.go.
 package run
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,9 @@ func TestExactEditDialogue(t *testing.T) {
 	}
 	script := &generator{replies: []string{
 		nativeCall("execute_command", map[string]any{"command": "cat a"}),
-		nativeCall("patch_file", map[string]any{"path": "a", "diff": "@@\n-second\n+second changed"}),
+		codeCall(`const {value} = await tools.io({action:"patch", path:"a", diff:"@@\n-second\n+second changed"});
+			if (value.lineCount !== 3 || value.characters !== 26) throw Error("unexpected file size");
+			return value`),
 		nativeCall("execute_command", map[string]any{"command": "test -f a"}), "Updated a at line 2 and checked it",
 	}}
 	r.Generator = script
@@ -49,4 +52,31 @@ func TestExactEditDialogue(t *testing.T) {
 		}
 	}
 	t.Fatal("edit location missing from journal")
+}
+
+func TestWriteReceiptHistory(t *testing.T) {
+	r, root, _, _ := historyRunner(t)
+	g := &generator{replies: []string{codeCall(`const {value} = await tools.io({action:"write",path:"chapter",content:"둘\n🌙"}); return value`), "done"}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "write", emit); err != nil {
+		t.Fatal(err)
+	}
+	var first struct {
+		Refs []string `json:"saved_outputs"`
+	}
+	if err := json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &first); err != nil || len(first.Refs) != 1 {
+		t.Fatal("missing write receipt", err)
+	}
+	if err := os.Remove(filepath.Join(root, "chapter")); err != nil {
+		t.Fatal(err)
+	}
+	g.replies = append(g.replies, codeCall(`const {value} = `+first.Refs[0]+`;
+		const counts:number[] = [value.lineCount ?? 0, value.characters ?? 0];
+		return counts;`), "done")
+	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(latestCodeOutput(g.requests[3]), `"result":[2,3]`) {
+		t.Fatal("original line and character counts missing")
+	}
 }

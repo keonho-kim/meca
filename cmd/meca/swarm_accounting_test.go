@@ -19,12 +19,12 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer parent.Close()
-	run := func(id string) (string, string) {
-		child, lease, generation, err := parent.OpenSwarmChild(ctx, work.Task{Session: id, Mode: "single", Objective: "inspect"})
+	run := func(task work.Task) (string, string) {
+		child, lease, generation, err := parent.OpenSwarmChild(ctx, task)
 		if err != nil {
 			t.Fatal(err)
 		}
-		id = child.Session().ID
+		id := child.Session().ID
 		if err := child.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -33,7 +33,7 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 		}
 		return id, generation
 	}
-	id, first := run("")
+	id, first := run(work.Task{Mode: "single", Objective: "inspect"})
 	if err := parent.FinishSwarmChild(ctx, id, first, "suspended", &model.TokenUsage{Input: 10}); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,14 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 	if err != nil || len(saved) != 1 || saved[0].Session != id || saved[0].Objective != "inspect" {
 		t.Fatal(saved, err)
 	}
-	_, next := run(saved[0].Session)
+	load := func() work.Task {
+		task, err := parent.LoadTask(ctx, saved[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	_, next := run(load())
 	if err := parent.FinishSwarmChild(ctx, id, first, "completed", &model.TokenUsage{Input: 99}); err == nil {
 		t.Fatal("accepted a stale report")
 	}
@@ -50,7 +57,11 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 	if err := parent.FinishSwarmChild(ctx, id, next, "completed", &final); err != nil {
 		t.Fatal(err)
 	}
-	_, failed := run(id)
+	done := load()
+	if err := parent.AmendTask(ctx, done.ID, done.Attempt, "review"); err != nil {
+		t.Fatal(err)
+	}
+	_, failed := run(load())
 	if err := parent.FinishSwarmChild(ctx, id, failed, "failed", nil); err != nil {
 		t.Fatal(err)
 	}

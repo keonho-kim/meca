@@ -22,6 +22,7 @@ type projectedMessage struct {
 	paired              bool
 	bytes, visibleBytes int
 	condensed           string
+	repeatOf            int
 	retired, reason     string
 }
 
@@ -116,7 +117,7 @@ func (p *Projection) projectHistory(input Input) error {
 			projected.ReasoningState = nil
 			projected.Reasoning = ""
 			projected.Calls = slices.Clone(message.Calls)
-			projected.Calls[0].Arguments = json.RawMessage(`{"code":"// Completed script omitted. See written_files in the result. Read current files before editing."}`)
+			projected.Calls[0].Arguments = json.RawMessage(`{"code":"// Completed script omitted. See written_files in the result."}`)
 		}
 		projected.Images = slices.Clone(projected.Images)
 		for i := range projected.Images {
@@ -132,6 +133,9 @@ func (p *Projection) projectHistory(input Input) error {
 		}
 		projected = projected.SealHistory()
 		p.entries[i] = projectedMessage{source: message, message: projected, paired: paired, bytes: projected.ContextBytes()}
+		if i >= archived && paired && message.ResultSequence > 0 && message.Evidence != nil && message.Evidence.ReadKey != nil {
+			p.linkRead(i, archived)
+		}
 	}
 	if len(previous) > len(p.entries) {
 		clear(previous[len(p.entries):])
@@ -159,8 +163,15 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 		}
 		m := entry.message
 		entry.visibleBytes = entry.bytes
-		if i >= p.archived && i < consumed && entry.condensed != "" {
-			m.Content = entry.condensed
+		if i >= p.archived && entry.condensed != "" {
+			if entry.repeatOf != 0 {
+				original := &p.entries[entry.repeatOf-1]
+				if original.visibleBytes == original.bytes && original.message.Role == "tool" {
+					m.Content = entry.condensed
+				}
+			} else if i < consumed {
+				m.Content = entry.condensed
+			}
 			entry.visibleBytes += len(m.Content) - len(entry.message.Content)
 		}
 		messages = append(messages, m)

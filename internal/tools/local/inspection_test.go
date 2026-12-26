@@ -48,8 +48,15 @@ func TestNativeInspection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, ending := range []string{"", "\n", "\r\n"} {
+		write(strings.Repeat("prefix", 10000) + "\r\n둘 private-value\r\nthree" + ending)
+		var tail filePage
+		if err := json.Unmarshal([]byte(call("read_file", `{"path":"file","start_line":-2}`)), &tail); err != nil || !strings.HasPrefix(tail.Content, "둘 ") || !strings.HasSuffix(tail.Content, "three"+strings.TrimPrefix(ending, "\r")) || strings.Contains(tail.Content, "private-value") {
+			t.Fatalf("ending=%q: %v %q", ending, err, tail.Content)
+		}
+	}
 	write("one\n둘 private-value\nthree")
-	for _, args := range []string{`{"path":"inventory","paths":["README.md"]}`, `{"path":"file","start_line":0}`, `{"path":"file","start_line":2,"cursor":"other"}`} {
+	for _, args := range []string{`{"path":"file","start_line":-2,"end_line":2}`, `{"path":"inventory","paths":["README.md"]}`, `{"path":"file","start_line":0}`, `{"path":"file","start_line":2,"cursor":"other"}`} {
 		if _, err := e.Prepare(t.Context(), policy.System, tool.Call{ID: "ambiguous", Name: "read_file", Arguments: json.RawMessage(args)}); err == nil {
 			t.Fatalf("accepted ambiguous read: %s", args)
 		}

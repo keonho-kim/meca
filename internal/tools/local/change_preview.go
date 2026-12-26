@@ -26,7 +26,7 @@ func (op *fileOperation) preparePreview(before, after []byte) error {
 	}
 	var preview string
 	if op.spec.Name == "patch_file" && len(op.editSpans) > 0 && bytes.HasSuffix(before, []byte("\n")) {
-		preview = op.patchPreview()
+		preview = op.patchPreview(before, after)
 	} else {
 		preview = diff.Preview(op.source.absolute, before, after, op.original.exists, true)
 	}
@@ -40,27 +40,41 @@ func (op *fileOperation) preparePreview(before, after []byte) error {
 	return nil
 }
 
-// The verified hunks already describe the changes. Do not diff the
-// intervening unchanged file again or allocate an array for all its lines.
-func (op *fileOperation) patchPreview() string {
+// Resolved spans are in source order. The submitted hunks may be out of
+// order, include no-ops, or replace several fragments of the same line.
+func (op *fileOperation) patchPreview(before, after []byte) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "--- %s\n+++ %s\n", op.source.absolute, op.source.absolute)
-	index, shift := 0, 0
-	for line := range strings.SplitSeq(strings.TrimSuffix(op.input.Content, "\n"), "\n") {
-		if strings.TrimSuffix(line, "\r") != "@@" {
-			out.WriteString(line)
-			out.WriteByte('\n')
-			continue
-		}
-		span := op.editSpans[index]
-		index++
+	oldLine, newLine := 1, 1
+	for _, span := range op.editSpans {
+		skip := span.OldStartLine - oldLine
+		before = previewLines(nil, before, skip, 0)
+		after = previewLines(nil, after, skip, 0)
 		old := span.OldEndLine - span.OldStartLine + 1
 		start, count := span.NewStartLine, span.NewEndLine-span.NewStartLine+1
 		if span.Removed {
-			start, count = span.OldStartLine+shift-1, 0
+			start, count = newLine+skip-1, 0
 		}
 		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", span.OldStartLine, old, start, count)
-		shift += count - old
+		before = previewLines(&out, before, old, '-')
+		after = previewLines(&out, after, count, '+')
+		oldLine += skip + old
+		newLine += skip + count
 	}
 	return out.String()
+}
+
+// The span path is only used for files with a final newline. Scan forward
+// without allocating a line index or re-diffing unrelated content.
+func previewLines(out *strings.Builder, data []byte, count int, prefix byte) []byte {
+	for range count {
+		line, rest, _ := bytes.Cut(data, []byte("\n"))
+		if out != nil {
+			out.WriteByte(prefix)
+			out.Write(bytes.TrimSuffix(line, []byte("\r")))
+			out.WriteByte('\n')
+		}
+		data = rest
+	}
+	return data
 }

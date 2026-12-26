@@ -5,7 +5,6 @@
 package run
 
 import (
-	"bytes"
 	"encoding/json"
 	"slices"
 	"unicode/utf8"
@@ -24,13 +23,19 @@ type codeFallback struct {
 // Keep small observations until the script chooses its own return. A large
 // committed result needs only the preview already available at this boundary.
 func (f *codeFallback) collect(output codeObservation) error {
-	// A fresh native read still receives its full value. Avoid sending the
-	// very same unmodified observation twice in one implicit response.
-	if output.readPath != "" && len(f.pending) > 0 {
-		last := &f.pending[len(f.pending)-1]
-		if last.readPath == output.readPath && last.Saved != "" && output.Saved != "" && bytes.Equal(last.Value, output.Value) {
-			last.Saved = output.Saved
-			return nil
+	// Compare the masked result and the actual selection before truncation.
+	// A later mutation clears readPath so a new version can never be hidden.
+	if output.readPath != "" && output.Saved != "" {
+		for i := len(f.pending) - 1; i >= 0; i-- {
+			last := &f.pending[i]
+			if last.readPath != output.readPath {
+				continue
+			}
+			if last.readKey == output.readKey && last.Saved != "" {
+				last.Saved = output.Saved
+				return nil
+			}
+			break
 		}
 	}
 	if output.Saved != "" && len(output.Value) > inlineOutputBytes {

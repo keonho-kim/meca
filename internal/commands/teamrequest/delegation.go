@@ -21,7 +21,7 @@ const assignmentResult = `ToolResult<Record<number,{mode:"single"|"team";state:s
 func (c *coordinator) definition() tool.Definition {
 	free := c.free()
 	fields := []tool.Parameter{
-		{Name: "scope", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Exclusive relative working directory under root. Created automatically. Omit for shared work."},
+		{Name: "directory", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Optional child working directory under root. Created automatically. For files in the shared directory omit this and name them in objective."},
 		{Name: "objective", Description: "Use the user's language. Include the deliverable, exact user-specified names and values, constraints and observable outcome. The child does not see the parent chat.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
 		{Name: "team", Description: "Initial equal peers (2 or more). Omit for Single.", Kind: tool.Integer, Min: 2, Max: 200},
 		{Name: "share", Description: "Swarm shell or report references to grant this child.", Kind: tool.TextList, Max: 32, MaxBytes: 32},
@@ -33,7 +33,7 @@ func (c *coordinator) definition() tool.Definition {
 		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "Omit root for existing work. For a new project use a relative root. Child paths are relative to their assigned scope."
+	description := "contract applies once to all tasks. Set root only for a new project. Child paths are relative to their working directory."
 	if n := len(c.base.Images); n > 0 {
 		description += fmt.Sprintf(" Forward selected attachments with share:[\"image:1\"] using image numbers 1–%d. Children receive only selected images.", n)
 	}
@@ -43,7 +43,10 @@ func (c *coordinator) definition() tool.Definition {
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,
 		ResultType:  assignmentResult,
-		Parameters:  []tool.Parameter{{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Only for a user-requested NEW project directory. Omit when assigning work in existing directories. Never repeat the workspace name."}, {Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
+		Parameters: []tool.Parameter{
+			{Name: "contract", Kind: tool.Text, MaxBytes: tool.MaxArgumentsBytes, Description: "Shared names, formats or constraints for every task in this batch."},
+			{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Only for a user-requested NEW project directory. Omit when assigning work in existing directories. Never repeat the workspace name."},
+			{Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
 }
 
 type assignment struct {
@@ -54,8 +57,9 @@ type assignment struct {
 	Mode, Objective, Session, Directory string
 	key                                 [32]byte
 	After, AfterReport, From            int
-	input                               *handoff
-	recipients, batchIDs                []int
+	inputs                              []handoff
+	recipients                          []int
+	contract                            string
 }
 
 type batch struct {
@@ -65,6 +69,7 @@ type batch struct {
 	workspace *filesystem.Boundary
 	round     int
 	Tasks     []assignment
+	contract  string
 }
 
 func (c *coordinator) ValidateCallArguments(call tool.Call, def tool.Definition) error {
@@ -93,8 +98,8 @@ func (c *coordinator) checkTasks(values tool.Values) tool.ArgumentError {
 			}
 		}
 
-		if _, valid := bindDirectory(task, "scope", filepath.Join(c.base.Session.ProjectRoot, root)); !valid {
-			issues.Add(tool.ItemField("tasks", i)+".scope", "a directory relative to root, without .. or surrounding spaces", "invalid directory")
+		if _, valid := bindDirectory(task, "directory", filepath.Join(c.base.Session.ProjectRoot, root)); !valid {
+			issues.Add(tool.ItemField("tasks", i)+".directory", "a directory relative to root, without .. or surrounding spaces", "invalid directory")
 		}
 		if input, ok := task["afterReport"].(int); ok {
 			if _, both := task["after"]; both || input > i {
@@ -142,11 +147,14 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	}
 	tasks := values["tasks"].([]tool.Values)
 	op := &batch{owner: c, round: c.submitted, Tasks: make([]assignment, len(tasks))}
+	if contract, _ := values["contract"].(string); contract != "" {
+		op.contract = c.base.Vault.Redact(contract)
+	}
 	var issues tool.ArgumentError
 	for i, fields := range tasks {
 		t := &op.Tasks[i]
 		t.Objective = fields["objective"].(string)
-
+		t.contract = op.contract
 		t.From, _ = fields["from"].(int)
 		t.After, _ = fields["after"].(int)
 		t.AfterReport, _ = fields["afterReport"].(int)

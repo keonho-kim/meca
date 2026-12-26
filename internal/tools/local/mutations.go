@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"unicode/utf8"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	fileops "github.com/keonho-kim/meca/internal/tools/local/file"
@@ -31,15 +32,8 @@ func (op *fileOperation) mutate(ctx context.Context) (toolapi.Result, error) {
 	if !op.original.exists {
 		action = "Created file"
 	}
-	size := len(op.replacement)
-	summary := fmt.Sprintf("%s %s (%d bytes)", action, op.source.absolute, size)
-	result, err := resultfmt.Encode(struct {
-		Action    string               `json:"action"`
-		Path      string               `json:"path"`
-		Changed   bool                 `json:"changed"`
-		SizeBytes int                  `json:"size_bytes"`
-		Lines     []toolapi.LineChange `json:"lines,omitempty"`
-	}{op.spec.Name, op.source.absolute, true, size, op.editSpans}, summary)
+	summary := fmt.Sprintf("%s %s (%d bytes)", action, op.source.absolute, len(op.replacement))
+	result, err := op.receipt(summary)
 	if err != nil {
 		return result, err
 	}
@@ -50,4 +44,32 @@ func (op *fileOperation) mutate(ctx context.Context) (toolapi.Result, error) {
 	result.Versions = map[string]string{change.Path: change.AfterDigest}
 	result.Changes = []toolapi.FileChange{change}
 	return result, nil
+}
+
+// Count the validated final text, including a last unterminated line. The
+// journal's lines field still describes the changed ranges for display.
+func (op *fileOperation) receipt(summary string) (toolapi.Result, error) {
+	body := op.replacement
+	// Subtract continuation bytes in the same pass. Converting the
+	// non-ASCII suffix to a string would duplicate large chapter bodies.
+	lines, characters := 0, len(body)
+	for _, b := range body {
+		if b == '\n' {
+			lines++
+		} else if !utf8.RuneStart(b) {
+			characters--
+		}
+	}
+	if len(body) > 0 && body[len(body)-1] != '\n' {
+		lines++
+	}
+	return resultfmt.Encode(struct {
+		Action     string               `json:"action"`
+		Path       string               `json:"path"`
+		Changed    bool                 `json:"changed"`
+		SizeBytes  int                  `json:"size_bytes"`
+		LineCount  int                  `json:"line_count"`
+		Characters int                  `json:"characters"`
+		Lines      []toolapi.LineChange `json:"lines,omitempty"`
+	}{op.spec.Name, op.source.absolute, !op.preparation.Unchanged, len(body), lines, characters, op.editSpans}, summary)
 }

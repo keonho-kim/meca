@@ -37,6 +37,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		failure = excerpt(s.runner.Redact(cause.Error()), codemode.MaxErrorBytes)
 		s.result.HadToolFailure = s.result.HadToolFailure || !state.coordination && !errors.Is(cause, context.Canceled)
 	}
+	if cause == nil && status == "completed" && state.lastFailure == nil {
+		state.identifyRead(value)
+	}
 	var fallback *codeFallback
 	if state.returnStatus == "undefined" && status == "completed" && cause == nil && state.lastFailure == nil && len(state.console) > 0 {
 		// Saved sources and committed paths cover intermediate reads. Keep process alerts.
@@ -129,6 +132,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	}
 	message := modelapi.Message{ID: state.messageID, Role: "tool", ToolCallID: state.call.ID, ToolName: codemode.Name, Images: state.images}
 	state.projectResult(&message, body, status, cause)
+	if message.Content != "" || state.fallback.Truncated || state.returnStatus == "undefined" && state.observedBytes > inlineOutputBytes {
+		state.evidence.ReadKey = nil
+	}
 	if cause == nil && state.lastFailure == nil && len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0) {
 		// Explicit script values and console output may be computed from their
 		// sources. Only automatically assembled observations can be retired

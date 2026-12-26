@@ -1,4 +1,4 @@
-// Purpose: Resolve independent line hunks against one immutable UTF-8 source.
+// Purpose: Resolve independent line or text hunks against one immutable UTF-8 source.
 // Pattern: Exact matching followed by a single allocation for the changed file.
 // Usage: File preparation validates every hunk before any effect can be admitted.
 // Related: internal/tools/local/candidate.go, internal/tools/local/textformat/format.go.
@@ -20,11 +20,12 @@ import (
 type hunk struct {
 	start, end, oldLines, newLines int
 	text                           string
+	fragment                       bool
 }
 
-// Match entire lines, including a possible unterminated final line. Count
-// overlapping matches too. An unanchored insertion has no safe destination.
-func uniqueLines(src, old []byte) (int, error) {
+// Count overlapping matches too. Only an explicit fragment may start or
+// end inside a line. Report positions without copying source into errors.
+func uniqueAnchor(src, old []byte, fragment bool, number int) (int, error) {
 	found := -1
 	for offset := 0; offset < len(src); {
 		pos := bytes.Index(src[offset:], old)
@@ -33,7 +34,7 @@ func uniqueLines(src, old []byte) (int, error) {
 		}
 		at := offset + pos
 		offset = at + 1
-		if at > 0 && src[at-1] != '\n' {
+		if !fragment && at > 0 && src[at-1] != '\n' {
 			nl := bytes.IndexByte(src[at:], '\n')
 			if nl < 0 {
 				break
@@ -42,16 +43,18 @@ func uniqueLines(src, old []byte) (int, error) {
 			continue
 		}
 		end := at + len(old)
-		if end < len(src) && src[end] != '\n' && !(src[end] == '\r' && end+1 < len(src) && src[end+1] == '\n') {
+		if !fragment && end < len(src) && src[end] != '\n' && !(src[end] == '\r' && end+1 < len(src) && src[end+1] == '\n') {
 			continue
 		}
 		if found >= 0 {
-			return 0, &fault.Failure{Code: diag.AmbiguousText, Detail: diag.Text(diag.PatchAnchor), Next: diag.Text(diag.ToolInspectState)}
+			first := 1 + bytes.Count(src[:found], []byte("\n"))
+			second := first + bytes.Count(src[found:at], []byte("\n"))
+			return 0, &fault.Failure{Code: diag.AmbiguousText, Detail: diag.Text(diag.PatchAmbiguous, number, first, second), Next: diag.Text(diag.PatchRefine)}
 		}
 		found = at
 	}
 	if found < 0 {
-		return 0, &fault.Failure{Code: diag.TextNotFound, Detail: diag.Text(diag.PatchAnchor), Next: diag.Text(diag.ToolInspectState)}
+		return 0, &fault.Failure{Code: diag.TextNotFound, Detail: diag.Text(diag.PatchAnchor, number), Next: diag.Text(diag.PatchRefine)}
 	}
 	return found, nil
 }
@@ -70,10 +73,29 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 	if delta == "" {
 		return nil, nil, invalid
 	}
-	for delta != "" {
+	for number := 1; delta != ""; number++ {
 		header, rest, ok := strings.Cut(delta, "\n")
-		if !ok || strings.TrimSuffix(header, "\r") != "@@" {
+		header = strings.TrimSuffix(header, "\r")
+		if !ok || (header != "@@" && header != "@@ text") {
 			return nil, nil, invalid
+		}
+		if header == "@@ text" {
+			minus, rest, ok := strings.Cut(rest, "\n")
+			plus, remaining, _ := strings.Cut(rest, "\n")
+			minus, plus = strings.TrimSuffix(minus, "\r"), strings.TrimSuffix(plus, "\r")
+			if !ok || len(minus) < 2 || minus[0] != '-' || !strings.HasPrefix(plus, "+") || strings.ContainsRune(minus, '\r') || strings.ContainsRune(plus, '\r') {
+				return nil, nil, invalid
+			}
+			delta = remaining
+			if minus[1:] == plus[1:] {
+				continue
+			}
+			at, err := uniqueAnchor(src, []byte(minus[1:]), true, number)
+			if err != nil {
+				return nil, nil, err
+			}
+			hunks = append(hunks, hunk{start: at, end: at + len(minus) - 1, oldLines: 1, newLines: 1, text: plus[1:], fragment: true})
+			continue
 		}
 		delta = rest
 		var before, after strings.Builder
@@ -81,7 +103,7 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 		for delta != "" {
 			row, tail, _ := strings.Cut(delta, "\n")
 			row = strings.TrimSuffix(row, "\r")
-			if row == "@@" {
+			if row == "@@" || row == "@@ text" {
 				break
 			}
 			if row == "" || (row[0] != ' ' && row[0] != '+' && row[0] != '-') {
@@ -107,7 +129,7 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 		if before.String() == after.String() {
 			continue
 		}
-		at, err := uniqueLines(src, []byte(old))
+		at, err := uniqueAnchor(src, []byte(old), false, number)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -121,7 +143,7 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 			}
 			end += len(sep)
 		}
-		hunks = append(hunks, hunk{at, end, oldCount, newCount, next})
+		hunks = append(hunks, hunk{start: at, end: end, oldLines: oldCount, newLines: newCount, text: next})
 	}
 	if len(hunks) == 0 {
 		return src, nil, nil
@@ -133,19 +155,25 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 	spans := make([]tool.LineChange, 0, len(hunks))
 	for _, h := range hunks {
 		if h.start < from {
-			return nil, nil, invalid
+			return nil, nil, fault.New(diag.InvalidArgument, diag.PatchOverlap)
 		}
 		line += bytes.Count(src[from:h.start], []byte("\n"))
 		from = h.end
+		size += len(h.text) - (h.end - h.start)
+		// Disjoint fragments on one line affect a single preview range.
+		if h.fragment && len(spans) > 0 && spans[len(spans)-1].OldEndLine == line {
+			continue
+		}
 		span := tool.LineChange{OldStartLine: line, OldEndLine: line + h.oldLines - 1, Removed: h.newLines == 0}
 		if h.newLines != 0 {
 			span.NewStartLine = line + shift
 			span.NewEndLine = line + shift + h.newLines - 1
 		}
 		spans = append(spans, span)
-		size += len(h.text) - (h.end - h.start)
-		shift += h.newLines - h.oldLines
-		line += h.oldLines
+		if !h.fragment {
+			shift += h.newLines - h.oldLines
+			line += h.oldLines
+		}
 	}
 	if size > file.MaxBytes {
 		return nil, nil, fault.Errorf(diag.LocalFileExceedsModificationSizeLimit)
@@ -160,8 +188,11 @@ func Patch(src []byte, delta string) ([]byte, []tool.LineChange, error) {
 	out = append(out, src[from:]...)
 	// Removing the last unterminated line also removes its preceding
 	// separator so that the resulting file keeps the original EOF style.
-	if spans[len(spans)-1].Removed && from == len(src) && !bytes.HasSuffix(src, []byte("\n")) {
+	last := &spans[len(spans)-1]
+	if from == len(src) && !bytes.HasSuffix(src, []byte("\n")) && (last.Removed || hunks[len(hunks)-1].fragment && (len(out) == 0 || out[len(out)-1] == '\n')) {
 		out = bytes.TrimSuffix(out, []byte(sep))
+		last.Removed = true
+		last.NewStartLine, last.NewEndLine = 0, 0
 	}
 	out, err := textformat.Preserve(src, out)
 	return out, spans, err

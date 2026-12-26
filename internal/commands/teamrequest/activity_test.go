@@ -5,7 +5,9 @@
 package teamrequest
 
 import (
+	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/policy"
 )
 
 type waitingCommandSource struct{ entered, release chan struct{} }
@@ -128,10 +131,22 @@ func TestDirectedReportsAcrossASecondBatch(t *testing.T) {
 	c := &coordinator{service: &Service{}, maxID: 17}
 	c.base.Board = &channel.Client{Group: &channel.Group{}}
 	c.base.Vault = &credentials.Vault{}
-	batch := batch{owner: c, Tasks: []assignment{{Mode: "single", Objective: "provide data"}, {Mode: "single", Objective: "private client task"}}}
-	batch.publishBatch()
+	c.base.Config.SwarmConcurrency = 2
+	c.service.Spawn = func(context.Context, work.Task) (Worker, error) { t.Fatal("unexpected launch"); return Worker{}, nil }
+	if err := c.base.Vault.Remember("private-fixture-secret"); err != nil {
+		t.Fatal(err)
+	}
+	op, err := c.Prepare(t.Context(), policy.System, toolapi.Call{Name: "delegate", Arguments: json.RawMessage(`{"contract":"id: private-fixture-secret","tasks":[{"objective":"provide data"},{"objective":"private client task"}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	op.(*batch).publishBatch()
 	body, err := c.service.childInput(t.Context(), *c.jobs[18].queued, "", nil)
-	if err != nil || !strings.Contains(body, "19") || strings.Contains(body, "private client task") {
+	rows := c.snapshot(18)
+	if len(rows) != 1 || !slices.Equal(rows[0].Batch, []int{18, 19}) {
+		t.Fatal("missing report addresses", rows)
+	}
+	if err != nil || strings.Contains(body, "private client task") || !strings.Contains(body, "id: [redacted]") || strings.Contains(body, "private-fixture-secret") {
 		t.Fatal(body, err)
 	}
 }

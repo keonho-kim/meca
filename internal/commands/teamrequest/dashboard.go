@@ -63,9 +63,6 @@ func objectiveKey(value string) [32]byte {
 func bucket(key [32]byte) [8]byte { return [8]byte(key[:]) }
 
 func (c *coordinator) register(j *job, t *assignment, title string) {
-	if j.resumable {
-		c.retries--
-	}
 	old, key := bucket(j.key), bucket(t.key)
 	if j.task != 0 && old != key {
 		head := c.byObjective[old]
@@ -139,8 +136,7 @@ func (b *batch) publishBatch() {
 		c.register(j, t, title)
 		if t.From > 0 && !b.resume {
 			// Another batch can retry the source while this task waits for a lease.
-			prior := c.jobs[t.From].handoff
-			t.input = &prior
+			t.inputs = append(t.inputs, c.jobs[t.From].handoff)
 		}
 		row := &rows[j.row]
 		if c.reader == nil {
@@ -148,7 +144,7 @@ func (b *batch) publishBatch() {
 		}
 		if ids != nil {
 			ids[i] = t.id
-			t.batchIDs = ids
+			j.batchIDs = ids
 		}
 		j.queued = new(*t)
 		if pos := max(t.After, t.AfterReport); pos > 0 {

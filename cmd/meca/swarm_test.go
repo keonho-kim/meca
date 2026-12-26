@@ -51,6 +51,10 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 		return fmt.Errorf("explicit skill delivery mismatch for parent=%t", parent)
 	}
 	if slices.ContainsFunc(r.Tools, func(d tool.Definition) bool { return strings.Contains(d.Description, "tools.team(") }) {
+		text := fmt.Sprint(r.Messages)
+		if strings.Count(text, "review_verdict: string") != 1 || strings.Contains(text, "item_key: string") {
+			return fmt.Errorf("team member missing its own contract or inherited another one")
+		}
 		return g.team.Generate(ctx, r, emit)
 	}
 	e := model.Event{Done: true, Usage: &model.TokenUsage{Input: 10, Output: 1, Cost: new(0.125)}}
@@ -94,7 +98,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
                 {objective:"Hold until cancelled"},
                 {objective:"Follow inspection",after:1}
                 ];
-                const {value:batch}=await tools.swarm({action:"delegate",tasks});
+                const {value:batch}=await tools.swarm({action:"delegate",contract:"item_key: string",tasks});
                 await tools.swarm({action:"instruct",task:Number(Object.keys(batch)[1]),message:"Keep waiting for cancellation."});
                 await tools.swarm({action:"wait"});`, strings.Repeat("한글 지시 ", 1200))
 				args, _ := json.Marshal(map[string]string{"code": code})
@@ -160,6 +164,9 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 		}
 
 		history := fmt.Sprint(r.Messages)
+		if !g.recoverChild && !strings.Contains(history, "Handoff validation") && strings.Count(history, "item_key: string") != 1 {
+			return fmt.Errorf("batch contract not delivered exactly once")
+		}
 		if strings.Contains(history, "Follow inspection") {
 			if !strings.Contains(history, "checked") || !strings.Contains(history, "지시끝") || !strings.Contains(history, "보고끝 #not-a-skill") {
 				return fmt.Errorf("missing prerequisite")
@@ -172,7 +179,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			e.Delta = "prerequisite verified"
 			return emit(e)
 		}
-		if strings.Contains(history, "Handoff validation") && !strings.Contains(history, "Assignment 5") {
+		if strings.Contains(history, "Handoff validation") && (!strings.Contains(history, "Assignment 5") || strings.Contains(history, "review_verdict: string")) {
 			return fmt.Errorf("missing handoff")
 		}
 		if strings.Contains(history, "Hold until cancelled") {
@@ -204,7 +211,7 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 			return fmt.Errorf("lost result during progress: %.240s", last.Content)
 		}
 		e.Delta = "Starting review."
-		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:2,objective:"Review",from:2}];await tools.swarm({action:"delegate",tasks});await tools.swarm({action:"wait"});`})
+		args, _ := json.Marshal(map[string]string{"code": `const tasks=[{team:2,objective:"Review",from:2}];await tools.swarm({action:"delegate",contract:"review_verdict: string",tasks});await tools.swarm({action:"wait"});`})
 		e.Calls = []tool.Call{{Name: "codemode", ID: "review", Arguments: args}}
 		return emit(e)
 	case 5:
@@ -258,7 +265,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	// Keep a previous task in the conversation so active IDs cannot
 	// accidentally match current board positions.
 	history := []work.Task{{Mode: "single", Objective: "Earlier task"}}
-	if err := store.Plan(ctx, history); err != nil {
+	if err := store.Plan(ctx, history, ""); err != nil {
 		t.Fatal(err)
 	}
 	if stopped, err := store.CancelTask(ctx, history[0].ID); err != nil || !stopped {

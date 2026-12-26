@@ -175,6 +175,12 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 			omit("start_line", "omit when continuing a page")
 			omit("end_line", "omit when continuing a page")
 		}
+		if v["start_line"] != nil && start == 0 {
+			issues.Add("start_line", "one-based line or -N for the last N lines", "zero")
+		}
+		if start < 0 {
+			omit("end_line", "omit with a negative startLine")
+		}
 		if end > 0 && end < start {
 			issues.Add("end_line", "at or after startLine", "before startLine")
 		}

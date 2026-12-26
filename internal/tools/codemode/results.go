@@ -97,7 +97,14 @@ func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
 	if _, err := d.ReadToken(); err != nil {
 		return nil, err
 	}
-	out := make([]byte, 0, len(raw)+64)
+	size := len(raw) + 64
+	mutation := tool.FileMutation(name)
+	if mutation {
+		// The journal may carry thousands of line spans. Size the model
+		// buffer for a receipt, growing only if the actual path needs it.
+		size = min(size, tool.InlineEvidenceBytes)
+	}
+	out := make([]byte, 0, size)
 	out = append(out, `{"value":{`...)
 	start := len(out)
 	status := "ok"
@@ -128,7 +135,15 @@ func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
 			}
 		}
 		switch name {
-		case "write_file", "patch_file", "create_directory":
+		case "write_file", "patch_file":
+			switch field {
+			case "line_count":
+				field = "lineCount"
+			case "path", "changed", "characters":
+			default:
+				continue
+			}
+		case "create_directory":
 			if field != "changed" && field != "path" {
 				continue
 			}
