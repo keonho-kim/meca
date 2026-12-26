@@ -125,3 +125,55 @@ func TestProjectionInvalidatesNativeSourceBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestJournalReplacesOnlyInvalidatedEvidence(t *testing.T) {
+	var p Projection
+	version := 0
+	in := Input{
+		System: "Policy", MaxBytes: 1 << 20, Projection: &p,
+		RedactionVersion: func() int { return version },
+		Redact: func(s string) string {
+			if version != 0 {
+				return strings.ReplaceAll(s, "private", "masked")
+			}
+			return s
+		},
+		Messages: []modelapi.Message{
+			{Role: "user", Content: "private"},
+			{Role: "assistant", Calls: []toolapi.Call{{ID: "id", Name: "codemode", Arguments: []byte(`{"code":"return 42"}`)}}},
+		},
+	}
+	build := func() modelapi.Request {
+		t.Helper()
+		req, err := BuildJournal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return req
+	}
+	held := build()
+	in.Messages = append(in.Messages, modelapi.Message{Role: "tool", ToolCallID: "id", ToolName: "codemode", Content: "fresh", TransientObservation: true})
+	first := build()
+	if first.Messages[2].Role != "assistant" || first.Messages[3].Content != "fresh" {
+		t.Fatal("late native result was not paired")
+	}
+	p.Reclaim(first.Messages)
+	in.Messages[2].Content = "receipt"
+	in.Messages[2].TransientObservation = false
+	p.ForgetMessage(2)
+	in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "response"})
+	second := build()
+	if second.Messages[3].Content != "receipt" || second.Messages[4].Content != "response" {
+		t.Fatal("stale evidence after replacement")
+	}
+	p.Reclaim(second.Messages)
+	version++
+	if got := build(); got.Messages[1].Content != "masked" || held.Messages[1].Content != "private" || held.Messages[2].Role != "user" {
+		t.Fatal("old request changed or masks leaked")
+	}
+	in.Messages = []modelapi.Message{{Role: "user", Content: "new task"}}
+	other, err := Build(in)
+	if err != nil || len(other.Messages) != 2 || other.Messages[1].Content != "new task" {
+		t.Fatal("independent input reused the journal", err)
+	}
+}

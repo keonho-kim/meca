@@ -6,11 +6,12 @@ package run
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/diagnostics"
 	"time"
 
+	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/processmemory"
 )
@@ -20,6 +21,7 @@ type requestPreparer interface {
 }
 
 type decisionRequest struct {
+	owner                                *contextbuild.Projection
 	wire                                 *processmemory.ContextLease
 	request                              modelapi.Request
 	prepared                             modelapi.PreparedGeneration
@@ -53,7 +55,7 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 	}
 	request.IdleTimeout = s.modelIdleTimeout()
 	*d = decisionRequest{
-		request: request, supplied: len(s.context.messages), commandRevision: s.commandRevision,
+		owner: &s.context.projection, request: request, supplied: len(s.context.messages), commandRevision: s.commandRevision,
 		instructionRevision: s.instructionRevision,
 	}
 	d.wire = processmemory.NewContextLease()
@@ -121,6 +123,10 @@ func (s *execution) preparedCurrent(ctx context.Context, decision decisionReques
 // Leave only decision metadata used by recovery, steering and tool validation.
 func (d *decisionRequest) close() {
 	d.prepared.Send = nil
+	if d.prepared.BorrowedMessages && d.owner != nil {
+		d.owner.Reclaim(d.request.Messages)
+	}
+	d.owner = nil
 	d.request.Messages = nil
 	if d.wire != nil {
 		d.wire.Close()

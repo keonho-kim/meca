@@ -47,7 +47,7 @@ func (e *Encoder) encodeCloud(kind connection.ProviderKind, base string, request
 		}
 	}
 	size, text := textHistorySize(stable)
-	for _, message := range stable {
+	for _, message := range messages {
 		if message.Role != "system" && message.Role != "user" && message.Role != "assistant" && message.Role != "tool" {
 			text = false
 			break
@@ -77,21 +77,28 @@ func (e *Encoder) encodeCloud(kind connection.ProviderKind, base string, request
 	}
 	e.cloud, e.cloudInitial, e.cloudRetained = e.cloud[:0], native.initial, 0
 	header := requestHeader{controls: native.header}
-	parts, bytes := header.appendTo(make([][]byte, 0, 4*len(messages)+4), native.field)
-	sequence := cloudSequence{parts: parts, size: bytes, field: "content"}
+	parts, bytes := header.appendTo(make([][]byte, 0, 3*len(messages)+3), native.field)
+	sequence := cloudSequence{parts: parts, size: bytes, next: []byte(`]},`), comma: []byte(`,`)}
 	if kind == connection.Gemini {
-		sequence.field = "parts"
+		sequence.user = []byte(`{"role":"user","parts":[`)
+		sequence.assistant = []byte(`{"role":"model","parts":[`)
+	} else {
+		sequence.user = []byte(`{"role":"user","content":[`)
+		sequence.assistant = []byte(`{"role":"assistant","content":[`)
+	}
+	// One checkpoint covers every earlier block, including merged roles.
+	if native.prefix != nil && unchanged > 0 {
+		if err := native.prefix.Restore(previous[unchanged-1].prefix); err != nil {
+			e.Clear()
+			return "", Body{}, err
+		}
 	}
 	for index, message := range messages {
 		var entry cloudEntry
 		if index < unchanged {
 			entry = previous[index]
-			if native.prefix != nil {
-				err = native.prefix.Restore(entry.prefix)
-			} else {
-				for _, id := range entry.ids {
-					native.wireIDs[id.local] = id.wire
-				}
+			for _, id := range entry.ids {
+				native.wireIDs[id.local] = id.wire
 			}
 		} else if kind == connection.Claude {
 			entry, err = native.claudeEntry(message)
@@ -102,10 +109,7 @@ func (e *Encoder) encodeCloud(kind connection.ProviderKind, base string, request
 			e.Clear()
 			return "", Body{}, err
 		}
-		if err = sequence.add(entry.role, entry.parts); err != nil {
-			e.Clear()
-			return "", Body{}, err
-		}
+		sequence.add(entry.role, entry.parts)
 		if index < len(stable) && index == len(e.cloud) {
 			if index >= unchanged {
 				entry.source = message.cloudSource
@@ -163,10 +167,11 @@ func (entry cloudEntry) retainedBytes() int {
 }
 
 type cloudSequence struct {
-	parts          [][]byte
-	size           int
-	field, role    string
-	open, hasParts bool
+	parts           [][]byte
+	size            int
+	role            string
+	user, assistant []byte
+	next, comma     []byte
 }
 
 func (s *cloudSequence) append(parts ...[]byte) {
@@ -176,33 +181,29 @@ func (s *cloudSequence) append(parts ...[]byte) {
 	}
 }
 
-func (s *cloudSequence) add(role string, parts []byte) error {
+func (s *cloudSequence) add(role string, parts []byte) {
 	if len(parts) == 0 {
-		return nil
+		return
 	}
-	if !s.open || s.role != role {
-		if s.open {
-			s.append([]byte(`]},`))
-		} else {
-			s.append([]byte(`[`))
-		}
-		encoded, err := wireJSON.Marshal(role)
-		if err != nil {
-			return err
-		}
-		s.append([]byte(`{"role":`), encoded, []byte(`,"`+s.field+`":[`))
-		s.role, s.open, s.hasParts = role, true, false
+	if s.role == role {
+		s.append(s.comma, parts)
+		return
 	}
-	if s.hasParts {
-		s.append([]byte(`,`))
+	if s.role == "" {
+		s.append([]byte(`[`))
+	} else {
+		s.append(s.next)
 	}
-	s.append(parts)
-	s.hasParts = true
-	return nil
+	header := s.user
+	if role != "user" {
+		header = s.assistant
+	}
+	s.append(header, parts)
+	s.role = role
 }
 
 func (s *cloudSequence) finish() Body {
-	if s.open {
+	if s.role != "" {
 		s.append([]byte(`]}]}`))
 	} else {
 		s.append([]byte(`null}`))

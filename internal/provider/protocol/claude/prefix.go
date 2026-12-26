@@ -38,21 +38,27 @@ func (p *Prefix) part(kind byte, body []byte) {
 }
 
 func (p *Prefix) Append(role string, blocks []Block) error {
-	if len(blocks) == 0 {
-		return nil
+	for _, block := range blocks {
+		if _, err := p.AppendBlock(role, block); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AppendBlock consumes one canonical block, returning its bytes for wire replay.
+// Block.MarshalJSON always delegates to json.Marshal, including extra fields.
+func (p *Prefix) AppendBlock(role string, block Block) ([]byte, error) {
+	body, err := block.MarshalJSON()
+	if err != nil {
+		return nil, err
 	}
 	if role != p.role {
 		p.part(3, []byte(role))
 		p.role = role
 	}
-	for _, block := range blocks {
-		body, err := json.Marshal(block)
-		if err != nil {
-			return err
-		}
-		p.part(4, body)
-	}
-	return nil
+	p.part(4, body)
+	return body, nil
 }
 
 func (p *Prefix) Value() string { return hex.EncodeToString(p.digest.Sum(nil)) }

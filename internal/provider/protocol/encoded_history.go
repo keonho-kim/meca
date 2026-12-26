@@ -14,34 +14,52 @@ type encodedMessage struct {
 	json   []byte
 }
 
-func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, int, error) {
-	previous := e.history
+// Token counting and generation consume the same verified prefix and delimiters.
+type historyArray struct {
+	parts [][]byte
+	size  int
+	comma []byte
+}
+
+func (h requestHeader) startHistory(field string, messages []Message) (historyArray, [][]byte, []Message) {
 	var prefix [][]byte
 	if len(messages) > 0 && len(messages[0].prefix) > 0 {
 		prefix, messages = messages[0].prefix, messages[1:]
 	}
-	bytes, count := 0, 0
-	comma := []byte(",")
-	add := func(data []byte) {
-		if len(data) == 0 {
-			return
-		}
-		if count > 0 {
-			parts = append(parts, comma)
-			bytes++
-		}
-		parts = append(parts, data)
-		bytes += len(data)
-		count++
+	count := len(prefix) + len(messages)
+	parts, size := h.appendTo(make([][]byte, 0, 2*count+5), field)
+	return historyArray{parts: parts, size: size}, prefix, messages
+}
+
+func (a *historyArray) add(data []byte) {
+	if len(data) == 0 {
+		return
 	}
+	if a.comma == nil {
+		a.comma = []byte(",")
+	} else {
+		a.parts = append(a.parts, a.comma)
+		a.size++
+	}
+	a.parts = append(a.parts, data)
+	a.size += len(data)
+}
+
+func (a historyArray) finish() Body {
+	return Body{parts: append(a.parts, []byte("]}")), size: a.size + 2}
+}
+
+func (e *Encoder) encodeHistory(header requestHeader, field string, messages []Message) (Body, error) {
+	array, prefix, messages := header.startHistory(field, messages)
+	previous := e.history
 	e.history, e.retained = e.history[:0], 0
 	for i, data := range prefix {
-		add(data)
+		array.add(data)
 		// A prepared request may outlive the encoder budget that produced it.
 		if i >= len(previous) || i != len(e.history) {
 			continue
 		}
-		entry := previous[i]
+		entry := &previous[i]
 		if len(data) != len(entry.json) || len(data) > 0 && &data[0] != &entry.json[0] || e.retained+entry.retainedBytes()+e.tools.bytes > e.limit() {
 			continue
 		}
@@ -58,7 +76,7 @@ func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, i
 		} else {
 			content, err := e.encodeMessage(message)
 			if err != nil {
-				return nil, 0, err
+				return Body{}, err
 			}
 			entry.json = content
 			if !message.transient && i == len(e.history) {
@@ -69,7 +87,7 @@ func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, i
 				}
 			}
 		}
-		add(entry.json)
+		array.add(entry.json)
 		// Once the prefix fills, overflow belongs only to the replayable Body.
 		if !message.transient && i == len(e.history) && e.retained+entry.retainedBytes()+e.tools.bytes <= e.limit() {
 			e.history = append(e.history, entry)
@@ -83,7 +101,7 @@ func (e *Encoder) appendHistory(parts [][]byte, messages []Message) ([][]byte, i
 	if len(e.history) == 0 {
 		e.history = nil
 	}
-	return parts, bytes, nil
+	return array.finish(), nil
 }
 
 func (e *Encoder) encodeMessage(message Message) ([]byte, error) {
@@ -109,7 +127,7 @@ func (e *Encoder) encodeMessage(message Message) ([]byte, error) {
 // can otherwise hold an oversized image or tool result through one small DTO.
 func (e *Encoder) trimGroups() {
 	keep := 0
-	for keep < len(e.groups) && e.groups[keep].from+e.groups[keep].count <= len(e.history) {
+	for keep < len(e.groups) && e.groups[keep].end() <= len(e.history) {
 		keep++
 	}
 	if keep < len(e.groups) && e.groups[keep].from < len(e.history) {

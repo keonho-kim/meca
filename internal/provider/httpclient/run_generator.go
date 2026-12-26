@@ -41,7 +41,9 @@ func (g *runGenerator) Generate(ctx context.Context, request modelapi.Request, e
 }
 
 func (g *runGenerator) Prepare(ctx context.Context, request modelapi.Request) (modelapi.PreparedGeneration, error) {
-	return g.client.prepare(ctx, request, false, g.encoder)
+	prepared, err := g.client.prepare(ctx, request, false, g.encoder)
+	prepared.BorrowedMessages = err == nil
+	return prepared, err
 }
 
 func (g *runGenerator) ImageInputSupported() bool { return g.client.ImageInputSupported() }

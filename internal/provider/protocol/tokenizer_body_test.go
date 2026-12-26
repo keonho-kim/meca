@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -24,9 +23,15 @@ func TestTokenizerBodyPreservesCachedAndChangedNativeHistory(t *testing.T) {
 	header := struct {
 		Model string `json:"model"`
 	}{"model"}
-	for step := range 3 {
-		if step == 2 {
+	for step := range 5 {
+		switch step {
+		case 2:
 			source = append(source, modelapi.Message{Role: "tool", ToolCallID: "one", ToolName: "write_file", Content: "observed result"})
+		case 3:
+			source[1].Content = "replacement result"
+			source[1].TransientObservation = true
+		case 4:
+			source = source[:1]
 		}
 		plain, err := Messages(connection.VLLM, source)
 		if err != nil {
@@ -39,7 +44,8 @@ func TestTokenizerBodyPreservesCachedAndChangedNativeHistory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		messages, err := encoder.Messages(connection.VLLM, header.Model, source)
+		request := modelapi.Request{ModelID: header.Model, MaxOutput: 12, Messages: source}
+		messages, err := encoder.RequestMessages(connection.VLLM, request, Controls{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,12 +57,19 @@ func TestTokenizerBodyPreservesCachedAndChangedNativeHistory(t *testing.T) {
 		if err != nil || len(first) != body.Len() {
 			t.Fatal("invalid tokenizer body length", err)
 		}
-		var a, b any
-		if json.Unmarshal(want, &a) != nil || json.Unmarshal(first, &b) != nil || !reflect.DeepEqual(a, b) {
+		if !bytes.Equal(want, first) {
 			t.Fatal("tokenizer request changed")
 		}
-		if _, _, err = encoder.Encode(connection.VLLM, "https://model.test", nil, modelapi.Request{ModelID: header.Model, MaxOutput: 12}, messages, Controls{}); err != nil {
+		_, generated, err := encoder.Encode(connection.VLLM, "https://model.test", nil, request, messages, Controls{})
+		if err != nil {
 			t.Fatal(err)
+		}
+		var tokenized, generation struct{ Messages json.RawMessage }
+		if err := json.Unmarshal(first, &tokenized); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.NewDecoder(generated.Reader()).Decode(&generation); err != nil || !bytes.Equal(generation.Messages, tokenized.Messages) {
+			t.Fatal("generation and tokenizer disagree", err)
 		}
 		reader := body.Reader().(*bodyReader)
 		if _, err = reader.Read(make([]byte, 17)); err != nil {

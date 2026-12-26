@@ -5,6 +5,7 @@
 package protocol
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,15 @@ func TestImageHistoryPreservesNativeGroups(t *testing.T) {
 					}
 				}
 				assertWireRequest(t, &encoder, kind, request, plain, cached, Controls{})
+				request.Messages = source
+				prepared, err := encoder.RequestMessages(kind, request, Controls{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if slices.ContainsFunc(prepared, Message.HasImages) != slices.ContainsFunc(plain, Message.HasImages) {
+					t.Fatal("request preparation changed text-only tokenizer eligibility")
+				}
+				assertWireRequest(t, &encoder, kind, request, plain, prepared, Controls{})
 				if step == 4 {
 					encoder.Clear()
 					if encoder.groups != nil || encoder.history != nil {

@@ -128,8 +128,11 @@ type Stream func(context.Context, func(Event) error) error
 // PreparedGeneration measures a request without starting generation. Send
 // owns that request and must be used or discarded before preparing another.
 type PreparedGeneration struct {
-	Budget InputBudget
-	Send   Stream
+	// BorrowedMessages allows the request owner to clear and reuse the outer
+	// message slice only after Send returns or the prepared request is discarded.
+	BorrowedMessages bool
+	Budget           InputBudget
+	Send             Stream
 }
 
 // Retry begins a fresh attempt at an incomplete generation. Deltas after it start at offset zero.

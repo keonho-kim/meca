@@ -9,15 +9,11 @@ func TokenizerBody(messages []Message, header any) (Body, error) {
 	if err != nil {
 		return Body{}, err
 	}
-	encoded = append(encoded[:len(encoded)-1], `,"messages":[`...)
-	parts := make([][]byte, 0, 2*len(messages)+2)
-	parts = append(parts, encoded)
-	size := len(encoded) + 2
+	array, prefix, messages := (requestHeader{controls: encoded}).startHistory(`,"messages":[`, messages)
+	for _, data := range prefix {
+		array.add(data)
+	}
 	for i := range messages {
-		if i > 0 {
-			parts = append(parts, []byte(","))
-			size++
-		}
 		content := messages[i].encoded
 		if content == nil {
 			content, err = wireJSON.Marshal(messages[i])
@@ -26,8 +22,7 @@ func TokenizerBody(messages []Message, header any) (Body, error) {
 			}
 			messages[i].encoded = content
 		}
-		parts = append(parts, content)
-		size += len(content)
+		array.add(content)
 	}
-	return Body{parts: append(parts, []byte("]}")), size: size}, nil
+	return array.finish(), nil
 }

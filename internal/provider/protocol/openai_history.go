@@ -7,7 +7,6 @@ package protocol
 import (
 	"bytes"
 	"encoding/json"
-
 	"strings"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -17,9 +16,9 @@ import (
 
 func openAIHistory(message Message, custom bool) ([]map[string]any, error) {
 	var items []map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(message.continuation))
+	decoder := json.NewDecoder(bytes.NewBuffer(message.continuation))
 	decoder.UseNumber()
-	if err := decoder.Decode(&items); err != nil || items == nil || !json.Valid(message.continuation) {
+	if err := decoder.Decode(&items); err != nil || items == nil || len(bytes.Trim(message.continuation[decoder.InputOffset():], " \t\r\n")) != 0 {
 		return nil, faults.Errorf(diagcatalog.ProtocolInvalidOpenAIContinuation)
 	}
 	calls, err := message.functionCalls()

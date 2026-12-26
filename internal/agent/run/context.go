@@ -92,7 +92,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	}
 	price := s.runner.Pricing
 	stable := price.Input > 0 && price.Cached < price.Input
-	return contextbuild.Build(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates,
+	return contextbuild.BuildJournal(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates,
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: s.runner.ProjectRoot,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,

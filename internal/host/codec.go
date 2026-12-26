@@ -124,7 +124,7 @@ func (r ToolResult) Native() tool.Result {
 }
 
 func Decode(body []byte, target any) error {
-	d := json.NewDecoder(bytes.NewReader(body))
+	d := json.NewDecoder(bytes.NewBuffer(body))
 	d.DisallowUnknownFields()
 	if err := d.Decode(target); err != nil {
 		return fault.New(diag.InvalidArgument, diag.HostInvalid, "payload encoding")

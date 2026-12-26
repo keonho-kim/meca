@@ -41,33 +41,33 @@ func (e *Encoder) cloudMessages(kind connection.ProviderKind, model string, sour
 	out := make([]Message, 0, len(source))
 	cacheable := true
 	for index, groupIndex := 0, 0; index < len(source); groupIndex++ {
-		end := index + 1
-		if source[index].Role == "tool" {
-			for end < len(source) && source[end].Role == "tool" {
-				end++
-			}
-		}
+		end := groupEnd(source, index)
 		cacheable = cacheable && stableGroup(source[index:end])
+		start := len(out)
 		var group *cloudSourceGroup
 		if cacheable && groupIndex < len(previous) && sameSource(previous[groupIndex].keys, source[index:end]) {
 			group = previous[groupIndex]
-		}
-		var converted []Message
-		if group != nil {
-			converted = group.messages
+			out = append(out, group.messages...)
+			// Only tool results can span multiple source messages in a group.
+			if current := &source[index]; current.Role == "assistant" {
+				out[start].nativeCalls = current.Calls
+				if !current.Incomplete {
+					out[start].continuation = current.ReasoningState
+				}
+			}
 		} else {
 			var err error
-			converted, err = Messages(kind, source[index:end])
+			out, err = appendMessages(out, kind, source[index:end])
 			if err != nil {
 				e.Clear()
 				return nil, err
 			}
 		}
+		converted := out[start:]
 		if !cacheable {
 			for i := range converted {
 				converted[i].transient = true
 			}
-			out = append(out, converted...)
 			index = end
 			continue
 		}
@@ -79,27 +79,16 @@ func (e *Encoder) cloudMessages(kind connection.ProviderKind, model string, sour
 		}
 		if groupIndex == len(e.cloudGroups) && e.cloudSourceBytes+weight <= min(e.limit()/2, e.limit()-e.tools.bytes) {
 			if group == nil {
+				for at := range converted {
+					converted[at].cloudSource = new(cloudSourceID)
+				}
 				group = &cloudSourceGroup{keys: make([]sourceIdentity, end-index), messages: snapshotCloudMessages(converted), bytes: weight}
 				for at := index; at < end; at++ {
 					group.keys[at-index] = identifySource(source[at])
 				}
-				for at := range group.messages {
-					group.messages[at].cloudSource = new(cloudSourceID)
-				}
 			}
 			e.cloudGroups = append(e.cloudGroups, group)
 			e.cloudSourceBytes += group.bytes
-			converted = group.messages
-		}
-		for offset, message := range converted {
-			if offset < end-index && source[index+offset].Role == "assistant" {
-				current := source[index+offset]
-				message.nativeCalls = current.Calls
-				if !current.Incomplete {
-					message.continuation = current.ReasoningState
-				}
-			}
-			out = append(out, message)
 		}
 		index = end
 	}

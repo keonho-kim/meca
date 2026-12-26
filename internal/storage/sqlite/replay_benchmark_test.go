@@ -180,18 +180,24 @@ func BenchmarkJournalProjection(b *testing.B) {
 				for _, j := range set {
 					var enc protocol.Encoder
 					var last string
+					var start int
 					base.Projection = nil
 					var previous, current bytes.Buffer
 					summaries += j.compactCalls
 					for _, step := range j.steps {
 						if base.Projection == nil || last != step.run {
 							enc.Clear()
-							base.Projection = new(projection.Projection)
+							base.Projection = nil
 							previous.Reset()
 							last = step.run
 						}
+						// A compaction replaces the journal even within one run.
+						if base.Projection == nil || start != step.start {
+							base.Projection = new(projection.Projection)
+							start = step.start
+						}
 						base.Messages = j.messages[step.start:step.end]
-						req, e := projection.Build(base)
+						req, e := projection.BuildJournal(base)
 						if e != nil {
 							b.Fatal(e)
 						}
@@ -209,6 +215,7 @@ func BenchmarkJournalProjection(b *testing.B) {
 						if _, e = io.Copy(&current, body.Reader()); e != nil {
 							b.Fatal(e)
 						}
+						base.Projection.Reclaim(req.Messages)
 						prefix := 0
 						x, y := previous.Bytes(), current.Bytes()
 						for len(x)-prefix >= 1024 && len(y)-prefix >= 1024 && bytes.Equal(x[prefix:prefix+1024], y[prefix:prefix+1024]) {

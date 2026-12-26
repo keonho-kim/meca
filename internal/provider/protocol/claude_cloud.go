@@ -5,6 +5,8 @@
 package protocol
 
 import (
+	"bytes"
+
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/provider/protocol/claude"
 )
@@ -32,16 +34,17 @@ func (r *cloudRequest) claudeEntry(message Message) (cloudEntry, error) {
 		return cloudEntry{}, err
 	}
 	entry := cloudEntry{role: role}
-	if len(blocks) == 0 {
-		return entry, nil
+	if len(blocks) == 1 {
+		entry.parts, err = r.prefix.AppendBlock(role, blocks[0])
+		return entry, err
 	}
-	if err := r.prefix.Append(role, blocks); err != nil {
-		return cloudEntry{}, err
+	parts := make([][]byte, len(blocks))
+	for i, block := range blocks {
+		parts[i], err = r.prefix.AppendBlock(role, block)
+		if err != nil {
+			return cloudEntry{}, err
+		}
 	}
-	encoded, err := wireJSON.Marshal(blocks)
-	if err != nil {
-		return cloudEntry{}, err
-	}
-	entry.parts = encoded[1 : len(encoded)-1]
+	entry.parts = bytes.Join(parts, []byte(","))
 	return entry, nil
 }

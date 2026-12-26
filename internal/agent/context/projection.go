@@ -18,7 +18,7 @@ import (
 )
 
 type projectedMessage struct {
-	source, message     modelapi.Message
+	message             modelapi.Message
 	paired              bool
 	bytes, visibleBytes int
 	condensed           string
@@ -29,6 +29,10 @@ type projectedMessage struct {
 // Messages and their call/state bytes are immutable after entering execution
 // history. This cache retains references, not another copy of large bodies.
 type Projection struct {
+	sources           []modelapi.Message
+	headers           []modelapi.Message
+	journal           bool
+	valid             int
 	entries           []projectedMessage
 	skills            []guideSnapshot
 	version           int
@@ -36,12 +40,23 @@ type Projection struct {
 	system            instructionSnapshot
 	memory            summarySnapshot
 	work              workSnapshot
+	cache             cacheObservation
 	workThrough       int
 	updates           []workStep
 	updateBytes       int
 	archived, omitted int
 	UnchangedMessages int
 	catalog           summarySnapshot
+}
+
+// Reclaim returns exclusively borrowed request headers after the provider
+// has finished. Drop every body and backing reference before reusing storage.
+// This buffer belongs to one execution and goes away on a journal reset.
+func (p *Projection) Reclaim(messages []modelapi.Message) {
+	if p.journal && len(messages) > 0 {
+		clear(messages[:cap(messages)])
+		p.headers = messages[:0]
+	}
 }
 
 // WorkBytes accounts for prior Team snapshots still contributing to a request.
@@ -51,6 +66,7 @@ func (p *Projection) WorkBytes() int { return p.updateBytes }
 func (p *Projection) ForgetMessage(index int) {
 	if index < len(p.entries) {
 		p.entries[index] = projectedMessage{}
+		p.valid = min(p.valid, index)
 	}
 }
 
@@ -76,9 +92,23 @@ func (p *Projection) build(input Input) (modelapi.Request, error) {
 func (p *Projection) projectHistory(input Input) error {
 	previous := p.entries
 	common := 0
-	for common < min(len(previous), len(input.Messages)) && sameMessage(&previous[common].source, &input.Messages[common]) {
-		common++
+	switch {
+	case input.journal:
+		if p.journal && len(input.Messages) >= len(previous) {
+			common = p.valid
+		}
+		p.sources = input.Messages
+	default:
+		// Independent callers may replace arbitrary headers, including in place.
+		if p.journal {
+			p.sources, p.valid = nil, 0
+		}
+		for common < min(p.valid, len(input.Messages)) && sameMessage(&p.sources[common], &input.Messages[common]) {
+			common++
+		}
+		p.sources = slices.Replace(p.sources, common, len(p.sources), input.Messages[common:]...)
 	}
+	p.valid, p.journal = len(input.Messages), input.journal
 	p.UnchangedMessages = max(0, common-p.omitted)
 	from := pairingBoundary(input.Messages, common)
 	archived := archiveBoundary(input.Messages)
@@ -132,7 +162,7 @@ func (p *Projection) projectHistory(input Input) error {
 			return err
 		}
 		projected = projected.SealHistory()
-		p.entries[i] = projectedMessage{source: message, message: projected, paired: paired, bytes: projected.ContextBytes()}
+		p.entries[i] = projectedMessage{message: projected, paired: paired, bytes: projected.ContextBytes()}
 		if i >= archived && paired && message.ResultSequence > 0 && message.Evidence != nil && message.Evidence.ReadKey != nil {
 			p.linkRead(i, archived)
 		}
@@ -184,7 +214,7 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 }
 
 func sameMessage(a, b *modelapi.Message) bool {
-	return a.ResultSequence == b.ResultSequence && a.Evidence == b.Evidence && samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.PreserveObservations == b.PreserveObservations && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
+	return a.ResultSequence == b.ResultSequence && a.Evidence == b.Evidence && samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.PreserveObservations == b.PreserveObservations && a.AcknowledgesInput == b.AcknowledgesInput && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
 		return a.ID == b.ID && a.Name == b.Name && bytes.Equal(a.Arguments, b.Arguments)
 	})
 }

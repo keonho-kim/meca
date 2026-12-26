@@ -47,7 +47,7 @@ func RedactJSON(body []byte, redact func(string) string) ([]byte, error) {
 
 // Callers validate the complete JSON first. Unescaped strings need no second
 // JSON parser; escaped strings retain encoding/json's Unicode semantics.
-func walkJSONStrings(body []byte, visit func(start, end int, value string) error) error {
+func walkJSONStrings[T string | []byte](body T, visit func(start, end int, value string) error) error {
 	// Keep encoding/json semantics for unpaired surrogates. Reuse the decoder buffer for normal escaped text.
 	var scratch []byte
 	for i := 0; i < len(body); i++ {
@@ -67,10 +67,10 @@ func walkJSONStrings(body []byte, visit func(start, end int, value string) error
 		var value string
 		if escaped {
 			var err error
-			scratch, err = jsontext.AppendUnquote(scratch[:0], body[start:i+1])
+			scratch, err = jsontext.AppendUnquote(scratch[:0], []byte(body[start:i+1]))
 			if err == nil {
 				value = string(scratch)
-			} else if err = json.Unmarshal(body[start:i+1], &value); err != nil {
+			} else if err = json.Unmarshal([]byte(body[start:i+1]), &value); err != nil {
 				return err
 			}
 		} else {

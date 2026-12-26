@@ -114,3 +114,41 @@ func TestVolatileCommandLeavesOnlyTeamSnapshot(t *testing.T) {
 		t.Fatal("peer updates moved")
 	}
 }
+
+func TestTeamKeepsOnlyUsefulStatusHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		measured, read, write int64
+		keep                  bool
+	}{
+		{"explicit miss", 1000, 0, 0, false},
+		{"cache read", 1000, 800, 0, true},
+		{"cache fill", 1000, 0, 800, true},
+		{"unreported", 0, 0, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &Projection{}
+			in := Input{TeamUpdates: true, Projection: p, MaxBytes: 4096, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, Messages: []modelapi.Message{{Role: "user", Content: "task"}}}
+			usage := &modelapi.TokenUsage{Input: 1000, CacheRead: tc.read, CacheWrite: tc.write, Breakdown: modelapi.Breakdown{MeasuredInput: tc.measured}}
+			for i, state := range []string{"waiting", "working", "finished"} {
+				in.Observations.Text = state
+				req, err := BuildJournal(in)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := req.Messages[len(req.Messages)-1].Content; got != state {
+					t.Fatal("current state missing", got)
+				}
+				var prior bool
+				for _, m := range req.Messages {
+					prior = prior || m.Content == "waiting"
+				}
+				if prior != (i < 2 || tc.keep) {
+					t.Fatal("wrong status history", req.Messages)
+				}
+				p.ObserveCache(usage)
+				in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "independent work"})
+			}
+		})
+	}
+}

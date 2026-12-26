@@ -25,7 +25,7 @@ func (p *Projection) retireEvidence(messages []model.Message, redact func(string
 		if m.Role != "tool" || m.ToolName != "codemode" || !p.entries[i].paired || len(m.Images) > 0 {
 			continue
 		}
-		e := p.entries[i].source.Evidence
+		e := p.sources[i].Evidence
 		reason := ""
 		if e == nil {
 			continue
@@ -109,17 +109,17 @@ func (p *Projection) linkRead(at, boundary int) {
 	e := &p.entries[at]
 	for j := at - 1; j >= boundary; j-- {
 		prior := &p.entries[j]
-		if prior.source.Role == "user" {
+		if p.sources[j].Role == "user" {
 			return
 		}
-		facts := prior.source.Evidence
+		facts := p.sources[j].Evidence
 		if facts == nil {
 			continue
 		}
 		if len(facts.Writes) != 0 {
 			return
 		}
-		if facts.ReadKey == nil || *facts.ReadKey != *e.source.Evidence.ReadKey || prior.source.ResultSequence <= 0 {
+		if facts.ReadKey == nil || *facts.ReadKey != *p.sources[at].Evidence.ReadKey || p.sources[j].ResultSequence <= 0 {
 			continue
 		}
 		if prior.repeatOf != 0 || prior.visibleBytes != prior.bytes || prior.message.Role != "tool" {
@@ -128,7 +128,7 @@ func (p *Projection) linkRead(at, boundary int) {
 		ref, _ := json.Marshal(struct {
 			Same  string `json:"same_read_as"`
 			Saved string `json:"saved_result"`
-		}{tool.HistoryCall(prior.source.ResultSequence), tool.HistoryCall(e.source.ResultSequence)})
+		}{tool.HistoryCall(p.sources[j].ResultSequence), tool.HistoryCall(p.sources[at].ResultSequence)})
 		if len(ref) < len(e.message.Content) {
 			e.repeatOf = j + 1
 			e.condensed = string(ref)

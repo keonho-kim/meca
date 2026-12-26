@@ -117,7 +117,7 @@ func (g *Generator) Prepare(ctx context.Context, request model.Request) (model.P
 	g.prepared = prepared.Ref
 	retained = true
 	used := false
-	return model.PreparedGeneration{Budget: prepared.Budget, Send: func(ctx context.Context, emit func(model.Event) error) error {
+	return model.PreparedGeneration{BorrowedMessages: true, Budget: prepared.Budget, Send: func(ctx context.Context, emit func(model.Event) error) error {
 		g.mu.Lock()
 		if used || g.closed || g.prepared != prepared.Ref {
 			g.mu.Unlock()

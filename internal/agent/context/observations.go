@@ -12,6 +12,28 @@ import (
 
 const workBudget = 256 << 10
 
+type cacheObservation uint8
+
+const (
+	_ cacheObservation = iota
+	cacheMiss
+	cacheUsed
+)
+
+// ObserveCache distinguishes an explicit miss on reusable history from a cold
+// start or missing telemetry. Once the provider reuses a prefix, preserve it
+// for this projection even if a later call occasionally misses.
+func (p *Projection) ObserveCache(u *model.TokenUsage) {
+	if u == nil || p.work.text == "" || p.cache == cacheUsed {
+		return
+	}
+	if u.CacheRead > 0 || u.CacheWrite > 0 {
+		p.cache = cacheUsed
+	} else if p.UnchangedMessages > 0 && u.Breakdown.MeasuredInput > 0 {
+		p.cache = cacheMiss
+	}
+}
+
 // Only the current view retains its complete source. Frozen updates own
 // their exact displayed bytes, independent of the original snapshot size.
 type workSnapshot struct {
@@ -36,7 +58,7 @@ func (p *Projection) appendWork(input Input, messages []model.Message, prefix, a
 	end := len(messages) - prefix
 	changed := input.Observations != p.work.source
 	// Never pin through a changed boundary, an unfinished pair or a new request.
-	reusable := input.TeamUpdates && p.workThrough <= p.UnchangedMessages && p.workThrough <= len(input.Messages)-p.omitted
+	reusable := input.TeamUpdates && p.cache != cacheMiss && p.workThrough <= p.UnchangedMessages && p.workThrough <= len(input.Messages)-p.omitted
 	if !reusable || (changed && p.workThrough == end) {
 		p.dropSteps()
 	}

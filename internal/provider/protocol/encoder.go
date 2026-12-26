@@ -85,18 +85,12 @@ func (e *Encoder) Encode(kind connection.ProviderKind, baseURL string, info *con
 		e.Clear()
 		return "", Body{}, err
 	}
-	count := len(messages)
-	if prepared {
-		count += len(messages[0].prefix)
-	}
-	parts, headerBytes := header.appendTo(make([][]byte, 0, 2*count+5), field)
-	parts, historyBytes, err := e.appendHistory(parts, messages)
+	body, err := e.encodeHistory(header, field, messages)
 	if err != nil {
 		e.Clear()
 		return "", Body{}, err
 	}
-	end := []byte("]}")
-	return endpoint, Body{parts: append(parts, end), size: headerBytes + historyBytes + len(end)}, nil
+	return endpoint, body, nil
 }
 
 func (e *Encoder) singleBody(kind connection.ProviderKind, baseURL string, info *connection.ModelInfo, request modelapi.Request, messages []Message, controls Controls) (string, Body, error) {

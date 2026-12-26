@@ -24,7 +24,14 @@ type chatFunctionCall struct {
 }
 
 func Messages(kind connection.ProviderKind, source []modelapi.Message) ([]Message, error) {
-	var messages []Message
+	if len(source) == 0 {
+		return nil, nil
+	}
+	return appendMessages(make([]Message, 0, len(source)), kind, source)
+}
+
+// Each batch ends on a complete tool group so its images follow all results.
+func appendMessages(messages []Message, kind connection.ProviderKind, source []modelapi.Message) ([]Message, error) {
 	var pending []media.Image
 	transientImages := false
 	flush := func() error {

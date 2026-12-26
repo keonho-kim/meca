@@ -51,17 +51,7 @@ func TestCloudEncoderClaudeInvalidatesSignedPrefix(t *testing.T) {
 			var encoder Encoder
 			request := modelapi.Request{ModelID: "alias", MaxOutput: 32}
 			messages := []Message{{Role: "system", Content: strings.Repeat("rules ", 12000)}, {Role: "user", Content: "objective"}}
-			_, cached, err := encoder.Encode(connection.Claude, "https://model.test", nil, request, messages, Controls{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, full, err := (*Encoder)(nil).singleBody(connection.Claude, "https://model.test", nil, request, messages, Controls{})
-			probe := []byte(`[{"type":"text","text":"probe"}]`)
-			cachedState, cachedErr := cached.BindContinuation(probe)
-			fullState, fullErr := full.BindContinuation(probe)
-			if err != nil || cachedErr != nil || fullErr != nil || string(cachedState) != string(fullState) {
-				t.Fatal("cached prefix differs", err)
-			}
+			cached := assertClaudePrefix(t, &encoder, request, messages)
 			signed, err := cached.BindContinuation([]byte(`[{"type":"text","text":"before"},{"type":"thinking","signature":"opaque","extra":9007199254740993},{"type":"text","text":"after"}]`))
 			if err != nil {
 				t.Fatal(err)
@@ -81,6 +71,38 @@ func TestCloudEncoderClaudeInvalidatesSignedPrefix(t *testing.T) {
 			assertEncodedRequest(t, &encoder, connection.Claude, request, messages, Controls{})
 		})
 	}
+}
+
+func TestCloudEncoderClaudeResumesInsideMergedRole(t *testing.T) {
+	var encoder Encoder
+	request := modelapi.Request{ModelID: "model", MaxOutput: 32}
+	messages := []Message{
+		{Role: "user", Content: strings.Repeat("objective", 4096)},
+		{Role: "user", Content: "more context"},
+		{Role: "assistant", Content: "first answer"},
+	}
+	assertClaudePrefix(t, &encoder, request, messages)
+	messages[2] = Message{Role: "user", Content: "additional context"}
+	assertClaudePrefix(t, &encoder, request, messages)
+}
+
+func assertClaudePrefix(t *testing.T, encoder *Encoder, request modelapi.Request, messages []Message) Body {
+	t.Helper()
+	_, cached, err := encoder.Encode(connection.Claude, "https://model.test", nil, request, messages, Controls{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, full, err := (*Encoder)(nil).Encode(connection.Claude, "https://model.test", nil, request, messages, Controls{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := []byte(`[{"type":"text","text":"reply"}]`)
+	got, gotErr := cached.BindContinuation(probe)
+	want, wantErr := full.BindContinuation(probe)
+	if gotErr != nil || wantErr != nil || !bytes.Equal(got, want) {
+		t.Fatal("cached prefix differs", gotErr, wantErr)
+	}
+	return cached
 }
 
 func TestCloudEncoderGeminiRebindsChangedNativeIDs(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 )
 
 type Input struct {
+	journal                   bool
 	ImageInput                bool
 	PreservePrefix            bool
 	Pricing                   modelapi.Pricing
@@ -50,18 +51,25 @@ func ContainsRequest(history []modelapi.Message, objective string) bool {
 	return false
 }
 
+// BuildJournal borrows the execution's append-only journal. The owner must
+// call ForgetMessage for an in-place replacement and reset the projection
+// when loading a new journal. Other callers use Build with independent inputs.
+func BuildJournal(input Input) (modelapi.Request, error) {
+	input.journal = true
+	return Build(input)
+}
+
 func Build(input Input) (modelapi.Request, error) {
 	if input.Projection != nil && input.RedactionVersion != nil {
 		return input.Projection.build(input)
 	}
 	var uncached Projection
+	input.journal = true // No comparison is needed without a retained projection.
 	input.RedactionVersion = func() int { return 0 }
 	return uncached.build(input)
 }
 
 func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
-	// One request owns these headers. Reusing this backing array across model
-	// calls would mutate earlier requests retained by a provider or observer.
 	if err := p.projectHistory(input); err != nil {
 		return modelapi.Request{}, err
 	}
@@ -85,7 +93,10 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	if input.ObservationContinuations != "" {
 		size++
 	}
-	messages := make([]modelapi.Message, 0, size)
+	// Only headers explicitly returned by a completed send may be reused.
+	// A retained request always keeps its original, independent slice.
+	messages := slices.Grow(p.headers, size)
+	p.headers = nil
 	messages = append(messages, modelapi.Message{Role: "system", Content: p.instructions(input)})
 	// Keep untrusted metadata outside system instructions and persistent history.
 	if input.SkillCatalog != "" {

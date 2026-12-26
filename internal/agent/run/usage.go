@@ -98,6 +98,9 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		attempt = nil
 		if role == inference.Agent {
 			modelapi.ObserveCache(ctx, usage)
+			if completed && s.runner.OnAnswer != nil {
+				s.context.projection.ObserveCache(usage)
+			}
 		}
 		generation.Context = measuredContext(request, budget, inputBytes, usage)
 		generation.FirstOutputMillis = nil

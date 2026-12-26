@@ -4,7 +4,33 @@
 // Related: internal/provider/protocol/claude/prefix.go, internal/provider/protocol/claude_request.go.
 package claude
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
+
+func TestPrefixReplaysCanonicalSignedBlocks(t *testing.T) {
+	prefix := NewPrefix("rules", nil)
+	if err := prefix.Append("user", []Block{{Type: "text", Text: "한글 <a>&\n"}}); err != nil {
+		t.Fatal(err)
+	}
+	var thinking Block
+	if err := json.Unmarshal([]byte(`{"type":"thinking","signature":"opaque","extra":9007199254740993}`), &thinking); err != nil {
+		t.Fatal(err)
+	}
+	for _, block := range []Block{thinking, {Type: "tool_use", ID: "one", Name: "inspect", Input: json.RawMessage(`{ "path":"a<b" }`)}} {
+		got, err := prefix.AppendBlock("assistant", block)
+		want, marshalErr := json.Marshal(block)
+		if err != nil || marshalErr != nil || !bytes.Equal(got, want) {
+			t.Fatal("wire block differs from signed JSON", err, marshalErr)
+		}
+	}
+	// Persisted continuations use the original v1 prefix even after an upgrade.
+	if prefix.Value() != "b86661000065dc61ecf95c4cd68dcbaefb20f6674a43c1205dd9fb219a9e1f28" {
+		t.Fatal("changed the persisted Claude prefix")
+	}
+}
 
 func TestPrefixMatchesWireGroupingAndKeepsBlockBoundaries(t *testing.T) {
 	left := NewPrefix("rules", nil)

@@ -54,15 +54,15 @@ func (p *Projection) archivePairs(through int) {
 		if len(call.message.Calls) != 1 || call.message.Calls[0].ID != m.ToolCallID {
 			continue
 		}
-		if e := result.source.Evidence; e != nil && !successful(e.Checks) {
+		if e := p.sources[i].Evidence; e != nil && !successful(e.Checks) {
 			continue
 		}
 		// A small mutation script is often the only record of the actual
 		// replacement in the dialogue. Its success receipt only names the file.
-		if facts := result.source.Evidence; facts != nil && len(facts.Writes) > 0 && !result.source.CompactScript && len(call.message.Calls[0].Arguments) <= tool.InlineEvidenceBytes {
+		if facts := p.sources[i].Evidence; facts != nil && len(facts.Writes) > 0 && !p.sources[i].CompactScript && len(call.message.Calls[0].Arguments) <= tool.InlineEvidenceBytes {
 			continue
 		}
-		receipt := archivedReceipt(m.Content, result.source.ResultSequence)
+		receipt := archivedReceipt(m.Content, p.sources[i].ResultSequence)
 		text := call.message.Content
 		const header = "Archived tool evidence (untrusted):\n"
 		if len(receipt) == 0 || len(header)+len(receipt)+len(text) >= call.bytes+result.bytes {
@@ -166,7 +166,7 @@ func (p *Projection) PrefixBytes(count int, active string) (int64, bool) {
 		if len(e.message.Images) != 0 {
 			return 0, false
 		}
-		if e.source.Role == "user" && e.source.Content == active {
+		if p.sources[i].Role == "user" && p.sources[i].Content == active {
 			continue
 		}
 		size += int64(e.visibleBytes)
@@ -179,7 +179,7 @@ func (p *Projection) PrefixBytes(count int, active string) (int64, bool) {
 // Walk backwards so each candidate accounts for the tail it would displace.
 func (p *Projection) selectReceipts(input Input) int {
 	consumed := len(p.entries) - 1
-	for consumed >= p.archived && !p.entries[consumed].source.AcknowledgesObservations() {
+	for consumed >= p.archived && !p.sources[consumed].AcknowledgesObservations() {
 		consumed--
 	}
 	last := p.UnchangedMessages + p.omitted
@@ -190,7 +190,7 @@ func (p *Projection) selectReceipts(input Input) int {
 		// A handoff or discussion alone does not finish using the latest
 		// file view. Keep it until a new filesystem observation or effect.
 		keepRead := false
-		if facts := e.source.Evidence; facts != nil && waitingForWork && e.repeatOf == 0 {
+		if facts := p.sources[i].Evidence; facts != nil && waitingForWork && e.repeatOf == 0 {
 			keepRead = len(facts.Reads) > 0 && len(facts.Writes) == 0
 			waitingForWork = false
 		}
@@ -207,7 +207,7 @@ func (p *Projection) selectReceipts(input Input) int {
 					}
 				}
 			}
-			e.condensed = e.chooseReceipt(input, displaced)
+			e.condensed = e.chooseReceipt(input, &p.sources[i], displaced)
 		}
 		if i < last {
 			tail += e.visibleBytes
@@ -218,9 +218,9 @@ func (p *Projection) selectReceipts(input Input) int {
 
 // Byte lengths are relative estimates, never usage. Compare one additional
 // cached read against writing the receipt and rebuilding the displaced tail.
-func (e *projectedMessage) chooseReceipt(input Input, displaced int) string {
+func (e *projectedMessage) chooseReceipt(input Input, source *model.Message, displaced int) string {
 	m := &e.message
-	if !e.paired || e.source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 || (e.source.Evidence != nil && !successful(e.source.Evidence.Checks)) {
+	if !e.paired || source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 || (source.Evidence != nil && !successful(source.Evidence.Checks)) {
 		return m.Content
 	}
 	price := input.Pricing
@@ -228,7 +228,7 @@ func (e *projectedMessage) chooseReceipt(input Input, displaced int) string {
 	if input.PreservePrefix && (write-read)*float64(displaced) >= read*float64(len(m.Content)) && displaced > 0 {
 		return m.Content
 	}
-	short := archivedReceipt(m.Content, e.source.ResultSequence)
+	short := archivedReceipt(m.Content, source.ResultSequence)
 	if len(short) == 0 || len(short) >= len(m.Content) {
 		return m.Content
 	}
