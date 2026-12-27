@@ -164,7 +164,11 @@ Open `!dir` in the terminal to browse columns, preview documents or select sever
 | Shift+Tab | Switch between the browser and draft |
 | Esc | Close the preview or return to chat with the draft intact |
 
-Paste an image with Alt+V or Ctrl+V on macOS. Image input requires a compatible model. Review attachments before sending them to a remote provider. In a terminal, the composer recognizes a complete Base64 image on its own line or wrapped across lines. Separate multiple images with blank lines. It keeps the surrounding text. To work on the literal encoding, paste it inside a fenced code block. CLI and API text remains literal. Use [`--image`](cli.md#non-interactive-execution) for a CLI attachment.
+Use Alt+V or, on macOS, Ctrl+V to attach a clipboard image directly. With Cmd+V, iTerm2 may ask how to paste an image before MECA receives it. Either Base64 or a temporary file path works in a local session. Check for `[IMAGE:1]` before sending to a vision model.
+
+The composer recognizes complete Base64 images on one line or wrapped across lines. Separate multiple images with blank lines. It keeps surrounding text. A single absolute path or local `file://` URL to a supported image also attaches the file. On macOS, an empty paste event checks the clipboard for an image. MECA skips these automatic file and clipboard reads over SSH, tmux and screen. Paste inside a fenced code block to keep a path or encoding literal.
+
+CLI and API text remains literal. Use [`--image`](cli.md#non-interactive-execution) for a CLI attachment.
 
 ## Find and manage saved conversations
 

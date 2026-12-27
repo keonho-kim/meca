@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -17,15 +18,30 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
+func localFileURL(u *url.URL) bool {
+	return u.Scheme == "file" && (u.Host == "" || u.Host == "localhost") && u.User == nil && u.RawQuery == "" && u.Fragment == "" && filepath.IsAbs(u.Path) && len(u.Path) <= 4096
+}
+
 func readClipboardFile(ctx context.Context, location string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	u, err := url.Parse(location)
-	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(u.Path) > 4096 {
+	if err != nil || !localFileURL(u) {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
-	f, err := os.OpenFile(u.Path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	return snapshotFile(ctx, u.Path)
+}
+
+func snapshotFile(ctx context.Context, path string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
@@ -34,7 +50,7 @@ func readClipboardFile(ctx context.Context, location string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !before.Mode().IsRegular() || before.Size() <= 0 {
+	if !os.SameFile(info, before) || !before.Mode().IsRegular() || before.Size() <= 0 {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
 	if before.Size() > media.MaxBytes {

@@ -1,4 +1,4 @@
-// Purpose: Extract complete encoded raster paragraphs at the terminal paste boundary.
+// Purpose: Identify image paths, empty paste events and encoded rasters in the composer.
 // Pattern: Single pass over immutable slices followed by worker-owned decoding.
 // Usage: Only the composer classifies attachments. Keep code and inline data literal.
 // Related: internal/tui/session/image_paste.go, internal/media/imagefile/decode.go.
@@ -7,12 +7,14 @@ package session
 import (
 	"context"
 	"encoding/base64"
+	"runtime"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
+	"github.com/keonho-kim/meca/internal/tui/clipboard"
 )
 
 func decodeRasterPaste(ctx context.Context, parts []string) ([]media.Image, error) {
@@ -49,10 +51,24 @@ func decodeRasterPaste(ctx context.Context, parts []string) ([]media.Image, erro
 	return images, nil
 }
 
-func (a *app) attachEncodedPaste(text string) bool {
-	draft := a.compose.editor.String()
+func (a *app) attachTerminalPaste(text string) bool {
+	draft := a.compose.editor.Before()
 	if strings.Count(draft, "```")%2 != 0 || strings.Count(draft, "~~~")%2 != 0 {
 		return false
+	}
+	if text == "" && !a.pasted.sawKey && runtime.GOOS == "darwin" && clipboard.LocalPaste() && !a.imagePasteBusy {
+		a.pasteImage(true)
+		return true
+	}
+	if path := clipboard.PastedImagePath(text); path != "" && clipboard.LocalPaste() && !a.imagePasteBusy {
+		a.readImages(func(ctx context.Context) ([]media.Image, error) {
+			img, err := clipboard.ReadPastedImage(ctx, path)
+			if err != nil {
+				return nil, nil
+			}
+			return []media.Image{img}, nil
+		}, "", text)
+		return true
 	}
 	caption, parts := imagefile.SplitRasterPaste(text)
 	if len(parts) == 0 {

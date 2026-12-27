@@ -14,24 +14,23 @@ import (
 )
 
 type imagePasteNotice struct {
-	Image             media.Image
 	Images            []media.Image
 	Caption, Original string
 	Epoch             uint64
 	Err               error
 }
 
-func (a *app) pasteImage() {
+func (a *app) pasteImage(implicit bool) {
 	read := a.opts.ReadImage
 	if read == nil {
 		read = clipboard.ReadImage
 	}
-	a.readAttachment(read)
-}
 
-func (a *app) readAttachment(read func(context.Context) (media.Image, error)) {
 	a.readImages(func(ctx context.Context) ([]media.Image, error) {
 		img, err := read(ctx)
+		if implicit && err != nil {
+			return nil, nil
+		}
 		return []media.Image{img}, err
 	}, "", "")
 }
@@ -65,7 +64,11 @@ func (a *app) receiveImagePaste(n *imagePasteNotice) {
 		return
 	}
 	if len(n.Images) == 0 {
-		n.Images = []media.Image{n.Image}
+		if n.Original != "" {
+			a.compose.editor.Insert(n.Original)
+			a.refreshHints()
+		}
+		return
 	}
 	images := append(a.composerImages(), n.Images...)
 	if err := media.CheckInput(images); err != nil {

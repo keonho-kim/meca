@@ -14,10 +14,10 @@ import (
 )
 
 type pasteInput struct {
-	editor               *input.Editor
-	text                 strings.Builder
-	limit                int
-	singleLine, overflow bool
+	editor                       *input.Editor
+	text                         strings.Builder
+	limit                        int
+	singleLine, overflow, sawKey bool
 }
 
 func (a *app) pasteBoundary(start bool) {
@@ -46,7 +46,7 @@ func (a *app) pasteBoundary(start bool) {
 	if a.paste && a.pasted.editor != nil {
 		if a.pasted.overflow {
 			a.stopNotice = a.language.Text("Paste cancelled: input is limited to 16 MiB")
-		} else if a.pasted.editor != &a.compose.editor || !a.attachEncodedPaste(a.pasted.text.String()) {
+		} else if a.pasted.editor != &a.compose.editor || !a.attachTerminalPaste(a.pasted.text.String()) {
 			a.pasted.editor.Insert(a.pasted.text.String())
 			if a.page == "model" && a.connection.modelForm != nil {
 				f := a.connection.modelForm
@@ -67,6 +67,7 @@ func (a *app) pasteKey(e *tcell.EventKey) {
 	if a.pasted.editor == nil {
 		return
 	}
+	a.pasted.sawKey = true
 	var text string
 	switch e.Key() {
 	case tcell.KeyRune:

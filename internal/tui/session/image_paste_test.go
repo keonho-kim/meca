@@ -10,6 +10,10 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -56,7 +60,7 @@ func TestImagePasteRejectsStaleDraftAndUsesPlatformShortcut(t *testing.T) {
 	a := screenFixture(t)
 	image, _ := media.New("clipboard.png", "image/png", "png", 1, 1, []byte("snapshot"))
 	a.clearDraftImages()
-	a.receiveImagePaste(&imagePasteNotice{Image: image, Epoch: 0})
+	a.receiveImagePaste(&imagePasteNotice{Images: []media.Image{image}, Epoch: 0})
 	if len(a.compose.images) != 0 {
 		t.Fatal("stale paste crossed into a different draft")
 	}
@@ -143,7 +147,7 @@ func TestTerminalRasterPaste(t *testing.T) {
 	if summary := imagefile.HistoricalCaption("Review " + wrapped + "\n\nDetails"); !strings.Contains(summary, "Review") || !strings.Contains(summary, "Details") || strings.Contains(summary, wrapped) {
 		t.Fatal("the summary must retain the caption without the raster payload")
 	}
-	if !a.attachEncodedPaste(value + "\n\n" + wrapped) {
+	if !a.attachTerminalPaste(value + "\n\n" + wrapped) {
 		t.Fatal("multiple images left as text")
 	}
 	a.receive(<-a.events)
@@ -155,7 +159,7 @@ func TestTerminalRasterPaste(t *testing.T) {
 	if imagefile.HistoricalCaption(broken) != broken {
 		t.Fatal("ambiguous data was discarded")
 	}
-	if !a.attachEncodedPaste(broken) {
+	if !a.attachTerminalPaste(broken) {
 		t.Fatal("invalid raster interpreted as ordinary text")
 	}
 	a.receive(<-a.events)
@@ -168,5 +172,66 @@ func TestTerminalRasterPaste(t *testing.T) {
 	_, literal := imagefile.SplitRasterPaste("const x = " + wrapped)
 	if literal != nil {
 		t.Fatal("literal paste treated as media")
+	}
+}
+
+func TestTerminalImagePathsAndText(t *testing.T) {
+	for _, key := range []string{"SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT", "TMUX", "STY"} {
+		t.Setenv(key, "")
+	}
+	a := screenFixture(t)
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 4, 3))); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "한글 photo.png")
+	if err := os.WriteFile(path, b.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	paste := func(text string) {
+		a.pasteBoundary(true)
+		for _, r := range text {
+			a.pasteKey(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		}
+		a.pasteBoundary(false)
+		if a.imagePasteBusy {
+			a.receive(<-a.events)
+		}
+	}
+	u := url.URL{Scheme: "file", Path: path}
+	for _, text := range []string{path, strings.ReplaceAll(path, " ", `\ `), "'" + path + "'", `"` + path + `"`, u.String()} {
+		a.compose.editor.Set("caption")
+		paste(text)
+		if len(a.compose.images) != 1 || !bytes.Equal(a.compose.images[0].Data, b.Bytes()) || a.compose.editor.String() != "caption" {
+			t.Fatalf("lost image or caption for %q", text)
+		}
+		a.clearDraftImages()
+	}
+	for _, text := range []string{"hello 한글", "open " + path, path + ".png", "file://remote" + path, "https://example.org/picture.png"} {
+		a.compose.editor.Set("")
+		paste(text)
+		if len(a.compose.images) != 0 || a.compose.editor.String() != text {
+			t.Fatal("text changed", text)
+		}
+	}
+	a.compose.editor.Set("```\n")
+	paste(path)
+	if len(a.compose.images) != 0 || !strings.HasSuffix(a.compose.editor.String(), path) {
+		t.Fatal("code block interpreted as an attachment")
+	}
+	a.compose.editor.Set("")
+	if runtime.GOOS == "darwin" {
+		a.opts.ReadImage = func(ctx context.Context) (media.Image, error) { return imagefile.Decode(ctx, "clipboard", b.Bytes()) }
+		paste("")
+		if len(a.compose.images) != 1 {
+			t.Fatal("local empty paste did not recover the clipboard image")
+		}
+		a.clearDraftImages()
+	}
+	t.Setenv("SSH_TTY", "/dev/pts/1")
+	paste("")
+	paste(path)
+	if len(a.compose.images) != 0 || a.compose.editor.String() != path {
+		t.Fatal("remote paste read a local image")
 	}
 }

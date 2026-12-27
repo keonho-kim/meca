@@ -21,7 +21,7 @@ func (a *app) imageKey(e *tcell.EventKey) bool {
 		return false
 	}
 	if imagePasteKey(e, runtime.GOOS) {
-		a.pasteImage()
+		a.pasteImage(false)
 		return true
 	}
 	if e.Key() != tcell.KeyBackspace || len(a.compose.images) == 0 {
