@@ -149,7 +149,17 @@ In the terminal, press Enter to send or Shift+Enter for a new line. During execu
 - Ctrl+G toggles **Fold thinking** in Single and Swarm. When folding is off, the Swarm parent's reasoning appears as the provider streams it, including before the first assignment. Use `!model` for reasoning settings.
 - Ctrl+O toggles [visible and future tool output](#command-history). Page Up and Page Down scroll the conversation. Use Ctrl+Page Up and Ctrl+Page Down to page through expanded output.
 
-Use Up and Down to navigate lists. In `!model`, review connection details, generation settings and the save destination. The top of the panel shows the context budget, image support and pricing when available. Use Page Up and Page Down in Model information to inspect details. Enter fills the highlighted model ID and closes the list. Press Enter again to review before saving. Tab and Shift+Tab move between settings without accepting a suggestion. In `!skills`, Esc or Left returns from a document to its list. In `!mcp`, Enter or Right opens an item and Left or Esc returns one level.
+### Model settings
+
+Open `!model` to review connection details, generation settings and the save destination. The top of the panel shows the context budget, image support and pricing when available.
+
+- Use **Left** and **Right** to select a provider in reading order. A check mark identifies the selection. On small screens the grid scrolls to keep the selected provider visible.
+- Use Up and Down or Tab and Shift+Tab to move between settings. With the model list open, Up and Down select a suggestion. Enter fills the highlighted model ID and closes the list. Press Enter again to review before saving.
+- Use Page Up and Page Down in Model information to inspect details.
+
+### Skills and MCP servers
+
+Use Up and Down to navigate lists. In `!skills`, Esc or Left returns from a document to its list. In `!mcp`, Enter or Right opens an item and Left or Esc returns one level.
 
 ## Files and images
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
+	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
@@ -34,6 +35,37 @@ func TestModelDashboardShowsAllSettings(t *testing.T) {
 		if !strings.Contains(body, label) {
 			t.Errorf("missing setting %q: %s", label, body)
 		}
+	}
+}
+
+func TestModelDashboardProviderChoices(t *testing.T) {
+	a := screenFixture(t)
+	a.openModel()
+	f := a.connection.modelForm
+	providers := connection.Providers()
+	start := f.Provider
+	for i := range providers {
+		selected := providers[f.Provider]
+		if selected.Kind == connection.OpenRouter || i == 0 {
+			for _, size := range [][2]int{{80, 24}, {96, 24}, {32, 10}} {
+				a.screen.SetSize(size[0], size[1])
+				body := modelScreen(a)
+				for _, p := range providers {
+					if !strings.Contains(body, p.Label) {
+						t.Errorf("%dx%d with %s selected hides %s", size[0], size[1], selected.Label, p.Label)
+					}
+				}
+			}
+		}
+		a.screen.SetSize(32, 10)
+		a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+		if f.Provider != (start+i+1)%len(providers) || !strings.Contains(modelScreen(a), providers[f.Provider].Label) {
+			t.Fatalf("Right did not reveal the choice after %s", selected.Label)
+		}
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
+	if f.Provider != (start+len(providers)-1)%len(providers) || !strings.Contains(modelScreen(a), providers[f.Provider].Label) {
+		t.Fatal("Left did not reveal the previous choice")
 	}
 }
 

@@ -14,7 +14,13 @@ func (a *app) footerLayout(width, height int) (int, view.FooterLayout) {
 		return max(0, height-rows), view.LayoutFooter(keys, width, rows+2)
 	}
 	footer := view.LayoutFooter(keys, width, height)
-	return max(0, height-footer.Rows()), footer
+	body := max(0, height-footer.Rows())
+	if a.focus() == focusModel {
+		// The hint row count changes while typing and looking up models.
+		// Keep provider wrapping and editor coordinates stable across those changes.
+		body = min(body, max(4, height-1-view.MaxKeymapRows))
+	}
+	return body, footer
 }
 
 func (a *app) bodyHeight(height int) int {

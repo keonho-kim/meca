@@ -77,8 +77,18 @@ func Settings(screen tcell.Screen, d SettingsDisplay, w, h int) int {
 	// On short screens collapse headings before hiding controls. Reserve at
 	// least one inline result whenever the selected field has suggestions.
 	room := end - y
+	col, width := SettingsField(w)
+	x := col - c.left
+	// On compact screens the provider list may use the idle status line.
+	available := room
+	if d.Selected == 0 && d.Status == "" && d.Command == "" {
+		available++
+	}
+	grid := c.providers(d, x, available)
+	room -= max(0, grid.rows-1)
 	headings := room >= len(d.Rows)+3
 	spaced := room >= len(d.Rows)+5
+	// Opening model suggestions must not change the grid or section spacing.
 	if d.Candidates.Open && room > 1 {
 		room--
 	}
@@ -86,8 +96,6 @@ func Settings(screen tcell.Screen, d SettingsDisplay, w, h int) int {
 	if d.Confirm {
 		first = max(0, len(d.Rows)-room)
 	}
-	col, width := SettingsField(w)
-	x := col - c.left
 	fieldY, section := -1, -1
 	for i, row := range d.Rows {
 		if row.Section != "" {
@@ -110,7 +118,17 @@ func Settings(screen tcell.Screen, d SettingsDisplay, w, h int) int {
 		style := tcell.StyleDefault.Dim(true)
 		if active {
 			style = panelColor(0).Bold(true)
-			c.put(0, y, 2, "▸", style)
+			if i != 0 || grid.x > 0 {
+				c.put(0, y, 2, "▸", style)
+			}
+		}
+		if i == 0 && grid.rows > 0 {
+			if grid.x > 0 {
+				c.put(2, y, x-3, row.Label, style)
+			}
+			grid.draw(c, row, y, active)
+			y += grid.rows
+			continue
 		}
 		c.put(2, y, x-3, row.Label, style)
 		if active && d.Field != nil {
@@ -142,6 +160,8 @@ func (c panelCanvas) modelTitle(d SettingsDisplay) {
 	case d.Confirm:
 		badge = " " + c.lang.Text("Review save") + " "
 		ink = panelColor(3).Reverse(true).Bold(true)
+	case d.Selected == 0 && len(d.Rows) > 0:
+		badge = fmt.Sprintf("←/→ %d/%d", d.Rows[0].Selected+1, len(d.Rows[0].Values))
 	case len(d.Details) > 0:
 		total := d.DetailsOffset + len(d.Details)
 		badge = fmt.Sprintf("%d–%d / %d", d.DetailsOffset+1, min(total, d.DetailsOffset+c.height-3), total)
@@ -186,8 +206,7 @@ func (c panelCanvas) settingValue(row SettingRow, x, y, width int, active, confi
 	if row.Selected < 0 || row.Selected >= len(row.Values) {
 		return
 	}
-	// Keep the chosen value whole. Long option sets become a single
-	// switcher, rather than a row of partially visible provider names.
+	// Keep the chosen value whole when a single-line control overflows.
 	span := -2
 	for _, v := range row.Values {
 		span += uniseg.StringWidth(v) + 2

@@ -86,7 +86,7 @@ func (a *app) render() {
 	a.captureInputSources()
 	a.reanchorInputSelection(body)
 	a.textSelection.Draw(a.screen)
-	footer.Draw(a.screen, a.footerStatus(), body)
+	footer.Draw(a.screen, a.footerStatus(), h-footer.Rows())
 	a.screen.Show()
 	if page == "chat" && a.requestClock != nil {
 		if a.inputPaint {
