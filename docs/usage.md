@@ -164,9 +164,12 @@ Open `!dir` in the terminal to browse columns, preview documents or select sever
 | Shift+Tab | Switch between the browser and draft |
 | Esc | Close the preview or return to chat with the draft intact |
 
-Use Alt+V or, on macOS, Ctrl+V to attach a clipboard image directly. With Cmd+V, iTerm2 may ask how to paste an image before MECA receives it. Either Base64 or a temporary file path works in a local session. Check for `[IMAGE:1]` before sending to a vision model.
+Use your terminal's usual paste shortcut in the composer. Check for `[IMAGE:1]` before sending to a vision model. Ordinary text stays editable. To keep a literal image path or Base64 string, paste it inside a fenced code block.
 
-The composer recognizes complete Base64 images on one line or wrapped across lines. Separate multiple images with blank lines. It keeps surrounding text. A single absolute path or local `file://` URL to a supported image also attaches the file. On macOS, an empty paste event checks the clipboard for an image. MECA skips these automatic file and clipboard reads over SSH, tmux and screen. Paste inside a fenced code block to keep a path or encoding literal.
+- **Clipboard images.** If the terminal sends an empty bracketed paste, MECA checks the local clipboard for an image. On Linux and WSL this also works when the terminal forwards Ctrl+V or Ctrl+Shift+V as a key. If the terminal sends nothing at all, use Alt+V (also Ctrl+V on macOS).
+- **Linux and WSL.** Linux reads Wayland or X11. In WSL, copy a screenshot with Win+Shift+S or choose **Copy** in Edge's screenshot tool. MECA reads the Windows clipboard directly through its existing host bridge. No saved file is required.
+- **File paths.** Paste one absolute image path or local `file://` URL. WSL also accepts `"C:\My Photos\shot.png"`, `D:/Pictures/shot.png` and `file:///C:/My%20Photos/shot.png` through `wslpath`. Unreadable paths stay as text. MECA skips automatic file and clipboard reads over SSH, tmux and screen.
+- **Encoded images.** Paste a complete Base64 image on one line or wrapped across lines. Separate images with blank lines. Surrounding text is kept. If iTerm2 asks how to paste with Cmd+V, either Base64 or a temporary file path works locally.
 
 CLI and API text remains literal. Use [`--image`](cli.md#non-interactive-execution) for a CLI attachment.
 

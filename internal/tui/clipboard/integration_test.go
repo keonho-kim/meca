@@ -54,8 +54,8 @@ func TestFixtureWSLClipboard(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("WSL_DISTRO_NAME", "IsolatedFixture")
-	t.Setenv("DISPLAY", "")
-	t.Setenv("WAYLAND_DISPLAY", "")
+	// Keep the X11 fixture live. WSL must return the Windows capture even
+	// when the Linux display holds a different image.
 	t.Setenv("MECA_TEST_CLIPBOARD_EXE", exe)
 	t.Setenv("MECA_TEST_CLIPBOARD_PROCESS", "png")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -63,5 +63,9 @@ func TestFixtureWSLClipboard(t *testing.T) {
 	value, err := ReadImage(ctx)
 	if err != nil || !bytes.Equal(value.Data, fixturePNG(t)) {
 		t.Fatal("WSL raster bridge mismatch", err)
+	}
+	t.Setenv("MECA_TEST_CLIPBOARD_PROCESS", "empty")
+	if _, err = ReadImage(ctx); err == nil {
+		t.Fatal("empty Windows clipboard attached the unrelated Linux selection")
 	}
 }

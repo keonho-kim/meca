@@ -10,7 +10,7 @@ The terminal uses the read-only `ReadImage` extension for [image input](usage.md
 | --- | --- |
 | macOS | Lazy framework initialization, typed NSString conversion through purego and private pasteboard access |
 | Linux | X11 INCR support, bounded authority and metadata reads, rejection of nonregular authority files and release of Wayland descriptors |
-| WSL | MECA’s Windows host bridge |
+| WSL | Windows host bridge for captured pixels, even with a Linux display connected. Only pasted drive paths use `wslpath`. |
 
 ## Updating the dependency
 

@@ -11,31 +11,47 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/host/wsl"
 )
 
-func localFileURL(u *url.URL) bool {
-	return u.Scheme == "file" && (u.Host == "" || u.Host == "localhost") && u.User == nil && u.RawQuery == "" && u.Fragment == "" && filepath.IsAbs(u.Path) && len(u.Path) <= 4096
+func localFilePath(location string) string {
+	u, err := url.Parse(location)
+	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) {
+		return ""
+	}
+	// A drive URL has an extra leading slash, e.g. file:///D:/Photos/a.png.
+	if windowsDrivePath(u.Path[1:]) {
+		return u.Path[1:]
+	}
+	return u.Path
 }
 
 func readClipboardFile(ctx context.Context, location string) ([]byte, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	u, err := url.Parse(location)
-	if err != nil || !localFileURL(u) {
-		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
-	}
-	return snapshotFile(ctx, u.Path)
+	return snapshotFile(ctx, localFilePath(location))
 }
 
 func snapshotFile(ctx context.Context, path string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") || strings.HasPrefix(path, "//") {
+		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
+	}
+	if windowsDrivePath(path) && wsl.Available() {
+		resolved, err := wslImagePath(ctx, path)
+		if err != nil {
+			return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
+		}
+		path = resolved
+	}
+	if !filepath.IsAbs(path) {
+		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {

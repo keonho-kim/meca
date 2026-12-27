@@ -24,6 +24,11 @@ func (a *app) imageKey(e *tcell.EventKey) bool {
 		a.pasteImage(false)
 		return true
 	}
+	// Some Linux terminals forward the shortcut instead of a paste event.
+	// Bracketed text never reaches this handler, even if it contains Ctrl+V.
+	if runtime.GOOS == "linux" && forwardedPaste(e) {
+		return a.attachTerminalPaste("")
+	}
 	if e.Key() != tcell.KeyBackspace || len(a.compose.images) == 0 {
 		return false
 	}
@@ -38,4 +43,12 @@ func (a *app) imageKey(e *tcell.EventKey) bool {
 		a.compose.images = nil
 	}
 	return true
+}
+
+func forwardedPaste(e *tcell.EventKey) bool {
+	mods := e.Modifiers()
+	if e.Key() == tcell.KeyCtrlV {
+		return mods == 0 || mods == tcell.ModCtrl || mods == tcell.ModCtrl|tcell.ModShift
+	}
+	return e.Key() == tcell.KeyRune && mods == tcell.ModCtrl|tcell.ModShift && (e.Str() == "v" || e.Str() == "V")
 }

@@ -6,9 +6,9 @@ package clipboard
 
 import (
 	"context"
-	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -20,14 +20,14 @@ func LocalPaste() bool {
 	return !remoteTerminal() && os.Getenv("SSH_CLIENT") == "" && os.Getenv("TMUX") == "" && os.Getenv("STY") == ""
 }
 
-// PastedImagePath accepts a single absolute path, including a file URL or a
-// quoted or backslash-escaped filename from a terminal file drop.
+// PastedImagePath parses a single candidate without doing I/O on the event loop.
+// Keep Windows separators intact until the worker can check for WSL.
 func PastedImagePath(text string) string {
-	if len(text) > 8192 || strings.ContainsAny(text, "\r\n\x00") {
+	if len(text) > 8192 {
 		return ""
 	}
 	s := strings.TrimSpace(text)
-	if len(s) < 2 {
+	if len(s) < 2 || strings.ContainsAny(s, "\r\n\x00") {
 		return ""
 	}
 	quoted := (s[0] == '\'' || s[0] == '"') && s[len(s)-1] == s[0]
@@ -36,14 +36,10 @@ func PastedImagePath(text string) string {
 	}
 	switch {
 	case strings.HasPrefix(s, "file://"):
-		u, err := url.Parse(s)
-		if err != nil || !localFileURL(u) {
-			return ""
-		}
-		s = u.Path
-	case !filepath.IsAbs(s):
+		s = localFilePath(s)
+	case !filepath.IsAbs(s) && !windowsDrivePath(s):
 		return ""
-	case !quoted && strings.Contains(s, "\\"):
+	case filepath.IsAbs(s) && !quoted && strings.Contains(s, "\\"):
 		var path strings.Builder
 		for i := 0; i < len(s); i++ {
 			if s[i] == '\\' {
@@ -58,7 +54,7 @@ func PastedImagePath(text string) string {
 		}
 		s = path.String()
 	}
-	if !filepath.IsAbs(s) || len(s) > 4096 || strings.ContainsAny(s, "\x00\r\n") {
+	if len(s) > 4096 || strings.ContainsAny(s, "\x00\r\n") || strings.HasPrefix(s, "//") {
 		return ""
 	}
 	switch strings.ToLower(filepath.Ext(s)) {
@@ -68,10 +64,19 @@ func PastedImagePath(text string) string {
 	return ""
 }
 
+func windowsDrivePath(s string) bool {
+	if runtime.GOOS != "linux" || len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
+		return false
+	}
+	drive := s[0]
+	return (drive >= 'A' && drive <= 'Z' || drive >= 'a' && drive <= 'z') &&
+		!strings.ContainsAny(s[2:], ":*?\"<>|")
+}
+
 // ReadPastedImage only admits a valid, stable file. A path alone is not
 // evidence that the user pasted an image.
 func ReadPastedImage(ctx context.Context, path string) (media.Image, error) {
-	if !LocalPaste() || !filepath.IsAbs(path) {
+	if !LocalPaste() {
 		return media.Image{}, os.ErrPermission
 	}
 	data, err := snapshotFile(ctx, path)

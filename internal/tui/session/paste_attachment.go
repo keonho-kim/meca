@@ -7,7 +7,6 @@ package session
 import (
 	"context"
 	"encoding/base64"
-	"runtime"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -56,7 +55,10 @@ func (a *app) attachTerminalPaste(text string) bool {
 	if strings.Count(draft, "```")%2 != 0 || strings.Count(draft, "~~~")%2 != 0 {
 		return false
 	}
-	if text == "" && !a.pasted.sawKey && runtime.GOOS == "darwin" && clipboard.LocalPaste() && !a.imagePasteBusy {
+	if text == "" {
+		if a.pasted.sawKey || !clipboard.LocalPaste() || a.imagePasteBusy {
+			return false
+		}
 		a.pasteImage(true)
 		return true
 	}

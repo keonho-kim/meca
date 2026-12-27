@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -220,13 +219,22 @@ func TestTerminalImagePathsAndText(t *testing.T) {
 		t.Fatal("code block interpreted as an attachment")
 	}
 	a.compose.editor.Set("")
-	if runtime.GOOS == "darwin" {
-		a.opts.ReadImage = func(ctx context.Context) (media.Image, error) { return imagefile.Decode(ctx, "clipboard", b.Bytes()) }
-		paste("")
-		if len(a.compose.images) != 1 {
-			t.Fatal("local empty paste did not recover the clipboard image")
-		}
-		a.clearDraftImages()
+	a.opts.ReadImage = func(ctx context.Context) (media.Image, error) { return imagefile.Decode(ctx, "clipboard", b.Bytes()) }
+	paste("plain clipboard text")
+	if a.compose.editor.String() != "plain clipboard text" || len(a.compose.images) != 0 {
+		t.Fatal("ordinary paste triggered clipboard fallback")
+	}
+	paste("")
+	if len(a.compose.images) != 1 || a.compose.editor.String() != "plain clipboard text" {
+		t.Fatal("local empty paste did not recover the clipboard image")
+	}
+	a.clearDraftImages()
+	a.compose.editor.Set("")
+	a.pasteBoundary(true)
+	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlV, "", 0))
+	a.pasteBoundary(false)
+	if a.imagePasteBusy {
+		t.Fatal("filtered control keys triggered clipboard fallback")
 	}
 	t.Setenv("SSH_TTY", "/dev/pts/1")
 	paste("")

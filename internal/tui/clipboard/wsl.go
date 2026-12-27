@@ -1,19 +1,38 @@
-// Purpose: Read the Windows host clipboard from a local WSL session without Linux clipboard tools.
-// Pattern: Windows PowerShell binary-pipe adapter.
-// Usage: WSL detection precedes Wayland/X11 selection; no resident bridge is started.
+// Purpose: Resolve drive paths and read the host clipboard from a local WSL session.
+// Pattern: Request-scoped WSL adapters.
+// Usage: Pasted paths use wslpath. Clipboard images use the existing binary bridge.
 // Related: internal/host/wsl/discovery.go, internal/tui/clipboard/process.go.
 package clipboard
 
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"strings"
+	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host/wsl"
 	native "golang.design/x/clipboard"
 )
+
+// Let WSL resolve the distribution's actual drive mounts. Never interpolate a
+// filename into a shell command or assume that the mount root is /mnt.
+func wslImagePath(ctx context.Context, path string) (string, error) {
+	cmd := exec.CommandContext(ctx, "wslpath", "-a", "-u", strings.ReplaceAll(path, "/", "\\"))
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	local := strings.TrimSuffix(string(out), "\n")
+	if len(local) > 4096 || strings.ContainsAny(local, "\r\n\x00") || strings.HasPrefix(local, "//") {
+		return "", os.ErrInvalid
+	}
+	return local, nil
+}
 
 // The Windows Job Object bounds conversion memory in that process.
 // readProcess reserves only the framed bytes received by MECA.
