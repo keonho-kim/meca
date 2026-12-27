@@ -2,6 +2,16 @@
 
 You can now interrupt a Swarm, reopen the conversation and continue with the same workers. While a task runs, ask the parent a question or redirect work without losing your place.
 
+## Paste screenshots in the terminal
+
+Paste an image into the [composer](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#files-and-images) and look for `[IMAGE:1]` before sending. MECA recognizes a single local image path, a local file URL or Base64 image data. Ordinary text stays editable. Use a fenced code block to paste a literal path or encoding.
+
+- **macOS** supports both choices when iTerm2 asks how to paste an image with Cmd+V.
+- **Linux** can read an image from Wayland or X11 when the terminal sends an empty paste event.
+- **WSL** reads screenshots from the Windows clipboard without requiring a saved file. You can also paste a Windows path such as `"C:\My Pictures\shot.png"`.
+
+If your terminal sends no paste event or key, use **Alt+V** to attach the image directly. On macOS, **Ctrl+V** also works. Automatic clipboard and file reads are disabled in SSH, tmux and screen sessions.
+
 ## Faster repeat builds from source
 
 MECA now [reuses verified runtimes](https://github.com/keonho-kim/meca/blob/main/docs/development.md#runtime-cache) across source installs and local checks. The TypeScript compiler and native tools are cached separately. Changing a prompt or the WebUI leaves both groups reusable. If a file is missing or damaged, the builder regenerates just that file.
@@ -46,7 +56,7 @@ Teams start with two peers by default. A Swarm parent can choose a larger initia
 ## Keep long tasks manageable
 
 - Each agent checks its own context window. Automatic compaction starts at 40% when there is eligible history. It keeps the current request separate and summarizes execution facts without copying tool output bodies. Full results remain available to authorized workers through History.
-- Attach images to a print request with `meca -p --image diagram.png "Explain this diagram"`. The terminal recognizes pasted image data. Use a fenced code block to keep the literal Base64 text.
+- Attach images to a print request with `meca -p --image diagram.png "Explain this diagram"`.
 - [Usage](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#usage-dashboard) separates inference and compaction, shows cache reads and writes when available, and identifies child and retry costs already included in the total.
 - Temporary services can release the workspace after launch. A worker can inspect or stop a queued command without waiting for the workspace to become free.
 
