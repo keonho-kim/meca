@@ -43,3 +43,18 @@ test('binary and upload error boundaries accept only native code and message str
     expect(replyFailure({ error })).toMatchObject({ code: 'invalid_response' });
   expect(replyFailure(null)).toMatchObject({ code: 'network' });
 });
+
+test('usage reports retain missing charges and explicit zero, and reject misaligned provider stacks', () => {
+  const days = Array.from({ length: 14 }, (_, index) => ({
+    date: `2026-12-${index + 10}`,
+    ...(index === 0 ? { cost: 0 } : { partial: true }),
+  }));
+  const amounts = days.map(() => 0);
+  const report = (usd: number[]) => ({
+    usage: { trends: { days, providers: [{ provider: 'mock', usd }] } },
+  });
+  const result = parseReply(report(amounts), 'usage').usage.trends?.days;
+  expect(result?.[0]?.cost).toBe(0);
+  expect(result?.[1]?.cost).toBeUndefined();
+  expect(() => parseReply(report(amounts.slice(1)), 'usage')).toThrow();
+});

@@ -415,13 +415,14 @@ type Usage struct {
 	TeamTokens          int64                  `protobuf:"varint,19,opt,name=team_tokens,json=teamTokens,proto3" json:"team_tokens,omitempty"`
 	SwarmTokens         int64                  `protobuf:"varint,20,opt,name=swarm_tokens,json=swarmTokens,proto3" json:"swarm_tokens,omitempty"`
 	// Child and retry costs are overlapping subsets of inference and compaction.
-	InferenceCalls int64   `protobuf:"varint,21,opt,name=inference_calls,json=inferenceCalls,proto3" json:"inference_calls,omitempty"`
-	InferenceUsd   float64 `protobuf:"fixed64,22,opt,name=inference_usd,json=inferenceUsd,proto3" json:"inference_usd,omitempty"`
-	ChildCalls     int64   `protobuf:"varint,23,opt,name=child_calls,json=childCalls,proto3" json:"child_calls,omitempty"`
-	ChildUsd       float64 `protobuf:"fixed64,24,opt,name=child_usd,json=childUsd,proto3" json:"child_usd,omitempty"`
-	RetryCalls     int64   `protobuf:"varint,25,opt,name=retry_calls,json=retryCalls,proto3" json:"retry_calls,omitempty"`
-	RetryUsd       float64 `protobuf:"fixed64,26,opt,name=retry_usd,json=retryUsd,proto3" json:"retry_usd,omitempty"`
-	MeasuredInput  int64   `protobuf:"varint,27,opt,name=measured_input,json=measuredInput,proto3" json:"measured_input,omitempty"`
+	InferenceCalls int64        `protobuf:"varint,21,opt,name=inference_calls,json=inferenceCalls,proto3" json:"inference_calls,omitempty"`
+	InferenceUsd   float64      `protobuf:"fixed64,22,opt,name=inference_usd,json=inferenceUsd,proto3" json:"inference_usd,omitempty"`
+	ChildCalls     int64        `protobuf:"varint,23,opt,name=child_calls,json=childCalls,proto3" json:"child_calls,omitempty"`
+	ChildUsd       float64      `protobuf:"fixed64,24,opt,name=child_usd,json=childUsd,proto3" json:"child_usd,omitempty"`
+	RetryCalls     int64        `protobuf:"varint,25,opt,name=retry_calls,json=retryCalls,proto3" json:"retry_calls,omitempty"`
+	RetryUsd       float64      `protobuf:"fixed64,26,opt,name=retry_usd,json=retryUsd,proto3" json:"retry_usd,omitempty"`
+	MeasuredInput  int64        `protobuf:"varint,27,opt,name=measured_input,json=measuredInput,proto3" json:"measured_input,omitempty"`
+	Trends         *UsageTrends `protobuf:"bytes,28,opt,name=trends,proto3" json:"trends,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -643,6 +644,13 @@ func (x *Usage) GetMeasuredInput() int64 {
 		return x.MeasuredInput
 	}
 	return 0
+}
+
+func (x *Usage) GetTrends() *UsageTrends {
+	if x != nil {
+		return x.Trends
+	}
+	return nil
 }
 
 type Statistics struct {
@@ -1970,6 +1978,196 @@ func (x *ToolEffect) GetTarget() string {
 	return ""
 }
 
+// The dashboard requests these points in oldest-first UTC order. Provider
+// amounts align with days by index, including days with no recorded spend.
+type UsageTrends struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Days          []*UsageDay            `protobuf:"bytes,1,rep,name=days,proto3" json:"days,omitempty"`
+	Providers     []*ProviderTrend       `protobuf:"bytes,2,rep,name=providers,proto3" json:"providers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageTrends) Reset() {
+	*x = UsageTrends{}
+	mi := &file_meca_v1_events_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageTrends) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageTrends) ProtoMessage() {}
+
+func (x *UsageTrends) ProtoReflect() protoreflect.Message {
+	mi := &file_meca_v1_events_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageTrends.ProtoReflect.Descriptor instead.
+func (*UsageTrends) Descriptor() ([]byte, []int) {
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *UsageTrends) GetDays() []*UsageDay {
+	if x != nil {
+		return x.Days
+	}
+	return nil
+}
+
+func (x *UsageTrends) GetProviders() []*ProviderTrend {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
+}
+
+type UsageDay struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Date          string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"`
+	Tokens        int64                  `protobuf:"varint,2,opt,name=tokens,proto3" json:"tokens,omitempty"`
+	Cost          *float64               `protobuf:"fixed64,3,opt,name=cost,proto3,oneof" json:"cost,omitempty"`
+	Partial       bool                   `protobuf:"varint,4,opt,name=partial,proto3" json:"partial,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageDay) Reset() {
+	*x = UsageDay{}
+	mi := &file_meca_v1_events_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageDay) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageDay) ProtoMessage() {}
+
+func (x *UsageDay) ProtoReflect() protoreflect.Message {
+	mi := &file_meca_v1_events_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageDay.ProtoReflect.Descriptor instead.
+func (*UsageDay) Descriptor() ([]byte, []int) {
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *UsageDay) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *UsageDay) GetTokens() int64 {
+	if x != nil {
+		return x.Tokens
+	}
+	return 0
+}
+
+func (x *UsageDay) GetCost() float64 {
+	if x != nil && x.Cost != nil {
+		return *x.Cost
+	}
+	return 0
+}
+
+func (x *UsageDay) GetPartial() bool {
+	if x != nil {
+		return x.Partial
+	}
+	return false
+}
+
+type ProviderTrend struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Other         bool                   `protobuf:"varint,2,opt,name=other,proto3" json:"other,omitempty"`
+	Estimated     bool                   `protobuf:"varint,3,opt,name=estimated,proto3" json:"estimated,omitempty"`
+	Usd           []float64              `protobuf:"fixed64,4,rep,packed,name=usd,proto3" json:"usd,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProviderTrend) Reset() {
+	*x = ProviderTrend{}
+	mi := &file_meca_v1_events_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderTrend) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderTrend) ProtoMessage() {}
+
+func (x *ProviderTrend) ProtoReflect() protoreflect.Message {
+	mi := &file_meca_v1_events_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderTrend.ProtoReflect.Descriptor instead.
+func (*ProviderTrend) Descriptor() ([]byte, []int) {
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ProviderTrend) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ProviderTrend) GetOther() bool {
+	if x != nil {
+		return x.Other
+	}
+	return false
+}
+
+func (x *ProviderTrend) GetEstimated() bool {
+	if x != nil {
+		return x.Estimated
+	}
+	return false
+}
+
+func (x *ProviderTrend) GetUsd() []float64 {
+	if x != nil {
+		return x.Usd
+	}
+	return nil
+}
+
 var File_meca_v1_events_proto protoreflect.FileDescriptor
 
 const file_meca_v1_events_proto_rawDesc = "" +
@@ -1992,7 +2190,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x10\n" +
 	"\x03usd\x18\x03 \x01(\x01R\x03usd\x12\x1c\n" +
-	"\testimated\x18\x04 \x01(\bR\testimated\"\xa9\a\n" +
+	"\testimated\x18\x04 \x01(\bR\testimated\"\xd7\a\n" +
 	"\x05Usage\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\x03R\x05input\x12\x16\n" +
 	"\x06output\x18\x02 \x01(\x03R\x06output\x12\x17\n" +
@@ -2029,7 +2227,8 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\vretry_calls\x18\x19 \x01(\x03R\n" +
 	"retryCalls\x12\x1b\n" +
 	"\tretry_usd\x18\x1a \x01(\x01R\bretryUsd\x12%\n" +
-	"\x0emeasured_input\x18\x1b \x01(\x03R\rmeasuredInputB\a\n" +
+	"\x0emeasured_input\x18\x1b \x01(\x03R\rmeasuredInput\x12,\n" +
+	"\x06trends\x18\x1c \x01(\v2\x14.meca.v1.UsageTrendsR\x06trendsB\a\n" +
 	"\x05_costB\x0e\n" +
 	"\f_session_tps\"\xfd\x05\n" +
 	"\n" +
@@ -2196,7 +2395,21 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"ToolEffect\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\rR\x05count\x12\x16\n" +
-	"\x06target\x18\x03 \x01(\tR\x06target*\xbc\x01\n" +
+	"\x06target\x18\x03 \x01(\tR\x06target\"j\n" +
+	"\vUsageTrends\x12%\n" +
+	"\x04days\x18\x01 \x03(\v2\x11.meca.v1.UsageDayR\x04days\x124\n" +
+	"\tproviders\x18\x02 \x03(\v2\x16.meca.v1.ProviderTrendR\tproviders\"r\n" +
+	"\bUsageDay\x12\x12\n" +
+	"\x04date\x18\x01 \x01(\tR\x04date\x12\x16\n" +
+	"\x06tokens\x18\x02 \x01(\x03R\x06tokens\x12\x17\n" +
+	"\x04cost\x18\x03 \x01(\x01H\x00R\x04cost\x88\x01\x01\x12\x18\n" +
+	"\apartial\x18\x04 \x01(\bR\apartialB\a\n" +
+	"\x05_cost\"q\n" +
+	"\rProviderTrend\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05other\x18\x02 \x01(\bR\x05other\x12\x1c\n" +
+	"\testimated\x18\x03 \x01(\bR\testimated\x12\x10\n" +
+	"\x03usd\x18\x04 \x03(\x01R\x03usd*\xbc\x01\n" +
 	"\tToolPhase\x12\x1a\n" +
 	"\x16TOOL_PHASE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12TOOL_PHASE_PENDING\x10\x01\x12\x16\n" +
@@ -2219,7 +2432,7 @@ func file_meca_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_meca_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_meca_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_meca_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_meca_v1_events_proto_goTypes = []any{
 	(ToolPhase)(0),                // 0: meca.v1.ToolPhase
 	(Notice_Code)(0),              // 1: meca.v1.Notice.Code
@@ -2239,44 +2452,50 @@ var file_meca_v1_events_proto_goTypes = []any{
 	(*ExecutionPreferences)(nil),  // 15: meca.v1.ExecutionPreferences
 	(*Event)(nil),                 // 16: meca.v1.Event
 	(*ToolEffect)(nil),            // 17: meca.v1.ToolEffect
-	(*SkillRead)(nil),             // 18: meca.v1.SkillRead
-	(*EventReference)(nil),        // 19: meca.v1.EventReference
-	(*ImageMetadata)(nil),         // 20: meca.v1.ImageMetadata
-	(*RunOutcome)(nil),            // 21: meca.v1.RunOutcome
+	(*UsageTrends)(nil),           // 18: meca.v1.UsageTrends
+	(*UsageDay)(nil),              // 19: meca.v1.UsageDay
+	(*ProviderTrend)(nil),         // 20: meca.v1.ProviderTrend
+	(*SkillRead)(nil),             // 21: meca.v1.SkillRead
+	(*EventReference)(nil),        // 22: meca.v1.EventReference
+	(*ImageMetadata)(nil),         // 23: meca.v1.ImageMetadata
+	(*RunOutcome)(nil),            // 24: meca.v1.RunOutcome
 }
 var file_meca_v1_events_proto_depIdxs = []int32{
 	17, // 0: meca.v1.Tool.effect:type_name -> meca.v1.ToolEffect
-	18, // 1: meca.v1.Tool.skill:type_name -> meca.v1.SkillRead
+	21, // 1: meca.v1.Tool.skill:type_name -> meca.v1.SkillRead
 	0,  // 2: meca.v1.Tool.phase:type_name -> meca.v1.ToolPhase
-	19, // 3: meca.v1.Tool.reference:type_name -> meca.v1.EventReference
+	22, // 3: meca.v1.Tool.reference:type_name -> meca.v1.EventReference
 	4,  // 4: meca.v1.Usage.costs:type_name -> meca.v1.ModelCost
-	5,  // 5: meca.v1.Statistics.usage:type_name -> meca.v1.Usage
-	5,  // 6: meca.v1.Statistics.session_usage:type_name -> meca.v1.Usage
-	20, // 7: meca.v1.TranscriptMessage.images:type_name -> meca.v1.ImageMetadata
-	8,  // 8: meca.v1.TranscriptMessage.team:type_name -> meca.v1.Team
-	8,  // 9: meca.v1.TeamContribution.details:type_name -> meca.v1.Team
-	1,  // 10: meca.v1.Notice.code:type_name -> meca.v1.Notice.Code
-	18, // 11: meca.v1.Notice.skill:type_name -> meca.v1.SkillRead
-	2,  // 12: meca.v1.RunCompletion.status:type_name -> meca.v1.RunCompletion.Status
-	6,  // 13: meca.v1.RunCompletion.statistics:type_name -> meca.v1.Statistics
-	13, // 14: meca.v1.AssignmentUpdate.rows:type_name -> meca.v1.SwarmAssignment
-	15, // 15: meca.v1.Event.preferences:type_name -> meca.v1.ExecutionPreferences
-	14, // 16: meca.v1.Event.assignment_update:type_name -> meca.v1.AssignmentUpdate
-	9,  // 17: meca.v1.Event.message:type_name -> meca.v1.TranscriptMessage
-	10, // 18: meca.v1.Event.work:type_name -> meca.v1.TeamContribution
-	11, // 19: meca.v1.Event.notice:type_name -> meca.v1.Notice
-	3,  // 20: meca.v1.Event.tool:type_name -> meca.v1.Tool
-	12, // 21: meca.v1.Event.completion:type_name -> meca.v1.RunCompletion
-	19, // 22: meca.v1.Event.original_reference:type_name -> meca.v1.EventReference
-	21, // 23: meca.v1.Event.outcome:type_name -> meca.v1.RunOutcome
-	5,  // 24: meca.v1.Event.usage:type_name -> meca.v1.Usage
-	6,  // 25: meca.v1.Event.statistics:type_name -> meca.v1.Statistics
-	7,  // 26: meca.v1.Event.measurement:type_name -> meca.v1.GenerationMeasurement
-	27, // [27:27] is the sub-list for method output_type
-	27, // [27:27] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	18, // 5: meca.v1.Usage.trends:type_name -> meca.v1.UsageTrends
+	5,  // 6: meca.v1.Statistics.usage:type_name -> meca.v1.Usage
+	5,  // 7: meca.v1.Statistics.session_usage:type_name -> meca.v1.Usage
+	23, // 8: meca.v1.TranscriptMessage.images:type_name -> meca.v1.ImageMetadata
+	8,  // 9: meca.v1.TranscriptMessage.team:type_name -> meca.v1.Team
+	8,  // 10: meca.v1.TeamContribution.details:type_name -> meca.v1.Team
+	1,  // 11: meca.v1.Notice.code:type_name -> meca.v1.Notice.Code
+	21, // 12: meca.v1.Notice.skill:type_name -> meca.v1.SkillRead
+	2,  // 13: meca.v1.RunCompletion.status:type_name -> meca.v1.RunCompletion.Status
+	6,  // 14: meca.v1.RunCompletion.statistics:type_name -> meca.v1.Statistics
+	13, // 15: meca.v1.AssignmentUpdate.rows:type_name -> meca.v1.SwarmAssignment
+	15, // 16: meca.v1.Event.preferences:type_name -> meca.v1.ExecutionPreferences
+	14, // 17: meca.v1.Event.assignment_update:type_name -> meca.v1.AssignmentUpdate
+	9,  // 18: meca.v1.Event.message:type_name -> meca.v1.TranscriptMessage
+	10, // 19: meca.v1.Event.work:type_name -> meca.v1.TeamContribution
+	11, // 20: meca.v1.Event.notice:type_name -> meca.v1.Notice
+	3,  // 21: meca.v1.Event.tool:type_name -> meca.v1.Tool
+	12, // 22: meca.v1.Event.completion:type_name -> meca.v1.RunCompletion
+	22, // 23: meca.v1.Event.original_reference:type_name -> meca.v1.EventReference
+	24, // 24: meca.v1.Event.outcome:type_name -> meca.v1.RunOutcome
+	5,  // 25: meca.v1.Event.usage:type_name -> meca.v1.Usage
+	6,  // 26: meca.v1.Event.statistics:type_name -> meca.v1.Statistics
+	7,  // 27: meca.v1.Event.measurement:type_name -> meca.v1.GenerationMeasurement
+	19, // 28: meca.v1.UsageTrends.days:type_name -> meca.v1.UsageDay
+	20, // 29: meca.v1.UsageTrends.providers:type_name -> meca.v1.ProviderTrend
+	30, // [30:30] is the sub-list for method output_type
+	30, // [30:30] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_meca_v1_events_proto_init() }
@@ -2298,13 +2517,14 @@ func file_meca_v1_events_proto_init() {
 		(*Event_Tool)(nil),
 		(*Event_Completion)(nil),
 	}
+	file_meca_v1_events_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_meca_v1_events_proto_rawDesc), len(file_meca_v1_events_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   15,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

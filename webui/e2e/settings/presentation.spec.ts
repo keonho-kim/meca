@@ -19,6 +19,11 @@ test('closing a dirty model draft describes model settings rather than file chan
   const settings = page.getByRole('dialog', { name: '설정', exact: true });
   const address = settings.getByRole('textbox', { name: /^Base URL/ });
   await address.fill(`${await address.inputValue()}/draft`);
+  await settings.getByRole('button', { name: '일반', exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await settings.getByRole('combobox', { name: '설정 항목' }).click();
+  await page.getByRole('option', { name: '모델', exact: true }).click();
+  await expect(address).toHaveValue(/\/draft$/);
   await settings.getByRole('button', { name: '닫기', exact: true }).click();
   await expect(
     page.getByText('모델 설정 변경을 저장하거나 버린 뒤 닫으세요.', { exact: true })

@@ -59,7 +59,7 @@ message Command {
     FileMutation mutate_file = 50;
     EditorProbe editor_probe = 52;
     RequestLookup lookup_mutation = 53;
-    SessionTarget session_usage = 51;
+    SessionUsageRequest session_usage = 51;
     HistorySearch search_history = 54;
     MCPRequest mcp = 55;
     Empty all_usage = 56;
@@ -82,7 +82,11 @@ message MCPRequest {
   bool roots = 14;
 }
 message SelectSession { string session_id = 1; bool create = 2; }
-message SessionListRequest { string cursor = 1; int32 limit = 2; }
+message SessionListRequest {
+  string cursor = 1;
+  int32 limit = 2;
+  bool include_request = 3;
+}
 message HistoryRequest { int64 before = 1; int32 limit = 2; string session_id = 3; }
 message HistorySearch { string session_id = 1; string query = 2; string cursor = 3; }
 message EventReference { string session_id = 1; int64 sequence = 2; }
@@ -144,4 +148,10 @@ message SocketFrame {
     WatchRequest watch = 3;
     Empty unwatch = 4;
   }
+}
+
+// The composer only needs totals. The usage panel also requests daily trends.
+message SessionUsageRequest {
+  string session_id = 1;
+  bool trends = 2;
 }

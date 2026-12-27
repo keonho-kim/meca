@@ -27,6 +27,7 @@ import {
   ParentFolderButton,
 } from '@/pages/workspace/ui/files/entry-row';
 import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { type FileMutationJson, queries } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { VirtualWindow } from '@/shared/ui/virtual-window';
@@ -44,6 +45,7 @@ const entrySensors = [
 ];
 export function DirectoryColumn({
   path,
+  selectedFile,
   target,
   open,
   enabled,
@@ -54,6 +56,7 @@ export function DirectoryColumn({
   selectAction,
 }: {
   path: string;
+  selectedFile: string;
   target: Target;
   open: (path: string, directory: boolean) => void;
   enabled: boolean;
@@ -117,9 +120,9 @@ export function DirectoryColumn({
         header={
           <VStack padding={3} gap={2}>
             <HStack gap={2} align="center">
-              <Text type="label" data-slot="region-title">
-                {t('fileWorkspace')}
-              </Text>
+              <VStack width="100%" gap={0}>
+                <PanelHeading title={t('fileWorkspace')} />
+              </VStack>
               <IconButton
                 label={t('folderTree')}
                 variant="ghost"
@@ -184,7 +187,11 @@ export function DirectoryColumn({
                   <Skeleton height={14} />
                 </VStack>
               )}
-              {!page.isPending && !entries.length && <Text as="p">{t('noFile')}</Text>}
+              {page.isSuccess && !entries.length && (
+                <VStack padding={4} align="center">
+                  <Text color="secondary">{t('noFile')}</Text>
+                </VStack>
+              )}
               <VStack gap={0}>
                 <VirtualWindow window={virtual.getVirtualItems()} total={virtual.getTotalSize()}>
                   {(row) => {
@@ -205,6 +212,7 @@ export function DirectoryColumn({
                           revision: page.data?.pages[0]?.revision ?? '',
                         }}
                         busy={busy}
+                        isCurrent={file === selectedFile}
                         referenced={selectedPaths.has(file + (entry.directory ? '/' : ''))}
                         canReference={!!target.session}
                         open={open}

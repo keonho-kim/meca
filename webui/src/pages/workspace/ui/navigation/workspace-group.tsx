@@ -96,6 +96,7 @@ export function WorkspaceGroup({
           {expanded && (
             <>
               <Button
+                data-action="workspace-new"
                 label={t('newChat')}
                 size="sm"
                 variant="ghost"

@@ -55,9 +55,21 @@ Read the session ID from `state.session.id`. If no model is available, use `setM
 | Find and read skills | `suggestSkills`, `listSkills`, `getSkill`, `readSkillFile` |
 | Connect to services | [`mcp`](#mcp-operations) |
 | Run and steer work | `start`, `lookupRequest`, `steer`, `cancel` |
-| Track execution | `listTasks`, `taskStatus`, `commands`, `sessionUsage` |
+| Track execution | `listTasks`, `taskStatus`, `commands`, [`sessionUsage`, `allUsage`](#usage-snapshots) |
 
 Set `workspaceId` for another workspace. The optional `id` correlates a reply with a command. Inspect `reply.error` as well as the transport status. A capacity error returns HTTP 429.
+
+### Conversation previews
+
+`listSessions` returns saved titles and session metadata for one workspace. To show a preview of each conversation’s latest user request, opt in on the pages that need it.
+
+```json
+{"listSessions":{"limit":20,"includeRequest":true}}
+```
+
+Read `sessions.items`. The optional `lastRequest` is a shortened, single-line preview. `requestImage` indicates that the request included an image. An image-only request can have an empty preview. The response keeps `summary` as the saved title and contains no image bytes. Use `history` for the original message.
+
+Pass `sessions.nextCursor` as `listSessions.cursor` in the same workspace and repeat `includeRequest: true` to include previews on the next page. The default page size is 50 and the maximum is 100. Omitting the flag skips preview reads.
 
 ### Model discovery
 
@@ -97,8 +109,10 @@ Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in
 - `statistics.usage` covers only this request. `usage_progress` can carry aggregate statistics without an individual call's `usage`. A completed call, final checkpoint and `request_finished` may describe the same work.
 - `tps` is the per-call mean. `throughputTps` is the aggregate rate. `averageTps` is the last measured request average for completed calls. Live snapshots include `activeCalls` and `pendingUsage`. Session totals include `sessionTps` when timed summaries exist.
 - `activeMillis` counts overlapping model calls once, `generationMillis` sums per-call usage intervals and `firstOutputMillis` measures the wait from request start to first output. See [counter semantics](usage.md#reading-the-counters).
-- Use `sessionUsage` with a session ID for one conversation or send `allUsage` without a workspace ID for installation-wide totals. The latter reports `sessions` and `unavailableSessions` across saved projects and exposes no project paths or conversation IDs.
+- To include the dashboard, send `{"sessionUsage":{"sessionId":"<session-id>","trends":true}}` for one conversation or `{"allUsage":{}}` without a workspace ID for installation-wide totals. The latter reports `sessions` and `unavailableSessions` across saved projects and exposes no project paths or conversation IDs.
 - An absent `cost` means unavailable. `costPartial` flags incomplete coverage. Each `costs` entry identifies a `provider`, `model` and `usd` subtotal. `estimated` is true when any part of that subtotal uses standard token prices. Older usage can lack a breakdown. Cache reads and writes are part of input usage.
+
+The dashboard returns `usage.trends.days` for the last 14 UTC dates, oldest first. Each point contains a `date`, total `tokens` and an optional USD `cost`. An explicit zero is a known free charge. A day with missing prices sets `partial`, even if it has no priced requests. Each entry in `usage.trends.providers` has a `usd` array aligned with the same dates. Up to four named providers appear in descending order of spend. A series with `other: true` groups the remainder. An unnamed series without that flag represents charges with no recorded provider. The main totals cover the full selected history.
 
 The [usage breakdown](usage.md#usage-dashboard) distinguishes `inferenceCalls` and `compactCalls` with their corresponding USD subtotals. The child and retry figures are overlapping subsets. Use the reported total for billing comparisons. Compare `measuredInput` with `input` before computing a cache hit rate and `measuredOutput` with `output` before interpreting reasoning coverage.
 

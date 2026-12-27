@@ -33,8 +33,7 @@ test('external model references save through the existing settings screen', {
   await connectBrowser(page, server);
   await page.getByRole('button', { name: '설정', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-  await dialog.getByRole('combobox', { name: 'Provider', exact: true }).click();
-  await page.getByRole('option', { name: '외부 앱', exact: true }).click();
+  await dialog.getByRole('radio', { name: '외부 앱', exact: true }).check();
   await expect(dialog.getByRole('textbox', { name: /^Base URL/ })).toHaveCount(0);
   await expect(dialog.getByRole('textbox', { name: /API Key/ })).toHaveCount(0);
   await dialog.getByRole('textbox', { name: /앱 ID/ }).fill('browser-app');

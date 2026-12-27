@@ -32,12 +32,6 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 	if stats.FirstOutputMillis != nil {
 		ttft = fmt.Sprintf("%d ms", *stats.FirstOutputMillis)
 	}
-	cached := "—"
-	var hit float64
-	if tokens.Input > 0 && tokens.Breakdown.MeasuredInput == tokens.Input {
-		hit = float64(tokens.CacheRead) / float64(tokens.Input)
-		cached = a.language.Format("%.1f%%  ↓ %d  ↑ %d", 100*hit, tokens.CacheRead, tokens.CacheWrite)
-	}
 	used, limit := processmemory.Reservations()
 	browser := "—"
 	if info.browser {
@@ -63,10 +57,6 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 		{Label: "ID", Value: a.opts.Session.ID},
 		{Label: t("model"), Value: model},
 		{Label: t("Mode"), Value: a.team.mode.String()},
-		{Label: t("Tokens & cost")},
-		{Label: t("Tokens"), Value: a.language.Format("%s %d · %s %d", t("INPUT"), tokens.Input, t("OUTPUT"), tokens.Output)},
-		{Label: t("Cache hit"), Value: cached, Ratio: hit},
-		{Label: "USD", Value: a.language.Charge(tokens)},
 		{Label: t("Performance")},
 		{Label: speed, Value: rate(v) + "  ·  TTFT " + ttft},
 		{Label: t("Throughput"), Value: rate(stats.ThroughputTPS) + " tok/s"},

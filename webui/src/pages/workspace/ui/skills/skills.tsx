@@ -5,7 +5,7 @@
 
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { Code } from '@astryxdesign/core/Code';
+import { Center } from '@astryxdesign/core/Center';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -15,14 +15,19 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, BookOpen, Plus } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { skillPath } from '@/pages/workspace/model/skill-path';
 import type { Target } from '@/pages/workspace/model/store';
-import { SkillList } from '@/pages/workspace/ui/skills/skill-list';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
+import { SkillList, useSkillCatalog } from '@/pages/workspace/ui/skills/skill-list';
 import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
-import { MarkdownText } from '@/shared/ui/markdown';
+
+const MarkdownText = lazy(() =>
+  import('@/shared/ui/markdown').then(({ MarkdownText }) => ({ default: MarkdownText }))
+);
+
 export default function Skills({
   target,
   onInsert,
@@ -33,15 +38,17 @@ export default function Skills({
   const t = useLocale(),
     [id, setId] = useState('');
   const compact = useMediaQuery('(max-width: 1024px)');
-  const [details, setDetails] = useState(false),
-    [query, search] = useState('');
+  const [query, search] = useState('');
+  const catalog = useSkillCatalog(target.workspace, query);
+  const preview = catalog.visible[0];
   const insert = (mention: string) => {
-    if (!mention || !target.session) return;
+    if (!mention || !target.workspace) return;
     onInsert(mention);
   };
   const [file, setFile] = useState(''),
-    [offset, setOffset] = useState('0'),
+    [offsets, setOffsets] = useState(['0']),
     [revision, setRevision] = useState('');
+  const offset = offsets.at(-1) ?? '0';
   const document = useQuery({
     queryKey: ['skill', target.workspace, id],
     enabled: !!id,
@@ -73,20 +80,30 @@ export default function Skills({
     const path = skillPath(href, file);
     if (!path) return;
     setFile(path);
-    setOffset('0');
+    setOffsets(['0']);
     setRevision('');
   };
+  const select = (id: string) => {
+    setId(id);
+    setFile('');
+  };
+  const mention = id || preview?.id || '';
+  const insertButton = (
+    <Button
+      label={t('insertSkill')}
+      isDisabled={!target.workspace || !mention}
+      icon={<Icon icon={Plus} />}
+      onClick={() => insert(mention)}
+    />
+  );
   const list = (
     <SkillList
       target={target}
+      catalog={catalog}
       id={id}
       query={query}
       search={search}
-      onSelect={(id) => {
-        setId(id);
-        setFile('');
-        setDetails(true);
-      }}
+      onSelect={select}
       onInsert={insert}
     />
   );
@@ -104,7 +121,7 @@ export default function Skills({
         ) : undefined
       }
       header={
-        compact && details ? (
+        compact && id ? (
           <Toolbar
             label={t('skills')}
             startContent={
@@ -112,91 +129,121 @@ export default function Skills({
                 label={t('backToSkills')}
                 variant="ghost"
                 icon={<Icon icon={ArrowLeft} />}
-                onClick={() => setDetails(false)}
+                onClick={() => select('')}
               />
             }
           />
         ) : undefined
       }
       content={
-        compact && !details ? (
+        compact && !id ? (
           <LayoutContent padding={0}>{list}</LayoutContent>
         ) : (
-          <LayoutContent data-testid="skill-document" padding={5}>
+          <LayoutContent data-testid="skill-document" padding={compact ? 3 : 5}>
             {document.data ? (
               <VStack gap={6}>
-                <Toolbar
+                <HStack
                   data-testid="document-toolbar"
-                  label={t('skills')}
-                  startContent={
-                    <VStack gap={1}>
-                      <Text type="large" weight="semibold">
-                        {document.data.skill?.name}
-                      </Text>
-                      <Text type="supporting" color="secondary">
-                        {t('source')}: {document.data.skill?.source}
-                      </Text>
-                    </VStack>
-                  }
-                />
-                {(document.error || reference.error) && (
-                  <Banner status="error" title={t('readError')} />
-                )}
+                  gap={2}
+                  align="center"
+                  justify="between"
+                  wrap="wrap"
+                >
+                  <VStack gap={1} data-slot="document-title">
+                    <PanelHeading title={document.data.skill?.name ?? id} />
+                    <Text type="supporting" color="secondary" data-content="inline-value">
+                      {t('source')} · {document.data.skill?.source}
+                    </Text>
+                  </VStack>
+                  {insertButton}
+                </HStack>
+                {reference.error && <Banner status="error" title={t('readError')} />}
                 {(document.isFetching || reference.isFetching) && <Spinner label={t('loading')} />}
                 {file && (
                   <HStack gap={3}>
                     <IconButton
-                      label={t('parent')}
+                      label={document.data.skill?.name ?? id}
                       variant="ghost"
                       icon={<Icon icon={ArrowLeft} />}
                       onClick={() => {
                         setFile('');
-                        setOffset('0');
+                        setOffsets(['0']);
                       }}
                     />
-                    <Code>{file}</Code>
+                    <Text type="supporting" data-content="path">
+                      {file}
+                    </Text>
                   </HStack>
                 )}
-                {file ? (
-                  reference.data?.binary ? (
-                    <Text>
-                      {t('readonly')} · {reference.data.mediaType}
-                    </Text>
-                  ) : (
-                    <MarkdownText text={reference.data?.text ?? ''} onReference={openReference} />
-                  )
+                {file && reference.data?.binary ? (
+                  <Text data-content="inline-value">
+                    {t('readonly')} · {reference.data.mediaType}
+                  </Text>
                 ) : (
-                  <MarkdownText text={document.data.body ?? ''} onReference={openReference} />
+                  <Suspense fallback={<Spinner label={t('loading')} />}>
+                    <MarkdownText
+                      key={file ? `${file}/${offset}` : id}
+                      text={(file ? reference.data?.text : document.data.body) ?? ''}
+                      onReference={openReference}
+                    />
+                  </Suspense>
                 )}
                 {file && (
-                  <HStack gap={3} justify="end">
+                  <HStack gap={2} justify="end" align="center" wrap="wrap">
                     <Text type="supporting">
                       {offset} {t('bytes')}
                     </Text>
                     <Button
-                      label={t('parent')}
-                      isDisabled={offset === '0'}
-                      onClick={() => {
-                        setOffset('0');
-                        setRevision('');
-                      }}
+                      label={t('pagePrevious')}
+                      isDisabled={offsets.length === 1}
+                      onClick={() => setOffsets((pages) => pages.slice(0, -1))}
                     />
                     <Button
-                      label={t('moreOriginal')}
+                      label={t('pageNext')}
                       isDisabled={
-                        Number(reference.data?.nextOffset ?? 0) >=
-                        Number(reference.data?.totalBytes ?? 0)
+                        !reference.data?.nextOffset ||
+                        Number(reference.data.nextOffset) >= Number(reference.data.totalBytes ?? 0)
                       }
                       onClick={() => {
-                        setOffset(reference.data?.nextOffset ?? '0');
+                        const next = reference.data?.nextOffset;
+                        if (!next) return;
+                        setOffsets((pages) => [...pages, next]);
                         setRevision(reference.data?.revision ?? '');
                       }}
                     />
                   </HStack>
                 )}
               </VStack>
+            ) : document.error || catalog.list.error ? (
+              <Banner status="error" title={t('readError')} />
+            ) : document.isFetching || catalog.list.isPending ? (
+              <Spinner label={t('loading')} />
+            ) : preview?.id ? (
+              <Center minHeight="100%">
+                <VStack gap={4} width="100%" maxWidth="34rem">
+                  <PanelHeading title={t('preview')} />
+                  <VStack gap={1}>
+                    <Text as="h3" type="large" weight="semibold" data-content="inline-value">
+                      {preview.name}
+                    </Text>
+                    <Text type="supporting" color="secondary" data-content="inline-value">
+                      ${preview.id}
+                    </Text>
+                  </VStack>
+                  <Text data-content="inline-value">{preview.description}</Text>
+                  <HStack gap={2} wrap="wrap">
+                    <Button
+                      label={t('open')}
+                      variant="primary"
+                      icon={<Icon icon={BookOpen} />}
+                      onClick={() => select(preview.id ?? '')}
+                    />
+                    {insertButton}
+                  </HStack>
+                </VStack>
+              </Center>
             ) : (
-              <EmptyState title={t('skills')} />
+              <EmptyState title={t('noSkills')} />
             )}
           </LayoutContent>
         )

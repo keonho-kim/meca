@@ -29,6 +29,7 @@ export function SettingsActions({
       {children}
       <Button
         label={t('save')}
+        data-slot="settings-action"
         variant="primary"
         isLoading={busy}
         isDisabled={busy || disabled}

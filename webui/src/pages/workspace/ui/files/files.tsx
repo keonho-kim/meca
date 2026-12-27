@@ -1,14 +1,18 @@
 // Purpose: Show one current-directory list to the right of the active file document.
 // Pattern: Master/detail navigator with a cancellable directory observer.
-// Usage: Header, settings shortcut and !dir open this surface.
+// Usage: Header and !dir open this surface.
 // Related: webui/src/pages/workspace/ui/files/directory-column.tsx, webui/src/pages/workspace/ui/files/file-document.tsx.
 
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Center } from '@astryxdesign/core/Center';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
-import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Layout, LayoutContent, LayoutPanel, VStack } from '@astryxdesign/core/Layout';
 import { ToastViewport } from '@astryxdesign/core/Toast';
+import { Files as FilesIcon, FolderOpen } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { reportError } from '@/entities/server-session';
 import { useFileEvents } from '@/pages/workspace/model/file-events';
@@ -18,6 +22,7 @@ import { DirectoryColumn } from '@/pages/workspace/ui/files/directory-column';
 import { EntryDialog, FolderDialog } from '@/pages/workspace/ui/files/entry-dialog';
 import type { EntryAction } from '@/pages/workspace/ui/files/entry-row';
 import { FileDocument } from '@/pages/workspace/ui/files/file-document';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { type FileMutationJson, queries } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { ApiError } from '@/shared/lib/errors';
@@ -93,6 +98,7 @@ export default function Files({ target }: { target: Target }) {
   const listing = (
     <DirectoryColumn
       path={current}
+      selectedFile={file}
       enabled={watcher.ready}
       target={target}
       busy={mutating}
@@ -117,7 +123,7 @@ export default function Files({ target }: { target: Target }) {
         data-testid="files-workspace"
         data-enter="pane"
         content={
-          <LayoutContent padding={0} isScrollable={false} inert={mutating}>
+          <LayoutContent padding={0} isScrollable={!compact && !file} inert={mutating}>
             {watchError && <Banner status="warning" title={watchError} />}
             {file ? (
               <ToastViewport maxVisible={1} position="topEnd">
@@ -132,13 +138,28 @@ export default function Files({ target }: { target: Target }) {
             ) : compact ? (
               listing
             ) : (
-              <EmptyState title={t('fileUnavailable')} />
+              <Center minHeight="100%" padding={6}>
+                <VStack gap={3} width="100%" maxWidth="32rem">
+                  <PanelHeading title={current && current !== '.' ? current : t('files')} />
+                  <EmptyState
+                    title={t('fileUnavailable')}
+                    icon={<Icon icon={FilesIcon} size="lg" />}
+                    actions={
+                      <Button
+                        label={t('openFolder')}
+                        icon={<Icon icon={FolderOpen} />}
+                        onClick={() => setAction('tree')}
+                      />
+                    }
+                  />
+                </VStack>
+              </Center>
             )}
           </LayoutContent>
         }
         end={
           !compact ? (
-            <LayoutPanel width={260} padding={0} isScrollable={false}>
+            <LayoutPanel width={300} padding={0} isScrollable={false}>
               {listing}
             </LayoutPanel>
           ) : undefined

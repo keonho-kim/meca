@@ -857,6 +857,9 @@ type Session struct {
 	Updated       string                 `protobuf:"bytes,5,opt,name=updated,proto3" json:"updated,omitempty"`
 	Unavailable   string                 `protobuf:"bytes,6,opt,name=unavailable,proto3" json:"unavailable,omitempty"`
 	RunningTaskId string                 `protobuf:"bytes,7,opt,name=running_task_id,json=runningTaskId,proto3" json:"running_task_id,omitempty"`
+	// Populated only when list_sessions requests previews.
+	LastRequest   string `protobuf:"bytes,9,opt,name=last_request,json=lastRequest,proto3" json:"last_request,omitempty"`
+	RequestImage  bool   `protobuf:"varint,10,opt,name=request_image,json=requestImage,proto3" json:"request_image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -938,6 +941,20 @@ func (x *Session) GetRunningTaskId() string {
 		return x.RunningTaskId
 	}
 	return ""
+}
+
+func (x *Session) GetLastRequest() string {
+	if x != nil {
+		return x.LastRequest
+	}
+	return ""
+}
+
+func (x *Session) GetRequestImage() bool {
+	if x != nil {
+		return x.RequestImage
+	}
+	return false
 }
 
 type Sessions struct {
@@ -2056,7 +2073,7 @@ const file_meca_v1_state_proto_rawDesc = "" +
 	"\brevision\x18\x05 \x01(\tR\brevision\"U\n" +
 	"\x0eHistoryMatches\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.meca.v1.HistoryMatchR\x05items\x12\x16\n" +
-	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"\xe3\x01\n" +
+	"\x06cursor\x18\x02 \x01(\tR\x06cursor\"\xab\x02\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fproject_root\x18\x02 \x01(\tR\vprojectRoot\x12!\n" +
@@ -2064,7 +2081,10 @@ const file_meca_v1_state_proto_rawDesc = "" +
 	"\asummary\x18\x04 \x01(\tR\asummary\x12\x18\n" +
 	"\aupdated\x18\x05 \x01(\tR\aupdated\x12 \n" +
 	"\vunavailable\x18\x06 \x01(\tR\vunavailable\x12&\n" +
-	"\x0frunning_task_id\x18\a \x01(\tR\rrunningTaskIdJ\x04\b\b\x10\t\"S\n" +
+	"\x0frunning_task_id\x18\a \x01(\tR\rrunningTaskId\x12!\n" +
+	"\flast_request\x18\t \x01(\tR\vlastRequest\x12#\n" +
+	"\rrequest_image\x18\n" +
+	" \x01(\bR\frequestImageJ\x04\b\b\x10\t\"S\n" +
 	"\bSessions\x12&\n" +
 	"\x05items\x18\x01 \x03(\v2\x10.meca.v1.SessionR\x05items\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +

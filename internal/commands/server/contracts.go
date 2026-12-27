@@ -94,12 +94,13 @@ type Options struct {
 	References       FileReferences
 	Read             func(context.Context, string) (*Conversation, error)
 	Usage            func(context.Context, string) (model.TokenUsage, error)
+	UsageReport      func(context.Context, string) (model.UsageReport, error)
 	Discover         func(context.Context, connection.Selection, string, setup.Defaults) ([]connection.ModelInfo, *connection.Selection, error)
 	Concurrency      int
 	Skills           *skills.Reader
 	Config           config.Config
 	Open             func(context.Context, string, bool, config.Config) (*Conversation, error)
-	List             func(context.Context, string, int) ([]sessionstate.Conversation, string, error)
+	List             func(context.Context, string, int, bool) ([]sessionstate.Conversation, string, error)
 	// Summaries reads task-page titles without opening conversation runtimes.
 	Summaries func(context.Context, []string) (map[string]string, error)
 	// PrepareModel reads metadata and returns an owned client without saving selections or credentials.

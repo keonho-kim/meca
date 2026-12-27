@@ -15,6 +15,7 @@ import {
   type SideNavControlledCollapsible,
   SideNavHeading,
 } from '@astryxdesign/core/SideNav';
+import { Text } from '@astryxdesign/core/Text';
 import { FolderPlus, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { useWorkspacePicker } from '@/pages/workspace/model/workspace-picker';
@@ -75,7 +76,7 @@ export function Sidebar({
         )
       }
       footer={
-        <VStack gap={2}>
+        <VStack gap={1} data-slot="sidebar-tools">
           <HStack justify="between" wrap="wrap">
             <Button
               isIconOnly={collapsible.isCollapsed}
@@ -92,7 +93,14 @@ export function Sidebar({
         </VStack>
       }
     >
-      <VStack gap={4} paddingBlock={3}>
+      <VStack gap={2} paddingBlock={3}>
+        {!collapsible.isCollapsed && (
+          <HStack paddingInline={2} paddingBlockEnd={1}>
+            <Text data-slot="sidebar-label" type="supporting" weight="medium">
+              {t('workspaceList')}
+            </Text>
+          </HStack>
+        )}
         {workspaces.map((workspace) => (
           <WorkspaceGroup
             key={workspace.id}

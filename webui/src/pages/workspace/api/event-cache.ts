@@ -80,6 +80,10 @@ export function projectEventCache(events: EventJson[]) {
       sessions.add(workspace);
       workspaces = true;
     }
+    if (finished || event.kind === 'session_opened' || event.kind === 'session_deleted') {
+      invalidate(['usage-report', '', '']);
+      if (finished) invalidate(['usage-report', workspace, session]);
+    }
     if (
       started ||
       finished ||

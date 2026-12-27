@@ -9,6 +9,7 @@ import {
   create,
   input,
   rpc,
+  saveMode,
   send,
   test,
   workspaceButton,
@@ -146,9 +147,7 @@ test('execution settings save a mode for the first request without losing the dr
   await team.click();
   await expect(team).toBeChecked();
   await expect(page).toHaveURL(/\/w\/[^/]+$/);
-  await dialog.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(dialog.getByTestId('execution-status')).toContainText('Team');
-  await dialog.getByRole('button', { name: '닫기', exact: true }).click();
+  await saveMode(page, 'Team');
   await expect(input(page)).toHaveText('First request');
   await page.reload();
   await expect(page.getByTestId('execution-status')).toContainText('Team');

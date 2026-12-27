@@ -5,9 +5,11 @@
 
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { useLocale as useAstryxLocale } from '@astryxdesign/core/i18n';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { SideNavItem, useSideNavCollapse } from '@astryxdesign/core/SideNav';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { MessageSquare, Trash2 } from 'lucide-react';
@@ -36,6 +38,15 @@ export const SessionList = memo(function SessionList({
   const t = useLocale(),
     scroller = useRef<HTMLDivElement>(null),
     selected = useRef('');
+  const locale = useAstryxLocale();
+  const dates = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' }),
+    [locale]
+  );
+  const clock = useMemo(
+    () => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+    [locale]
+  );
   const keys = useMemo(() => items.map((value, index) => value.id ?? index), [items]);
   const { rangeExtractor, setFocused } = useFocusedRange(keys);
   const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys]);
@@ -79,6 +90,7 @@ export const SessionList = memo(function SessionList({
                 onFocusCapture={() => setFocused(keys[row.index] ?? null)}
               >
                 <SessionRow
+                  timestamp={sessionTime(session.updated, dates, clock)}
                   session={session}
                   workspace={workspace}
                   target={target}
@@ -95,7 +107,19 @@ export const SessionList = memo(function SessionList({
   );
 });
 
+function sessionTime(
+  iso: string | undefined,
+  dates: Intl.DateTimeFormat,
+  clock: Intl.DateTimeFormat
+) {
+  if (!iso) return '';
+  const at = new Date(iso);
+  if (!Number.isFinite(at.valueOf())) return '';
+  return (at.toDateString() === new Date().toDateString() ? clock : dates).format(at);
+}
+
 function SessionRow({
+  timestamp,
   session,
   workspace,
   target,
@@ -103,6 +127,7 @@ function SessionRow({
   navigate,
   remove,
 }: {
+  timestamp: string;
   session: SessionJson;
   workspace: string;
   target: Target;
@@ -139,6 +164,10 @@ function SessionRow({
         endContent={
           session.runningTaskId || running ? (
             <StatusDot variant="accent" label={t('running')} isPulsing />
+          ) : timestamp ? (
+            <Text type="supporting" color="secondary" data-slot="session-time">
+              {timestamp}
+            </Text>
           ) : undefined
         }
         actions={

@@ -13,6 +13,7 @@ import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import type { WorkspaceState } from '@/pages/workspace/model/types';
 import { useComposerSession } from '@/pages/workspace/model/use-composer-session';
 import { ExecutionSettings } from '@/pages/workspace/ui/settings/execution-settings';
+import { GeneralSettings } from '@/pages/workspace/ui/settings/general-settings';
 import { ModelForm } from '@/pages/workspace/ui/settings/model-form';
 import { SettingsFooter } from '@/pages/workspace/ui/settings/settings-actions';
 import { SettingsNavigation } from '@/pages/workspace/ui/settings/settings-navigation';
@@ -28,6 +29,8 @@ export default function Settings({
 }) {
   const t = useLocale();
   const compact = useMediaQuery('(max-width: 900px)');
+  const fullscreen = useMediaQuery('(max-width: 640px), (max-height: 540px)');
+  const [showMCP, setShowMCP] = useState(settings.tab === 'mcp');
   const [tab, setTab] = useState(settings.tab),
     [dirty, setDirty] = useState(false),
     [discard, setDiscard] = useState(false);
@@ -35,26 +38,32 @@ export default function Settings({
   const [busy, setBusy] = useState(false);
   const [modelBusy, setModelBusy] = useState(false);
   const [executionDirty, setExecutionDirty] = useState(false);
+  const [mcpDirty, setMCPDirty] = useState(false);
+  const unsaved = dirty || executionDirty || mcpDirty;
   const target = settings.target;
+  const select = (next: typeof tab) => {
+    if (next === 'mcp') setShowMCP(true);
+    setTab(next);
+  };
   const prepareSession = useComposerSession(target, (next) => {
     useWorkspaceStore.getState().set({ settings: { tab: 'execution', target: next } });
     onCreated(next);
   });
   const onSaved = useCallback(() => {
-    if (!executionDirty) useWorkspaceStore.getState().set({ settings: null });
-  }, [executionDirty]);
+    if (!executionDirty && !mcpDirty) useWorkspaceStore.getState().set({ settings: null });
+  }, [executionDirty, mcpDirty]);
   const onDirty = useCallback((value: boolean) => setDirty(value), []);
   useEffect(() => {
-    if (!dirty && !executionDirty) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, executionDirty]);
+  }, [unsaved]);
   const close = () => {
     if (busy || modelBusy) return;
-    if (dirty || executionDirty) setDiscard(true);
+    if (unsaved) setDiscard(true);
     else useWorkspaceStore.getState().set({ settings: null });
   };
   return (
@@ -65,25 +74,32 @@ export default function Settings({
           if (!open) close();
         }}
         width={1040}
+        maxHeight={fullscreen ? '100dvh' : 'min(90dvh, 54rem)'}
+        variant={fullscreen ? 'fullscreen' : 'standard'}
         purpose="form"
       >
         <SettingsFooter value={footer}>
           <Layout
-            footer={<HStack ref={setFooter} justify="end" />}
+            data-slot={fullscreen ? undefined : 'settings-shell'}
+            footer={<HStack ref={setFooter} data-slot="settings-footer" justify="end" />}
             header={
               <VStack gap={0}>
-                <DialogHeader title={t('settings')} onOpenChange={() => close()} />
+                <DialogHeader
+                  title={t('settings')}
+                  hasDivider={!compact}
+                  onOpenChange={() => close()}
+                />
                 {compact && (
                   <VStack paddingInline={4} paddingBlockEnd={3}>
-                    <SettingsNavigation compact tab={tab} onChange={setTab} />
+                    <SettingsNavigation compact tab={tab} onChange={select} />
                   </VStack>
                 )}
               </VStack>
             }
             start={
               compact ? undefined : (
-                <LayoutPanel width={224} padding={2}>
-                  <SettingsNavigation tab={tab} onChange={setTab} />
+                <LayoutPanel width={206} padding={3} hasDivider>
+                  <SettingsNavigation tab={tab} onChange={select} />
                 </LayoutPanel>
               )
             }
@@ -95,9 +111,15 @@ export default function Settings({
                   onBusy={setModelBusy}
                   onSaved={onSaved}
                 />
-                {tab === 'mcp' && (
-                  <Suspense fallback={<Text>{t('loading')}</Text>}>
-                    <MCPSettings key={target.workspace} workspace={target.workspace} />
+                {tab === 'general' && <GeneralSettings />}
+                {showMCP && (
+                  <Suspense fallback={tab === 'mcp' ? <Text>{t('loading')}</Text> : null}>
+                    <MCPSettings
+                      key={target.workspace}
+                      workspace={target.workspace}
+                      active={tab === 'mcp'}
+                      onDirty={setMCPDirty}
+                    />
                   </Suspense>
                 )}
                 <ExecutionSettings
@@ -117,7 +139,7 @@ export default function Settings({
           isOpen={discard}
           onOpenChange={setDiscard}
           title={t('dirty')}
-          description={t(executionDirty ? 'error_draft_changed' : 'unsavedModel')}
+          description={t(executionDirty || mcpDirty ? 'error_draft_changed' : 'unsavedModel')}
           cancelLabel={t('keepEditing')}
           actionLabel={t('discard')}
           isActionLoading={busy || modelBusy}

@@ -97,8 +97,7 @@ test('OpenRouter routing survives model selection and reopening settings', async
   const settings = page.getByRole('button', { name: '설정', exact: true });
   await settings.click();
   const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-  await dialog.getByRole('combobox', { name: 'Provider' }).click();
-  await page.getByRole('option', { name: 'OpenRouter', exact: true }).click();
+  await dialog.getByRole('radio', { name: 'OpenRouter', exact: true }).check();
   await expect(dialog.getByText(/OPENROUTER_API_KEY/)).toBeVisible();
   await expect(dialog.getByLabel('API Key', { exact: true })).toHaveValue('');
   await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(server.provider);
@@ -137,8 +136,7 @@ test('OpenAI selection and effort persist and usage is attributed to the saved m
   const settings = page.getByRole('button', { name: '설정', exact: true });
   const dialog = page.getByRole('dialog', { name: '설정', exact: true });
   await settings.click();
-  await dialog.getByRole('combobox', { name: 'Provider' }).click();
-  await page.getByRole('option', { name: 'OpenAI', exact: true }).click();
+  await dialog.getByRole('radio', { name: 'OpenAI', exact: true }).check();
   await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(`${server.provider}/openai/v1`);
   await dialog.getByLabel('API Key', { exact: true }).fill('local-fixture');
   await dialog.getByRole('combobox', { name: /^모델 ID/ }).fill('gpt-6.1');
@@ -156,6 +154,12 @@ test('OpenAI selection and effort persist and usage is attributed to the saved m
   await send(page, 'Report token usage');
   await expect(page.getByTestId('execution-status')).toContainText('≈$');
   await send(page, '!usage');
-  await expect(dialog.getByTestId('execution-status')).toContainText('openai · gpt-6.1-terra');
-  await expect(dialog.getByText('openai · gpt-6.1-terra', { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '사용량', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  const report = page.getByTestId('usage-report');
+  await expect(report.getByText('openai · gpt-6.1-terra', { exact: true })).toBeVisible();
+  await report.getByRole('radio', { name: '현재 대화' }).click();
+  await expect(report.getByText('openai · gpt-6.1-terra', { exact: true })).toBeVisible();
 });

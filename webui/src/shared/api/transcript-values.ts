@@ -63,7 +63,40 @@ const usageFields = [
   'costs',
   'sessions',
   'unavailableSessions',
+  'trends',
 ];
+function trends(value: unknown) {
+  object(value);
+  only(value, ['days', 'providers']);
+  if (!Array.isArray(value.days) || value.days.length !== 14) throw failure('invalid_response');
+  for (const day of value.days) {
+    object(day);
+    only(day, ['date', 'tokens', 'cost', 'partial']);
+    if (
+      typeof day.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(day.date) ||
+      !Number.isFinite(Date.parse(day.date))
+    )
+      throw failure('invalid_response');
+    integer(day.tokens);
+    nonnegative(day.cost);
+    boolean(day.partial);
+  }
+  if (value.providers === undefined) return;
+  if (!Array.isArray(value.providers) || value.providers.length > 6)
+    throw failure('invalid_response');
+  for (const provider of value.providers) {
+    object(provider);
+    only(provider, ['provider', 'other', 'estimated', 'usd']);
+    text(provider.provider, 512);
+    boolean(provider.other);
+    boolean(provider.estimated);
+    if (!Array.isArray(provider.usd) || provider.usd.length !== value.days.length)
+      throw failure('invalid_response');
+    for (const usd of provider.usd) nonnegative(usd);
+  }
+}
+
 export function usage(value: unknown) {
   if (value === undefined) return;
   object(value);
@@ -71,6 +104,7 @@ export function usage(value: unknown) {
   for (const name of tokenFields) integer(value[name]);
   for (const name of chargeFields) nonnegative(value[name]);
   boolean(value.costPartial);
+  if (value.trends !== undefined) trends(value.trends);
   for (const count of [value.sessions, value.unavailableSessions]) {
     if (
       count !== undefined &&

@@ -54,6 +54,7 @@ import { useInputEdit } from '@/pages/workspace/model/use-input-edit';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { AttachmentMenu } from '@/pages/workspace/ui/composer/attachment-menu';
 import { ComposerQueueAction } from '@/pages/workspace/ui/composer/composer-actions';
+import { ComposerModel } from '@/pages/workspace/ui/composer/composer-model';
 import { ComposerReferences } from '@/pages/workspace/ui/composer/composer-references';
 import { ExecutionStatus } from '@/pages/workspace/ui/composer/execution-status';
 import { Queue } from '@/pages/workspace/ui/composer/queue';
@@ -262,6 +263,11 @@ export function Composer({
               openPalette={() => setPaletteOpen(true)}
               maxFiles={capabilities.data?.inputImages ?? 8}
               maxSize={Number(capabilities.data?.imageBytes ?? 67108864)}
+            />
+            <ComposerModel
+              target={target}
+              model={(target.session ? state.data : defaultModel.data)?.model?.model}
+              disabled={busy || !target.workspace}
             />
           </HStack>
         }

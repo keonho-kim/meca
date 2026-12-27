@@ -2,12 +2,13 @@
 // Pattern: Scoped settings panel with lazy server queries and cancellable operations.
 // Usage: Settings mounts the panel for the active workspace.
 // Related: webui/src/pages/workspace/ui/settings/settings.tsx, api/meca/v1/control.proto.
+
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Selector } from '@astryxdesign/core/Selector';
-import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -21,7 +22,9 @@ import {
   type Server,
   serverList,
 } from '@/pages/workspace/model/mcp';
-import { MCPArguments } from '@/pages/workspace/ui/settings/mcp-arguments';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
+import { MCPAdd } from '@/pages/workspace/ui/settings/mcp-add';
+import { MCPFields } from '@/pages/workspace/ui/settings/mcp-fields';
 import { MCPInput } from '@/pages/workspace/ui/settings/mcp-input';
 import { MCPOutput } from '@/pages/workspace/ui/settings/mcp-output';
 import { SettingsActions } from '@/pages/workspace/ui/settings/settings-actions';
@@ -29,11 +32,20 @@ import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 
 const MCPApp = lazy(() => import('@/pages/workspace/ui/settings/mcp-app'));
-export default function MCPSettings({ workspace }: { workspace: string }) {
+export default function MCPSettings({
+  workspace,
+  active,
+  onDirty,
+}: {
+  workspace: string;
+  active: boolean;
+  onDirty: (value: boolean) => void;
+}) {
   const t = useLocale();
   const cache = useQueryClient();
   const servers = useQuery({
     queryKey: ['mcp', workspace],
+    enabled: active,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) =>
@@ -55,8 +67,7 @@ export default function MCPSettings({ workspace }: { workspace: string }) {
     [clear, setClear] = useState(false);
   const [search, setSearch] = useState(''),
     [query, setQuery] = useState(''),
-    [matches, setMatches] = useState<Server[]>([]),
-    [source, setSource] = useState('');
+    [matches, setMatches] = useState<Server[]>([]);
   const [output, setOutput] = useState(''),
     [error, setError] = useState(''),
     [params, setParams] = useState('{}');
@@ -82,6 +93,7 @@ export default function MCPSettings({ workspace }: { workspace: string }) {
   }
   const [html, setHTML] = useState('');
   function back() {
+    onDirty(false);
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
@@ -146,6 +158,7 @@ export default function MCPSettings({ workspace }: { workspace: string }) {
         if (!servers.data) void servers.refetch();
         setSecret('');
         setForm(blank);
+        onDirty(false);
         setArgs([]);
         setPage('servers');
       } else {
@@ -168,19 +181,33 @@ export default function MCPSettings({ workspace }: { workspace: string }) {
   const button = (label: string, action: string) => (
     <Button label={label} isDisabled={busy} onClick={() => void run(action)} />
   );
-  const patch = (value: Partial<Server>) => setForm({ ...form, ...value });
+  const edit =
+    <T,>(update: (value: T) => void) =>
+    (value: T) => {
+      onDirty(true);
+      update(value);
+    };
   const rows = servers.data?.servers ?? [];
   const filtered = useMemo(() => {
     const needle = search.toLowerCase();
     return needle ? rows.filter((row) => row.name.toLowerCase().includes(needle)) : rows;
   }, [rows, search]);
   return (
-    <VStack padding={5} gap={3}>
-      {page !== 'home' && <Button label={t('back')} onClick={back} />}
+    <VStack hidden={!active} data-slot="settings-page" gap={4}>
+      <PanelHeading
+        title={
+          page === 'form' ? (form.transport === 'stdio' ? 'STDIO' : 'Streamable HTTP') : t('mcp')
+        }
+      />
+      {page !== 'home' && (
+        <HStack>
+          <Button variant="ghost" label={t('back')} onClick={back} />
+        </HStack>
+      )}
       {(error || servers.error) && (
         <Banner status="error" title={error || servers.error?.message || 'MCP'} />
       )}
-      {(busy || rows.length > 0) && <MCPInput workspace={workspace} busy={busy} />}
+      {active && (busy || rows.length > 0) && <MCPInput workspace={workspace} busy={busy} />}
       {busy && <Text>{t('loading')}</Text>}
       {page === 'home' && (
         <List>
@@ -204,110 +231,50 @@ export default function MCPSettings({ workspace }: { workspace: string }) {
         </>
       )}
       {page === 'add' && (
-        <>
-          <HStack gap={2}>
-            <Button label="Streamable HTTP" onClick={() => select(blank, true)} />
-            <Button label="STDIO" onClick={() => select({ ...blank, transport: 'stdio' }, true)} />
-          </HStack>
-          <TextInput label={t('mcpRegistry')} value={query} onChange={setQuery} />
-          {button(t('search'), 'registry')}
-          <List>
-            {matches.map((s) => (
-              <ListItem
-                key={s.name + s.target}
-                label={s.name}
-                description={s.target}
-                onClick={() => select(s, true)}
-              />
-            ))}
-          </List>
-          <TextArea label={t('mcpImport')} value={source} onChange={setSource} />
-          <Button
-            label={t('mcpImport')}
-            onClick={() => {
-              try {
-                const s = serverList(`[${source}]`)[0];
-                if (!s) throw new Error();
-                select({ ...s, revision: undefined, hasSecret: false }, true);
-                setSource('');
-              } catch {
-                setError('Invalid MCP JSON');
-              }
-            }}
-          />
-        </>
+        <MCPAdd
+          busy={busy}
+          matches={matches}
+          query={query}
+          setQuery={setQuery}
+          search={() => void run('registry')}
+          select={(server) => select(server, true)}
+        />
       )}
       {page === 'form' && (
         <>
-          <Text>{t('mcpTrust')}</Text>
-          <TextInput
-            label={t('mcpName')}
-            value={form.name}
-            onChange={(name) => patch({ name })}
-            isDisabled={!!form.revision}
+          <MCPFields
+            form={form}
+            args={args}
+            secret={secret}
+            clear={clear}
+            busy={busy}
+            patch={edit((value: Partial<Server>) => setForm({ ...form, ...value }))}
+            setArgs={edit(setArgs)}
+            setSecret={edit(setSecret)}
+            setClear={edit(setClear)}
           />
-          <Selector
-            label={t('mcpScope')}
-            options={[
-              { value: 'project', label: t('mcpProject') },
-              { value: 'global', label: t('mcpGlobal') },
-            ]}
-            value={form.scope}
-            isDisabled={!!form.revision}
-            onChange={(scope) => patch({ scope })}
-          />
-          <TextInput
-            label={form.transport === 'http' ? 'URL' : t('mcpCommand')}
-            value={form.target}
-            onChange={(target) => patch({ target })}
-          />
-          {form.transport === 'stdio' && (
-            <>
-              <MCPArguments draft={args} onChange={setArgs} disabled={busy} />
-              <TextInput label="ENV" value={form.env ?? ''} onChange={(env) => patch({ env })} />
-            </>
-          )}
-          <TextInput
-            type="password"
-            autoComplete="new-password"
-            label={t('mcpSecret')}
-            description={form.transport === 'http' ? 'Bearer / OAuth JSON' : undefined}
-            value={secret}
-            onChange={setSecret}
-            isDisabled={clear}
-          />
-          {form.hasSecret && <Switch label={t('mcpClear')} value={clear} onChange={setClear} />}
-          <Switch
-            label={t('mcpEnable')}
-            value={!form.disabled}
-            onChange={(v) => patch({ disabled: !v })}
-          />
-          <Switch
-            label="Sampling"
-            value={!!form.sampling}
-            onChange={(sampling) => patch({ sampling })}
-          />
-          <Switch label="Roots" value={!!form.roots} onChange={(roots) => patch({ roots })} />
-          <SettingsActions busy={busy} onSave={() => void run('save')} />
+          {active && <SettingsActions busy={busy} onSave={() => void run('save')} />}
         </>
       )}
       {page === 'detail' && (
         <>
-          <Text weight="semibold">{form.name}</Text>
+          <PanelHeading title={form.name} />
           <Text>{form.target}</Text>
-          <HStack gap={2}>
+          <HStack gap={2} wrap="wrap">
             <Button label={t('mcpConfig')} onClick={() => select(form, true)} />
-            <Button label={t('remove')} onClick={() => setPage('remove')} />
+            <Button variant="destructive" label={t('remove')} onClick={() => setPage('remove')} />
           </HStack>
           {!form.disabled && (
             <>
-              {button(t('mcpTest'), 'connect')}
-              {button(t('mcpReconnect'), 'reconnect')}
-              {button(t('mcpDisconnect'), 'disconnect')}
+              <HStack gap={2} wrap="wrap">
+                {button(t('mcpTest'), 'connect')}
+                {button(t('mcpReconnect'), 'reconnect')}
+                {button(t('mcpDisconnect'), 'disconnect')}
+              </HStack>
               <Selector label="MCP" value={method} onChange={setMethod} options={methodOptions} />
               <TextArea label={`${t('mcpParams')} (JSON)`} value={params} onChange={setParams} />
               {button(method, method)}
-              {html && (
+              {active && html && (
                 <Suspense fallback={null}>
                   <MCPApp workspace={workspace} server={form} html={html} />
                 </Suspense>
@@ -317,11 +284,19 @@ export default function MCPSettings({ workspace }: { workspace: string }) {
           )}
         </>
       )}
-      {page === 'remove' && (
-        <>
-          <Text>{form.name}</Text>
-          {button(t('remove'), 'remove')}
-        </>
+      {active && page === 'remove' && (
+        <AlertDialog
+          isOpen
+          title={t('remove')}
+          description={form.name}
+          cancelLabel={t('back')}
+          actionLabel={t('remove')}
+          isActionLoading={busy}
+          onOpenChange={(open) => {
+            if (!open && !busy) setPage('detail');
+          }}
+          onAction={() => run('remove')}
+        />
       )}
     </VStack>
   );

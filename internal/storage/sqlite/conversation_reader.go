@@ -83,7 +83,7 @@ func (r *conversationReader) Read(ctx context.Context, file conversationFile) (c
 	}
 	value, cached := catalogMetadata.get(file.path, stamp, time.Now())
 	if cached && !file.preview {
-		value.conversation.LastRequest, value.conversation.RequestImage = "", false
+		value.conversation.LastRequest, value.conversation.RequestImage, value.conversation.RequestClipped = "", false, false
 		return value, nil
 	}
 	if cached && (value.previewed || value.conversation.Unavailable != "") {

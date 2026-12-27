@@ -110,7 +110,7 @@ func (c *titleCache) save(ctx context.Context) {
 		v := entry.result.conversation
 		if v.Unavailable == "" {
 			// Compare only fields that survive the on-disk round trip.
-			v.LastRequest, v.RequestImage = "", false
+			v.LastRequest, v.RequestImage, v.RequestClipped = "", false, false
 			row := titleHint{entry.stamp, v}
 			rows[v.ID] = row
 			if c.rows[v.ID] != row {

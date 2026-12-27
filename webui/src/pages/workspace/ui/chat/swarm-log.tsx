@@ -69,13 +69,15 @@ export const BoardRow = memo(
     const [name, variant] = states[row.status as keyof typeof states];
     return (
       <HStack gap={narrow ? 1 : 3} align="center" width="100%">
-        <VStack data-slot="swarm-column" width="4.5rem">
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            {time}
-          </Text>
-        </VStack>
-        <VStack data-slot="swarm-column" width="3rem">
-          <Text type="supporting" color="accent" weight="semibold" hasTabularNumbers>
+        {!narrow && (
+          <VStack data-slot="swarm-column" width="4.5rem">
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {time}
+            </Text>
+          </VStack>
+        )}
+        <VStack data-slot="swarm-column" width={narrow ? '2.2rem' : '3rem'}>
+          <Text type="supporting" weight="semibold" hasTabularNumbers>
             #{taskNumber(entry)}
           </Text>
         </VStack>

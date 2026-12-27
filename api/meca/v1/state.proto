@@ -61,7 +61,10 @@ message Session {
   string summary = 4;
   string updated = 5;
   string unavailable = 6;
- string running_task_id = 7;
+  string running_task_id = 7;
+  // Populated only when list_sessions requests previews.
+  string last_request = 9;
+  bool request_image = 10;
 }
 message Sessions { repeated Session items = 1; string next_cursor = 2; }
 message Model {

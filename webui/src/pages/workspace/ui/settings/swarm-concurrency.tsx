@@ -8,6 +8,7 @@ import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { Text } from '@astryxdesign/core/Text';
 import { Minus, Plus } from 'lucide-react';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { useLocale } from '@/shared/i18n';
 
 export function SwarmConcurrency({
@@ -26,9 +27,7 @@ export function SwarmConcurrency({
   const t = useLocale();
   return (
     <VStack gap={3}>
-      <Text type="label" weight="semibold">
-        {t('swarmConcurrency')}
-      </Text>
+      <PanelHeading title={t('swarmConcurrency')} />
       <Text type="supporting" color="secondary">
         {t('swarmConcurrencyHelp')}
       </Text>

@@ -13,7 +13,7 @@ Type `!` for commands, `$` for [skills](skills.md) or `@` for a [project file or
 | `!model` | Connect a model and configure reasoning | Settings → Model |
 | `!mode` | Choose Single, Team or Swarm and set the Swarm limit | Composer **+** for mode, Settings → Execution for the limit |
 | `!config` | Inspect the session and change the interface language | Settings → Execution and the header language menu |
-| `!usage` | Compare tokens and costs | [Terminal dashboard](#usage-dashboard) |
+| `!usage` | Compare tokens and costs | [Usage tab](#usage-dashboard) |
 | `!mcp` | [Manage MCP servers](configuration.md#mcp-servers) | Settings → MCP servers |
 | `!dir [path]` | Browse files and choose references | Files tab |
 | `!skills` | Browse skill instructions and references | Skills tab or composer menu |
@@ -95,9 +95,9 @@ A mixed group highlights up to three distinct outcomes and indicates how many mo
 
 ## Session information
 
-Open `!config` in the terminal for the current session, model and mode, token and cache counts, cost, response speed, memory, storage and connections. Scroll with the mouse wheel, arrows or Page Up and Page Down. Home and End jump to either end. Enter or Esc closes the panel.
+Open `!config` in the terminal for the current session, model and mode, response speed, memory, storage and connections. Scroll with the mouse wheel, arrows or Page Up and Page Down. Home and End jump to either end. Enter or Esc closes the panel.
 
-To change the terminal language, press **Tab** or **Right** in `!config`. Select a language or the system default with Up and Down, then press **Enter** to save. Esc or Left cancels the change. The check mark identifies the saved language. Wait for active work to finish before saving. In the WebUI, use the header language menu or `!language`.
+To change the terminal language, press **Tab** or **Right** in `!config`. Select a language or the system default with Up and Down, then press **Enter** to save. Esc or Left cancels the change. The check mark identifies the saved language. Wait for active work to finish before saving. In the WebUI, use the header language menu or **Settings → General**.
 
 For costs by provider or model, use [`!usage`](#usage-dashboard).
 
@@ -107,22 +107,36 @@ In the WebUI, `!config` opens execution settings. Select Swarm to enable the min
 
 The terminal header and the WebUI composer show conversation totals. The completion line covers one request, including Team peers, Swarm children, retries and context compaction. Resuming a child counts only its new calls toward the current request.
 
-- **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal configuration and WebUI execution details sum these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time. A provider cooldown or retry delay releases the model slot. A waiting call reacquires a slot before sending again. Provider admission waits do not count as idle streaming time.
+- **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal’s `!config` panel sums these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time. A provider cooldown or retry delay releases the model slot. A waiting call reacquires a slot before sending again. Provider admission waits do not count as idle streaming time.
 - **Memory** shows the current RSS of MECA plus tracked workers for TypeScript, workerd, native search and RTK previews. Short tasks can finish between samples. Model servers, browsers and unrelated shell processes are excluded. Shared pages may count toward more than one process.
 - Live **TPS** is the arithmetic mean of fresh per-call rates. **Throughput** sums those rates. A call with no recent reading is excluded from both.
 - Final TPS divides the request’s reported output tokens by the sum of the individual measured generation intervals. Final throughput divides them by the time at least one model call was active. Overlapping calls count once for throughput. Tool-only work, waiting for slots and retry backoff are excluded.
 - **Average** during an active request shows the measured rate of finished calls when there is no fresh sample. **Pending usage** means a provider has not yet sent complete counters. Some providers report token usage only at the end of a response. MECA does not substitute estimates or count tool results as generated tokens.
-- **Session TPS** uses total output and generation time from timed request summaries. A dash indicates that no measurement is available. Open `!config` for throughput, active calls and conversation totals. Use Up, Down, Page Up, Page Down, Home or End to scroll in the terminal.
-- Cost is in USD. Open `!usage` or the WebUI execution settings for the session breakdown by provider and model. The total includes Team and Swarm calls. Changing models keeps earlier charges under their original IDs.
+- **Session TPS** uses total output and generation time from timed request summaries. A dash indicates that no measurement is available. Open `!config` for throughput and active calls. Use Up, Down, Page Up, Page Down, Home or End to scroll in the terminal.
+- Cost is in USD. Open [Usage](#usage-dashboard) for the breakdown by provider and model. The total includes Team and Swarm calls. Changing models keeps earlier charges under their original IDs.
 - A provider-reported amount takes priority, including zero. When the provider supplies only token counts, MECA estimates charges for listed models using standard paid rates from [OpenAI](https://developers.openai.com/api/docs/pricing/), [Google](https://aistudio.google.com/docs/pricing) and [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing). Estimates account for reported cache tokens and OpenAI’s long-context tier. Free quotas, discounts, service tiers and separate tool fees can change the invoice.
 - `≈` marks an estimate or a total containing estimates. A trailing `+` means some charges are unknown. Older charges without a recorded model remain in the total. MECA does not reprice earlier calls.
-- Narrow terminals shorten counts and may hide fields. Open `!config` to inspect exact totals, cache usage and request timing.
+- Narrow terminals shorten counts and may hide fields. Use Space in `!usage` for exact counts and cache usage. Open `!config` for request timing.
 
 ### Usage dashboard
 
-Type `!usage` in the terminal to see the combined cost, input and output tokens, and cache read share of all saved conversations. Switch between all conversations and the current one with Tab or Left/Right. Press Enter to refresh, scroll the model breakdown with Up/Down or the mouse wheel, and press Esc to return to chat.
+Type `!usage` in either composer or select the **Usage** tab beside **Skills** in the WebUI. Both dashboards open with **All sessions**, which includes saved conversations across projects on this installation. MECA counts private Team and Swarm work once through the parent, excludes deleted conversations and flags unreadable sessions. Branches start with no usage.
 
-When space permits, the dashboard breaks down reported usage.
+| Action | Terminal | WebUI |
+| --- | --- | --- |
+| Switch scope | Tab or Left/Right | Choose **Current conversation** or **All sessions** when a saved conversation is selected. |
+| Refresh saved usage | Enter | Select **Refresh**. |
+| Inspect details | Space switches between charts and details. Scroll with Up/Down, Page Up/Page Down or the mouse wheel. Home and End jump to either end. | Open **View details** for daily figures and provider charges or **Execution details** for the usage breakdown. |
+| Return to chat | Esc | Select **Chat**. |
+
+The top figures cover the full selected history. The charts cover **completed requests over the last 14 UTC dates**. A settled call can appear in the total before its request reaches the chart.
+
+- The line tracks daily input plus output tokens. Compare it with the bar on the same date to see whether a cost spike coincided with more tokens.
+- Each bar shows a daily USD total, split by provider. The four highest-spending providers over the period have separate colors. The remaining providers share one **Other** segment. **Unattributed** keeps known charges that lack a recorded provider separate.
+- In the terminal, `·` means no recorded activity, `—` means no price was reported and `0` means a known zero charge. A trailing `+` indicates incomplete coverage. For example, `0+` means the known charges were zero and some requests had no price.
+- The model list ranks known costs across the full selected history. Horizontal bars show each provider and model’s share of that spending.
+
+Small terminals shorten counts and can omit the plots or legend. Press Space for provider totals and execution details. If the panel asks for more room, enlarge the terminal. On a narrow browser window, select the chart icon in the header to open Usage and expand **View details** to read the figures without relying on color.
 
 | Measure | How to read it |
 | --- | --- |
@@ -132,10 +146,6 @@ When space permits, the dashboard breaks down reported usage.
 | Mode | Single, Team and Swarm totals include input and output. Swarm includes each worker once. |
 
 Compare the total cost of completed work alongside elapsed time. Parallel workers can finish sooner while generating more tokens. A higher cache hit rate alone does not guarantee a lower bill. Older records can lack a breakdown.
-
-The charts cover the last 14 UTC days of completed requests. A narrow terminal prioritizes the cost chart. Totals include settled calls, so an unfinished request can contribute to the total before it appears in the charts. Bars in the model list show each provider and model’s share of known spending.
-
-The **All sessions** view includes saved conversations across projects on this installation. It counts private Team and Swarm work through the parent, excludes deleted conversations and flags unreadable sessions. Branches start with no usage. In the WebUI, `!usage` opens the execution settings with the current and combined totals.
 
 ## During a task
 
@@ -207,10 +217,12 @@ Branching requires a completed answer. A branch carries the summary and visible 
 
 Start `meca /path/to/project --server --ui`. Open the printed URL, normally [the local WebUI](http://127.0.0.1:8787/ui/), and enter the current server token.
 
-- Choose a workspace and conversation in the sidebar. The first request can create a conversation. Search saved messages from the chat header.
+- Choose a workspace in the sidebar. On a small screen, open it from the header. Select a saved conversation or send a first request to create one.
+- When space permits, the **Recent conversations** list in an empty chat shows the local update time and latest request for each conversation. Select a row to reopen it. The sidebar remains available when the preview list is hidden. Search saved messages from the chat header.
 - Use Enter to send or steer, Shift+Enter for a new line and Ctrl+Enter or Cmd+Enter to queue a follow-up while a task runs.
 - Open **Files** to browse, preview or edit a document. Open the folder tree to navigate or choose a move destination. Preview uses the current draft. Save or discard edits before switching away. If the file changed on disk, review the current version before saving again.
 - Open **Skills** to inspect instructions or insert a mention. Use the composer menu to attach images.
+- Open [**Usage**](#usage-dashboard) for saved costs and tokens. On narrow screens, the composer keeps the mode and prioritizes elapsed time and cost during a task. The dashboard retains the token breakdown.
 
 ### WebUI commands and settings
 

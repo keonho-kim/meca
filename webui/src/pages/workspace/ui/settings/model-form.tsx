@@ -204,7 +204,14 @@ export function ModelForm({
     setProposed(value);
   });
   return (
-    <VStack as="form" hidden={!active} gap={5} padding={6} onSubmit={submit}>
+    <VStack
+      as="form"
+      hidden={!active}
+      gap={4}
+      data-slot="settings-page"
+      aria-label={t('model')}
+      onSubmit={submit}
+    >
       <SaveConfirmation
         open={!!proposed}
         busy={busy}
@@ -250,16 +257,16 @@ export function ModelForm({
         loadModels={loadModels}
         busy={busy || !ready}
         onProvider={(id) => {
+          if (id === provider) return;
           form.setValue('provider', id, { shouldDirty: true });
           form.setValue('credential', '', { shouldDirty: true });
           form.setValue('model', '', { shouldDirty: true });
           form.setValue('routing', 'standard', { shouldDirty: true });
           form.setValue('thinking', 'default', { shouldDirty: true });
           form.setValue('effort', '', { shouldDirty: true });
-          const provider = providers.data?.find((v) => v.id === id);
+          const next = providers.data?.find((v) => v.id === id);
           if (id === 'external') form.setValue('endpoint', '', { shouldDirty: true });
-          if (provider?.endpoint)
-            form.setValue('endpoint', provider.endpoint, { shouldDirty: true });
+          if (next?.endpoint) form.setValue('endpoint', next.endpoint, { shouldDirty: true });
         }}
       />
       {status && <FieldStatus type="success" message={t(status)} />}

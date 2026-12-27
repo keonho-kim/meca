@@ -29,6 +29,8 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 	if a.configPanel != nil {
 		if input.ExitKey(e) {
 			a.requestExit()
+		} else if a.configPanel.usage != nil && e.Key() == tcell.KeyRune && e.Str() == " " {
+			a.usageKey(tcell.KeySpace)
 		} else {
 			a.configKey(e.Key())
 		}

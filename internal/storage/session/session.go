@@ -25,10 +25,11 @@ type Conversation struct {
 	Pinned bool
 	Session
 	Summary, Updated string
-	// Request previews are local to the picker and must never enter catalog hints.
-	LastRequest  string `json:"-"`
-	RequestImage bool   `json:"-"`
-	Unavailable  string
+	// Previews belong only to requesting clients and must never enter catalog hints.
+	LastRequest    string `json:"-"`
+	RequestImage   bool   `json:"-"`
+	RequestClipped bool   `json:"-"`
+	Unavailable    string
 }
 
 func ValidID(id string) bool {

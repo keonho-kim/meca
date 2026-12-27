@@ -2,6 +2,7 @@
 // Pattern: Explicit browser action dispatch.
 // Usage: Composer, header and settings shortcuts call these functions.
 // Related: internal/commands/browser.go, webui/src/pages/workspace/model/store.ts.
+
 import { reportError } from '@/entities/server-session';
 import {
   emptyInput,
@@ -10,14 +11,15 @@ import {
   useWorkspaceStore,
 } from '@/pages/workspace/model/store';
 import { startRequest } from '@/pages/workspace/model/submission';
+import type { SettingsTab, WorkspaceState } from '@/pages/workspace/model/types';
 import type { PrepareSession } from '@/pages/workspace/model/use-composer-session';
 import { call } from '@/shared/api';
 import { failure } from '@/shared/lib/errors';
 
-export function settings(tab: 'model' | 'execution' | 'mcp', target: Target) {
+export function settings(tab: SettingsTab, target: Target) {
   useWorkspaceStore.getState().set({ settings: { tab, target } });
 }
-export function view(mode: 'chat' | 'files' | 'skills', path?: string) {
+export function view(mode: WorkspaceState['mode'], path?: string) {
   const state = useWorkspaceStore.getState();
   if (state.fileDirty) {
     reportError(failure('draft_changed'));
@@ -69,8 +71,7 @@ export async function command(
       return target;
     }
     case 'usage':
-      settings('execution', target);
-      return target;
+      return view('usage') ? target : false;
     case 'mode':
     case 'config':
       destination = target.session ? target : await prepareSession();

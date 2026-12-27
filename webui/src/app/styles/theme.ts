@@ -1,11 +1,13 @@
-// Purpose: Define the monochrome glass material through Astryx's public theme contract.
+// Purpose: Define the dashboard surfaces and accents through Astryx's public theme contract.
 // Pattern: Extension of the official neutral theme.
 // Usage: The build compiles this descriptor; HTML loads its CSS and main imports its module.
 // Related: webui/src/app/main.tsx, webui/src/app/styles/layout-theme.ts, docs/development.md.
 
 import { defineTheme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+import { dashboardTokens } from '@/app/styles/dashboard-tokens';
 import { layoutComponents } from '@/app/styles/layout-theme';
+import { settingsComponents } from '@/app/styles/settings-theme';
 
 const font = 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
 const toolSurface = {
@@ -22,42 +24,8 @@ export const mecaTheme = defineTheme({
     heading: { family: 'system-ui', fallbacks: font },
   },
   motion: { fast: 130, medium: 220, slow: 360, ratio: 0.8, character: 'crisp' },
-  localTokens: {
-    '--meca-run': ['#286395', '#8fc3f4'],
-    '--meca-done': ['#10715f', '#6ed4b8'],
-    '--meca-wait': ['#89530e', '#e9ba73'],
-    '--meca-failed': ['#aa3941', '#ff979b'],
-    '--meca-glass-surface': ['rgb(255 255 255 / 78%)', 'rgb(23 25 31 / 84%)'],
-    '--meca-glass-filter': 'blur(18px) saturate(115%)',
-    '--meca-glass-edge': [
-      'inset 0 1px 0 rgb(255 255 255 / 94%), inset 0 0 0 1px rgb(20 27 40 / 8%)',
-      'inset 0 1px 0 rgb(255 255 255 / 11%), inset 0 0 0 1px rgb(255 255 255 / 6%)',
-    ],
-    '--meca-glass-shadow': [
-      '0 12px 28px -16px rgb(20 27 40 / 20%)',
-      '0 16px 40px -20px rgb(0 0 0 / 65%)',
-    ],
-    '--meca-thinking-surface': ['rgb(235 238 242 / 70%)', 'rgb(31 34 41 / 84%)'],
-    '--meca-thinking-ink': ['#606774', '#b4bac5'],
-  },
-  tokens: {
-    '--font-family-body': font,
-    '--font-family-heading': font,
-    '--color-background-body': ['#f2f4f7', '#0d0f13'],
-    '--color-background-surface': ['#fcfdff', '#121419'],
-    '--color-background-card': ['#ffffff', '#1a1d23'],
-    '--color-background-popover': ['#ffffff', '#1a1d23'],
-    '--color-background-muted': ['#edf0f4', '#1e2128'],
-    '--color-accent': ['#191d24', '#eef0f5'],
-    '--color-on-accent': ['#ffffff', '#191d24'],
-    '--color-accent-muted': ['rgb(0 0 0 / 6%)', 'rgb(255 255 255 / 10%)'],
-    '--color-text-primary': ['#191d24', '#eef0f5'],
-    '--color-text-secondary': ['#616876', '#adb3bf'],
-    '--focus-outline-color': 'light-dark(#285ba2, #b6c7e2)',
-    '--radius-chat': '24px',
-    '--shadow-low': '0 2px 12px light-dark(#0000000c, #00000040)',
-    '--shadow-med': '0 12px 36px light-dark(#00000014, #00000070)',
-  },
+  localTokens: dashboardTokens.localTokens,
+  tokens: dashboardTokens.tokens,
   adaptations: {
     rules: [
       {
@@ -81,6 +49,7 @@ export const mecaTheme = defineTheme({
   },
   components: {
     ...layoutComponents,
+    ...settingsComponents,
     'trigger-menu': {
       base: {
         width: 'min(28rem, calc(100vw - var(--spacing-8)))',
@@ -188,10 +157,8 @@ export const mecaTheme = defineTheme({
     'app-shell': { base: { backgroundColor: 'var(--color-background-body)' } },
     'side-nav': {
       base: {
-        backgroundColor: 'var(--meca-glass-surface)',
-        WebkitBackdropFilter: 'var(--meca-glass-filter)',
-        backdropFilter: 'var(--meca-glass-filter)',
-        boxShadow: 'var(--meca-glass-edge)',
+        backgroundColor: 'var(--color-background-body)',
+        borderInlineEnd: 'var(--border-width) solid var(--color-border)',
       },
     },
     dialog: {
@@ -248,10 +215,15 @@ export const mecaTheme = defineTheme({
     'chat-composer': {
       base: {
         borderRadius: 'var(--radius-chat)',
+        border: 'var(--border-width) solid var(--color-border-emphasized)',
+        ':focus-within': {
+          borderColor: 'var(--meca-teal)',
+          boxShadow: '0 0 0 var(--spacing-0-5) var(--color-accent-muted), var(--meca-glass-shadow)',
+        },
         WebkitBackdropFilter: 'var(--meca-glass-filter)',
         backdropFilter: 'var(--meca-glass-filter)',
         backgroundColor: 'var(--meca-glass-surface)',
-        boxShadow: 'var(--meca-glass-edge), var(--meca-glass-shadow)',
+        boxShadow: 'var(--meca-glass-shadow)',
       },
     },
     toolbar: {
@@ -261,7 +233,9 @@ export const mecaTheme = defineTheme({
           backgroundColor: 'var(--meca-glass-surface)',
           WebkitBackdropFilter: 'var(--meca-glass-filter)',
           backdropFilter: 'var(--meca-glass-filter)',
-          boxShadow: 'var(--meca-glass-edge)',
+          borderBlockEnd: 'var(--border-width) solid var(--color-border)',
+          paddingBlock: 'var(--spacing-2)',
+          paddingInline: 'clamp(var(--spacing-1), 1.5vw, var(--spacing-5))',
         },
       },
     },

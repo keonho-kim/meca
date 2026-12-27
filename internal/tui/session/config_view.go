@@ -83,9 +83,6 @@ func (a *app) renderConfig(width, height int) {
 }
 
 func (p *configPanel) shortcuts() []view.Shortcut {
-	if p.usage != nil {
-		return usageShortcuts()
-	}
 	if p.details != nil {
 		if p.saving {
 			return []view.Shortcut{{Key: "Ctrl+C", Label: "Exit"}}

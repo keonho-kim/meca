@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/rivo/uniseg"
@@ -17,14 +16,17 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
-func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport, all, failed bool, offset, width, height int) (int, int) {
+func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport, all, failed, details bool, offset, width, height int) (int, int) {
 	c := panel(screen, lang, width, height)
 	normal := tcell.StyleDefault
 	muted := normal.Dim(true)
 	title := "◆ MECA  /  " + lang.Text("Tokens & cost")
 	current, global := " "+lang.Text("Current session")+" ", " "+lang.Text("All sessions")+" "
 	if report != nil && all {
-		global += fmt.Sprintf("· %d ", report.Sessions)
+		count := fmt.Sprintf("· %d ", report.Sessions)
+		if uniseg.StringWidth(global+count)+len("!usage ") <= c.width {
+			global += count
+		}
 	}
 	active := panelColor(0).Reverse(true).Bold(true)
 	position := c.width - uniseg.StringWidth(global) - 1
@@ -41,9 +43,15 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		}
 		position = c.width - uniseg.StringWidth(global)
 		if position < uniseg.StringWidth(title)+1 {
-			title = "◆"
+			title = lang.Text("Tokens & cost")
 		}
-		c.right(c.width, 0, global, active)
+		if position < uniseg.StringWidth(title)+1 {
+			title = "!usage"
+		}
+		if position <= len("!usage") {
+			title = ""
+		}
+		c.put(max(0, position), 0, c.width, global, active)
 	}
 	c.put(0, 0, max(1, position-1), title, normal.Bold(true))
 	if failed || report == nil {
@@ -52,11 +60,6 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 			status = "Usage unavailable"
 		}
 		c.put(0, 2, c.width, lang.Text(status), muted)
-		return 0, 1
-	}
-	if c.width < 34 || height < 8 {
-		c.put(0, 2, c.width, lang.Charge(report.Total), panelColor(0))
-		c.put(0, 3, c.width, lang.Text("Resize terminal"), muted)
 		return 0, 1
 	}
 	total := report.Total
@@ -71,75 +74,60 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 	}
 	values := [...]string{price, usageCount(total.Input), usageCount(total.Output), hit}
 	labels := [...]string{"TOTAL COST", "INPUT", "OUTPUT", "Cache hit"}
-	cards := 4
-	if c.width < 58 {
-		cards = 3
-	}
-	for i := 0; i < cards; i++ {
-		x, limit := i*c.width/cards, (i+1)*c.width/cards
-		w := limit - x
-		if i+1 < cards {
-			w -= 2
-		}
-		c.card(x, w, i, labels[i], values[i])
-	}
-	y := 5
-	if height >= 14 && c.width >= 50 {
-		d := total.Breakdown
-		line := func(text string) { c.put(0, y, c.width, text, muted); y++ }
-		if measuredCache {
-			if cards < 4 {
-				line(lang.Text("Cache hit") + " " + hit)
+	y := 1
+	if c.width >= 44 && height >= 11 && uniseg.StringWidth(price) <= c.width/4-2 {
+		for i := range values {
+			x, limit := i*c.width/4, (i+1)*c.width/4
+			if i < 3 {
+				limit -= 2
 			}
-			line(fmt.Sprintf("%s %s  ·  %s ↓ %s  ↑ %s", lang.Text("Plain input"), usageCount(total.Input-total.CacheRead-total.CacheWrite), lang.Text("Usage cache"), usageCount(total.CacheRead), usageCount(total.CacheWrite)))
-		} else {
-			line(lang.Text("Usage cache") + " —")
+			c.card(x, limit-x, i, labels[i], values[i])
 		}
-		if d.SingleTokens+d.TeamTokens+d.SwarmTokens > 0 {
-			line(fmt.Sprintf("Single %s  ·  Team %s  ·  Swarm %s", usageCount(d.SingleTokens), usageCount(d.TeamTokens), usageCount(d.SwarmTokens)))
+		y = 5
+	} else {
+		// Compact terminals keep the charge and both token directions.
+		c.put(0, y, c.width, price, panelColor(0))
+		summary := "↑" + values[1] + "  ↓" + values[2]
+		if uniseg.StringWidth(summary) > c.width {
+			summary = "↑" + shortTokens(total.Input) + " ↓" + shortTokens(total.Output)
 		}
-		if d.MeasuredOutput > 0 {
-			line(fmt.Sprintf("%s %s  ·  %s %s", lang.Text("Reasoning tokens"), usageCount(d.Reasoning), lang.Text("Other output"), usageCount(d.MeasuredOutput-d.Reasoning)))
+		if uniseg.StringWidth(price+summary)+1 > c.width {
+			y++
 		}
-		if d.InputUSD+d.CacheUSD+d.OutputUSD > 0 {
-			line(fmt.Sprintf("≈ %s $%.4f  ·  %s $%.4f  ·  %s $%.4f", lang.Text("INPUT"), d.InputUSD, lang.Text("Usage cache"), d.CacheUSD, lang.Text("OUTPUT"), d.OutputUSD))
-		}
-		show := func(key string, n int64, usd float64) {
-			if n == 0 || y >= height-3 {
-				return
-			}
-			text := fmt.Sprintf("%s ×%d", lang.Text(key), n)
-			if usd > 0 {
-				text += "  ·  " + lang.Amount(&usd, total.Estimated())
-			}
-			line(text)
-		}
-		show("Inference calls", d.InferenceCalls, d.InferenceUSD)
-		show("Swarm compacting", d.CompactCalls, d.CompactUSD)
-		show("Including child calls", d.ChildCalls, d.ChildUSD)
-		show("Including retry calls", d.RetryCalls, d.RetryUSD)
+		c.right(c.width, y, summary, panelColor(1))
+		y++
 	}
 	if report.Unavailable > 0 {
 		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), panelColor(3))
 		y++
 	}
-	if height-y >= 10 {
-		y++
-		rows := min(8, max(2, (height-y-5)/2))
-		w := c.width
-		if w >= 72 {
-			w = (w - 4) / 2
-		}
-		c.trend(report, 0, y, w, rows, true)
-		if w != c.width {
-			c.trend(report, c.width-w, y, w, rows, false)
-		}
-		y += rows + 3
+	if c.height-y < 2 {
+		// Keep the totals visible, but don't claim there's a scrollable row.
+		c.screen.FillArea(c.left, 0, c.width, 1, ' ', tcell.StyleDefault)
+		c.put(0, 0, c.width, lang.Text("Resize terminal"), panelColor(3))
+		return 0, 0
 	}
-	if height-y > 4 && y == 5 {
+	if details {
+		return c.usageDetails(report, y, offset, hit)
+	}
+	if c.width >= 28 && height-y >= 8 {
+		y += c.trends(report, y, height-y)
+	}
+	if height-y > 4 {
 		y++
 	}
-	return c.models(total, y, offset)
+	return c.models(report, y, offset)
+}
+
+// Two arrow-prefixed counts fit side by side at the minimum 12 columns.
+func shortTokens(n int64) string {
+	for _, unit := range []string{"", "k", "M", "B", "T", "P", "E"} {
+		if n < 1000 {
+			return fmt.Sprint(n) + unit
+		}
+		n /= 1000
+	}
+	return "—"
 }
 
 func usageCount(n int64) string {
@@ -155,55 +143,10 @@ func usageCount(n int64) string {
 	}
 }
 
-func (c panelCanvas) trend(report *model.UsageReport, x, y, w, h int, cost bool) {
-	var values [14]float64
-	peak, sum := 0.0, 0.0
-	for i, d := range report.Days {
-		value := float64(d.Tokens)
-		if cost {
-			value = d.Cost
-		}
-		values[i] = value
-		peak = max(peak, value)
-		sum += value
-	}
-	accent := panelColor(1)
-	title, amount := c.lang.Text("Tokens"), usageCount(int64(sum))
-	if cost {
-		accent = panelColor(0)
-		title, amount = "USD", c.lang.Amount(&sum, report.Total.Estimated())
-		if report.Total.Cost == nil {
-			amount = "—"
-		}
-	}
-	muted := tcell.StyleDefault.Dim(true)
-	c.put(x, y, w-12, title+"  ·  14D", accent.Bold(true))
-	c.right(x+w, y, amount, tcell.StyleDefault.Bold(true))
-	barWidth := max(1, w/len(values)-1)
-	for i, v := range values {
-		l := x + i*(w-barWidth)/(len(values)-1)
-		blocks := 0
-		if peak > 0 && v > 0 {
-			blocks = max(1, int(math.Round(v/peak*float64(8*h))))
-		}
-		for j := 0; j < h; j++ {
-			fill := min(8, max(0, blocks-8*j))
-			if fill == 0 {
-				c.put(l, y+h-j, 1, "·", muted)
-				continue
-			}
-			glyph := string('▁' + rune(fill-1))
-			c.put(l, y+h-j, barWidth, strings.Repeat(glyph, barWidth), accent.Bold(i == len(values)-1))
-		}
-	}
-	start := report.Through.Add(-time.Duration(len(values)-1) * 24 * time.Hour)
-	c.put(x, y+h+1, 8, start.Format("01/02"), muted)
-	c.right(x+w, y+h+1, report.Through.Format("01/02")+" UTC", muted)
-}
-
-func (c panelCanvas) models(total model.TokenUsage, y, offset int) (int, int) {
+func (c panelCanvas) models(report *model.UsageReport, y, offset int) (int, int) {
+	total := report.Total
 	rows := total.Costs
-	page := max(1, c.height-y-1)
+	page := c.height - y - 1
 	offset = min(max(0, offset), max(0, len(rows)-page))
 	muted := tcell.StyleDefault.Dim(true)
 	c.put(0, y, c.width-11, c.lang.Text("Cost by model"), tcell.StyleDefault.Bold(true))
@@ -217,14 +160,19 @@ func (c panelCanvas) models(total model.TokenUsage, y, offset int) (int, int) {
 	for i := offset; i < min(offset+page, len(rows)); i++ {
 		row := rows[i]
 		line := y + 1 + i - offset
-		accent := panelColor(i)
+		accent := modelInk(report.Providers, row.Provider)
 		amount := c.lang.Amount(&row.USD, row.Estimated)
 		name := row.Provider + " · " + row.Model
+		if uniseg.StringWidth(amount) > c.width {
+			c.put(0, line, c.width, c.lang.Text("Resize terminal"), panelColor(3))
+			continue
+		}
 		c.put(0, line, 1, "●", accent)
 		c.right(c.width, line, amount, tcell.StyleDefault.Bold(true))
-		stop := c.width - max(12, uniseg.StringWidth(amount)+1)
+		stop := c.width - uniseg.StringWidth(amount) - 1
 		if c.width >= 60 && stop >= 41 && total.Cost != nil && *total.Cost > 0 {
 			ratio := min(1.0, row.USD / *total.Cost)
+			stop = min(c.width-12, stop)
 			left := min(stop-13, c.width*3/5, 54)
 			bar := stop - left - 8
 			filled := int(math.Round(float64(bar) * ratio))
@@ -236,7 +184,7 @@ func (c panelCanvas) models(total model.TokenUsage, y, offset int) (int, int) {
 		if uniseg.StringWidth(name) > stop-3 {
 			name = row.Model
 		}
-		c.put(2, line, stop-3, name, tcell.StyleDefault)
+		c.put(2, line, stop-3, modelLabel(name, stop-3), tcell.StyleDefault)
 	}
 	return offset, page
 }

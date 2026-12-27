@@ -63,6 +63,7 @@ export function observe(target: Target) {
       invalidate(['capabilities']);
       invalidate(['workspaces']);
       invalidate(['sessions']);
+      invalidate(['usage-report']);
       invalidate(['state', 'default-model']);
       if (target.session) void refreshReferences(target).catch(reportError);
     }

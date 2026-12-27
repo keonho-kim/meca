@@ -2,11 +2,14 @@
 // Pattern: Isolated status subscriber with terminal-event refresh of durable totals.
 // Usage: The chat composer mounts this below the input.
 // Related: internal/commands/server/session_usage.go, webui/src/pages/workspace/ui/chat/format-statistics.ts.
+
+import { useMediaQuery } from '@astryxdesign/core/hooks';
+import { Icon } from '@astryxdesign/core/Icon';
 import { useLocale as useAstryxLocale } from '@astryxdesign/core/i18n';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
-import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { useQuery } from '@tanstack/react-query';
+import { Network, UserRound, UsersRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { stateOptions } from '@/pages/workspace/api/queries';
 import { executionMode } from '@/pages/workspace/model/commands';
@@ -16,17 +19,10 @@ import { duration, measurementFormatters } from '@/pages/workspace/ui/chat/forma
 import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 
-export function ExecutionStatus({
-  target,
-  details = false,
-}: {
-  target: Target;
-  details?: boolean;
-}) {
+export function ExecutionStatus({ target }: { target: Target }) {
   const t = useLocale();
-  const { throughput, tokenSummary, usageDetails, memory, costAmount } = measurementFormatters(
-    useAstryxLocale()
-  );
+  const compact = useMediaQuery('(max-width: 540px), (max-height: 490px)');
+  const { throughput, tokenSummary, memory } = measurementFormatters(useAstryxLocale());
   const task = useWorkspaceStore((s) => activeTask(target, s.tasks));
   const latest = useWorkspaceStore((s) => s.statistics);
   const { data } = useQuery({
@@ -73,69 +69,69 @@ export function ExecutionStatus({
   const speed = stale ? '' : throughput(stats);
   const rate = (tps: unknown) => (typeof tps === 'number' ? throughput({ tps }) : '');
   const average = rate(stats?.averageTps);
-  const combined = stale ? '' : rate(stats?.throughputTps);
-  const sessionRate = rate(totals?.sessionTps);
   const resident = Number(resources.data?.residentBytes ?? 0);
   const mode = { single: 'Single', team: 'Team', swarm: 'Swarm' }[executionMode(data)];
   const bytes = Number(stats?.receivedBytes ?? 0);
-  const summary = [
-    task
-      ? `${t('elapsed')} ${duration(Number.isFinite(started) ? now - started : Number(stats?.elapsedMillis ?? 0))}`
-      : '',
-    task && bytes > 0 ? (bytes < 1024 ? `↓ ${bytes} B` : `↓ ${(bytes / 1024).toFixed(1)} KiB`) : '',
-    ...tokenSummary(totals, t),
-    ...(details
-      ? (totals?.costs ?? []).map(
-          (row) =>
-            `${row.provider} · ${row.model}  ${costAmount(Number(row.usd ?? 0), row.estimated)}`
-        )
-      : []),
-    ...(details ? usageDetails(totals, t) : []),
-    !details && totals?.cacheRead ? `${t('usageCache')} ↓ ${totals.cacheRead}` : '',
-    !details && totals?.cacheWrite ? `${t('usageCache')} ↑ ${totals.cacheWrite}` : '',
-    speed || (average ? `${t('averageRate')} ${average}` : task ? '— tok/s' : ''),
-    task && stats?.pendingUsage ? `${t('pendingUsage')} ${stats.pendingUsage}` : '',
-    details && stats?.modelWaitMillis ? `${t('modelQueue')} ${stats.modelWaitMillis} ms` : '',
-    details && stats?.preparationMillis ? `${t('requestPrep')} ${stats.preparationMillis} ms` : '',
-    details && combined ? `${t('totalThroughput')} ${combined}` : '',
-    details && sessionRate ? `${t('sessionTPS')} ${sessionRate}` : '',
-    details && task ? `${t('activeCalls')} ${stats?.activeCalls ?? 0}` : '',
-    details && stats?.firstOutputMillis != null ? `TTFT ${stats.firstOutputMillis} ms` : '',
-  ].filter(Boolean);
+  const elapsed = task
+    ? duration(Number.isFinite(started) ? now - started : Number(stats?.elapsedMillis ?? 0))
+    : '';
+  const [inTokens, outTokens, cost] = tokenSummary(totals, t);
+  const rateLabel = speed || (average ? `${t('averageRate')} ${average}` : task ? '— tok/s' : '');
+
+  const modeIcon = { single: UserRound, team: UsersRound, swarm: Network }[executionMode(data)];
+  const metrics = [
+    elapsed && `${t('elapsed')} ${elapsed}`,
+    !compact &&
+      task &&
+      bytes > 0 &&
+      (bytes < 1024 ? `↓ ${bytes} B` : `↓ ${(bytes / 1024).toFixed(1)} KiB`),
+    target.session && !compact && inTokens,
+    target.session && !compact && outTokens,
+    cost,
+    !compact &&
+      totals?.measuredInput === totals?.input &&
+      Number(totals?.input) > 0 &&
+      `${t('cacheHitRate')} ${((100 * Number(totals?.cacheRead ?? 0)) / Number(totals?.input)).toFixed(1)}%`,
+    (!compact || !task) && rateLabel,
+  ];
   return (
-    <Tooltip content={t('conversationUsage')}>
-      <HStack
-        gap={details ? 5 : 3}
-        align="center"
-        wrap="wrap"
-        role="group"
-        aria-label={t('executionInfo')}
-        data-testid="execution-status"
-        data-content="inline-value"
-      >
-        <HStack align="center" gap={2}>
-          <Text type="supporting" size="base" weight="medium">
-            {mode}
+    <HStack
+      data-slot="dashboard-footer"
+      width="100%"
+      gap={2}
+      align="center"
+      role="group"
+      aria-label={t('executionInfo')}
+      aria-description={t('conversationUsage')}
+      data-testid="execution-status"
+    >
+      <HStack gap={1} align="center" data-slot="status-mode">
+        <Icon icon={modeIcon} size="xsm" color="accent" />
+        <Text type="supporting" weight="semibold">
+          {mode}
+        </Text>
+        {!compact && resident > 0 && (
+          <Text type="supporting" hasTabularNumbers color="secondary">
+            {' '}
+            · {t('memory')} {memory(resident)}
           </Text>
-          {resident > 0 && (
-            <Text type="supporting" size="base" hasTabularNumbers color="secondary">
-              {t('memory')} {memory(resident)}
-            </Text>
-          )}
-        </HStack>
-        {summary.map((value, index) => (
-          <Text
-            key={index}
-            type="supporting"
-            size="base"
-            hasTabularNumbers
-            color="secondary"
-            data-content="inline-value"
-          >
-            {value}
-          </Text>
-        ))}
+        )}
       </HStack>
-    </Tooltip>
+      <HStack data-slot="status-metrics" align="center" gap={2} wrap="wrap">
+        {metrics.map((text, i) =>
+          text ? (
+            <Text
+              key={i}
+              type="supporting"
+              data-slot="status-stat"
+              color="secondary"
+              hasTabularNumbers
+            >
+              {text}
+            </Text>
+          ) : null
+        )}
+      </HStack>
+    </HStack>
   );
 }

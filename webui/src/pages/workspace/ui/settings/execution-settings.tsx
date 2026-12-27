@@ -16,8 +16,7 @@ import { type ExecutionMode, executionMode, modeSettings } from '@/pages/workspa
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { activeTask } from '@/pages/workspace/model/task-state';
 import type { PrepareSession } from '@/pages/workspace/model/use-composer-session';
-import { ExecutionStatus } from '@/pages/workspace/ui/composer/execution-status';
-import { AllUsage } from '@/pages/workspace/ui/settings/all-usage';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { SettingsActions } from '@/pages/workspace/ui/settings/settings-actions';
 import { SwarmConcurrency } from '@/pages/workspace/ui/settings/swarm-concurrency';
 import { useLocale } from '@/shared/i18n';
@@ -85,20 +84,15 @@ export function ExecutionSettings({
     }
   };
   return (
-    <VStack hidden={!active} padding={6} gap={8}>
+    <VStack hidden={!active} data-slot="settings-page" gap={6}>
       {error && <Banner status="error" title={describeError(error, t)} />}
       <VStack gap={4}>
-        <Text type="label" weight="semibold">
-          {state.data?.model?.model && `${state.data.model.model} · `}
-          {t('currentChat')}
-        </Text>
-        {active && <ExecutionStatus target={target} details />}
-      </VStack>
-      {active && <AllUsage />}
-      <VStack gap={4}>
-        <Text type="label" weight="semibold">
-          {t('executionMode')}
-        </Text>
+        <PanelHeading title={t('executionMode')} />
+        {current?.model?.model && (
+          <Text type="supporting" color="secondary" data-content="inline-value">
+            {t(target.session ? 'currentChat' : 'model')} · {current.model.model}
+          </Text>
+        )}
         <ModeSelector
           mode={mode}
           active={running}

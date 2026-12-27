@@ -41,7 +41,9 @@ func TestSocketRetainsDecodedInputAdmission(t *testing.T) {
 		Open: func(context.Context, string, bool, config.Config) (*server.Conversation, error) {
 			return &server.Conversation{Runtime: agentrequest.Runtime{Session: sessionstate.Session{ID: session}}, Close: func() error { return nil }}, nil
 		},
-		List: func(context.Context, string, int) ([]sessionstate.Conversation, string, error) { return nil, "", nil },
+		List: func(context.Context, string, int, bool) ([]sessionstate.Conversation, string, error) {
+			return nil, "", nil
+		},
 		PrepareModel: func(context.Context, connection.Selection, string, setup.Defaults) (server.PreparedModel, error) {
 			return server.PreparedModel{}, nil
 		},

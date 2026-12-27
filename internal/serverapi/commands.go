@@ -116,12 +116,20 @@ func (a *API) Call(ctx context.Context, cmd *v1.Command) (result *v1.Reply, caus
 		if limit == 0 {
 			limit = 50
 		}
-		values, next, cause := a.Service.Sessions(ctx, op.ListSessions.GetCursor(), limit)
+		include := op.ListSessions.GetIncludeRequest()
+		values, next, cause := a.Service.Sessions(ctx, op.ListSessions.GetCursor(), limit, include)
 		items.NextCursor = next
 		err = cause
 		for _, value := range values {
 			taskID := a.Service.SessionActivity(value.ID)
-			items.Items = append(items.Items, &v1.Session{Id: value.ID, ProjectRoot: value.ProjectRoot, DisplayRoot: value.DisplayRoot, Summary: value.Summary, Updated: value.Updated, Unavailable: value.Unavailable, RunningTaskId: taskID})
+			item := &v1.Session{Id: value.ID, ProjectRoot: value.ProjectRoot, DisplayRoot: value.DisplayRoot, Summary: value.Summary, Updated: value.Updated, Unavailable: value.Unavailable, RunningTaskId: taskID}
+			if include {
+				item.LastRequest, item.RequestImage = value.LastRequest, value.RequestImage
+				if value.RequestClipped && a.RedactPreview != nil {
+					item.LastRequest = a.RedactPreview(item.LastRequest)
+				}
+			}
+			items.Items = append(items.Items, item)
 		}
 		reply.Result = &v1.Reply_Sessions{Sessions: &items}
 	case *v1.Command_SelectSession:

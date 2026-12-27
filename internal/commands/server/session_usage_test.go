@@ -29,3 +29,22 @@ func TestSessionUsageReusesOwnedHistory(t *testing.T) {
 		t.Fatal(value, err)
 	}
 }
+
+func TestSessionReportRequiresExplicitSession(t *testing.T) {
+	s := detailFixture(&usageHistory{}, nil)
+	defer s.Close()
+	id := s.conversations.conversation.Runtime.Session.ID
+	s.options.UsageReport = func(_ context.Context, session string) (model.UsageReport, error) {
+		if session != id {
+			t.Fatal("unexpected report scope", session)
+		}
+		return model.UsageReport{Sessions: 1}, nil
+	}
+	if _, err := s.SessionReport(t.Context(), ""); err == nil {
+		t.Fatal("empty session would open global history")
+	}
+	report, err := s.SessionReport(t.Context(), id)
+	if err != nil || report.Sessions != 1 {
+		t.Fatal(err, report.Sessions)
+	}
+}

@@ -103,11 +103,18 @@ func (a *API) applicationCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, 
 		if err != nil {
 			return nil, err
 		}
-		total := wireUsage(&report.Total)
-		total.Sessions, total.UnavailableSessions = uint32(report.Sessions), uint32(report.Unavailable)
-		reply.Result = &v1.Reply_Usage{Usage: total}
+		reply.Result = &v1.Reply_Usage{Usage: wireUsageReport(&report)}
 	case *v1.Command_SessionUsage:
-		total, err := a.Service.SessionUsage(ctx, op.SessionUsage.GetSessionId())
+		id := op.SessionUsage.GetSessionId()
+		if op.SessionUsage.GetTrends() {
+			report, err := a.Service.SessionReport(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			reply.Result = &v1.Reply_Usage{Usage: wireUsageReport(&report)}
+			break
+		}
+		total, err := a.Service.SessionUsage(ctx, id)
 		if err != nil {
 			return nil, err
 		}

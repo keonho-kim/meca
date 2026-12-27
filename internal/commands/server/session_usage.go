@@ -56,3 +56,20 @@ func (s *Service) SessionUsage(ctx context.Context, session string) (model.Token
 	}
 	return reader.TokenUsage(ctx, session)
 }
+
+// SessionReport uses a project-bound read. Never pass an empty session to
+// storage here: that would select the installation-wide dashboard.
+func (s *Service) SessionReport(ctx context.Context, session string) (model.UsageReport, error) {
+	if !sessionstate.ValidID(session) {
+		return model.UsageReport{}, fault.New(diag.InvalidArgument, diag.ServerExplicitSession)
+	}
+	if s.options.UsageReport == nil {
+		return model.UsageReport{}, fault.New(diag.FailedPrecondition, diag.ServerWorkspaceUnavailable)
+	}
+	ctx, done, err := s.beginOperation(ctx)
+	if err != nil {
+		return model.UsageReport{}, err
+	}
+	defer done()
+	return s.options.UsageReport(ctx, session)
+}

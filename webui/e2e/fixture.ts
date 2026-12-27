@@ -76,9 +76,24 @@ export async function chooseMode(page: Page, mode: 'Single' | 'Team' | 'Swarm') 
   await send(page, '!mode');
   const dialog = page.getByRole('dialog', { name: '설정', exact: true });
   await dialog.getByRole('radio', { name: mode, exact: true }).click();
+  await saveMode(page, mode);
+}
+
+export async function saveMode(page: Page, mode: 'Single' | 'Team' | 'Swarm') {
+  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/v1/command') &&
+      !!response.request().postDataJSON()?.setSettings?.sessionId
+  );
   const save = dialog.getByRole('button', { name: '저장', exact: true });
   await save.click();
-  await expect(dialog.getByTestId('execution-status')).toContainText(mode);
+  const reply = await readReply(await saved);
+  expect(reply.error).toBeUndefined();
+  const state = required(reply.state);
+  expect(!!state.team).toBe(mode === 'Team');
+  expect(!!state.swarm).toBe(mode === 'Swarm');
+  await expect(save).not.toHaveAttribute('aria-busy', 'true');
   await dialog.getByRole('button', { name: '닫기', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('execution-status')).toContainText(mode);

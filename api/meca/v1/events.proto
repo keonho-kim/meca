@@ -56,6 +56,7 @@ message Usage { int64 input = 1; int64 output = 2; optional double cost = 3; int
   int64 retry_calls = 25;
   double retry_usd = 26;
   int64 measured_input = 27;
+  UsageTrends trends = 28;
 }
 message Statistics {
   int64 code_executions = 5;
@@ -209,4 +210,23 @@ message ToolEffect {
   string kind = 1;
   uint32 count = 2;
   string target = 3;
+}
+
+// The dashboard requests these points in oldest-first UTC order. Provider
+// amounts align with days by index, including days with no recorded spend.
+message UsageTrends {
+  repeated UsageDay days = 1;
+  repeated ProviderTrend providers = 2;
+}
+message UsageDay {
+  string date = 1;
+  int64 tokens = 2;
+  optional double cost = 3;
+  bool partial = 4;
+}
+message ProviderTrend {
+  string provider = 1;
+  bool other = 2;
+  bool estimated = 3;
+  repeated double usd = 4;
 }

@@ -21,6 +21,7 @@ export type EntryAction = { entry: DirectoryEntry; kind: 'rename' | 'delete' | '
 
 export function EntryRow({
   entry,
+  isCurrent,
   busy,
   referenced,
   canReference,
@@ -33,6 +34,7 @@ export function EntryRow({
   onMenuChange,
 }: {
   entry: DirectoryEntry;
+  isCurrent: boolean;
   busy: boolean;
   referenced: boolean;
   canReference: boolean;
@@ -66,9 +68,10 @@ export function EntryRow({
         <Button
           ref={drag.handleRef}
           aria-keyshortcuts="Alt+Space"
+          aria-current={isCurrent ? 'true' : undefined}
           label={name}
           data-file-entry
-          variant={drop.isDropTarget ? 'primary' : 'ghost'}
+          variant={drop.isDropTarget ? 'primary' : isCurrent ? 'secondary' : 'ghost'}
           icon={directory ? <Icon icon={Folder} /> : <FileIcon path={path} />}
           endContent={
             directory ? (

@@ -28,7 +28,6 @@ import (
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/storage/filemutations"
 	"github.com/keonho-kim/meca/internal/storage/serverrequests"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
@@ -132,9 +131,7 @@ func newFixture(t *testing.T, g model.Generator, concurrency ...int) *fixture {
 		},
 		Concurrency: limit,
 		Config:      cfg, Ledger: ledger, Skills: skillReader,
-		List: func(ctx context.Context, cursor string, limit int) ([]sessionstate.Conversation, string, error) {
-			return sessions.ConversationPage(ctx, project, cursor, limit)
-		},
+		List: sessions.ProjectSessionList(project),
 		Open: func(ctx context.Context, id string, create bool, defaults config.Config) (*server.Conversation, error) {
 			var store *sqlite.Store
 			var err error

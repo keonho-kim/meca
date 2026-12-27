@@ -35,8 +35,13 @@ func TestThroughputAcrossNestedAssignments(t *testing.T) {
 	}
 	a.showConfig()
 	a.render()
+	if text := strings.Join(screenRows(a, 24), " "); !strings.Contains(text, "30.0") || strings.Contains(text, "$0.002") {
+		t.Fatal(text)
+	}
+	a.configPanel = &configPanel{usage: &usagePanel{details: true, report: &model.UsageReport{Total: a.chat.displayTokens()}}}
+	a.render()
 	text := strings.Join(screenRows(a, 24), " ")
-	for _, part := range []string{a.language.Format("%s %d", a.language.Text("INPUT"), 123656), a.language.Format("%s %d", a.language.Text("OUTPUT"), 12405), "30.0", "$0.002"} {
+	for _, part := range []string{a.language.Format("%d", 123656), a.language.Format("%d", 12405), "$0.002"} {
 		if !strings.Contains(text, part) {
 			t.Fatal(part, text)
 		}
@@ -50,7 +55,14 @@ func TestUsageDashboardScopes(t *testing.T) {
 		if id != "" {
 			name = "single-model"
 		}
-		return model.UsageReport{Through: time.Now(), Total: model.TokenUsage{Cost: new(1.5), Costs: []model.ModelCost{{Provider: "openai", Model: name, USD: 1.5, Estimated: true}}}}, nil
+		report := model.UsageReport{
+			Through:   time.Date(2026, time.December, 27, 0, 0, 0, 0, time.UTC),
+			Total:     model.TokenUsage{Cost: new(1.5), Costs: []model.ModelCost{{Provider: "openai", Model: name, USD: 1.5, Estimated: true}}},
+			Providers: []model.ProviderTrend{{Provider: "openai", Total: 1.5, Estimated: true}},
+		}
+		report.Days[13] = model.UsageDay{Tokens: 125, Cost: 1.5, Priced: true}
+		report.Providers[0].USD[13] = 1.5
+		return report, nil
 	}
 	press := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
 	typeInput(a, "!usage")
@@ -70,11 +82,56 @@ func TestUsageDashboardScopes(t *testing.T) {
 			t.Fatal("wrong scope", want)
 		}
 		if want == "all-model" {
+			screen := strings.Join(screenRows(a, 24), " ")
+			if !strings.Contains(screen, "12/27 UTC") || !strings.Contains(screen, "openai") {
+				t.Fatal("missing provider trend", screen)
+			}
+			a.screen.SetSize(32, 10)
+			space := tcell.NewEventKey(tcell.KeyRune, " ", 0)
+			a.keyEvent(space)
+			press(tcell.KeyEnd)
+			a.render()
+			if !strings.Contains(strings.Join(screenRows(a, 10), " "), "openai") {
+				t.Fatal("provider amounts inaccessible on a narrow screen")
+			}
+			a.keyEvent(space)
+			a.screen.SetSize(80, 24)
 			press(tcell.KeyTab)
 		}
 	}
 	press(tcell.KeyEscape)
 	if a.configPanel != nil || a.page != "chat" || a.compose.editor.String() != "" {
 		t.Fatal("dashboard did not return to the draft")
+	}
+}
+
+func TestUsageCompactTotalsAndPrices(t *testing.T) {
+	a := screenFixture(t)
+	amount := 123.456789
+	p := &usagePanel{report: &model.UsageReport{
+		Total:     model.TokenUsage{Input: 123456789, Output: 9876543210, Cost: &amount},
+		Providers: []model.ProviderTrend{{Provider: "openai", Total: amount, Estimated: true}},
+	}}
+	p.report.Days[12] = model.UsageDay{Tokens: 125, Priced: true, Partial: true}
+	p.report.Days[13] = model.UsageDay{Tokens: 50, Cost: amount, Priced: true}
+	p.report.Providers[0].USD[13] = amount
+	a.configPanel = &configPanel{usage: p}
+	a.screen.SetSize(12, 4)
+	a.render()
+	screen := strings.Join(screenRows(a, 4), " ")
+	if p.page != 0 || !strings.Contains(screen, "↑") || !strings.Contains(screen, "↓") {
+		t.Fatal(screen)
+	}
+	a.screen.SetSize(32, 13)
+	a.render()
+	if screen = strings.Join(screenRows(a, 13), " "); !strings.Contains(screen, "0+") || !strings.Contains(screen, "Space") {
+		t.Fatal(screen)
+	}
+	a.screen.SetSize(14, 12)
+	a.usageKey(tcell.KeySpace)
+	a.usageKey(tcell.KeyEnd)
+	a.render()
+	if screen = strings.Join(screenRows(a, 12), " "); !strings.Contains(screen, a.language.Amount(&amount, true)) {
+		t.Fatal(screen)
 	}
 }

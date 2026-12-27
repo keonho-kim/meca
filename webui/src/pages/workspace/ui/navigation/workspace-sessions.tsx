@@ -8,10 +8,11 @@ import { VStack } from '@astryxdesign/core/Layout';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { sessionPages } from '@/pages/workspace/api/session-list';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { workspaceTasks } from '@/pages/workspace/model/task-state';
 import { SessionList } from '@/pages/workspace/ui/navigation/session-list';
-import { call, queries, type SessionJson } from '@/shared/api';
+import { queries, type SessionJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 
 export function WorkspaceSessions({
@@ -28,15 +29,7 @@ export function WorkspaceSessions({
   const entry = useEntryAnimation('slideDown');
   const t = useLocale(),
     tasks = useWorkspaceStore((state) => workspaceTasks(workspace, state.tasks));
-  const sessions = useInfiniteQuery({
-    queryKey: ['sessions', workspace],
-    initialPageParam: '',
-    maxPages: 4,
-    gcTime: 15000,
-    queryFn: async ({ pageParam, signal }) =>
-      (await call(workspace, { listSessions: { cursor: pageParam, limit: 50 } }, signal)).sessions,
-    getNextPageParam: (page) => page.nextCursor || undefined,
-  });
+  const sessions = useInfiniteQuery(sessionPages(workspace));
   const items = useMemo(
     () => sessions.data?.pages.flatMap((page) => page.items ?? []) ?? [],
     [sessions.data]

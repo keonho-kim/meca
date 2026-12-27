@@ -19,12 +19,32 @@ import { BookOpen, Plus } from 'lucide-react';
 import { useCallback, useMemo, useRef } from 'react';
 import type { Target } from '@/pages/workspace/model/store';
 import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { call, queries } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { VirtualWindow } from '@/shared/ui/virtual-window';
+export function useSkillCatalog(workspace: string, query: string) {
+  const list = useInfiniteQuery({
+    queryKey: ['skills', workspace],
+    initialPageParam: '',
+    maxPages: 4,
+    queryFn: async ({ pageParam, signal }) =>
+      (await call(workspace, { listSkills: { cursor: pageParam, limit: 32 } }, signal)).skills,
+    getNextPageParam: (value) => value.nextCursor || undefined,
+  });
+  const items = useMemo(() => list.data?.pages.flatMap((v) => v.items ?? []) ?? [], [list.data]);
+  const visible = useMemo(() => {
+    const needle = query.trim().replace(/^\$/, '').toLowerCase();
+    if (!needle) return items;
+    return items.filter((v) => `${v.name} ${v.id} ${v.description}`.toLowerCase().includes(needle));
+  }, [items, query]);
+  return { list, visible };
+}
+
 export function SkillList({
   target,
   id,
+  catalog,
   onSelect,
   onInsert,
   query,
@@ -32,26 +52,14 @@ export function SkillList({
 }: {
   target: Target;
   id: string;
+  catalog: ReturnType<typeof useSkillCatalog>;
   onSelect: (id: string) => void;
   onInsert: (mention: string) => void;
   query: string;
   search: (query: string) => void;
 }) {
   const t = useLocale();
-  const list = useInfiniteQuery({
-    queryKey: ['skills', target.workspace],
-    initialPageParam: '',
-    maxPages: 4,
-    queryFn: async ({ pageParam, signal }) =>
-      (await call(target.workspace, { listSkills: { cursor: pageParam, limit: 32 } }, signal))
-        .skills,
-    getNextPageParam: (value) => value.nextCursor || undefined,
-  });
-  const items = useMemo(() => list.data?.pages.flatMap((v) => v.items ?? []) ?? [], [list.data]);
-  const visible = useMemo(() => {
-    const needle = query.toLowerCase();
-    return items.filter((v) => `${v.name} ${v.description}`.toLowerCase().includes(needle));
-  }, [items, query]);
+  const { list, visible } = catalog;
   const scroller = useRef<HTMLDivElement>(null);
   const keys = useMemo(() => visible.map((value, index) => value.id ?? index), [visible]);
   const { rangeExtractor, setFocused } = useFocusedRange(keys);
@@ -65,7 +73,8 @@ export function SkillList({
     rangeExtractor,
   });
   return (
-    <VStack gap={4} padding={3}>
+    <VStack gap={3} padding={3} height="100%" minHeight={0}>
+      <PanelHeading title={t('browseSkills')} />
       <TextInput label={t('searchSkills')} value={query} onChange={search} hasAutoFocus />
       {!!list.data?.pageParams[0] && (
         <Button
@@ -84,7 +93,7 @@ export function SkillList({
           }
         />
       )}
-      <VStack ref={scroller} height={`min(55vh, ${virtual.getTotalSize()}px)`} isScrollable>
+      <VStack ref={scroller} height={visible.length ? '100%' : 0} minHeight={0} isScrollable>
         <List
           data-virtual-list
           onBlurCapture={(event) => {
@@ -120,7 +129,7 @@ export function SkillList({
                         label={`${skill.name} ${t('insertSkill')}`}
                         variant="ghost"
                         icon={<Icon icon={Plus} />}
-                        isDisabled={!target.session}
+                        isDisabled={!target.workspace}
                         onClick={(event) => {
                           event.stopPropagation();
                           onInsert(skill.id || skill.name || '');
@@ -137,7 +146,7 @@ export function SkillList({
           </VirtualWindow>
         </List>
       </VStack>
-      {!list.isPending && !visible.length && <Text color="secondary">{t('noSkills')}</Text>}
+      {list.isSuccess && !visible.length && <Text color="secondary">{t('noSkills')}</Text>}
       {list.data?.pages
         .flatMap((v) => v.diagnostics ?? [])
         .map((value) => (

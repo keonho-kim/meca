@@ -1,4 +1,4 @@
-/* Purpose: Load Astryx and the token-backed monochrome glass surface system.
+/* Purpose: Load Astryx and the dashboard palette and workspace surfaces.
  * Pattern: Stylesheet composition root.
  * Usage: The entry HTML loads this before the generated MECA theme.
  * Related: webui/src/app/styles/theme.ts, webui/src/app/styles/content.css. */

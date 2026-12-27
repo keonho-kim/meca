@@ -34,6 +34,8 @@ export type TaskView = {
 export const targetKey = (t: Target) => `${t.workspace}/${t.session}`;
 export const emptyInput = (): Input => ({ text: '', paths: [], files: [], revision: 0 });
 
+export type SettingsTab = 'model' | 'execution' | 'mcp' | 'general';
+
 export interface WorkspaceState {
   boardHidden?: boolean;
   toolDisclosures?: { owner: string; choices: ReadonlyMap<string, boolean>; after?: bigint };
@@ -43,13 +45,13 @@ export interface WorkspaceState {
   statistics: StatisticsJson | null;
   selection: Target;
   startingSessions?: ReadonlySet<string>;
-  mode: 'chat' | 'files' | 'skills';
+  mode: 'chat' | 'files' | 'skills' | 'usage';
   folder: string;
   picker: boolean;
   languageMenu: boolean;
   streamStatus: string;
   removedTarget: Target | null;
-  settings: null | { tab: 'model' | 'execution' | 'mcp'; target: Target };
+  settings: null | { tab: SettingsTab; target: Target };
   inputs: Record<string, Input>;
   queues: Record<string, Queued[]>;
   pausedQueues: Record<string, boolean>;

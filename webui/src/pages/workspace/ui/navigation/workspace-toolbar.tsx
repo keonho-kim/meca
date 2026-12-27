@@ -4,45 +4,65 @@
 // Related: webui/src/pages/workspace/model/commands.ts, webui/src/pages/workspace/ui/workspace-page.tsx.
 
 import { useAppShellMobile } from '@astryxdesign/core/AppShell';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
-import { BookOpen, FolderOpen, MessageSquare, Network, PanelLeft } from 'lucide-react';
+import {
+  BookOpen,
+  ChartNoAxesCombined,
+  FolderOpen,
+  MessageSquare,
+  Network,
+  PanelLeft,
+} from 'lucide-react';
 import type { Ref } from 'react';
 import { view } from '@/pages/workspace/model/commands';
+import type { Target } from '@/pages/workspace/model/store';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import { LanguageMenu } from '@/pages/workspace/ui/navigation/language-menu';
+import { WorkspaceHeading } from '@/pages/workspace/ui/navigation/workspace-heading';
+import type { WorkspaceJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 export function WorkspaceToolbar({
+  target,
+  workspaces,
   searchSlot,
   board,
 }: {
+  target: Target;
+  workspaces: WorkspaceJson[];
   searchSlot: Ref<HTMLDivElement>;
   board?: { visible: boolean; toggle: () => void };
 }) {
   const t = useLocale(),
     mode = useWorkspaceStore((s) => s.mode),
     mobile = useAppShellMobile();
+  const compactTabs = useMediaQuery('(max-width: 950px)');
+  const slim = useMediaQuery('(max-width: 560px)');
   return (
     <Toolbar
       data-testid="workspace-header"
       data-surface="workspace"
       label={t('workspaceView')}
-      size="lg"
+      size={slim ? 'sm' : 'md'}
       startContent={
-        mobile.isMobile ? (
-          <IconButton
-            label={t('open')}
-            variant="ghost"
-            icon={<Icon icon={PanelLeft} />}
-            aria-expanded={mobile.isMobileNavOpen}
-            aria-controls={mobile.mobileNavId}
-            onClick={mobile.toggleMobileNav}
-          />
-        ) : undefined
+        <HStack align="center" gap={2}>
+          {mobile.isMobile && (
+            <IconButton
+              label={t('open')}
+              variant="ghost"
+              icon={<Icon icon={PanelLeft} />}
+              aria-expanded={mobile.isMobileNavOpen}
+              aria-controls={mobile.mobileNavId}
+              onClick={mobile.toggleMobileNav}
+            />
+          )}
+          <WorkspaceHeading target={target} workspaces={workspaces} mode={mode} compact={slim} />
+        </HStack>
       }
       endContent={
         <HStack gap={1} align="center">
@@ -67,9 +87,10 @@ export function WorkspaceToolbar({
           value={mode}
           role="tablist"
           aria-label={t('workspaceView')}
-          size="md"
+          size={slim ? 'sm' : 'md'}
           onChange={(value) => {
-            if (value === 'chat' || value === 'files' || value === 'skills') view(value);
+            if (value === 'chat' || value === 'files' || value === 'skills' || value === 'usage')
+              view(value);
           }}
         >
           <Tab
@@ -78,7 +99,7 @@ export function WorkspaceToolbar({
             label={t('chat')}
             icon={<Icon icon={MessageSquare} />}
             panelId="meca-work-area"
-            isLabelHidden={mobile.isMobile}
+            isLabelHidden={compactTabs}
           />
           <Tab
             value="files"
@@ -86,7 +107,7 @@ export function WorkspaceToolbar({
             label={t('files')}
             icon={<Icon icon={FolderOpen} />}
             panelId="meca-work-area"
-            isLabelHidden={mobile.isMobile}
+            isLabelHidden={compactTabs}
           />
           <Tab
             value="skills"
@@ -94,7 +115,15 @@ export function WorkspaceToolbar({
             label={t('skills')}
             icon={<Icon icon={BookOpen} />}
             panelId="meca-work-area"
-            isLabelHidden={mobile.isMobile}
+            isLabelHidden={compactTabs}
+          />
+          <Tab
+            value="usage"
+            id="meca-tab-usage"
+            label={t('usageTab')}
+            icon={<Icon icon={ChartNoAxesCombined} />}
+            panelId="meca-work-area"
+            isLabelHidden={compactTabs}
           />
         </TabList>
       }

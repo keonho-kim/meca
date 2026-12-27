@@ -47,8 +47,8 @@ import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { useSwarmPanel } from '@/pages/workspace/ui/chat/use-swarm-panel';
 import { Composer, type ComposerHandle } from '@/pages/workspace/ui/composer/composer';
 import { Sidebar } from '@/pages/workspace/ui/navigation/sidebar';
-import { WorkspaceHeading } from '@/pages/workspace/ui/navigation/workspace-heading';
 import { WorkspaceToolbar } from '@/pages/workspace/ui/navigation/workspace-toolbar';
+import { WorkspacePanel } from '@/pages/workspace/ui/workspace-panel';
 import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { describeError } from '@/shared/lib/errors';
@@ -60,8 +60,6 @@ const SwarmBoard = lazy(() => import('@/pages/workspace/ui/chat/swarm-board'));
 const Chat = lazy(() =>
   import('@/pages/workspace/ui/chat/chat').then((module) => ({ default: module.Chat }))
 );
-const Files = lazy(() => import('@/pages/workspace/ui/files/files'));
-const Skills = lazy(() => import('@/pages/workspace/ui/skills/skills'));
 const FolderPicker = lazy(() => import('@/pages/workspace/ui/navigation/folder-picker'));
 
 export default function WorkspaceShell() {
@@ -210,6 +208,8 @@ export default function WorkspaceShell() {
       <Layout
         header={
           <WorkspaceToolbar
+            target={target}
+            workspaces={workspaces.data?.items ?? []}
             searchSlot={setSearchSlot}
             board={target.session && swarm && mode === 'chat' ? board : undefined}
           />
@@ -223,11 +223,6 @@ export default function WorkspaceShell() {
             role="tabpanel"
             aria-labelledby={`meca-tab-${mode}`}
           >
-            <WorkspaceHeading
-              target={target}
-              mode={mode}
-              workspaces={workspaces.data?.items ?? []}
-            />
             {notice && (
               <Banner
                 status="error"
@@ -251,7 +246,7 @@ export default function WorkspaceShell() {
                     key={`${target.workspace}/${target.session}`}
                     ref={setScroller}
                     data-testid="workspace-body"
-                    density={board.visible ? 'compact' : 'balanced'}
+                    density={board.visible || !target.session || landing ? 'compact' : 'balanced'}
                     composer={composer}
                     data-landing={!target.session || (landing && !board.visible && !starting)}
                   >
@@ -275,8 +270,8 @@ export default function WorkspaceShell() {
                           />
                         ) : (
                           <Center width="100%">
-                            <VStack width={chatWidth} paddingBlock={4} gap={5}>
-                              <EmptyChat hasWorkspace={!!target.workspace} />
+                            <VStack width={chatWidth} gap={0}>
+                              <EmptyChat workspace={target.workspace} navigate={navigate} />
                             </VStack>
                           </Center>
                         )}
@@ -286,32 +281,11 @@ export default function WorkspaceShell() {
                 </Center>
               </VStack>
             ) : (
-              <Layout
-                height="fill"
-                padding={0}
-                content={
-                  <LayoutContent padding={0}>
-                    <FeatureBoundary key={mode}>
-                      <Suspense
-                        fallback={
-                          <Center padding={6}>
-                            <Spinner label={t('loading')} />
-                          </Center>
-                        }
-                      >
-                        {mode === 'files' ? (
-                          <Files target={target} />
-                        ) : (
-                          <Skills
-                            target={target}
-                            onInsert={(mention) => composerInput.current?.insertSkill(mention)}
-                          />
-                        )}
-                      </Suspense>
-                    </FeatureBoundary>
-                  </LayoutContent>
-                }
-                footer={composer}
+              <WorkspacePanel
+                target={target}
+                mode={mode}
+                composer={composer}
+                insert={(mention) => composerInput.current?.insertSkill(mention)}
               />
             )}
           </LayoutContent>

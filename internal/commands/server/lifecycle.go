@@ -13,7 +13,7 @@ import (
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
-func (s *Service) Sessions(ctx context.Context, cursor string, limit int) ([]sessionstate.Conversation, string, error) {
+func (s *Service) Sessions(ctx context.Context, cursor string, limit int, includeRequest bool) ([]sessionstate.Conversation, string, error) {
 	if limit < 1 || limit > 100 || len(cursor) > 1024 {
 		return nil, "", faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerSessionPageRequiresLimitToAndA)
 	}
@@ -22,7 +22,7 @@ func (s *Service) Sessions(ctx context.Context, cursor string, limit int) ([]ses
 		return nil, "", err
 	}
 	defer done()
-	values, next, err := s.options.List(ctx, cursor, limit)
+	values, next, err := s.options.List(ctx, cursor, limit, includeRequest)
 	if errors.Is(err, sessionstate.ErrCursor) {
 		return nil, "", faults.New(diagcatalog.InvalidArgument, diagcatalog.WrappedCause, err)
 	}

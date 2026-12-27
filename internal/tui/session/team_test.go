@@ -81,7 +81,7 @@ func TestModeSelectionPersistsWithoutStartingWork(t *testing.T) {
 	a.screen.SetSize(80, 18)
 	a.showConfig()
 	a.render()
-	if text := strings.Join(screenRows(a, 18), "\n"); strings.Contains(text, "Single") || !strings.Contains(text, a.language.Text("Tokens")) {
+	if text := strings.Join(screenRows(a, 18), "\n"); strings.Contains(text, "Single") || !strings.Contains(text, "Team") {
 		t.Fatal(text)
 	}
 	a.configKey(tcell.KeyUp)

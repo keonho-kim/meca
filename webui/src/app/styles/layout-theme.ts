@@ -2,6 +2,14 @@
 // Pattern: Public Astryx component theme extensions.
 // Usage: The MECA theme merges these rules with its materials and motion.
 // Related: webui/src/app/styles/theme.ts, webui/src/app/styles/content.css.
+import {
+  settingsButton,
+  settingsLayout,
+  settingsStack,
+  settingsText,
+} from '@/app/styles/settings-theme';
+import { usageStack, usageText } from '@/app/styles/usage-theme';
+import { workspaceButton, workspaceStack, workspaceText } from '@/app/styles/workspace-theme';
 export const layoutComponents = {
   center: {
     base: {
@@ -11,13 +19,15 @@ export const layoutComponents = {
   },
   stack: {
     base: {
+      ...settingsStack,
+      ...workspaceStack,
+      ...usageStack,
       minWidth: '0',
       ':is([data-content="inline-value"])': { whiteSpace: 'normal', overflowWrap: 'anywhere' },
       ':is([data-slot="transcript"])': { maxWidth: '100%', overflowWrap: 'anywhere' },
-      ':is([data-slot="composer-frame"])': { marginInline: 'auto' },
       ':is([data-slot="swarm-frame"])': {
         flexShrink: '0',
-        maxHeight: 'min(70%, max(15rem, calc(100% - 17rem)))',
+        maxHeight: 'min(56%, max(8rem, calc(100% - 18rem)))',
         minHeight: '0',
       },
       ':is([data-surface="swarm"])': {
@@ -26,7 +36,7 @@ export const layoutComponents = {
         '--color-neutral': 'color-mix(in srgb, var(--meca-run) 8%, transparent)',
         minHeight: '0',
         overflowWrap: 'anywhere',
-        border: '1px solid var(--color-border)',
+        border: 'var(--border-width) solid var(--color-border)',
         borderRadius: 'var(--radius-container)',
       },
       ':is([data-slot="swarm-body"])': { minHeight: '0', flex: '1 1 auto' },
@@ -71,6 +81,9 @@ export const layoutComponents = {
   },
   text: {
     base: {
+      ...settingsText,
+      ...workspaceText,
+      ...usageText,
       minWidth: '0',
       ':is([data-content="inline-value"])': { whiteSpace: 'normal', overflowWrap: 'anywhere' },
       ':is([data-content="literal"])': { whiteSpace: 'pre-wrap', overflowWrap: 'break-word' },
@@ -87,6 +100,17 @@ export const layoutComponents = {
   heading: {
     base: {
       minWidth: '0',
+      ':is([data-slot="usage-heading"])': {
+        fontSize: 'clamp(1.25rem, 2vw, 1.75rem)',
+        lineHeight: '1.35',
+      },
+      ':is([data-slot="task-title"])': {
+        fontSize: 'clamp(1.5rem, 3.1vw, 2.625rem)',
+        lineHeight: '1.25',
+        letterSpacing: '-0.035em',
+        wordBreak: 'keep-all',
+        overflowWrap: 'anywhere',
+      },
       ':is([data-visibility="accessible"])': {
         position: 'absolute',
         width: '1px',
@@ -100,7 +124,13 @@ export const layoutComponents = {
       },
     },
   },
-  layout: { base: { minWidth: '0', ':is([data-surface="document"])': { maxWidth: '100%' } } },
+  layout: {
+    base: {
+      ...settingsLayout,
+      minWidth: '0',
+      ':is([data-surface="document"])': { maxWidth: '100%' },
+    },
+  },
   'layout-content': {
     base: { minWidth: '0', ':is([data-editable-preview="true"])': { cursor: 'text' } },
   },
@@ -117,12 +147,14 @@ export const layoutComponents = {
       minWidth: '0',
       width: '100%',
       height: '100%',
-      ':is([data-landing="true"])': { height: 'auto' },
+      ':is([data-landing="true"])': { height: 'auto', maxHeight: '100%' },
     },
   },
   list: { base: { ':is([data-virtual-list])': { gap: '0' } } },
   button: {
     base: {
+      ...settingsButton,
+      ...workspaceButton,
       ':is([data-action="reference"]):not([data-variant="image-remove"])': {
         maxWidth: '100%',
         height: 'auto',

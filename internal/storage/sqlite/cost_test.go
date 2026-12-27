@@ -8,6 +8,7 @@ import (
 	"context"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
@@ -139,5 +140,53 @@ func TestUsageReportAcrossSavedProjects(t *testing.T) {
 	all, err = sessions.UsageReport(ctx, "", "")
 	if err != nil || all.Sessions != 1 || all.Total.Input != 100 || all.Unavailable != 0 {
 		t.Fatal(all, err)
+	}
+}
+
+func TestUsageTrendsPreserveMixedRequestsAndPriceCoverage(t *testing.T) {
+	db, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	through := time.Date(2026, time.December, 27, 0, 0, 0, 0, time.UTC)
+	checkpoint := func(id string, daysAgo int, u model.TokenUsage) {
+		t.Helper()
+		cp := runrecord.Checkpoint{ID: id, Objective: "example", Phase: "finished", Status: runrecord.Answered}
+		if err := db.RecordEvent(t.Context(), db.Session().ID, runrecord.Event{Kind: "run_checkpoint", RunID: cp.ID, Checkpoint: &cp, Statistics: &runrecord.Statistics{Usage: &u}}); err != nil {
+			t.Fatal(err)
+		}
+		// Anchor the commit timestamp, which is separate from the event timestamp.
+		if _, err := db.db.ExecContext(t.Context(), "UPDATE tool_events SET created_at=? WHERE sequence=(SELECT max(sequence) FROM tool_events)", through.AddDate(0, 0, -daysAgo).Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A single root request includes its peers and workers. Joining its
+	// model rows must not multiply the request-level tokens or total.
+	checkpoint("mixed", 0, model.TokenUsage{Input: 40, Output: 10, Cost: new(23.), Costs: []model.ModelCost{
+		{Provider: "one", Model: "a", USD: 3}, {Provider: "one", Model: "b", USD: 4, Estimated: true},
+		{Provider: "two", Model: "c", USD: 5}, {Provider: "three", Model: "d", USD: 4},
+		{Provider: "four", Model: "e", USD: 3}, {Provider: "five", Model: "f", USD: 2}, {Provider: "six", Model: "g", USD: 1},
+	}})
+	checkpoint("partial", 0, model.TokenUsage{Output: 5})
+	checkpoint("free", 1, model.TokenUsage{Input: 2, Cost: new(0.)})
+	checkpoint("unknown", 2, model.TokenUsage{Input: 3})
+	checkpoint("old", 14, model.TokenUsage{Output: 900, Cost: new(999.)})
+	report := model.UsageReport{Through: through}
+	if err := db.addReport(t.Context(), &report); err != nil {
+		t.Fatal(err)
+	}
+	finishReport(&report)
+	today := report.Days[len(report.Days)-1]
+	if today.Tokens != 55 || today.Cost != 23 || !today.Priced || !today.Partial {
+		t.Fatal(today)
+	}
+	free, unknown := report.Days[len(report.Days)-2], report.Days[len(report.Days)-3]
+	if !free.Priced || free.Cost != 0 || free.Partial || unknown.Priced || !unknown.Partial {
+		t.Fatal(free, unknown)
+	}
+	p := report.Providers
+	if len(p) != 6 || p[0].Provider != "one" || !p[0].Estimated || p[0].Total != 7 || !p[4].Other || p[4].Total != 3 || p[5].Other || p[5].Provider != "" || p[5].Total != 1 {
+		t.Fatal(p)
 	}
 }

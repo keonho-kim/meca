@@ -32,7 +32,7 @@ import { MarkdownText } from '@/shared/ui/markdown';
 
 export default function SwarmBoard({ target, ref }: { target: Target; ref: Ref<HTMLDivElement> }) {
   const t = useLocale();
-  const narrow = useMediaQuery('(max-width: 760px)');
+  const narrow = useMediaQuery('(max-width: 980px)');
   const { data: jobs } = useQuery({
     ...stateOptions(target),
     enabled: false,
@@ -72,7 +72,7 @@ export default function SwarmBoard({ target, ref }: { target: Target; ref: Ref<H
       width={narrow ? '100%' : chatWidth}
       paddingInline={narrow ? 3 : 4}
       paddingBlockStart={3}
-      paddingBlockEnd={5}
+      paddingBlockEnd={narrow ? 2 : 4}
       gap={0}
     >
       <VStack
@@ -87,7 +87,7 @@ export default function SwarmBoard({ target, ref }: { target: Target; ref: Ref<H
         gap={0}
       >
         <HStack data-slot="swarm-summary" paddingBlock={3} align="center" gap={2} wrap="wrap">
-          <Icon icon={Network} color="accent" size="sm" />
+          <Icon icon={Network} size="sm" />
           <Text type="label" weight="semibold">
             {t('swarmBoard')}
           </Text>

@@ -43,3 +43,25 @@ func wireStatistics(s record.Statistics) *v1.Statistics {
 		CodeExecutions: s.CodeExecutions, ToolExecutions: s.ToolExecutions, ActiveMillis: s.ActiveMillis,
 		Tps: s.TPS, ThroughputTps: s.ThroughputTPS, AverageTps: s.AverageTPS, ActiveCalls: int32(s.ActiveCalls), PendingUsage: int32(s.PendingUsage), FirstOutputMillis: s.FirstOutputMillis, Usage: wireUsage(s.Usage), SessionUsage: wireUsage(s.SessionUsage)}
 }
+
+// wireUsageReport adds trends only to explicit dashboard reads. The live
+// statistics and compact sessionUsage paths never carry chart data.
+func wireUsageReport(report *model.UsageReport) *v1.Usage {
+	total := wireUsage(&report.Total)
+	total.Sessions, total.UnavailableSessions = uint32(report.Sessions), uint32(report.Unavailable)
+	trends := &v1.UsageTrends{Days: make([]*v1.UsageDay, len(report.Days)), Providers: make([]*v1.ProviderTrend, len(report.Providers))}
+	for i, day := range report.Days {
+		date := report.Through.UTC().AddDate(0, 0, i+1-len(report.Days)).Format(time.DateOnly)
+		value := &v1.UsageDay{Date: date, Tokens: day.Tokens, Partial: day.Partial}
+		if day.Priced {
+			value.Cost = &report.Days[i].Cost
+		}
+		trends.Days[i] = value
+	}
+	for i := range report.Providers {
+		p := &report.Providers[i]
+		trends.Providers[i] = &v1.ProviderTrend{Provider: p.Provider, Other: p.Other, Estimated: p.Estimated, Usd: p.USD[:]}
+	}
+	total.Trends = trends
+	return total
+}

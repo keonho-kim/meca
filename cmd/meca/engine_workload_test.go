@@ -32,7 +32,6 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/setup"
 	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/keonho-kim/meca/internal/storage/serverrequests"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
@@ -123,9 +122,7 @@ func newEngineWorkload(tb testing.TB, ctx context.Context, kind connection.Provi
 			}
 			return c, err
 		},
-		List: func(ctx context.Context, cursor string, limit int) ([]sessionstate.Conversation, string, error) {
-			return sessions.ConversationPage(ctx, project, cursor, limit)
-		},
+		List: sessions.ProjectSessionList(project),
 		PrepareModel: func(context.Context, connection.Selection, string, setup.Defaults) (server.PreparedModel, error) {
 			return server.PreparedModel{Selection: selected, Generator: client}, nil
 		},

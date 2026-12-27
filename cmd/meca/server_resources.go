@@ -29,7 +29,6 @@ import (
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/storage/filemutations"
 	"github.com/keonho-kim/meca/internal/storage/serverrequests"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
@@ -127,6 +126,9 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 		Usage: func(ctx context.Context, id string) (model.TokenUsage, error) {
 			return sessions.TokenUsage(ctx, mode.Project, id)
 		},
+		UsageReport: func(ctx context.Context, id string) (model.UsageReport, error) {
+			return sessions.UsageReport(ctx, mode.Project, id)
+		},
 		MutateEntry: func(ctx context.Context, scope policy.Scope, change fileview.EntryMutation) (string, error) {
 			return files.Files.MutateEntry(ctx, scope, change, skillBoundary.CheckEntryMutation)
 		},
@@ -174,9 +176,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 			c.Close = func() error { return errors.Join(pages.CloseSession(c.Runtime.Session.ID), closeSession()) }
 			return c, nil
 		},
-		List: func(ctx context.Context, cursor string, limit int) ([]sessionstate.Conversation, string, error) {
-			return sessions.ConversationPage(ctx, mode.Project, cursor, limit)
-		},
+		List: sessions.ProjectSessionList(mode.Project),
 		Summaries: func(ctx context.Context, ids []string) (map[string]string, error) {
 			return sessions.ConversationSummaries(ctx, mode.Project, ids)
 		},

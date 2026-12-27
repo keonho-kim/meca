@@ -20,6 +20,10 @@ func (a *app) shortcuts() []view.Shortcut {
 
 func (a *app) screenShortcuts() []view.Shortcut {
 	if p := a.configPanel; p != nil {
+		if p.usage != nil {
+			width, _ := a.screen.Size()
+			return usageShortcuts(p.usage.details, width)
+		}
 		return p.shortcuts()
 	}
 	focus := a.focus()
