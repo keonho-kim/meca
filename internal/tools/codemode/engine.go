@@ -64,7 +64,10 @@ func (b *Bindings) Run(ctx context.Context, p Program, dispatch Dispatch) (resul
 	}()
 	w.SetReadLimit(4 * MaxArgumentBytes)
 	s := session{worker: w, observe: p.Observe, defs: defs, result: &result, remaining: MaxEvaluationTime, active: make(map[int]bool),
-		handlers: map[string]func([]any) (any, error){"catalog": lookup(defs, p.Role), "history": p.History.binding(ctx, &result.History)}}
+		handlers: map[string]func([]any) (any, error){"catalog": lookup(defs, p.Role)}}
+	if p.Role.hasHistory() {
+		s.handlers["history"] = p.History.binding(ctx, &result.History)
+	}
 	if p.Channel != nil {
 		s.handlers["swarm"] = p.Channel.binding(ctx, p.Role)
 	}

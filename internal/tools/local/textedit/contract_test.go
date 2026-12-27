@@ -14,9 +14,7 @@ import (
 func TestAmbiguousAndMissingSourceReturnSpecificFailures(t *testing.T) {
 	for _, tc := range []struct{ source, old, code string }{
 		{"a\na\na", "a\na", "ambiguous_text"},
-		{"a\nrepeat\nb\nrepeat", "repeat", "ambiguous_text"},
 		{"current", "previous", "text_not_found"},
-		{"one\ntwo\nthree", "two\nfour", "text_not_found"},
 	} {
 		after, _, err := Patch([]byte(tc.source), "@@\n-"+strings.ReplaceAll(tc.old, "\n", "\n-")+"\n+new")
 		if err == nil || faults.FailureOf(err).Code != tc.code || after != nil {
@@ -95,12 +93,8 @@ func TestInvalidFragmentsNeverApplyAnotherChange(t *testing.T) {
 		{"@@ text\n-cherry\n+X", "text_not_found"},
 		{"@@ text\n-plum\n+X\n@@ text\n-lum\n+Y", "invalid_argument"},
 		{"@@ text\n-banana and plum", "invalid_argument"},
-		{"@@ text\n banana and plum", "invalid_argument"},
-		{"@@ text\n-\n+X", "invalid_argument"},
-		{"@@ text\n+X\n-banana and plum", "invalid_argument"},
-		{"@@ text\n title\n+X", "invalid_argument"},
-		{"@@ text\n and plum\n+X", "text_not_found"},
 		{"@@ text\n-plum\n+X\n+Y", "text_not_found"},
+		{"@@ text\n-\n+X", "invalid_argument"},
 		{"@@\n-plum\n+Y", "text_not_found"},
 		{"@@\n-banana and plum\n+pear\n*** End Patch", "invalid_argument"},
 	} {

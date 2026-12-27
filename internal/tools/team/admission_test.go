@@ -1,7 +1,7 @@
-// Purpose: Protect claims and file changes while keeping command controls and Team feedback available.
-// Pattern: Room and executor regression test with simulated command state.
-// Usage: Team tests exercise actual admission without launching an OS process.
-// Related: internal/tools/team/admission.go, internal/tools/team/workspace/workspace.go.
+// Purpose: Verify claim, command and steering behavior while the workspace is occupied.
+// Pattern: One live pair per scenario with a controlled command executor.
+// Usage: go test -race ./internal/tools/team
+// Related: internal/tools/team/admission.go, internal/agent/team/decision.go.
 package team
 
 import (
@@ -10,147 +10,181 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/identity"
-	record "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
 	room "github.com/keonho-kim/meca/internal/agent/team"
-	tool "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
 
-type runningAdmission struct {
+type admissionLocal struct {
 	Local
-	prepared atomic.Bool
+	command string
 }
 
-func (l *runningAdmission) ActiveCommand() string { return "cmd_active" }
-func (l *runningAdmission) Prepare(context.Context, policy.Scope, tool.Call) (tool.Execution, error) {
-	l.prepared.Store(true)
-	return nil, errors.New("unexpected local preparation")
+var errAdmitted = errors.New("reached local command preparation")
+
+func (l admissionLocal) ActiveCommand() string { return l.command }
+func (admissionLocal) Prepare(context.Context, policy.Scope, tool.Call) (tool.Execution, error) {
+	return nil, errAdmitted
 }
 
-func TestOwnActiveCommandReturnsControlFeedbackBeforeWorkspaceWait(t *testing.T) {
-	for _, name := range []string{"write_file", "set_work", "finish_work", "wait", "execute_command", "wait_command", "cancel_command", "keep_command", "list_command_runs"} {
-		t.Run(name, func(t *testing.T) { testOwnActiveCommandAdmission(t, name) })
-	}
+func (l admissionLocal) PrepareAdmitted(ctx context.Context, scope policy.Scope, call tool.Call, _ func(context.Context) (func(), error)) (tool.Execution, error) {
+	return l.Prepare(ctx, scope, call)
 }
 
-func testOwnActiveCommandAdmission(t *testing.T, name string) {
+// Keep both members alive while the test drives one member through the public executor.
+func admissionPair(t *testing.T, opts room.Options, command string) (*Executor, string) {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := sqlite.OpenSessions(filepath.Join(t.TempDir(), "sessions"))
+	catalog, err := sqlite.OpenSessions(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := catalog.Create(context.Background(), root, root)
+	ctx, cancel := context.WithCancel(t.Context())
+	store, err := catalog.Create(ctx, root, root)
 	if err != nil {
+		cancel()
 		t.Fatal(err)
 	}
-	defer store.Close()
-	ctx, cancel := context.WithCancel(context.Background())
+	peers := make(chan *room.Peer, 2)
+	done := make(chan error, 1)
+	opts.Store, opts.ProjectRoot = store, root
+	opts.Execute = func(ctx context.Context, _ identity.Member, _ string, p *room.Peer) (run.Result, error) {
+		peers <- p
+		<-ctx.Done()
+		return run.Result{}, ctx.Err()
+	}
+	go func() {
+		_, err := room.Run(ctx, opts, "Implement API")
+		done <- err
+		close(peers)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+		store.Close()
+	})
+	p, other := <-peers, <-peers
+	if p == nil || other == nil {
+		t.Fatal("team did not start")
+	}
+	if _, err := p.PollContext(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	p.BeginDecision()
+	if _, err := p.SetWork("Create api.py", []string{filepath.Join(root, "api.py")}, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	return &Executor{Peer: p, Local: admissionLocal{command: command}, Workspace: workspace.New(), Project: root}, other.ID
+}
+
+func TestOwnActiveCommandReturnsControlFeedbackBeforeWorkspaceWait(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	w := workspace.New()
-	held, err := w.ReserveFiles(ctx, []string{filepath.Join(root, "api.py")}, nil, nil)
+	e, other := admissionPair(t, room.Options{Emit: func(event record.Event) error {
+		if event.Kind == "tool_waiting" {
+			t.Error("active command blocked its own controls")
+			cancel()
+		}
+		return nil
+	}}, "cmd_active")
+	claim, paths := e.Peer.WorkSequence(), e.Peer.WorkPaths()
+	held, err := e.Workspace.ReserveFiles(ctx, paths, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer held.Release()
-	var chosen, waited atomic.Bool
-	other := make(chan string, 1)
-	local := &runningAdmission{}
-	result := make(chan error, 1)
-	var outcome tool.Result
-	execute := func(ctx context.Context, _ identity.Member, _ string, p *room.Peer) (run.Result, error) {
-		if !chosen.CompareAndSwap(false, true) {
-			other <- p.ID
-			<-ctx.Done()
-			return run.Result{}, ctx.Err()
-		}
-		p.PollContext(ctx, "")
-		p.BeginDecision()
-		work, err := p.SetWork("Create api.py", []string{filepath.Join(root, "api.py")}, "", 0)
+	try := func(name, args string) (tool.Result, error) {
+		op, err := e.Prepare(ctx, policy.System, tool.Call{ID: name, Name: name, Arguments: json.RawMessage(args)})
 		if err != nil {
-			result <- err
-			cancel()
-			return run.Result{}, err
+			return tool.Result{}, err
 		}
-		e := &Executor{Peer: p, Local: local, Workspace: w, Project: root}
-		args, _ := json.Marshal(map[string]string{"path": "api.py", "content": "x"})
-		switch name {
-		case "execute_command":
-			args, _ = json.Marshal(map[string]string{"command": "cat api.py"})
-		case "wait_command", "cancel_command", "keep_command":
-			args = []byte(`{"command_id":"cmd_active"}`)
-		case "list_command_runs":
-			args = []byte(`{}`)
-		case "wait":
-			args, _ = json.Marshal(map[string]string{"member": <-other})
-		case "set_work":
-			args = []byte(`{"paths":[],"summary":"Release API"}`)
-		case "finish_work":
-			args = []byte(`{"status":"ready"}`)
-		}
-		op, err := e.Prepare(ctx, policy.System, tool.Call{ID: "call", Name: name, Arguments: args})
-		if err == nil {
-			defer tool.Release(op)
-			outcome, err = op.Execute(ctx)
-		}
-		if p.WorkSequence() != work.Sequence || !p.HasWorkPaths(work.Paths) {
-			t.Error("an active command lost its claim")
-		}
-		result <- err
-		cancel()
-		return run.Result{}, ctx.Err()
+		defer tool.Release(op)
+		return op.Execute(ctx)
 	}
-	room.Run(ctx, room.Options{Store: store, Execute: execute, ProjectRoot: root, Emit: func(e record.Event) error {
-		if e.Kind == "tool_waiting" {
-			waited.Store(true)
-			cancel()
+	for _, call := range []struct{ name, args string }{
+		{"write_file", `{"path":"api.py","content":"x"}`},
+		{"set_work", `{"paths":[],"summary":"Release API"}`},
+		{"finish_work", `{"status":"ready"}`},
+	} {
+		result, err := try(call.name, call.args)
+		var failure *fault.Failure
+		if !errors.As(err, &failure) || failure.Code != diag.TeamCommandPending || !strings.Contains(failure.Next, e.Local.ActiveCommand()) {
+			t.Fatal(call.name, err)
 		}
-		return nil
-	}}, "Implement api")
-	err = <-result
-	switch name {
-	case "execute_command", "wait_command", "cancel_command", "keep_command", "list_command_runs":
-		if waited.Load() || !local.prepared.Load() {
-			t.Fatal("an active command blocked command admission", err)
-		}
-		return
-	case "wait":
-		if err != nil || outcome.Failed || outcome.Await != nil {
-			t.Fatal("an active command caused a tool failure or suspended the peer", err)
-		}
-		body, err := codemode.ModelOutput(name, outcome.Content)
-		var reply struct {
-			Status string
-			Value  struct{ Next string }
-		}
-		if err != nil || json.Unmarshal(body, &reply) != nil || reply.Status != "blocked" || !strings.Contains(reply.Value.Next, local.ActiveCommand()) {
-			t.Fatal("missing command recovery", string(body), err)
-		}
-		return
-	case "set_work", "finish_work":
-		if !outcome.StartedKnown || outcome.Started || len(outcome.Changes) != 0 {
-			t.Fatal("blocked declaration reported a possible mutation", outcome)
+		if call.name != "write_file" && (!result.StartedKnown || result.Started || len(result.Changes) != 0) {
+			t.Fatal(call.name, "reported a possible mutation", result)
 		}
 	}
-	var failure *faults.Failure
-	if waited.Load() || local.prepared.Load() || !errors.As(err, &failure) || failure.Code != diag.TeamCommandPending ||
-		!diag.IsCoordination(failure.Code) || !strings.Contains(failure.Next, local.ActiveCommand()) {
-		t.Fatal("change did not return command feedback before waiting", err)
+	result, err := try("wait", `{"member":"`+other+`"}`)
+	if err != nil || result.Failed || result.Await != nil {
+		t.Fatal("waiting peer lost control of an active command", err)
+	}
+	body, err := codemode.ModelOutput("wait", result.Content)
+	var reply struct {
+		Status string
+		Value  struct{ Next string }
+	}
+	if err != nil || json.Unmarshal(body, &reply) != nil || reply.Status != "blocked" || !strings.Contains(reply.Value.Next, e.Local.ActiveCommand()) {
+		t.Fatal("missing command recovery", string(body), err)
+	}
+	const id = `{"command_id":"cmd_active"}`
+	for _, call := range []struct{ name, args string }{
+		{"execute_command", `{"command":"cat api.py"}`},
+		{"list_command_runs", `{}`},
+		{"wait_command", id}, {"cancel_command", id}, {"keep_command", id},
+	} {
+		if _, err := try(call.name, call.args); !errors.Is(err, errAdmitted) {
+			t.Fatal(call.name, err)
+		}
+	}
+	if e.Peer.WorkSequence() != claim || !e.Peer.HasWorkPaths(paths) {
+		t.Fatal("an active command lost its claim")
 	}
 }
 
-func (l *runningAdmission) PrepareAdmitted(ctx context.Context, scope policy.Scope, call tool.Call, _ func(context.Context) (func(), error)) (tool.Execution, error) {
-	return l.Prepare(ctx, scope, call)
+func TestSteeringInterruptsWorkspacePreparationBeforeConflictingCommandEnds(t *testing.T) {
+	ready, pending := make(chan struct{}, 1), make(chan string, 1)
+	e, _ := admissionPair(t, room.Options{
+		SteeringReady: ready,
+		PollSteering: func() []string {
+			select {
+			case text := <-pending:
+				return []string{text}
+			default:
+				return nil
+			}
+		},
+		Emit: func(event record.Event) error {
+			if event.Kind == "tool_waiting" {
+				pending <- "Keep api.py unchanged"
+				ready <- struct{}{}
+			}
+			return nil
+		},
+	}, "")
+	held, err := e.Workspace.ReserveCommand(t.Context(), e.Peer.WorkPaths(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	call := tool.Call{ID: "write", Name: "write_file", Arguments: json.RawMessage(`{"path":"api.py","content":"obsolete"}`)}
+	var failure *fault.Failure
+	if _, err := e.Prepare(t.Context(), policy.System, call); !errors.As(err, &failure) || failure.Code != diag.InstructionChanged {
+		t.Fatal("waiting operation ignored new instructions", err)
+	}
 }

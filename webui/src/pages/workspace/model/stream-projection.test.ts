@@ -287,3 +287,28 @@ test('history acknowledgement releases a steer echo while the task keeps running
     useWorkspaceStore.setState(previous, true);
   }
 });
+
+test('only ordered user deliveries retire pending directions, once each', () => {
+  const selection = { workspace: 'w', session: 's' };
+  const task = {
+    ...selection,
+    id: 't',
+    status: 'running',
+    directions: [{ preview: 'one' }, { preview: 'two' }],
+  };
+  const state = { ...useWorkspaceStore.getInitialState(), selection, tasks: { t: task } };
+  const event = {
+    workspaceId: 'w',
+    sessionId: 's',
+    taskId: 't',
+    kind: 'user_message',
+    cursor: 'a:2',
+    message: { role: 'user', text: 'one' },
+  };
+  const result = applyEvents(state, [
+    { ...event, kind: 'team_message', cursor: 'a:1' },
+    event,
+    event,
+  ]);
+  expect(result.state.tasks?.t?.directions).toEqual([{ preview: 'two' }]);
+});

@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Bundle TypeScript, workerd and native search executables
@@ -35,14 +35,15 @@ jobs:
         run: sh scripts/test/check.sh deadcode
 
       - name: Set up Bun
+        if: runner.os == 'Linux'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.5
-      - name: Prepare browser system libraries
+          bun-version-file: webui/package.json
+      - name: Verify the embedded UI and external host
         if: runner.os == 'Linux'
         run: |
-          bun run --cwd webui deps
-          bun run --cwd webui playwright install-deps chromium
+          python3 scripts/test/integration.py ui
+          bun run --cwd webui test:built
       - name: Allow the managed test browser sandbox
         if: runner.os == 'Linux'
         run: |
@@ -58,11 +59,6 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
         run: python3 scripts/test/integration.py native
-      - name: Verify external-host settings in the embedded UI
-        run: python3 scripts/test/integration.py ui
-      - name: Verify WebUI behavior and reference host on the built UI
-        if: runner.os == 'Linux'
-        run: bun run --cwd webui test:built
       - name: Remove the test browser sandbox profile
         if: always() && runner.os == 'Linux'
         run: |
@@ -73,7 +69,7 @@ jobs:
           fi
 
   linux:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - name: Check out source
@@ -81,11 +77,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Bundle TypeScript, workerd and native search executables
         run: go -C devtools run ./cmd/tsbundle
+
+      - name: Check Linux ARM64 reachability
+        run: sh scripts/test/check.sh deadcode
 
       - name: Verify isolated clipboard and installation recovery
         run: python3 scripts/test/integration.py linux

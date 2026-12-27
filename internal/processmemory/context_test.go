@@ -16,7 +16,8 @@ func TestContextReservations(t *testing.T) {
 	defer a.Close()
 	defer b.Close()
 	defer c.Close()
-	working := Reserved().Limit - Reserved().CompletionHeadroom
+	_, limit := Reservations()
+	working := limit - limit/8
 	if err := a.Resize(working / 2); err != nil {
 		t.Fatal(err)
 	}

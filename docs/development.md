@@ -4,7 +4,7 @@ Run commands from the repository root. See [contributing](CONTRIBUTING.md) for t
 
 ## Source builds
 
-Use Go 1.27.5 or later. Building the embedded UI also requires Bun 1.4.4 or later.
+Use Go 1.27.5 or later. Building the embedded UI also requires Bun 1.5.0 or later.
 
 ```sh
 # Generate the embedded compiler, workerd, search executables and RTK OSS before Go builds or tests.
@@ -19,7 +19,7 @@ go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 
 Run [tsbundle](../devtools/cmd/tsbundle/main.go) before the first Go build or test and after changes to the worker, toolchain or pins. It generates ignored assets for the current target. Pass `-all` for all release targets. Downloads use the OS user cache under `meca-build`.
 
-- **TypeScript 7** — The builder verifies the pinned [Microsoft compiler](https://github.com/microsoft/TypeScript/tree/release-7.0/tsc) module checksum and builds [the worker](../devtools/cmd/tsbundle/worker.go) with its [diagnostic formatter](../devtools/cmd/tsbundle/worker_diagnostics.go) in a disposable copy. Keep the product and compiler pins aligned for `x/text`, `x/sync` and Protobuf.
+- **TypeScript 7** — The builder verifies the pinned [Microsoft compiler](https://github.com/microsoft/TypeScript/tree/v7.1.2/tsc) module checksum and builds [the worker](../devtools/cmd/tsbundle/worker.go) with its [diagnostic formatter](../devtools/cmd/tsbundle/worker_diagnostics.go) in a disposable copy. [Compiler-only imports](../devtools/cmd/tsbundle/deps.go) keep the worker’s dependencies in the [development module](../devtools/go.mod) through `go mod tidy`. The worker uses those versions for `xxh3`, `x/sync`, `x/sys`, `x/text` and Protobuf.
 - **Native executables** — The [workerd](../devtools/cmd/tsbundle/workerd.go), [search](../devtools/cmd/tsbundle/search.go) and [RTK OSS](../devtools/cmd/tsbundle/rtk.go) builders verify release archives against pinned SHA-256 digests. Check targets, licenses and notices when updating a pin.
 
 The host exchanges a single [compiler request and result](../internal/tools/codemode/tscompiler/wire/compiler.proto) over stdin and stdout. After a schema change, regenerate the binding with the pinned `protoc-gen-go` and rebuild the bundles.
@@ -69,9 +69,15 @@ go -C devtools run ./cmd/diagnosticscheck -C=.. ./...
 
 The [pinned Go analyzer](../devtools/go.mod) checks `./cmd/meca` without test entry points, then `-test ./...` in both the product and `devtools` modules for unused packages and test helpers. Findings and analysis errors fail the check. Keep test helpers in `_test.go` or shared test packages. Scope OS-specific code and tests with filename suffixes.
 
-Integration checks run on Linux AMD64 and macOS ARM64. Release verification adds Linux ARM64. To check another target locally, generate the runtime assets with `go -C devtools run ./cmd/tsbundle -all` first, then run `GOOS=linux GOARCH=arm64 sh scripts/test/check.sh deadcode`.
+The [integration workflow](../.github/workflows/integration.yml) checks reachability on Linux AMD64 and ARM64 and macOS ARM64. To check another target locally, generate the runtime assets with `go -C devtools run ./cmd/tsbundle -all` first, then run `GOOS=linux GOARCH=arm64 sh scripts/test/check.sh deadcode`.
 
 Use local fixtures for providers and remote tools. Keep timings and allocation counts in [performance checks](#performance-change-criteria). For documentation alone, run `python3 -B scripts/test/documentation.py` and inspect embedded HTML images and command examples separately.
+
+### CI coverage
+
+- [Contracts](../.github/workflows/contracts.yml) runs on pull requests and manual dispatch. A new commit supersedes the previous run for that pull request. It covers the server suite, isolated adapter boundaries, source analysis, concurrency, development tools and documentation. Go runs deterministic fuzz seeds with the regular suite. Dispatch Contracts manually to explore new inputs for 5 or 60 seconds per target.
+- [Integration](../.github/workflows/integration.yml) runs with Contracts or independently. Linux AMD64 and macOS ARM64 verify the managed browser. Linux AMD64 also builds the embedded UI once for the external-host scenario, frontend checks and Astryx Doctor. Linux ARM64 runs the isolated clipboard and installation recovery tests in Docker.
+- [Release](releases.md#automatic-publication) checks the integrated product from the exact main commit. Run `go test -tags=godbus_no_tcp ./...` after building the UI to include executable and upgrade tests. The release Go cache includes the compiler sources and wire binding in its key so that a native-only build cannot preempt the cross-build cache.
 
 ### Swarm timing
 
@@ -88,6 +94,8 @@ A terminal `request_id` links submission, `input_paint` and `output_paint`. With
 A `resource_wait` edge links a waiting execution to a holder. If an execution needs capacity to release a workspace held by a process, a cycle yields a pending workspace operation before it runs. Interactive Swarm children leave one model permit available to the parent. Under saturation, an eligible interactive parent has priority for the next opening, then ordinary queue order resumes. Already running requests keep their permits. Assignment limits and worker memory remain independent.
 
 ### Task ownership
+
+The Swarm coordinator exposes scheduling and messaging throughout the request. Workers own workspace actions. Ordinary progress updates the board. Only a worker question, a user update or an explicit wait needs an early parent decision. Each settlement carries the final answer or the failure reason. Tool logs and file details remain in the worker journal.
 
 The parent commits the batch and dependency edges before launching workers. Task numbers belong to the conversation and survive interruption. Each attempt has a separate generation. A slot locates a row for transport and rendering only. Recovery follows only unfinished predecessors. A directed early report removes the dependency in the delivery transaction. The parent reconciles an unclosed attempt against the child’s published answer and the last report sequence known at launch. Only the current generation can settle its balance. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
 
@@ -110,9 +118,15 @@ go test -race -tags=godbus_no_tcp,server ./internal/mcp ./internal/tools/local .
 go test -tags=godbus_no_tcp,tui ./internal/tui/session -run TestMCP
 ```
 
+## Project mentions
+
+The terminal and WebUI use the same [project search](../internal/fileview/mentions.go). Each workspace reader admits one cancellable traversal at a time. It rechecks directory metadata before reusing names, ranks candidates and checks current path access and redaction before returning results. Visibility decisions and file contents stay out of the index.
+
+The [name snapshots](../internal/fileview/mention_index.go) have a 2 MiB retention budget per reader and expire after 30 seconds of inactivity. Larger directories are still searched. Both interfaces coalesce keystrokes for 16–90 ms based on the last successful lookup and discard superseded replies.
+
 ## Embedded WebUI
 
-Edit theme and icon sources. The build prepares the [runtime patches](webui-patches.md), installs dependencies and embeds the generated assets.
+Edit theme and icon sources. The build installs locked dependencies with the [tracked patches](webui-patches.md) and embeds the generated assets.
 
 For frontend work, initialize dependencies before running checks or starting Vite. Repeat `deps` after a dependency or patch change.
 
@@ -122,7 +136,7 @@ bun run --cwd webui verify
 bun run --cwd webui dev
 ```
 
-The WebUI quality check runs Knip twice. `bun run --cwd webui deadcode` includes tests and tooling. Add `--production` to check the browser entry points without test imports.
+The `build` script type-checks the generated inputs, compiles the application and embeds its assets. Run `test:built` on this output for source quality checks, WebUI and host tests, and one Astryx Doctor scan of the source and built assets. The WebUI quality check runs Knip twice. `bun run --cwd webui deadcode` includes tests and tooling. Add `--production` to check the browser entry points without test imports.
 
 Build the embedded UI before running browser checks. Run related Playwright scenarios together so they share a single fixture build. Browser cases use separate temporary state under the run directory. Failed checks keep diagnostics in `webui/test-results` until the next run. Use `--output` for separate concurrent runs. The Chromium project uses a standard local Chrome Stable installation when available. CI and runs with `PLAYWRIGHT_BROWSERS_PATH` use Playwright-managed browsers. Missing managed browsers are downloaded on first use, so a cold cache requires network access.
 
@@ -140,6 +154,8 @@ Use the relevant browser feature checks for navigation, keyboard input, streamin
 Compare the same inputs, build settings and environment. Measure elapsed time, allocation volume, retained memory and process RSS separately. Include cold and repeated use, large inputs and cancellation. Confirm that workers, subscriptions and subprocesses stop when their owner closes.
 
 Use `BuildJournal` only for an append-only execution journal. Invalidate an in-place replacement with `ForgetMessage` and reset the projection on history replacement or compaction. Independent message slices use `Build`. A provider can set `BorrowedMessages` only if it releases the message slice when a prepared send completes or is discarded. The execution then clears the slice before reuse.
+
+For multi-agent comparisons, keep the deliverables and acceptance checks identical. Report assignment count, Team size and actual overlap. Compare total cost per verified outcome and compare runtime changes at similar parallelism. Dividing a total by the assignment count includes a share of parent costs and can hide changes in the work per agent. Keep model trials and timing thresholds out of the regression suite.
 
 For preview changes, compare model-visible output with the recorded result. Measure filter startup separately from token savings and check exact retrieval after truncation. Include tracked subprocesses in RSS measurements.
 

@@ -6,7 +6,7 @@ Download a [release](https://github.com/keonho-kim/meca/releases/latest) for you
 
 Every archive bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RTK OSS in `meca` and includes `TYPESCRIPT_LICENSE`, `TYPESCRIPT_NOTICE.txt` and `WORKERD_LICENSE` alongside MECA’s notices.
 
-[GoReleaser](../.goreleaser.yaml) produces three archives named `meca_<version>_<platform>.tar.gz`. Each includes the CLI, terminal, API, embedded WebUI and license notices.
+[The release builder](../scripts/release/build.sh) uses Go, tar and SHA-256 to produce three archives named `meca_<version>_<platform>.tar.gz`. Each includes the CLI, terminal, API, embedded WebUI and license notices.
 
 | Platform suffix | Target |
 | --- | --- |
@@ -34,21 +34,24 @@ Tags use `v<major>.<minor>.<YYYYMMDD>`. The [version file](../.release-version) 
 
 1. Update [release notes](release-notes.md) for the current capabilities and operating constraints. Check the diff, upstream branch and existing release.
 2. Run the [applicable checks](development.md#change-verification). A push to `main` starts the serialized [release workflow](../.github/workflows/release.yml). Use manual dispatch only when necessary.
-3. Monitor [contracts](../.github/workflows/contracts.yml), [integration](../.github/workflows/integration.yml), build and publication. Keep every required gate enabled.
+3. Monitor the single Ubuntu release job. It builds the three runtime bundles, checks the embedded compilers, builds the WebUI once, runs the integrated Go tests including installation and upgrade, checks dependencies and runs the Chromium smoke cases. It then packages and verifies the archives before publishing.
 4. Verify public visibility, tag commit and notes. Confirm all three platform archives and `checksums.txt`. For signed builds, verify `checksums.txt.minisig` is present. Check the [archive verification](../scripts/release/artifacts.sh) result.
 5. If publication stops, inspect the workflow, remote tag, draft and uploaded assets before retrying. A superseded run can skip publication. Verify that the public commit includes the intended changes before removing merged branches.
 
+The [development checks](development.md#ci-coverage) run separately. When pushing directly to `main`, run the relevant development checks before the push. The release job does not wait for macOS, Docker or randomized fuzzing.
+
+A same-day retry replaces the three named archives, checksum manifest and configured signature. It leaves other assets untouched. The publication script checks the current remote commit and tag, uses a tag lease, and publishes the release only after all uploads succeed.
+
 ## Local verification
 
-- Use the [pinned development tools](../devtools/go.mod) from the repository root.
+Run these commands from the repository root. They require Bash, Go, Bun, tar and either `sha256sum` or `shasum`.
 
 ```sh
-go tool -modfile=devtools/go.mod goreleaser check
 go -C devtools run ./cmd/tsbundle -all
 sh scripts/build-ui.sh
-go tool -modfile=devtools/go.mod goreleaser release --snapshot --clean
+bash scripts/release/build.sh
 ```
 
-- Snapshot output is local `dist/` with no GitHub publication. `--clean` deletes existing outputs. Move anything required first.
+With no argument the builder writes dated `-snapshot` archives and `checksums.txt` to `dist/`. No tag is created and nothing is uploaded. CI passes the prepared tag to build release archives. Each target builds in its own staging directory. All three builds must succeed before the builder replaces the named outputs and writes the checksum manifest last. Other files in `dist/` are left alone.
 
 Use the [publication script](../scripts/release/publish.sh) and workflow as the authoritative implementation. Test failure recovery with `go test ./scripts/release -run TestPublishRelease`.

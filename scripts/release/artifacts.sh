@@ -2,7 +2,7 @@
 # Purpose: Verify the three platform archives, checksums, notices and build settings.
 # Pattern: Sourced offline artifact gate.
 # Usage: publish.sh supplies a validated tag; the caller cleans release_stage and consumes release_assets after success.
-# Related: scripts/release/publish.sh, scripts/release/publish_test.go, .goreleaser.yaml.
+# Related: scripts/release/publish.sh, scripts/release/publish_test.go, scripts/release/build.sh.
 
 verify_release_artifacts() {
     local release_tag=$1
@@ -21,13 +21,13 @@ verify_release_artifacts() {
     mkdir -p .cache || return
     release_stage=$(mktemp -d .cache/release-verify.XXXXXX) || return
     release_assets=(dist/checksums.txt)
+    release_members=$(printf '%s\n' LICENSE NOTICE THIRD_PARTY_NOTICES.md WORKERD_LICENSE TYPESCRIPT_LICENSE TYPESCRIPT_NOTICE.txt WEBUI_THIRD_PARTY_NOTICES.txt meca | LC_ALL=C sort)
     for release_archive in "${release_archives[@]}"; do
         release_platform=${release_archive#"meca_${release_version}_"}
         release_platform=${release_platform%.tar.gz}
         release_system=${release_platform%_*}
         release_architecture=${release_platform##*_}
         if [[ "$release_system" == macos ]]; then release_system=darwin; fi
-        release_members=$(printf '%s\n' LICENSE NOTICE THIRD_PARTY_NOTICES.md WORKERD_LICENSE TYPESCRIPT_LICENSE TYPESCRIPT_NOTICE.txt WEBUI_THIRD_PARTY_NOTICES.txt meca | LC_ALL=C sort)
         if [[ $(tar -tzf "dist/$release_archive" | LC_ALL=C sort) != "$release_members" ]]; then
             printf 'Release archive is missing its binary or license notices: %s\n' "$release_archive" >&2
             return 1

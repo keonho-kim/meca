@@ -96,6 +96,18 @@ func (a *API) workspaceCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, er
 		reply.Result = &v1.Reply_Models{Models: models}
 	case *v1.Command_Directory:
 		r := op.Directory
+		if r.Query != nil {
+			items, err := a.Service.SuggestPaths(ctx, r.GetQuery())
+			if err != nil {
+				return nil, err
+			}
+			page := &v1.DirectoryPage{Path: "."}
+			for _, v := range items {
+				page.Items = append(page.Items, &v1.FileEntry{Name: v.Name, Directory: v.Directory, Reference: v.Markdown()})
+			}
+			reply.Result = &v1.Reply_Directory{Directory: page}
+			break
+		}
 		limit := int(r.GetLimit())
 		if limit == 0 {
 			limit = 100

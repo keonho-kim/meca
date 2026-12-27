@@ -26,6 +26,19 @@ func (s *Service) fileSettings() (fileview.Source, policy.Scope, error) {
 	return s.options.Files, policy.System, nil
 }
 
+func (s *Service) SuggestPaths(ctx context.Context, query string) ([]fileview.Entry, error) {
+	ctx, done, err := s.beginOperation(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	reader, _, err := s.fileSettings()
+	if err != nil {
+		return nil, err
+	}
+	return reader.Suggestions(ctx, query)
+}
+
 func (s *Service) Directory(ctx context.Context, path string, offset, limit int, revision string) (fileview.DirectoryPage, error) {
 	ctx, done, err := s.beginOperation(ctx)
 	if err != nil {

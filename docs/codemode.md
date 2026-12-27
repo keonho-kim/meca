@@ -54,7 +54,7 @@ const { value: help } = await tools.catalog({action:"describe", path});
 return help.text;
 ```
 
-Use `await tools.catalog({action:"describe", path:"runtime"})` for script APIs. For [skill search, activation and reference reads](skills.md#using-a-skill), use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
+For local Swarm work, MECA can send a compact index of the active inputs. TypeScript still checks the complete declarations. Request the exact argument and return types with `tools.catalog({action:"describe", path:"tools.io"})`, substituting the relevant group. Use `await tools.catalog({action:"describe", path:"runtime"})` for script APIs. For [skill search, activation and reference reads](skills.md#using-a-skill), use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
 
 ## Script environment
 
@@ -66,7 +66,7 @@ An output limit can interrupt a raw script before execution. With automatic outp
 
 Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
 
-The journal preserves original tool results. Recent file reads and selections explicitly returned from History reads share one preview budget for comparison. Repeated identical reads can share one visible copy. A standalone command uses a separate cost decision, so a large log cannot displace the files under review. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
+The journal preserves original tool results. Recent file reads and selections explicitly returned from History reads share one preview budget for comparison. Repeated identical reads can share one visible copy. Consecutive selections from distinct successful commands can be compared at the next decision if they fit beside the active files. A large log cannot displace those files. With discounted prompt caching, a write to a different file can leave a still-useful view in the cached prefix. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
 
 For successful command results and other computed values, MECA compares the cost of keeping cached input with replacing it and rebuilding the following prefix. After compaction, use the supplied `saved_result` expression to recover the script’s return value in `value.result` or a paged text view. Use `saved_outputs` to recover the individual operations. Both use `tools.history({action:"read",ref})`.
 
@@ -91,7 +91,7 @@ On a successful write MECA records the changed paths. When an earlier read of th
 | Read and interact with pages | `web` (fetch, open, snapshot, click and other browser actions when available) |
 | [Coordinate a team](#team-coordination) | `team` (discuss, messages, members, invite, claim, wait, finish) |
 | [Recover evidence](#reusing-tool-results) | `history` (list, read) |
-| [Coordinate agents](#sharing-a-result) | `swarm` (delegate, resume, instruct, report, status, wait, stop according to role) |
+| [Coordinate agents](#sharing-a-result) | `swarm` (delegate, resume, instruct, ask, share, status, wait, stop according to role) |
 
 For project text and file names, use `tools.command({action:"run", command:"rg -n -i 'session' src"})` or `tools.command({action:"run", command:"rg --files src"})`. For syntax, use `tools.command({action:"run", command:"ast-grep run -l typescript -p 'fetch($$$ARGS)' src"})`. Quote patterns to keep the shell from expanding dollar signs. A ripgrep exit code of 1 means no matches.
 
@@ -209,8 +209,8 @@ return { status, recipients: value.count };
 
 ```typescript
 // Child, in a separate script
-const { status, value } = await tools.swarm({action:"report", message:"The endpoint is ready for integration."});
-return { status, ref: value.ref };
+const { status } = await tools.swarm({action:"ask", message:"Which of the two API versions should remain public?"});
+return status;
 ```
 
 Only the parent can redirect work. It addresses an assignment with `task` or uses `to` for a working peer’s name, an array of names or `"all"`. A queued assignment receives instructions and directed results on admission. A Team assignment delivers them to its working peers. Use paths relative to the assigned directory, including in follow-up instructions.
@@ -219,7 +219,11 @@ An instruction returns `status: "queued"` with `value.count` and `value.ref`, or
 
 The parent receives a live roster. Use `const { status, value } = await tools.swarm({action:"status", task:2})` for additional details. The status call shows `value[2]?.receivedThrough` by participant when an instruction has entered their context. Compare this with the instruction reference to distinguish receipt from execution. Verify the outcome from the completion report.
 
-A child sends a requested milestone with `report`. Use `decision: true` when progress requires the parent to intervene. This wakes the parent. A report does not suspend the sender. Continue independent work or finish with a plain answer. MECA delivers the final result automatically.
+A delegated Single worker and every peer on a delegated Team receive `ask` and `share` in their `tools.swarm` contract from the first decision. Standalone Single and Team sessions have no Swarm channel. The parent has its own coordination actions. Use Team chat for messages within the same Team.
+
+- A plain final answer completes the assignment. MECA delivers it to the parent once. Routine progress appears on the board automatically.
+- Use `ask` for an unresolved decision. A waiting parent wakes up. A busy parent receives the question at its next decision boundary and can respond with `instruct`. The sender can continue independent work.
+- Use `share` for evidence needed by another assignment. Working recipients see it at a decision boundary. Queued recipients receive it on admission. The message does not wake the parent. A single assignment has no sibling to address.
 
 ## Reading files
 
@@ -299,11 +303,13 @@ The overview shows active commands and recent passive results. It can omit a com
 
 ## Swarm delegation
 
-A [Swarm parent](usage.md#swarm-mode) can answer from existing context. Begin fresh inspections and implementation with `tools.swarm({action:"delegate", tasks})`. Submit outcomes that can be delivered and verified independently in one batch. Keep coupled edits and their checks together. The concurrency setting limits outstanding assignments (default four, maximum 16). A single task can cover the whole request.
+A [Swarm parent](usage.md#swarm-mode) answers from context, assigns work and combines the final answers. Its tool catalog contains `tools.swarm` and `tools.catalog`. Workers own investigation, implementation and verification throughout the request. Delegate independent outcomes together with `tools.swarm({action:"delegate", tasks})`. Keep coupled edits and checks together. The concurrency setting limits outstanding assignments (default four, maximum 16). One assignment can cover the whole request.
 
-Put shared requirements in `contract` once. Each child receives the contract and its own nonblank `objective` on its first decision and on resume. Include exact requirements and relative paths in the objective. Children inherit skills selected by the user. Literal `#` characters in assignments and handoff reports never trigger skill lookups.
+Put shared requirements in `contract` once. Each child receives the contract and its own nonblank `objective` on its first decision and on resume. Include exact requirements and relative paths in the objective. Children inherit skills selected by the user. The runtime resolves explicit `$` mentions in user messages. Assignment text and handoff reports never trigger skill lookups.
 
-At startup, Team and Swarm agents can see when their project directory lacks a `.git` entry. A parent worktree may still exist. This observation reads no Git history or directory listing.
+Swarm tools resolve relative paths from the current assignment directory. Code can obtain the physical directory with `process.cwd()`. At startup, Team peers and delegated workers can see when their directory lacks a `.git` entry. A parent worktree may still exist.
+
+For a shared dependency, have one worker obtain the facts and send them to the consumers. Assign integration and its check to a worker with the required scope. A worker’s final answer should state the outcome, verification and any remaining gap. If the answer itself is the deliverable, include it in full.
 
 Omit `root` for the current project. For a new project, set `root` to its relative directory. Independent tasks can run concurrently in the same root, even when their files share a folder. Omit `directory` for these tasks.
 
@@ -321,9 +327,9 @@ return { status, assignments: value };
 
 Set `directory` to reserve a separate subtree relative to the root. Overlapping directory reservations run in sequence. MECA prepares the working directories before starting the children. Each child sees its working directory as `project_root`. File changes stay within the assigned directory. Unrestricted shell commands reserve the full workspace and retain the host user's permissions. Sharing a contract grants no additional access.
 
-Use `after` when a task requires its predecessor to succeed. For a task that can start with an intermediate result, use `afterReport`. Both take a one-based position earlier in the same batch. MECA tells the producer which task to notify. The consumer becomes eligible after the directed report is committed or the producer finishes successfully. Directory and resource checks still apply.
+Use `after` when a task requires its predecessor to succeed. For a task that can start with an intermediate result, use `afterReport`. Choose a single earlier task in the batch by its one-based position. For multiple prerequisites, let the batch finish before dispatching the dependent work. MECA tells the producer which task to notify. The consumer becomes eligible after the directed report is committed or the producer finishes successfully. Directory and resource checks still apply.
 
-Pass tasks inline or as `SwarmTask[]`. Omit `team` for Single. To start equal peers, set `team` to the initial count (2–200). Team members can invite other peers. Every Team uses one Swarm slot. To give a child access to specific shell or report results from this Swarm, include `share: ["b12"]` using actual refs from History. A reference in prose alone confers no access. Private reads and directed messages cannot be granted this way.
+Pass tasks inline or as `SwarmTask[]`. Omit `team` for Single. To start equal peers, set `team` to the initial count (2–200). Team members can invite other peers. Every Team uses one Swarm slot. To give a child access to specific shell or report results from this Swarm, include `share: ["b12"]` using references explicitly shared with the parent. A reference in prose alone confers no access. Private reads and directed messages cannot be granted this way.
 
 ```typescript
 const tasks: SwarmTask[] = [
@@ -336,19 +342,18 @@ return { status, assignments: value };
 
 Keep the task number returned by delegation for reports, instructions, status, stopping and resuming. The number stays with the task across attempts and can differ from its row position. For a directed report in a new shared batch, a child can look up the task numbers in its own status. Other objectives and private histories stay private. Only `after` and `afterReport` use the earlier position within the same submission, starting at 1.
 
-After the script, MECA waits for the batch without holding a worker or inference slot. The parent can address an explicit user change in the same script using the returned task number. The live roster supplies activity and receipt information.
+After the script, MECA waits for the batch without holding a worker or inference slot. The parent can address an explicit user change in the same script using the returned task number. The roster supplies contacts and task states. Request status for delivery receipts.
 
 | Action | Behavior |
 | --- | --- |
 | `delegate` | Admit tasks and return immediately with assignment numbers. MECA also accepts a canonical absolute directory inside the assigned project. An absolute `directory` must stay inside the selected root. Parent traversal and paths crossing symlinks are rejected. Use `from` for a handoff to a new session. A failed prerequisite blocks dependent work. |
 | `resume` | Reopen the same task and session. Include a new `message` to revise completed work. |
 | `instruct` | Change outstanding work by task or recipient. A late instruction cannot restart a completed session. |
-| `report` | Report to the parent, or set `task` to send evidence to one other assignment. Only a report to the parent can use `decision: true` to request a decision. |
+| `ask` | Request a decision from the parent when blocked. |
+| `share` | Deliver evidence to another assignment by its task number. |
 | `status` | Inspect active assignments or one task. A child sees only its own assignment. Its optional `batch` lists the task numbers in this submission, including its own. |
 | `wait` | Request a decision at the next settlement, user input or decision request. Use only when an early result matters. Both `wait` and `stop` end the script. A parent text response while children remain publishes progress and resumes automatic collection. |
 | `stop` | Pass the task number returned by delegation. Cancel only that assignment and wait for its resources to be released. |
-
-While a child shares the root, the parent can use the catalog, History, Swarm controls and script runtime APIs. When all active children have reserved subtrees, the parent can work on shared files outside those directories. Shell and external tools become available after the children settle. Only children receive skill tools.
 
 To start a client as soon as the API owner publishes a contract, submit both tasks together.
 
@@ -363,17 +368,18 @@ return { status, assignments: value };
 A child can send a result before it finishes. For example, if assignment 2 needs the new field name, its producer can run the following call.
 
 ```typescript
-const { status, value } = await tools.swarm({action:"report", task:2, message:"The response field is user_id."});
+const { status, value } = await tools.swarm({action:"share", task:2, message:"The response field is user_id."});
 return { status, ref: value.ref };
 ```
 
-Use `share` on a delegated task for selected current attachments such as `["image:1"]` (one-based). Shell and report references can also travel with an `instruct` or `report` message in `share`. Children may share results from their own assignment. A reference written only in prose grants no access.
+Use `share` on a delegated task for selected current attachments such as `["image:1"]` (one-based). Use the optional `share` field on `instruct`, `ask` or `share` to authorize access to specific shell and report references. Children may share results from their own assignment. A reference written only in prose grants no access.
 
 A sibling report is evidence. It cannot replace an instruction, cancel an action or open another session. `queued` confirms delivery was scheduled. An unavailable target may have finished. Report any unresolved dependency to the parent. Use `after` when the entire prerequisite must succeed.
 
-Reports include `changed_files` for observed file writes and `issues` for conflicts, failures or nonzero exits. A coordination interruption counts as a conflict. Recheck unfinished changes and the latest check results before retrying. Shell changes may require separate inspection.
+Delegation returns a record keyed by task number. Each `value[task]` contains `mode` and `state`. The scheduler delivers the outcome separately.
 
-- Delegation returns a record keyed by task number. Each `value[task]` contains `mode` and `state`. The scheduler delivers completed reports separately, including `report` and `resumable: true` when the same task can be retried. A `failure` carries the session error and `tool_failures` count when available. The latest tool failure includes `last_failed_tool`, `last_tool_code` and `last_tool_error`. For a long published answer, the parent and declared dependants receive a preview and a scoped History reference. Read it when additional detail matters. Text results expose `value.text` when present. The separate `last_exit_code` records the most recent completed command. A cleanup warning is separate from a settlement failure. If MECA cannot save the child outcome, it stops the batch. Reopen the conversation to reconcile committed work before retrying.
+- For a successful assignment, the parent receives `task`, `mode`, `status` and the full redacted final answer in `report` once. Tool logs, changed paths and intermediate updates stay outside this message. A dependent worker can receive a History reference for a large report.
+- On failure, `failure` contains a code and a public reason. A task with `resumable: true` can be retried. If MECA cannot save the child outcome, it stops the batch. Reopen the conversation to reconcile committed work before retrying.
 - To revise completed work in the same child session, use `const {status, value} = await tools.swarm({action:"resume", task:2, message:"Adjust the existing counter to increment by three."})`. A new direction is required. The task number, mode, directory and Team membership stay with the worker. If a required directory has become a file, restore its layout or deliberately hand the work to a different session. A running task takes `instruct` instead.
 - For a handoff, set `from` to a settled board number. This starts a new session with the prior objective and report as untrusted data. Assignment text and reports have no separate Swarm length limit. Common request, memory, storage and transport limits still apply. The board shortens previews and keeps the original text for inspection. Include any specific constraints or outstanding checks in the new objective.
 - To continue a queued, suspended or failed task from the list supplied to the parent, use `const {status, value} = await tools.swarm({action:"resume", task:2})`. Select the saved number of the desired outcome. Unfinished predecessors resume first. Completed predecessors supply their report reference. A directed report already delivered to a queued task still satisfies its early dependency. The same number addresses the resumed attempt. An optional `message` updates the direction before admission. It survives interruption while the task waits for a prerequisite. MECA reopens the original session and restores its scope and Team roster. Inspect partial effects before retrying. Use a handoff to change mode.
@@ -410,7 +416,7 @@ Stop running MECA processes and run `meca install --ext browser` as the executio
 - Use `tools.web({action:"snapshot"})` to inspect controls. The same interface accepts navigation, input, text, errors, screenshot and close actions. Screenshots require image support. Iterate the text or resume with `tools.web({action:"more", cursor: value.nextCursor})`.
 - Open a static page with `tools.web({action: "open", path: "site/index.html"})`. Supply either a project-relative HTML path or an HTTP(S) URL. The file path may be relative or absolute within the project. Local previews use a session-owned loopback server restricted to the page directory and static resources. Hidden entries and symbolic links are excluded. Use the application’s own server for API calls and root-relative routes.
 - Read `value.text` for text. If the managed browser is unavailable, reuse existing project checks or inspect the files and report which interactions remain unverified.
-- Swarm parents can use the installed interactive browser for integration checks after all child assignments have settled. Opening the current page preserves its state. A recent document can return `reused: true` for read-only inspection. Request a snapshot or reload before interacting.
+- In Swarm, assign browser checks to a worker. Opening the current page preserves its state. A recent document can return `reused: true` for read-only inspection. Request a snapshot or reload before interacting.
 - Interactive sessions use private profiles. Close the session when finished. `MECA_BROWSER_MAX_SESSIONS` sets the combined browser slot limit, which defaults to three.
 
 ## App-provided tools

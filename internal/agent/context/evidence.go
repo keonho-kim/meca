@@ -6,6 +6,7 @@ package context
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -102,6 +103,20 @@ func successful(checks []model.CheckResult) bool {
 	return true
 }
 
+// A file observation is reusable across independent edits. Commands and
+// restored selections have no verified file scope.
+func unaffected(facts *model.Evidence, changes []model.Message) bool {
+	if len(facts.Reads) == 0 || len(facts.Checks) > 0 {
+		return false
+	}
+	for i := range changes {
+		if e := changes[i].Evidence; e != nil && touches(facts.Reads, e.Writes) {
+			return false
+		}
+	}
+	return true
+}
+
 // Compare only completed observations in this active request. No file data is
 // cached here. Replacement or compaction rebuilds the affected suffix from
 // its actual messages, so a receipt cannot outlive the original it relies on.
@@ -116,7 +131,7 @@ func (p *Projection) linkRead(at, boundary int) {
 		if facts == nil {
 			continue
 		}
-		if len(facts.Writes) != 0 {
+		if touches(p.sources[at].Evidence.Reads, facts.Writes) {
 			return
 		}
 		if facts.ReadKey == nil || *facts.ReadKey != *p.sources[at].Evidence.ReadKey || p.sources[j].ResultSequence <= 0 {
@@ -135,4 +150,36 @@ func (p *Projection) linkRead(at, boundary int) {
 		}
 		return
 	}
+}
+
+func touches(reads, writes []string) bool {
+	for _, path := range writes {
+		if len(reads) == 0 || slices.Contains(reads, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// Delay a receipt for one decision when consecutive commands select distinct
+// results that fit beside the active files. Both calls retain their own values.
+// The receipt is already prepared, so it ages out with the next decision.
+func (p *Projection) compareCommands(consumed, room int) int {
+	previous := consumed - 2
+	if previous < p.archived || !p.commandSelection(consumed) || !p.commandSelection(previous) {
+		return consumed
+	}
+	if p.sources[previous].Evidence.Checks[0].Key == p.sources[consumed].Evidence.Checks[0].Key ||
+		len(p.entries[previous].message.Content)+len(p.entries[consumed].message.Content) > room {
+		return consumed
+	}
+	return previous
+}
+
+func (p *Projection) commandSelection(i int) bool {
+	e := &p.entries[i]
+	m := &p.sources[i]
+	f := m.Evidence
+	return e.paired && m.ResultSequence > 0 && m.AcknowledgesInput && len(e.message.Content) > tool.InlineEvidenceBytes &&
+		f != nil && len(f.Checks) == 1 && f.Checks[0].Exit == 0 && len(f.Reads)+len(f.Writes)+len(f.Sources) == 0
 }

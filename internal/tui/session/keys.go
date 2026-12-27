@@ -7,6 +7,7 @@ package session
 import (
 	"github.com/gdamore/tcell/v3"
 
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands"
 	"github.com/keonho-kim/meca/internal/tui/input"
 )
@@ -32,9 +33,16 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 	if a.pendingDeleteKey(e) || a.selectionKey(e) {
 		return
 	}
-	if a.page == "chat" && (a.team.hud.BoardFocused() || a.focus() == focusChat) && !input.ExitKey(e) && a.team.hud.BoardKey(e.Key()) {
-		a.clearSelection()
-		return
+	if a.page == "chat" && a.team.mode == work.Swarm && (a.team.hud.BoardFocused() || a.focus() == focusChat) && !input.ExitKey(e) {
+		if e.Key() == tcell.KeyF2 && e.Modifiers() == 0 {
+			a.clearSelection()
+			a.team.hud.ToggleVisibility()
+			return
+		}
+		if (a.team.hud.Visible() || e.Key() == tcell.KeyF3) && (e.Key() != tcell.KeyF3 || e.Modifiers() == 0) && a.team.hud.BoardKey(e.Key()) {
+			a.clearSelection()
+			return
+		}
 	}
 	a.stopNotice = ""
 	if input.ExitKey(e) {
@@ -114,6 +122,10 @@ func (a *app) exitCommandKey(e *tcell.EventKey, focus focusKind) bool {
 }
 
 func (a *app) escapeKey(focus focusKind) bool {
+	if focus == focusFileNavigation && a.files.find != "" {
+		a.files.find = ""
+		return true
+	}
 	if focus == focusFileInput || focus == focusFileNavigation {
 		a.closeFiles()
 		return true

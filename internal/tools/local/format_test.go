@@ -1,11 +1,10 @@
 // Purpose: Verify format metadata and frozen file previews match the bytes written.
 // Pattern: File tool integration contract tests.
-// Usage: go test ./internal/tools/local -run TestFormat.
+// Usage: go test ./internal/tools/local -run "TestWrite|TestPatchPreview".
 // Related: internal/tools/local/candidate.go, internal/tools/local/textedit/patch.go.
 package local
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -15,61 +14,30 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-func TestFormatLastLineIsPreservedBeforeExecution(t *testing.T) {
-	executor, root := testExecutor(t)
-	path := filepath.Join(root, "a")
-	if err := os.WriteFile(path, []byte("old\r\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	edit := observedEdit(t, executor, "a", 1, 1, "new")
-	op, err := executor.Prepare(context.Background(), policy.Directory, edit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := op.Execute(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(path)
-	if err != nil || string(got) != "new\r\n" {
-		t.Fatalf("%q %v", got, err)
-	}
-}
 func TestWritePublishesExactContent(t *testing.T) {
 	executor, root := testExecutor(t)
 	path := filepath.Join(root, "a")
 	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	settings := policy.Directory
-	op, err := executor.Prepare(t.Context(), settings, call("write_file", `{"path":"a","content":"new\n"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(op.Preparation().Preview, "final newline: false -> true") {
-		t.Fatal("format change missing from preview")
-	}
-	if _, err := op.Execute(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(path)
-	if err != nil || string(got) != "new\n" {
-		t.Fatalf("%q %v", got, err)
-	}
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		content           string
 		changed           bool
 		lines, characters int
 	}{
+		{"new\n", true, 1, 4},
 		{"new\n", false, 1, 4},
 		{"한 줄\r\n🌙", true, 2, 6},
-		{"one\r\ntwo\r\n", true, 2, 10},
 		{"", true, 0, 0},
 	} {
 		content := tc.content
 		body, _ := json.Marshal(map[string]string{"path": "a", "content": content})
-		op, err := executor.Prepare(t.Context(), settings, call("write_file", string(body)))
+		op, err := executor.Prepare(t.Context(), policy.Directory, call("write_file", string(body)))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if i == 0 && !strings.Contains(op.Preparation().Preview, "final newline: false -> true") {
+			t.Fatal("format change missing from preview")
 		}
 		result, err := op.Execute(t.Context())
 		if err != nil {
@@ -90,25 +58,35 @@ func TestWritePublishesExactContent(t *testing.T) {
 	}
 }
 
-func TestPreviewUsesPublishedPatchOrder(t *testing.T) {
+func TestPatchPreviewMatchesPublishedText(t *testing.T) {
 	executor, root := testExecutor(t)
+	executor.redact = func(text string) string { return strings.ReplaceAll(text, "secret", "[masked]") }
 	path := filepath.Join(root, "note")
-	if err := os.WriteFile(path, []byte("A\nstay\nblue sky\n"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("A\r\nstay\r\nblue sky\r\nkeep secret\r\nlast"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args, _ := json.Marshal(map[string]string{"path": "note", "diff": "@@ text\n-sky\n+water\n@@\n-stay\n+stay\n@@\n-A\n+a\n+b\n@@ text\n-blue\n+clear"})
+	// The edits arrive out of order. Removing the last line moves the unterminated tail.
+	diff := "@@\n-last\n@@ text\n-sky\n+water\n@@\n-A\n+a\n+b\n@@ text\n-blue\n+clear"
+	args, _ := json.Marshal(map[string]string{"path": "note", "diff": diff})
 	op, err := executor.Prepare(t.Context(), policy.Directory, call("patch_file", string(args)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	preview := op.Preparation().Preview
-	if !strings.Contains(preview, "@@ -1,1 +1,2 @@\n-A\n+a\n+b\n@@ -3,1 +4,1 @@\n-blue sky\n+clear water\n") {
-		t.Fatal(preview)
+	if strings.Contains(preview, "secret") || strings.Contains(preview, "stay") {
+		t.Fatal("unexpected preview", preview)
 	}
-	if _, err := op.Execute(t.Context()); err != nil {
+	for _, change := range []string{"-A\n+a\n+b", "-blue sky\n+clear water", "-last", "+keep [masked]", "No newline at end of file"} {
+		var found bool
+		_, preview, found = strings.Cut(preview, change)
+		if !found {
+			t.Fatalf("missing or out-of-order %q in %s", change, op.Preparation().Preview)
+		}
+	}
+	if _, err = op.Execute(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := os.ReadFile(path); err != nil || string(got) != "a\nb\nstay\nclear water\n" {
-		t.Fatal(string(got), err)
+	if got, err := os.ReadFile(path); err != nil || string(got) != "a\r\nb\r\nstay\r\nclear water\r\nkeep secret" {
+		t.Fatalf("%q %v", got, err)
 	}
 }

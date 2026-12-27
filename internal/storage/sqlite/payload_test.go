@@ -6,7 +6,6 @@ package sqlite
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -23,12 +22,8 @@ import (
 )
 
 func TestPayloadDeduplicatedAndRestored(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	ctx, id := context.Background(), s.Session().ID
+	s := testStore(t)
+	ctx, id := t.Context(), s.Session().ID
 	text := strings.Repeat("long shared reasoning\n", 10000)
 	for range 3 {
 		if err := s.RecordEvent(ctx, id, runrecord.Event{Kind: "thinking", Thinking: text}); err != nil {
@@ -70,12 +65,8 @@ func TestPayloadDeduplicatedAndRestored(t *testing.T) {
 }
 
 func TestPayloadKeepsNativeArgumentBytes(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	ctx, id := context.Background(), s.Session().ID
+	s := testStore(t)
+	ctx, id := t.Context(), s.Session().ID
 	args := json.RawMessage(fmt.Sprintf(`{"path":"a.go","content":%q}`, strings.Repeat("source", 10000)))
 	call := toolapi.Call{ID: "call_payload", Name: "write_file", Arguments: args}
 	if err := s.AppendMessage(ctx, id, modelapi.Message{Role: "assistant", Calls: []toolapi.Call{call}}); err != nil {
@@ -93,7 +84,7 @@ func TestPayloadKeepsNativeArgumentBytes(t *testing.T) {
 		t.Fatal("canonical native argument bytes changed", err)
 	}
 	var exported bytes.Buffer
-	if err = s.Export(ctx, id, &exported); err != nil || !bytes.Contains(exported.Bytes(), []byte("sourcesource")) {
+	if err := s.Export(ctx, id, &exported); err != nil || !bytes.Contains(exported.Bytes(), []byte("sourcesource")) {
 		t.Fatal("export lost native argument content", err)
 	}
 	if _, err := s.db.Exec("UPDATE payloads SET body=x'00'"); err != nil {
@@ -105,11 +96,7 @@ func TestPayloadKeepsNativeArgumentBytes(t *testing.T) {
 }
 
 func TestToolPayloadSharesOneOriginal(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	input := make([]byte, 64<<10)
 	if _, err := rand.New(rand.NewSource(1)).Read(input); err != nil {
 		t.Fatal(err)
@@ -134,37 +121,29 @@ func TestToolPayloadSharesOneOriginal(t *testing.T) {
 }
 
 func TestPayloadRestoredAfterReopen(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := testStore(t)
 	text := strings.Repeat("payload line\n", 10000)
-	if err := s.RecordEvent(context.Background(), s.Session().ID, runrecord.Event{Kind: "thinking", Thinking: text}); err != nil {
+	if err := s.RecordEvent(t.Context(), s.Session().ID, runrecord.Event{Kind: "thinking", Thinking: text}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	db, err := connect(context.Background(), s.path, false)
+	db, err := connect(t.Context(), s.path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reopened := &Store{db: db, path: s.path, session: s.session}
 	t.Cleanup(func() { reopened.Close() })
-	page, _, err := reopened.Timeline(context.Background(), s.Session().ID, 0, 10)
+	page, _, err := reopened.Timeline(t.Context(), s.Session().ID, 0, 10)
 	if err != nil || len(page) != 1 || page[0].Event.Thinking != text {
 		t.Fatal("stored payload not restored after reopening", err)
 	}
 }
 
 func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	ctx := context.Background()
+	store := testStore(t)
+	ctx := t.Context()
 	id := store.Session().ID
 	capture, _ := json.Marshal(map[string]string{"Stdout": strings.Repeat("full-captured-output 한글🙂\n", 10000)})
 	blocks, err := store.PrepareCapture(ctx, func(out io.Writer) error {
@@ -178,7 +157,7 @@ func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
 		t.Fatal("missing capture")
 	}
 	defer blocks.Close()
-	if err = store.RecordEvent(ctx, id, runrecord.Event{Kind: "tool_succeeded", PreparedCapture: blocks, Output: json.RawMessage(`{"Stdout":"excerpt"}`)}); err != nil {
+	if err := store.RecordEvent(ctx, id, runrecord.Event{Kind: "tool_succeeded", PreparedCapture: blocks, Output: json.RawMessage(`{"Stdout":"excerpt"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	page, _, err := store.Timeline(ctx, id, 0, 10)
@@ -186,7 +165,7 @@ func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
 		t.Fatalf("capture leaked into terminal projection: %v", err)
 	}
 	var exported bytes.Buffer
-	if err = store.Export(ctx, id, &exported); err != nil {
+	if err := store.Export(ctx, id, &exported); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(exported.Bytes(), capture) {
@@ -195,11 +174,7 @@ func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
 }
 
 func TestSwarmReportSurvivesChildClose(t *testing.T) {
-	root, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := testStore(t)
 	ctx := t.Context()
 	child, lease, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
@@ -229,18 +204,14 @@ func TestSwarmReportSurvivesChildClose(t *testing.T) {
 }
 
 func TestMixedHistoryRestoresLargeOriginals(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := t.Context(), s.Session().ID
 	data := make([]byte, 2<<20)
 	if _, err := rand.New(rand.NewSource(9)).Read(data); err != nil {
 		t.Fatal(err)
 	}
 	m := modelapi.Message{Role: "assistant", Content: base64.StdEncoding.EncodeToString(data), Reasoning: strings.Repeat("한글 <&> 🙂\n", 90000)}
-	if err = s.AppendMessage(ctx, id, m); err != nil {
+	if err := s.AppendMessage(ctx, id, m); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := s.ContextMessages(ctx, id, 0, 10<<20, true, nil)
@@ -251,11 +222,7 @@ func TestMixedHistoryRestoresLargeOriginals(t *testing.T) {
 
 // Resume between the child commit and the parent acknowledgement.
 func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
-	root, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := testStore(t)
 	ctx := t.Context()
 	child, lease, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
@@ -264,14 +231,14 @@ func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
 	id := child.Session().ID
 	p := board.Post{Actor: board.Actor{Session: id, Branch: id, Space: "Swarm", Name: "Ren"}, Key: "one", Tool: "report", Title: "result"}
 	entries := []runrecord.Entry{{Message: &modelapi.Message{Role: "assistant", Content: "result"}, Board: &p}}
-	if err = child.commit(ctx, id, entries, 0, nil); err != nil {
+	if err := child.commit(ctx, id, entries, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = root.PublishPost(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	p.Key = "two"
-	if err = child.commit(ctx, id, entries, 0, nil); err != nil {
+	if err := child.commit(ctx, id, entries, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	child.Close()

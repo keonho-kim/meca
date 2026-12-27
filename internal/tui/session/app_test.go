@@ -13,6 +13,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
 func TestAtInputRemainsLiteral(t *testing.T) {
@@ -30,6 +31,17 @@ func TestKeyInputPreservesGraphemeStrings(t *testing.T) {
 		t.Fatalf("key event lost Unicode text: %q", a.compose.editor.String())
 	}
 }
+func TestMixedWidthTextAtColumnBoundary(t *testing.T) {
+	a := screenFixture(t)
+	const line = "src/e\u0301한👩‍💻"
+	if used := view.Text(a.screen, 0, 0, 8, line, tcell.StyleDefault); used != 7 || screenLine(a.screen, 0, 7) != "src/e\u0301한" {
+		t.Fatal("clipped a grapheme", used, screenLine(a.screen, 0, 8))
+	}
+	if used := view.Text(a.screen, 0, 1, 9, line, tcell.StyleDefault); used != 9 || screenLine(a.screen, 1, 9) != line {
+		t.Fatal("lost a grapheme", used, screenLine(a.screen, 1, 9))
+	}
+}
+
 func TestRunConsumesNativeEventQueueAndExits(t *testing.T) {
 	a := fixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

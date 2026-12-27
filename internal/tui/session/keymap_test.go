@@ -125,7 +125,7 @@ func TestSessionKeysStayInFooterAndInfoScrolls(t *testing.T) {
 		t.Fatal(screenRows(a, 8))
 	}
 	key(tcell.KeyHome)
-	if !strings.Contains(screenLine(a.screen, 0, 44), "Session") {
+	if !strings.Contains(screenLine(a.screen, 0, 44), a.language.Text("Session")) {
 		t.Fatal(screenRows(a, 8))
 	}
 }

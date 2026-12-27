@@ -18,7 +18,7 @@ test('the composer opens the attachment menu and Escape closes it', async ({ pag
   ).toBeVisible();
   await expect(input(page)).toBeEnabled();
   const composer = page.locator('[data-testid="composer"]'),
-    plus = composer.getByRole('button', { name: '첨부 및 스킬', exact: true });
+    plus = composer.getByRole('button', { name: '첨부, 스킬 및 모드', exact: true });
   await expect(page.getByRole('menuitem', { name: '스킬 목록 보기', exact: true })).toBeHidden();
   await plus.click();
   await expect(plus).toHaveAttribute('aria-expanded', 'true');

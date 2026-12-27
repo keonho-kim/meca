@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -44,9 +45,13 @@ func (op *control) Preparation() tool.Preparation {
 }
 func (op *control) Execute(ctx context.Context) (tool.Result, error) {
 	// Release the VM and its reservation before waiting for a report.
-	return tool.Result{Started: true, Summary: "Swarm control", Await: func(waitCtx context.Context) (json.RawMessage, error) {
+	effect := &tool.Effect{Kind: "awaiting"}
+	if op.target > 0 {
+		effect = &tool.Effect{Kind: "stopRequested", Target: "#" + strconv.Itoa(op.target)}
+	}
+	return tool.Result{Started: true, Effect: effect, Summary: "Swarm control", Await: func(waitCtx context.Context) (json.RawMessage, *tool.Effect, error) {
 		r, err := op.owner.collect(waitCtx, op.target, true)
-		return r.Content, err
+		return r.Content, r.Effect, err
 	}}, nil
 }
 func (c *coordinator) Await(ctx context.Context) (string, error) {
@@ -57,6 +62,7 @@ func (c *coordinator) Await(ctx context.Context) (string, error) {
 // Automatic collection joins the batch. Only an explicit wait asks for
 // the next settlement. A decision request or user update wakes both.
 func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Result, error) {
+	requested := stop
 	steering := c.base.SteeringReady
 	var notes <-chan struct{}
 	if stop < 0 {
@@ -98,7 +104,7 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 		if len(c.activeIDs) == 0 || next && stop < 0 && len(c.completed) != 0 {
 			reports := c.takeReports(next)
 			c.mu.Unlock()
-			return encodeReports(reports)
+			return encodeSettlement(reports, requested)
 		}
 		c.mu.Unlock()
 		select {
@@ -123,7 +129,7 @@ func (c *coordinator) collect(ctx context.Context, stop int, next bool) (tool.Re
 		if !next && len(reports) == 0 {
 			return tool.Result{Started: true}, nil
 		}
-		return encodeReports(reports)
+		return encodeSettlement(reports, requested)
 	}
 }
 
@@ -151,4 +157,30 @@ func encodeReports(results []report) (tool.Result, error) {
 	}
 	data, err := json.Marshal(results)
 	return tool.Result{Started: true, Content: data, Summary: "Swarm reports"}, err
+}
+
+// An accepted stop can race with a normal completion. Only a matching
+// cancellation is proof that this request actually stopped the target.
+func encodeSettlement(reports []report, target int) (tool.Result, error) {
+	result, err := encodeReports(reports)
+	if err != nil {
+		return result, err
+	}
+	var count uint32
+	for _, report := range reports {
+		if target > 0 && report.Task == target && report.Status == "cancelled" {
+			result.Effect = &tool.Effect{Kind: "stopped", Target: "#" + strconv.Itoa(target)}
+			return result, nil
+		}
+		if report.Status != "running" && report.Status != "queued" {
+			count++
+		}
+	}
+	if target < 0 {
+		result.Effect = &tool.Effect{Kind: "waitEnded"}
+		if count > 0 {
+			result.Effect = &tool.Effect{Kind: "reports", Count: count}
+		}
+	}
+	return result, nil
 }

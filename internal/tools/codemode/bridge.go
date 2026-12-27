@@ -105,7 +105,7 @@ function install(o, invoke, write) {
 		} else tools[name] = send;
 		if (name !== "swarm") Object.defineProperty(tools, path, {value: tools[name]});
 	}
-	tools.history = tools["tools.history"] = input => historyCall(input);
+	if (o.History) tools.history = tools["tools.history"] = input => historyCall(input);
 	if (transmit) {
 		const control = tools.swarm;
 		tools.swarm = input => {

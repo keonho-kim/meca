@@ -10,7 +10,7 @@ import (
 )
 
 func (a *app) activity() view.Activity {
-	return view.Activity{Swarm: a.team.mode == work.Swarm && a.page == "chat", Language: a.language, MemoryUsage: a.memory.label, ReceivedBytes: a.chat.measurements.ReceivedBytes, Elapsed: a.work.elapsed, TPS: a.chat.measurements.TPS, AverageTPS: a.chat.measurements.AverageTPS, PendingUsage: a.chat.measurements.PendingUsage, Measuring: a.chat.meter != nil, WaitingSince: a.chat.measurements.WaitingSince, Running: a.work.state.active(), Compressing: a.work.compressing, Dots: a.work.indicatorDots}
+	return view.Activity{Swarm: a.team.mode == work.Swarm && a.team.hud.Visible() && a.page == "chat", Language: a.language, MemoryUsage: a.memory.label, ReceivedBytes: a.chat.measurements.ReceivedBytes, Elapsed: a.work.elapsed, TPS: a.chat.measurements.TPS, AverageTPS: a.chat.measurements.AverageTPS, PendingUsage: a.chat.measurements.PendingUsage, Measuring: a.chat.meter != nil, WaitingSince: a.chat.measurements.WaitingSince, Running: a.work.state.active(), Compressing: a.work.compressing, Dots: a.work.indicatorDots}
 }
 
 func (a *app) interruptTask() {

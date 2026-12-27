@@ -19,7 +19,8 @@ type Editor struct {
 	bytes        int
 	text         string
 	display      string // Immutable prefixed snapshot sharing the body backing string.
-	textCapacity int    // Backing snapshot size, including prefixes, before suffix deletions.
+	tail         *strings.Builder
+	textCapacity int // Backing snapshot size, including prefixes, before suffix deletions.
 	dirty        bool
 	revision     uint64
 	layout       editorLayout
@@ -61,12 +62,61 @@ func (e *Editor) Set(s string) {
 	e.Cursor = len(e.runes)
 	e.text, e.bytes, e.dirty = s, len(s), false
 	e.textCapacity = len(s)
-	e.display = ""
+	e.display, e.tail = "", nil
 	e.revision++
 	e.vertical = false
 	e.layout = editorLayout{}
 	e.boundaries = nil
 }
+
+// Trigger scans only the word touching the cursor. Return a small independent
+// string so an asynchronous lookup never pins a large draft.
+func (e *Editor) Trigger() string {
+	start, size := e.Cursor, 0
+	for start > 0 && !unicode.IsSpace(e.runes[start-1]) {
+		start--
+		size += utf8.RuneLen(e.runes[start])
+		if size > 1025 {
+			return ""
+		}
+	}
+	if start == e.Cursor {
+		return ""
+	}
+	switch e.runes[start] {
+	case '!':
+		if e.Cursor != len(e.runes) {
+			return ""
+		}
+		for _, r := range e.runes[:start] {
+			if !unicode.IsSpace(r) {
+				return ""
+			}
+		}
+	case '$':
+		if size > 513 {
+			return ""
+		}
+		for _, r := range e.runes[start+1 : e.Cursor] {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == ':') {
+				return ""
+			}
+		}
+	case '@':
+	default:
+		return ""
+	}
+	return string(e.runes[start:e.Cursor])
+}
+
+// Complete replaces only the active trigger, leaving text after the cursor intact.
+func (e *Editor) Complete(token, value string) {
+	if token == "" || e.Trigger() != token || e.bytes-len(token)+len(value) > MaxBytes {
+		return
+	}
+	e.replace(e.Cursor-utf8.RuneCountInString(token), e.Cursor, value)
+}
+
 func (e *Editor) Insert(s string) {
 	if !utf8.ValidString(s) || e.bytes+len(s) > MaxBytes {
 		return
@@ -93,23 +143,33 @@ func (e *Editor) replace(start, end int, s string) {
 	if !e.dirty && end == len(e.runes) {
 		prefix := e.prompt()
 		if s == "" {
+			e.tail = nil
 			e.text = e.text[:e.bytes-removed]
 			if e.display != "" {
 				e.display = e.display[:len(prefix)+len(e.text)]
 			}
 		} else {
-			e.display = prefix + e.text[:e.bytes-removed] + s
+			// Only extend an unchanged tail. Published windows and saved drafts
+			// can still refer to the old bytes and must never see an overwrite.
+			if e.tail == nil || removed != 0 || e.tail.Len() != len(e.display) {
+				e.tail = new(strings.Builder)
+				e.tail.Grow(len(prefix) + e.bytes - removed + len(s))
+				e.tail.WriteString(prefix)
+				e.tail.WriteString(e.text[:e.bytes-removed])
+			}
+			e.tail.WriteString(s)
+			e.display = e.tail.String()
 			e.text = e.display[len(prefix):]
-			e.textCapacity = len(e.display)
+			e.textCapacity = e.tail.Cap()
 		}
 		if len(e.text) == 0 || e.textCapacity > 4*max(1024, len(e.text)) {
 			e.text = strings.Clone(e.text)
-			e.display = ""
+			e.display, e.tail = "", nil
 			e.textCapacity = len(e.text)
 		}
 	} else {
 		e.text, e.dirty = "", true
-		e.display = ""
+		e.display, e.tail = "", nil
 	}
 	e.bytes += len(s) - removed
 	old := len(e.runes)

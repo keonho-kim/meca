@@ -17,8 +17,11 @@ import (
 type History func(context.Context, string, string, int, board.Query) ([]byte, error)
 
 const historyHelp = `Recover originals by supplied ref or value.entries[].ref.`
-const historyAPI = `history(args:{action:"list";query?:string;author?:string;cursor?:string}):Promise<Page<Entries<HistoryEntry>,HistoryEntry>>;
-history(args:{action:"read";ref:string;cursor?:string}):Promise<Page<SavedValue,string|DirectoryEntry,string>>;
+const historyList = `history(args:{action:"list";query?:string;author?:string;cursor?:string})`
+const historyRead = `history(args:{action:"read";ref:string;cursor?:string})`
+const historyAPI = historyList + `:Promise<Page<Entries<HistoryEntry>,HistoryEntry>>;
+` +
+	historyRead + `:Promise<Page<SavedValue,string|DirectoryEntry,string>>;
 `
 const historySource = `
  attach(globalThis,"agent",{value:Object.freeze({name:agentName})});

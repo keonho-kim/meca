@@ -7,7 +7,7 @@ import { useCallback } from 'react';
 import type { CopyKey } from '@/shared/i18n/catalogs';
 
 export type { CopyKey } from '@/shared/i18n/catalogs';
-export { loadCatalog } from '@/shared/i18n/catalogs';
+export { isCopyKey, loadCatalog } from '@/shared/i18n/catalogs';
 export { languageCode, languages } from '@/shared/i18n/locales';
 export { activateLanguage, useTranslationCatalog } from '@/shared/i18n/state';
 

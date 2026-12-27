@@ -46,7 +46,7 @@ func (a *app) applyHistory(page *historyPage) {
 	a.releaseOriginalDocument()
 	a.chat.historyRevision++
 	a.chat.historyLoading = false
-	output := viewport.View{Follow: true, Collapsed: a.chat.output.Collapsed, AutoCollapseThinking: a.chat.output.AutoCollapseThinking}
+	output := viewport.View{Follow: true, Collapsed: true, AutoCollapseThinking: a.chat.output.AutoCollapseThinking}
 	for _, block := range page.blocks {
 		output.AppendBlock(block)
 	}

@@ -6,12 +6,12 @@ package team
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
 	projection "github.com/keonho-kim/meca/internal/agent/context"
 	model "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
@@ -23,7 +23,7 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	seq, err := a.Discuss(r.ctx, "Preserve existing client behavior", work.Sequence, nil)
+	_, err = a.Discuss(r.ctx, "Preserve existing client behavior", work.Sequence, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,28 +33,16 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 	}
 	b.BeginDecision()
 	text := b.ContextObservations(batch.Messages).Text
-	if strings.Contains(text, "Locked accounts return 423") || strings.Contains(text, "Preserve existing client behavior") || !strings.Contains(text, "current work #") {
+	if strings.Contains(text, "Locked accounts return 423") || strings.Contains(text, "Preserve existing client behavior") || !strings.Contains(text, a.ID) {
 		t.Fatal("duplicate bodies in repeated context", text)
-	}
-	if repeated := b.ContextObservations(batch.Messages).Text; repeated != text {
-		t.Fatal("unchanged projection changed")
 	}
 	afterCompaction := b.ContextObservations(nil).Text
 	if !strings.Contains(afterCompaction, "Locked accounts return 423") || strings.Contains(afterCompaction, "Preserve existing client behavior") || !strings.Contains(afterCompaction, "unread") {
 		t.Fatal("compaction lost current collaboration details", afterCompaction)
 	}
-	orphan := []model.Message{{Role: "tool", ToolName: "set_work", ToolCallID: "missing", Content: "{\"sequence\":1}"}}
-	if text = b.ContextObservations(orphan).Text; !strings.Contains(text, "Locked accounts return 423") {
-		t.Fatal("an orphan result hid a declaration absent from context")
-	}
-	ownHistory := []model.Message{}
-	for _, value := range []struct {
-		name string
-		seq  int64
-	}{{"set_work", work.Sequence}, {"discuss", seq}} {
-		raw, _ := json.Marshal(map[string]int64{"sequence": value.seq})
-		ownHistory = append(ownHistory, model.Message{Role: "assistant", Calls: []tool.Call{{ID: value.name, Name: value.name, Arguments: json.RawMessage("{}")}}})
-		ownHistory = append(ownHistory, model.Message{Source: &source.Public{Author: a.ID, Kind: map[string]string{"set_work": "team_work", "discuss": "team_discussion"}[value.name], Sequence: value.seq}, Role: "tool", ToolCallID: value.name, ToolName: value.name, Content: string(raw)})
+	ownHistory := []model.Message{
+		{Role: "assistant", Calls: []tool.Call{{ID: "work", Name: "codemode"}}},
+		{Role: "tool", ToolCallID: "work", ToolName: "codemode", Source: &source.Public{Author: a.ID, Kind: "team_work", Sequence: work.Sequence}},
 	}
 	if _, err = a.Inbox(r.ctx); err != nil {
 		t.Fatal(err)
@@ -65,51 +53,25 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 	}
 }
 
-func TestScopeBoundsRetainedTextAndComparesFullContent(t *testing.T) {
-	r := testRoom(t)
-	p := &Peer{ID: "Hana", room: r}
-	summary, contract := strings.Repeat("s", 1<<20), strings.Repeat("c", 1<<20)
-	first, err := p.SetWork(summary, []string{"/project/auth"}, contract, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.Summary) > 4096 || len(first.Contract) > 4096 {
-		t.Fatal("state retained full input")
-	}
-	same, err := p.SetWork(summary, []string{"/project/auth"}, contract, 0)
-	if err != nil || same.Sequence != first.Sequence {
-		t.Fatal("unchanged full content produced a publication", err)
-	}
-	changed, err := p.SetWork(summary, []string{"/project/auth"}, contract+"different tail", 0)
-	if err != nil || changed.Revision != first.Revision+1 {
-		t.Fatal("equal previews hid a full-content change", err)
-	}
-	notes, _, err := p.Messages(r.ctx, changed.Sequence, false, "")
-	if err != nil || len(notes) != 1 || notes[0].Note.Work.Contract != contract+"different tail" {
-		t.Fatal("full source was truncated", err)
-	}
-}
-
 func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 	r := testRoom(t)
 	p := &Peer{ID: "Hana", room: r}
 	if _, err := p.SetWork("Inspect component", []string{"/project/component"}, "Review contract", 0); err != nil {
 		t.Fatal(err)
 	}
+	other := &Peer{ID: "Ren", room: r}
 	version := 0
 	in := projection.Input{TeamUpdates: true, Projection: &projection.Projection{}, MaxBytes: 8192,
 		RedactionVersion: func() int { return version },
 		Redact:           func(s string) string { return strings.ReplaceAll(s, "private-status", "[masked]") }}
-	next := func(status string) string {
+	next := func(command string) string {
 		t.Helper()
-		r.mu.Lock()
-		r.latestStatus++
-		member := r.active["Ren"]
-		member.status = commandStatus{}
-		if status != "" {
-			member.status = commandStatus{from: "Ren", sequence: r.latestStatus, text: status}
+		if command != "" {
+			op := &tool.Operation{Name: "execute_command", Command: command, Status: "tool_succeeded", Process: &tool.ProcessOutcome{CommandID: command, Status: "exited"}}
+			if err := other.Emit(record.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
+				t.Fatal(err)
+			}
 		}
-		r.mu.Unlock()
 		in.Observations = p.ContextObservations(nil)
 		in.Messages = append(in.Messages, model.Message{Role: "assistant", Content: "working"})
 		if in.MaxBytes == 0 {
@@ -125,28 +87,24 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 		}
 		return result.Messages[len(result.Messages)-1].Content
 	}
-	if got := next("started"); !strings.Contains(got, "Inspect component") {
+	if got := next("build-api"); !strings.Contains(got, "Inspect component") || !strings.Contains(got, "build-api") {
 		t.Fatal("missing scope", got)
 	}
-	other := &Peer{ID: "Ren", room: r}
 	_, resume, err := other.Wait(0, p.ID, "", "")
 	if err != nil || resume == nil {
 		t.Fatal("dependency unavailable", err)
 	}
-	if got := next("started"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "waiting") {
+	if got := next(""); strings.Contains(got, "Inspect component") || !strings.Contains(got, "waiting") {
 		t.Fatal("waiting should change only current activity", got)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, _ = resume(ctx)
-	if got := next("done"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "done") || strings.Contains(got, "waiting") {
+	if got := next("verify-api"); strings.Contains(got, "Inspect component") || !strings.Contains(got, "verify-api") || strings.Contains(got, "waiting") {
 		t.Fatal("lost activity or repeated scope", got)
 	}
-	if got := next(""); strings.Contains(got, "done") || got == "" {
-		t.Fatal("stale result after activity cleared", got)
-	}
 	in.MaxBytes = 0
-	if got := next("merged"); got != in.Observations.Text || in.Projection.WorkBytes() != 0 {
+	if got := next("merged"); !strings.Contains(got, "Inspect component") || !strings.Contains(got, "merged") {
 		t.Fatal("evicted scope not restored", got)
 	}
 	in.MaxBytes = 8192
@@ -154,7 +112,7 @@ func TestTeamActivityReusesOnlyPinnedScope(t *testing.T) {
 		t.Fatal("unmasked activity", got)
 	}
 	version++
-	if got := next("done"); got != in.Observations.Text {
+	if got := next("done"); !strings.Contains(got, "Inspect component") || strings.Contains(got, "private-status") {
 		t.Fatal("reused a stale snapshot after credential change", got)
 	}
 }

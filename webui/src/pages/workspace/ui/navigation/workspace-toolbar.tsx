@@ -8,14 +8,21 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
+import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
-import { BookOpen, FolderOpen, MessageSquare, PanelLeft } from 'lucide-react';
+import { BookOpen, FolderOpen, MessageSquare, Network, PanelLeft } from 'lucide-react';
 import type { Ref } from 'react';
 import { view } from '@/pages/workspace/model/commands';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import { LanguageMenu } from '@/pages/workspace/ui/navigation/language-menu';
 import { useLocale } from '@/shared/i18n';
-export function WorkspaceToolbar({ searchSlot }: { searchSlot: Ref<HTMLDivElement> }) {
+export function WorkspaceToolbar({
+  searchSlot,
+  board,
+}: {
+  searchSlot: Ref<HTMLDivElement>;
+  board?: { visible: boolean; toggle: () => void };
+}) {
   const t = useLocale(),
     mode = useWorkspaceStore((s) => s.mode),
     mobile = useAppShellMobile();
@@ -39,6 +46,18 @@ export function WorkspaceToolbar({ searchSlot }: { searchSlot: Ref<HTMLDivElemen
       }
       endContent={
         <HStack gap={1} align="center">
+          {board && (
+            <ToggleButton
+              isIconOnly
+              size="sm"
+              label={t('swarmBoard')}
+              tooltip={t('boardKeys')}
+              aria-keyshortcuts="F2 F3"
+              icon={<Icon icon={Network} />}
+              isPressed={board.visible}
+              onPressedChange={board.toggle}
+            />
+          )}
           <HStack ref={searchSlot} gap={0} />
           <LanguageMenu />
         </HStack>

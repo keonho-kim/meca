@@ -42,7 +42,7 @@ type Bindings struct {
 }
 
 // Bind is lazy. Callers replace the binding when capabilities or roles change.
-func (c Catalog) Bind() *Bindings { return &Bindings{catalog: c} }
+func (c Catalog) Bind() *Bindings { return &Bindings{catalog: c.scoped()} }
 
 func (b *Bindings) prepare() {
 	b.once.Do(func() {
@@ -58,7 +58,7 @@ func (p Program) Run(ctx context.Context, defs []toolapi.Definition, dispatch Di
 
 type options struct {
 	Bindings                         []bindingEntry
-	Shared                           bool
+	Shared, History                  bool
 	Limit, Pending, Console          int
 	Platform, Arch, Directory, Agent string
 }
@@ -100,5 +100,5 @@ func bindings(definitions []toolapi.Definition) []bindingEntry {
 }
 
 func (b *Bindings) options(p Program) options {
-	return options{b.entries, p.Channel != nil, MaxResultBytes, MaxPending, maxConsoleBytes, runtime.GOOS, runtime.GOARCH, p.Directory, p.AgentName}
+	return options{b.entries, p.Channel != nil, b.catalog.Shared.hasHistory(), MaxResultBytes, MaxPending, maxConsoleBytes, runtime.GOOS, runtime.GOARCH, p.Directory, p.AgentName}
 }

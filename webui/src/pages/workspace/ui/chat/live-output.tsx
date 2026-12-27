@@ -7,7 +7,7 @@ import { VStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { draftPositions } from '@/pages/workspace/model/draft-positions';
-import { historyMessage, historyRows } from '@/pages/workspace/model/history-rows';
+import { historyMessage, orderedRows } from '@/pages/workspace/model/history-rows';
 import type { InspectionActions } from '@/pages/workspace/model/inspection';
 import { liveTimeline } from '@/pages/workspace/model/live-timeline';
 import { useChatPresentationBlocked } from '@/pages/workspace/model/presentation';
@@ -37,7 +37,7 @@ export function LiveOutput({
       : [];
   const agents = [...new Set(sources.map((value) => value.agent).filter(Boolean))];
   if (agent && !agents.includes(agent)) setAgent('');
-  const savedRows = useMemo(() => historyRows(history), [history]);
+  const savedRows = useMemo(() => orderedRows(history), [history]);
   const timeline = useMemo(
     () =>
       liveTimeline(
@@ -105,11 +105,12 @@ export function LiveOutput({
         if (entry.kind === 'history') {
           const row = entry.row;
           if ('completion' in row) return null; // Completion is released by Chat after durable handoff.
-          if (agent && row.item.event?.agent !== agent) return null;
+          if (agent && row.item.role !== 'user' && row.item.event?.agent !== agent) return null;
           return <HistoryRow key={entry.key} target={target} inspect={inspect} {...row} />;
         }
         const event = entry.events[0];
-        if (!event || (agent && event.agent !== agent)) return null;
+        if (!event || (agent && event.message?.role !== 'user' && event.agent !== agent))
+          return null;
         const values = entry.events.map((event) =>
           historyMessage({
             sequence: event.historySequence,

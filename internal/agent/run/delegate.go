@@ -17,8 +17,7 @@ func (s *execution) awaitChildren(ctx context.Context) error {
 	if err != nil || body == "" {
 		return err
 	}
-	// A child posts its evidence before settling. Admit those messages
-	// first so the child's final report remains its latest observation.
+	// Admit any earlier decision request before the child's final answer.
 	if err := s.admitChannel(ctx); err != nil {
 		return err
 	}

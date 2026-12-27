@@ -55,26 +55,19 @@ func (c *coordinator) launch(ctx context.Context, i int, t assignment) {
 			}
 		} else if err != nil {
 			result.Status = "failed"
-			if result.Report == "" {
-				result.Report = fault.PublicMessage(err, options.Vault.Redact)
-			}
 		}
 		if result.Status == "failed" {
-			f := result.evidence
-			f.Code = fault.Code(err)
+			f := failure{Code: fault.Code(err), Message: fault.PublicMessage(err, options.Vault.Redact)}
 			if f.Code == "" {
 				f.Code = diag.ExecutionFailed
 			}
-			f.Message = fault.PublicMessage(err, options.Vault.Redact)
 			if f.Message == "" {
 				f.Message = result.Report
 			}
 			result.Failure = &f
 		}
-		if result.Status == "cancelled" && result.Report == "" {
-			c.service.mu.Lock()
-			result.Report = c.service.assignments[row].Progress
-			c.service.mu.Unlock()
+		if result.Status != "completed" {
+			result.Report = ""
 		}
 		result.seenPaths = nil
 		c.done <- completion{i, result}
@@ -108,15 +101,13 @@ func (c *coordinator) finish(i int, r report) report {
 	}
 	j.paths, j.ref, j.size = r.Paths, r.ref, len(r.Report)
 	if c.reader != nil && r.ref.BoardPost > 0 && len(r.Report) > 32<<10 {
-		// Large committed evidence has one source for the parent and dependants.
-		// A grant is installed only when a dependent session actually starts.
-		ref := fmt.Sprintf("%s%d", board.RefPrefix, r.ref.BoardPost)
-		j.sharedRef = ref
+		// Only downstream workers have History. Keep the final answer intact
+		// for the coordinator, including when it contains a long user result.
+		j.sharedRef = fmt.Sprintf("%s%d", board.RefPrefix, r.ref.BoardPost)
 		j.ref.Sequence = 0
-		r.Report = board.Title(r.Report) + fmt.Sprintf("\nFull report: const {status, value} = await tools.history({action:'read',ref:'%s'})", ref)
-		j.size = len(r.Report)
-	}
-	if j.ref.Sequence == 0 || c.service.StreamReport == nil {
+		j.text = board.Title(r.Report) + "\nFull report: " + j.sharedRef
+		j.size = len(j.text)
+	} else if j.ref.Sequence == 0 || c.service.StreamReport == nil {
 		j.text = r.Report
 	}
 
@@ -131,9 +122,6 @@ func (c *coordinator) publishResult(i int, r report) {
 	detail := r.Warning
 	if r.Failure != nil {
 		detail = r.Failure.Code + " · " + r.Failure.Message
-		if r.Failure.Tool != "" {
-			detail = r.Failure.Tool + " · " + detail
-		}
 	}
 	if r.Status == "blocked" {
 		detail = r.Report

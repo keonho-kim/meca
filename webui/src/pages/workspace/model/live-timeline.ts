@@ -8,8 +8,13 @@ import {
   toolGroups,
   toolIdentity,
 } from '@/pages/workspace/model/chat-events';
+import { codeCall, commandRuns } from '@/pages/workspace/model/command-runs';
 import type { DraftPosition } from '@/pages/workspace/model/draft-positions';
-import { type HistoryRowValue, historyRows } from '@/pages/workspace/model/history-rows';
+import {
+  type HistoryRowValue,
+  historyMessage,
+  orderedRows,
+} from '@/pages/workspace/model/history-rows';
 import { orderPresentation } from '@/pages/workspace/model/presentation-order';
 import type { EventJson, HistoryItemJson } from '@/shared/api';
 
@@ -24,7 +29,7 @@ export function liveTimeline(
   events: EventJson[],
   history: HistoryItemJson[],
   taskOrder: string[] = [],
-  savedRows: HistoryRowValue[] = historyRows(history)
+  savedRows: HistoryRowValue[] = orderedRows(history)
 ): LiveEntry[] {
   const positions = new Map<string, bigint>();
   for (const event of events) {
@@ -39,7 +44,7 @@ export function liveTimeline(
       draft,
       sequence: sequence(draft.startSequence),
     }));
-  for (const group of toolGroups(liveActivity(events, history)).slice(-24)) {
+  for (const group of toolGroups(liveActivity(events, history))) {
     const event = group[0];
     if (!event) continue;
     const identity = toolGroupIdentity(event) ?? toolIdentity(event);
@@ -48,6 +53,7 @@ export function liveTimeline(
       events: group,
       key:
         identity ??
+        event.presentation ??
         `event/${event.taskId}/${event.sequence ?? event.historySequence ?? event.cursor}`,
       sequence: (identity && positions.get(identity)) || sequence(event.sequence),
     });
@@ -78,7 +84,7 @@ export function liveTimeline(
     const order = (tasks.get(task(a)) ?? 0) - (tasks.get(task(b)) ?? 0);
     return order || (a.sequence < b.sequence ? -1 : a.sequence > b.sequence ? 1 : 0);
   });
-  return orderPresentation([...saved, ...entries], (entry) =>
+  const ordered = orderPresentation([...saved, ...entries], (entry) =>
     entry.kind === 'draft'
       ? entry.draft.presentation
       : entry.kind === 'activity'
@@ -86,5 +92,17 @@ export function liveTimeline(
         : 'item' in entry.row
           ? (entry.row.item.presentation ?? entry.row.item.event?.presentation)
           : undefined
+  );
+  return commandRuns<LiveEntry>(
+    ordered,
+    (entry) => {
+      if (entry.kind === 'history') return entry.row;
+      if (entry.kind !== 'activity' || !codeCall(entry.events[0])) return;
+      const tools = entry.events.map((event) =>
+        historyMessage({ event, sequence: event.historySequence, presentation: event.presentation })
+      );
+      return tools[0] ? { item: tools[0], tools } : undefined;
+    },
+    (entry, row) => ({ kind: 'history', row, key: entry.key, sequence: entry.sequence })
   );
 }

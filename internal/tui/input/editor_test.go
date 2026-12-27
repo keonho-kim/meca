@@ -51,6 +51,14 @@ func TestSnapshotPreservesPublishedWindowAcrossEdits(t *testing.T) {
 	if editor.String() != "한글 abc!" || editor.Window(80, 6).Source != "> [IMAGE:1] 한글 abc!" {
 		t.Fatal("append changed the body or prefix")
 	}
+	withBang := editor.Window(80, 6)
+	editor.Insert("가")
+	editor.Backspace()
+	editor.Backspace()
+	editor.Insert("?")
+	if withBang.Source != "> [IMAGE:1] 한글 abc!" || editor.String() != "한글 abc?" {
+		t.Fatal("editing overwrote the previous input")
+	}
 	editor.Backspace()
 	editor.Move(-1)
 	editor.Insert("x")

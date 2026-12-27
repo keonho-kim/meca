@@ -1,0 +1,193 @@
+diff --git a/dist/Chat/ChatContext.d.ts b/dist/Chat/ChatContext.d.ts
+index 0551cc4..453e520 100644
+--- a/dist/Chat/ChatContext.d.ts
++++ b/dist/Chat/ChatContext.d.ts
+@@ -58,4 +58,5 @@ export declare const ChatComposerContext: import("react").Context<ChatComposerCo
+ export declare function useChatComposerContext(): ChatComposerContextValue | null;
+ export interface ChatLayoutContextValue {
++    scroll: Pick<import('./useChatStreamScroll').UseChatStreamScrollReturn, 'scrollToBottom' | 'unlock'> & { isFollowing: () => boolean };
+     /** Ref to the scrollable container element that wraps the message area. */
+     scrollContainerRef: React.RefObject<HTMLElement | null>;
+diff --git a/dist/Chat/ChatLayout.js b/dist/Chat/ChatLayout.js
+index 1c6a8ba..a8457bd 100644
+--- a/dist/Chat/ChatLayout.js
++++ b/dist/Chat/ChatLayout.js
+@@ -44,5 +44,5 @@ import { focusVars, spacingVars } from "../theme/tokens.stylex.js";
+ import { focusOutlineStyles } from "../utils/focusOutline.stylex.js";
+ import { mergeProps } from "../utils/index.js";
+-import { useChatStreamScroll } from "./useChatStreamScroll.js";
++import { isFollowingNewest, useChatStreamScroll } from "./useChatStreamScroll.js";
+ import { useChatNewMessages } from "./useChatNewMessages.js";
+ import { useChatKeyboard } from "./useChatKeyboard.js";
+@@ -311,5 +311,5 @@ export function ChatLayout({
+   const endRoom = keyboard.lift + (isSelfScrolling ? 0 : dockHeight);
+   const defaultScrollButton = /*#__PURE__*/_jsx(ChatLayoutScrollButton, {
+-    isVisible: scroll.isScrolledUp || newMsgs.hasNewMessages,
++    isVisible: !scroll.isLocked && (scroll.isScrolledUp || newMsgs.hasNewMessages),
+     label: newMsgs.hasNewMessages ? t('@astryx.chatLayout.newMessages') : undefined,
+     onClick: () => {
+@@ -322,6 +322,11 @@ export function ChatLayout({
+   const layoutContext = useMemo(() => ({
+     scrollContainerRef,
+-    contentRef: newMsgs.contentRef
+-  }), [scrollContainerRef, newMsgs.contentRef]);
++    contentRef: newMsgs.contentRef,
++    scroll: {
++      isFollowing: () => isFollowingNewest(scrollContainerRef.current),
++      scrollToBottom: scroll.scrollToBottom,
++      unlock: scroll.unlock
++    }
++  }), [scrollContainerRef, newMsgs.contentRef, scroll.scrollToBottom, scroll.unlock]);
+ 
+   // --- Derived styles ---
+diff --git a/dist/Chat/useChatStreamScroll.js b/dist/Chat/useChatStreamScroll.js
+index 0edfc3e..aa271b7 100644
+--- a/dist/Chat/useChatStreamScroll.js
++++ b/dist/Chat/useChatStreamScroll.js
+@@ -13,5 +13,5 @@
+  * Spring-based scroll-to-bottom with lock/unlock:
+  * - Locked (default): content growth auto-scrolls to bottom via rAF spring
+- * - Scrolling up (any source): unlocks immediately
++ * - Reader input pauses follow before the next animation frame
+  * - Scrolling settles at bottom: re-locks on scrollend
+  * - The first fill positions instantly (whether content is present at
+@@ -24,10 +24,6 @@
+  *   round scrollTop do not strand the animation short of the bottom
+  *
+- * Reads user intent from position: a scroll that lands above the last
+- * position this hook set or saw is the reader — wheel, touch, scrollbar
+- * drag, keyboard, everything, including a move the spring's next frame
+- * would otherwise outrun. While following, the hook owns the position:
+- * it disables scroll anchoring on the container, so the only move the
+- * browser makes on its own is a resize clamp onto the bottom.
++ * A virtual transcript also moves during remeasurement. Only reader input
++ * or a deliberate unlock should interrupt its spring.
+  *
+  * SYNC: When modified, update:
+@@ -84,4 +80,6 @@ export function useChatStreamScroll({
+   const [isLocked, setIsLocked] = useState(true);
+   const lockedRef = useRef(true);
++  // Explicit focus or navigation can pause follow at the old bottom.
++  const pausedRef = useRef(false);
+   // True until the initial fill has been positioned — consumed by the first
+   // scrollIfLocked that sees scrollable content.
+@@ -106,4 +104,5 @@ export function useChatStreamScroll({
+   const setLocked = useCallback(locked => {
+     lockedRef.current = locked;
++    if (locked) pausedRef.current = false;
+     setIsLocked(locked);
+     const el = scrollRef.current;
+@@ -226,4 +225,6 @@ export function useChatStreamScroll({
+   }, [setLocked, startAnimation]);
+   const unlock = useCallback(() => {
++    pausedRef.current = true;
++    cancelAnimationFrame(rafRef.current);
+     setLocked(false);
+     animatingRef.current = false;
+@@ -234,4 +235,6 @@ export function useChatStreamScroll({
+     }
+     if (!lockedRef.current) {
++      const el = scrollRef.current;
++      if (el) setIsScrolledUp(el.scrollHeight - el.scrollTop - el.clientHeight > buttonThreshold);
+       return;
+     }
+@@ -247,5 +250,5 @@ export function useChatStreamScroll({
+     }
+     startAnimation();
+-  }, [enabled, startAnimation, jumpToBottom, scrollRef]);
++  }, [enabled, startAnimation, jumpToBottom, scrollRef, buttonThreshold]);
+ 
+   // --- Event listeners ---
+@@ -265,29 +268,47 @@ export function useChatStreamScroll({
+     // viewport's, which is what the reader sees.
+     const shownHeight = () => isPage ? el.clientHeight : el.offsetHeight;
++    // A wheel or key may reach us before the browser changes scrollTop.
++    // A nested reader that can still scroll up owns that gesture.
++    const pause = target => {
++      for (let node = target; node instanceof Element && node !== el; node = node.parentElement) {
++        if (node.scrollTop > 0 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
++      }
++      unlock();
++    };
++    const inputs = new AbortController();
++    const listen = (type, fn) => el.addEventListener(type, fn, { passive: true, signal: inputs.signal });
++    listen('wheel', event => {
++      if (!event.ctrlKey && !event.defaultPrevented && event.deltaY < 0) pause(event.target);
++    });
++    listen('keydown', event => {
++      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
++      const target = event.target;
++      if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
++      if (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || event.key === ' ' && event.shiftKey) pause(target);
++    });
++    let dragging = false;
++    let touchY;
++    listen('pointerdown', event => {
++      dragging = event.target === el && event.offsetX >= el.clientWidth;
++    });
++    doc.defaultView?.addEventListener('pointerup', () => { dragging = false; }, { signal: inputs.signal });
++    listen('pointercancel', () => { dragging = false; });
++    listen('touchstart', event => { touchY = event.touches[0]?.clientY; });
++    listen('touchmove', event => {
++      const y = event.touches[0]?.clientY;
++      if (event.touches.length === 1 && y > touchY) pause(event.target);
++      touchY = y;
++    });
+     const onScroll = () => {
+-      const {
+-        scrollTop,
+-        scrollHeight
+-      } = el;
++      const { scrollTop, scrollHeight } = el;
+       const dist = scrollHeight - scrollTop - shownHeight();
+-
+-      // Button visibility
+-      setIsScrolledUp(dist > buttonThreshold);
+-      const isScrollingUp = scrollTop < lastScrollTopRef.current;
++      if (dragging && scrollTop < lastScrollTopRef.current) unlock();
++      if (dist > lockThreshold) pausedRef.current = false;
+       lastScrollTopRef.current = scrollTop;
+-
+-      // With anchoring off, the browser only ever moves a following
+-      // container up to clamp it onto a new, smaller bottom, and a reader
+-      // scrolling up never lands there. (clientHeight, not dist: offsetHeight
+-      // includes borders and a horizontal scrollbar.)
+-      const landedAtBottom = scrollHeight - scrollTop - el.clientHeight < 1;
+-      if (isScrollingUp && !landedAtBottom && lockedRef.current) {
+-        setLocked(false);
+-        animatingRef.current = false;
+-      }
++      setIsScrolledUp(dist > buttonThreshold);
+     };
+     const onScrollEnd = () => {
+       const dist = el.scrollHeight - el.scrollTop - shownHeight();
+-      if (dist <= lockThreshold) {
++      if (!pausedRef.current && dist <= lockThreshold) {
+         setLocked(true);
+       }
+@@ -312,7 +333,6 @@ export function useChatStreamScroll({
+     }
+     // Scroll to the bottom, unless the reader scrolled away before this frame.
+-    const locked = lockedRef.current;
+-    requestAnimationFrame(() => {
+-      if ((lockedRef.current || !locked) && el.scrollHeight > el.clientHeight) {
++    const opening = requestAnimationFrame(() => {
++      if (lockedRef.current && el.scrollHeight > el.clientHeight) {
+         el.scrollTop = el.scrollHeight - el.clientHeight;
+         lastScrollTopRef.current = el.scrollTop;
+@@ -321,4 +341,8 @@ export function useChatStreamScroll({
+     });
+     return () => {
++      inputs.abort();
++      cancelAnimationFrame(opening);
++      cancelAnimationFrame(rafRef.current);
++      animatingRef.current = false;
+       for (const stop of stopPageListeners) {
+         stop();
+@@ -328,5 +352,5 @@ export function useChatStreamScroll({
+       markFollowing(el, false);
+     };
+-  }, [scrollRef, enabled, lockThreshold, buttonThreshold, setLocked]);
++  }, [scrollRef, enabled, lockThreshold, buttonThreshold, setLocked, unlock]);
+   return {
+     isScrolledUp,

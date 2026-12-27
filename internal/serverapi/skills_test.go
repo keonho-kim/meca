@@ -69,7 +69,7 @@ func TestSkillReadContractsAcrossTransports(t *testing.T) {
 				t.Fatal(bad, err)
 			}
 			state := call(t, ctx, w, &v1.Command{Operation: &v1.Command_SelectSession{SelectSession: &v1.SelectSession{Create: true}}}).GetState()
-			call(t, ctx, w, &v1.Command{Operation: &v1.Command_Start{Start: &v1.StartRequest{SessionId: state.Session.Id, Key: "skill-request", Text: "Use #review"}}})
+			call(t, ctx, w, &v1.Command{Operation: &v1.Command_Start{Start: &v1.StartRequest{SessionId: state.Session.Id, Key: "skill-request", Text: "Use $review"}}})
 			watch, err := w.watch(ctx, state.Cursor)
 			if err != nil {
 				t.Fatal(err)

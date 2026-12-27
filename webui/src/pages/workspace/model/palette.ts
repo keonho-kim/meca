@@ -110,8 +110,8 @@ export async function readSection(
         if (!skill.id) continue;
         const name = skill.name || skill.id;
         items.push({
-          id: `#${skill.id}`,
-          label: `#${name}`,
+          id: `$${skill.id}`,
+          label: `$${name}`,
           auxiliaryData: skill.description,
           to: { kind: 'skill', id: skill.id, name },
         });
@@ -130,7 +130,7 @@ export async function readSection(
           {
             id: 'insert',
             label: t('insertSkill'),
-            auxiliaryData: `#${page.name}`,
+            auxiliaryData: `$${page.name}`,
             to: { kind: 'insert', skill: page.id },
           },
           ...references,

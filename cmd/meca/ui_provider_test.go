@@ -162,7 +162,7 @@ func uiProvider(t *testing.T, home string) *httptest.Server {
 			return
 		}
 		if strings.Contains(text, "Verify routes HOLD_FIXTURE") && request.Messages[len(request.Messages)-1].Role == "user" {
-			uiBoardCall(w, "share", `await tools.swarm({action:"report",message:"Routes ready — contract-revision-42",decision:true})`)
+			uiBoardCall(w, "ask", `await tools.swarm({action:"ask",message:"Which route should keep contract-revision-42?"})`)
 			return
 		}
 		if delegate || strings.Contains(stringMustMessages(request.Messages), "SWARM_DASHBOARD_FIXTURE") {
@@ -204,7 +204,7 @@ func uiProvider(t *testing.T, home string) *httptest.Server {
 			}
 			reasoning := "Stable subsequent reasoning\n\n" + strings.Repeat("long_identifier_", 160)
 			if strings.Contains(text, "THINKING_ORDER_FIXTURE") {
-				reasoning += strings.Repeat(" thinking_segment", 512) + " ORDER_REASONING_END [TODO]"
+				reasoning += strings.Repeat(" thinking_segment", 512) + " ORDER_REASONING_END [TODO]\n\n| first | second |"
 			}
 			chunk("reasoning", reasoning, nil)
 			chunk("content", "Intermediate response before final completion.\n\n```text\n"+strings.Repeat("unbroken_code_", 160)+"\n```", nil)

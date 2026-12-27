@@ -5,7 +5,8 @@
 import { expect } from '@playwright/test';
 import { connectBrowser, create, send, test } from '#e2e/fixture';
 
-const thinkingTail = 'ORDER_REASONING_END [TODO]';
+// The final line may start a table while streaming. It is literal text once the answer begins.
+const thinkingTail = /ORDER_REASONING_END \[TODO\]\s*\| first \| second \|/;
 
 test('tool reasoning can be reopened and survives reload @smoke', async ({ page, server }) => {
   await connectBrowser(page, server);

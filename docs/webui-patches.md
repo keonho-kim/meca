@@ -1,24 +1,20 @@
 # WebUI dependency patches
 
-Run `bun run --cwd webui deps` from the repository root to install or refresh dependencies. The command assembles the Astryx patch before running Bun with `--frozen-lockfile --ignore-scripts`. The WebUI build runs this step automatically. A bare install skips assembly.
+Run `bun run --cwd webui deps` from the repository root. Bun applies the tracked diffs in [package.json](../webui/package.json) during the frozen install. The build uses the same command. No generated patch or install script is required.
 
 ## Astryx Core
 
-MECA uses the published JavaScript and declarations in `dist`. Keep changes in [astryx-0.7.26](../webui/patches/astryx-0.7.26) scoped to these entry points. The package's optional `source` export stays upstream.
+Keep Core, Neutral and CLI on the same release. Review the [upstream releases](https://github.com/meta/astryx/releases) and the published package before carrying a patch forward. Preview migrations with `bun run --cwd webui astryx upgrade --from <previous-version>` before applying them.
 
-| Patch | Required behavior |
-| --- | --- |
-| [chat-scroll](../webui/patches/astryx-0.7.26/chat-scroll.patch) | Expose follow state and navigation to virtual history. Reader input and explicit unlock pause automatic following. Layout corrections and late scroll events preserve that choice. |
-| [markdown-render](../webui/patches/astryx-0.7.26/markdown-render.patch) | Separate incremental parsing from character reveal. Report when the displayed text catches up and release the incremental state on completion. |
-| [markdown-parser](../webui/patches/astryx-0.7.26/markdown-parser.patch) | Reuse settled blocks, parse the untrimmed final tail and reparse syntax extensions at completion. |
-| [streaming-text](../webui/patches/astryx-0.7.26/streaming-text.patch) | Stop scheduling animation frames at catch-up. Keep the visible prefix on instant updates and reduced-motion changes. |
+- [Chat integration](../webui/patches/astryx-chat@0.7.36.patch) exposes the existing ChatLayout scroll controls to [virtual history](../webui/src/pages/workspace/ui/chat/use-history-viewport.ts). They share a single scroll owner. An explicit pause for focus, search or position restoration survives late events. The jump button reflects growth while paused.
+- [Markdown](../webui/src/shared/ui/markdown/index.tsx) uses the public streaming prop during an active burst. The regular Astryx renderer shows the complete source when the burst settles. [History rows](../webui/src/pages/workspace/ui/chat/history-row.tsx) finalize reasoning when the answer arrives. No parser or reveal patches are needed.
 
-[The assembler](../webui/scripts/astryx-patch.ts) reads the pinned Core version and combines the four diffs into the single `patchedDependencies` path in [package.json](../webui/package.json). Edit the tracked diffs and keep each target file in one patch. Leave the generated file under `.cache` untracked.
+The CLI's development-only HTML parser pulls in an older `domutils`. Keep the override while that dependency requires the affected 3.x version. Recheck `bun why domutils`, `bun audit` and `bun run astryx doctor --built .` from `webui/` when upgrading.
 
-When updating Core, compare each change with the published package and remove fixes provided upstream. Keep Core, Neutral and CLI aligned. Review [license inputs](webui-licenses.md) for the new version. Follow [WebUI verification](development.md#embedded-webui) and run the [chat browser tests](../webui/e2e/chat) against the rebuilt bundle.
+Review [license inputs](webui-licenses.md). Follow [WebUI verification](development.md#embedded-webui) and run the [chat browser tests](../webui/e2e/chat) against the rebuilt bundle.
 
 ## Code editor
 
-[The editor patch](../webui/patches/react-simple-code-editor@0.14.1.patch) exposes the published TSX entry, checks input before recording changes and groups IME composition into one undo operation. It provides a native textarea for large documents and bounds undo metadata to 100 records.
+[The editor patch](../webui/patches/react-simple-code-editor@0.14.1.patch) exposes the published TSX entry, checks input before recording changes and groups IME composition into one undo operation. It accepts the final composed value even when the browser dispatches the last input event after composition ends. It provides a native textarea for large documents and bounds undo metadata to 100 records.
 
 [The editor adapter](../webui/src/shared/ui/code-editor) owns UTF-8 admission, undo-text budgets and deferred highlighting. Editing and preview share the same history. Render user content as text.

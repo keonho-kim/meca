@@ -11,7 +11,7 @@ import (
 )
 
 func Mentions(text string) []string {
-	if !strings.ContainsRune(text, '#') {
+	if !strings.ContainsRune(text, '$') {
 		return nil
 	}
 	var found []string
@@ -67,7 +67,7 @@ func Mentions(text string) []string {
 				quote = c
 				continue
 			}
-			if c != '#' || !boundary {
+			if c != '$' || !boundary {
 				continue
 			}
 			end := i + 1

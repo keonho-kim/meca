@@ -81,8 +81,6 @@ func CallHint(defs []tool.Definition, name string) string {
 		return `tools.catalog({action:"search"})`
 	case "describe":
 		return `tools.catalog({action:"describe",path})`
-	case "history":
-		return `tools.history({action:"list"})`
 	}
 	for i := range defs {
 		f := primary(&defs[i])

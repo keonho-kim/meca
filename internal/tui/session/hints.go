@@ -5,35 +5,39 @@
 package session
 
 import (
-	"strings"
-	"unicode"
-
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/commands"
 )
 
 func (a *app) closeCommandHints() {
+	if a.skills.hintCancel != nil {
+		a.skills.hintCancel()
+		a.skills.hintCancel = nil
+		a.skills.hintBusy = false
+		a.skills.hintJob++
+	}
+	a.compose.paths = nil
 	a.compose.commandOpen = false
 	a.compose.commandHints = nil
 	a.compose.commandIndex = 0
 }
 func (a *app) refreshHints() {
 	a.closeCommandHints()
-	if a.paste || a.compose.queued.Edit != nil {
+	if a.page != "chat" || a.paste || a.compose.queued.Edit != nil {
 		return
 	}
-	prefix := strings.TrimLeftFunc(a.compose.editor.String(), unicode.IsSpace)
-	if a.page == "chat" && a.compose.editor.Cursor == a.compose.editor.Len() && strings.HasPrefix(prefix, "!") && strings.IndexFunc(prefix, unicode.IsSpace) < 0 {
+	query := a.compose.editor.Trigger()
+	if query == "" {
+		return
+	}
+	if query[0] == '!' {
 		a.compose.commandOpen = true
-		a.compose.commandHints = commands.Suggestions(prefix, a.language.Text)
+		a.compose.commandHints = commands.Suggestions(query, a.language.Text)
 		return
 	}
-	if a.page == "chat" && a.compose.editor.Cursor == a.compose.editor.Len() {
-		if query := skillCompletion(prefix); query != "" {
-			a.requestSkillHints(query)
-		}
-	}
+	a.requestMentionHints(query)
+	a.compose.commandOpen = a.skills.hintBusy
 }
 func (a *app) hintKey(e *tcell.EventKey) bool {
 	if a.paste || e.Key() == tcell.KeyEnter && e.Modifiers()&tcell.ModShift != 0 {
@@ -50,10 +54,14 @@ func (a *app) hintKey(e *tcell.EventKey) bool {
 		case tcell.KeyEnter, tcell.KeyTab:
 			if len(a.compose.commandHints) > 0 {
 				name := a.compose.commandHints[a.compose.commandIndex].Name
-				if strings.HasPrefix(name, "#") {
-					text := a.compose.editor.String()
-					query := skillCompletion(text)
-					a.compose.editor.Set(strings.TrimSuffix(text, query) + name + " ")
+				if name[0] != '!' {
+					query := a.compose.editor.Trigger()
+					if name[0] == '@' {
+						name = a.compose.paths[a.compose.commandIndex].Markdown()
+					}
+					if query != "" {
+						a.compose.editor.Complete(query, name+" ")
+					}
 					a.closeCommandHints()
 					return true
 				}

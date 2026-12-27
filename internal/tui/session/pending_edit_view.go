@@ -5,11 +5,19 @@
 package session
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
 func (a *app) composerNotice() string {
 	if a.compose.queued.Edit == nil {
+		if n := len(a.compose.steeringDrafts); n > 0 && a.stopNotice == "" {
+			message := a.compose.steeringDrafts[n-1].Text
+			preview, _ := a.opts.Vault.RedactRange(message, 0, min(len(message), 640))
+			return fmt.Sprintf("↗ %s · %d  %s", a.language.Text("Pending direction"), n, strings.Join(strings.Fields(preview), " "))
+		}
 		if a.compose.queued.Paused {
 			return a.language.Text("Recovered requests paused; edit the queue or press Enter with an empty draft to resume")
 		}

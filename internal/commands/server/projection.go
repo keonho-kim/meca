@@ -41,6 +41,10 @@ func ProjectEvent(value Event) Event {
 	p := record.Event{Agent: clipped(e.Agent, 128), RunID: clipped(e.RunID, 128), Final: e.Final, Text: clipped(e.Text, maxTextBytes), Thinking: clipped(e.Thinking, maxTextBytes), CallID: clipped(e.CallID, 128)}
 	p.Kind, p.OccurredAt, p.ErrorCode = clipped(e.PublicKind(), 128), clipped(e.OccurredAt, 35), clipped(e.ErrorCode, 128)
 	p.Presentation = clipped(e.Presentation, 64)
+	if effect := e.DisplayEffect(); effect.Kind != "" {
+		effect.Target = clipped(effect.Target, 128)
+		p.Effect = &effect
+	}
 	p.HistorySequence = e.HistorySequence
 	p.MeasuredDuration = e.MeasuredDuration
 	if e.Skill != nil {
@@ -133,6 +137,9 @@ func eventBytes(value Event) int {
 	}
 	if value.Outcome != nil {
 		n += len(value.Outcome.Status) + len(value.Outcome.Reason)
+	}
+	if e.Effect != nil {
+		n += len(e.Effect.Kind) + len(e.Effect.Target) + 32
 	}
 	n += len(e.Presentation) + len(e.Kind) + len(e.Agent) + len(e.RunID) + len(e.Text) + len(e.Thinking) + len(e.CallID)
 	n += len(e.OccurredAt) + len(e.ErrorCode)

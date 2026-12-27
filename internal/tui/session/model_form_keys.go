@@ -36,7 +36,11 @@ func (a *app) modelSettingsKey(e *tcell.EventKey) {
 			a.page = "chat"
 			return
 		}
-		f.AcceptHint()
+		if f.Editing && f.Row == modelsettings.Name && len(f.Hints) > 0 {
+			f.AcceptHint()
+			a.status = ""
+			return
+		}
 		f.ReadRoute()
 		f.Confirm, f.Editing, f.Hints = true, false, nil
 		a.menuInput.Set("")
@@ -74,12 +78,6 @@ func (a *app) modelSettingsKey(e *tcell.EventKey) {
 			return
 		case tcell.KeyDown:
 			f.Hint = min(len(f.Hints)-1, f.Hint+1)
-			return
-		case tcell.KeyTab:
-			if e.Modifiers()&tcell.ModShift != 0 {
-				break
-			}
-			f.AcceptHint()
 			return
 		}
 	}

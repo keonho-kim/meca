@@ -186,51 +186,6 @@ test('config only edits concurrency with Swarm enabled and saves the execution p
   await expect.poll(async () => !!(await rpc(page, { state: {} })).state?.swarm).toBe(false);
 });
 
-test('Swarm preserves parent progress and pending assignments across reload', async ({
-  server: fixture,
-  page,
-}) => {
-  await connectBrowser(page, fixture);
-  await workspaceButton(page, 'alpha').click();
-  await chooseMode(page, 'Team');
-  await chooseMode(page, 'Swarm');
-  await expect(page).toHaveURL(/\/c\/session_/);
-  const mode = page.getByTestId('swarm-status');
-  await expect(mode).toContainText('준비됨');
-  await expect.poll(async () => !!(await rpc(page, { state: {} })).state?.team).toBe(false);
-  await send(page, 'SWARM_DASHBOARD_FIXTURE');
-  await expect(mode).toContainText('Inspect the API');
-  await expect(mode).toContainText('1/2');
-  const board = page.getByRole('region', { name: 'Swarm 보드' });
-  const log = board.getByRole('group', { name: '활동', exact: true });
-  const receiving = log.getByRole('button').filter({ hasText: '응답 생성 중' });
-  await expect(receiving).toContainText(/\d\s*(?:B|KiB)\b/);
-  const progress = page.getByText('Parent received the route contract.', { exact: true });
-  await expect(progress).toBeVisible();
-  const follow = board.getByRole('button', { name: '최신 활동 따라가기' });
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', 'false');
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  await page.reload();
-  const roster = mode.getByRole('group', { name: '업무 배정', exact: true });
-  await expect(roster).toContainText('Inspect the API');
-  await expect(board.getByText(/응답 생성 중/)).toHaveCount(1);
-  await expect(receiving).toContainText(/\d\s*(?:B|KiB)\b/);
-  await expect(log.getByRole('button')).toHaveCount(2);
-  await expect(progress).toBeVisible();
-  await roster.getByRole('button').first().click();
-  await expect(roster).toContainText('Verify routes');
-  await expect(roster).toContainText('End of assignment');
-  await board.getByRole('button', { name: '접기', exact: true }).click();
-  await expect(roster.getByRole('button')).toHaveCount(1);
-  const stop = page.getByRole('button', { name: '작업 중지', exact: true });
-  await stop.click();
-  await expect(stop).toBeHidden();
-  await chooseMode(page, 'Single');
-  await expect(mode).toHaveCount(0);
-});
-
 test('mode command and selection prepare a conversation and preserve draft ownership', async ({
   server: fixture,
   page,
@@ -260,7 +215,9 @@ test('unsaved files prevent session creation without moving the draft', async ({
   await input(page).fill('Draft beside an edited file');
   await page.getByRole('tab', { name: '파일', exact: true }).click();
   await page.getByRole('button', { name: 'sample.go', exact: true }).click();
-  await page.getByRole('textbox', { name: /sample\.go$/ }).fill('package changed');
+  const editor = page.getByRole('textbox', { name: /sample\.go$/ });
+  await editor.fill('package changed');
+  await expect(editor).toHaveValue('package changed');
   let creations = 0;
   await page.route('**/v1/command', async (route) => {
     if (route.request().postDataJSON().selectSession?.create) creations++;
@@ -272,7 +229,7 @@ test('unsaved files prevent session creation without moving the draft', async ({
   ).toBeVisible();
   expect(creations).toBe(0);
   await expect(input(page)).toHaveText('Draft beside an edited file');
-  await expect(page.getByRole('textbox', { name: /sample\.go$/ })).toHaveValue('package changed');
+  await expect(editor).toHaveValue('package changed');
 });
 
 async function openModeFromPalette(page: import('@playwright/test').Page) {

@@ -144,8 +144,20 @@ export function completion(value: unknown) {
 export function team(value: unknown) {
   if (value === undefined) return;
   object(value);
-  only(value, ['replyTo', 'replyAuthor', 'mentions', 'basedOn', 'paths', 'contract', 'revision']);
+  only(value, [
+    'replyTo',
+    'replyAuthor',
+    'forward',
+    'forwardAuthor',
+    'mentions',
+    'basedOn',
+    'paths',
+    'contract',
+    'revision',
+  ]);
   integer(value.replyTo);
+  integer(value.forward);
+  text(value.forwardAuthor, 128);
   integer(value.basedOn);
   integer(value.revision);
   text(value.replyAuthor, 128);

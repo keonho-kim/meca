@@ -6,31 +6,33 @@ package session
 
 import (
 	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/tui/input"
+
 	"github.com/keonho-kim/meca/internal/tui/view"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
 func (a *app) chatHeight(width, height int) int {
-	_, layout, _ := a.chatComposer(width, height)
-	return layout.TranscriptRows
+	return a.chatComposer(width, height).Layout.TranscriptRows
 }
 
-func (a *app) chatComposer(width, height int) (input.Window, view.ComposerLayout, []string) {
+func (a *app) chatComposer(width, height int) view.ChatDisplay {
 	window := a.composerWindow(width, min(a.opts.Config.UI.InputMaxLines, max(1, height-1)))
 	references := a.selectedReferenceLines(width, height-len(window.Rows)-2)
-	layout := view.Composer(len(window.Rows), height, a.candidates(), a.composerNotice(), len(references))
+	display := view.ChatDisplay{Input: window, References: references, Candidates: a.candidates(), Notice: a.composerNotice()}
+	layout := view.Composer(len(window.Rows), height, display.Candidates, display.Notice, len(references))
 	if a.team.mode == work.Swarm {
 		layout.SwarmRows = a.team.hud.Height(layout.TranscriptRows)
 		layout.TranscriptRows -= layout.SwarmRows
 	}
-	return window, layout, references
+	display.Layout = layout
+	return display
 }
 
 func (a *app) renderChat(width, height int) {
 	a.headerTitle = ""
 	transcript := a.chatLayout(view.TranscriptWidth(width))
-	window, layout, references := a.chatComposer(width, height)
+	display := a.chatComposer(width, height)
+	window, layout := display.Input, display.Layout
 	a.inputRegion = inputRegion{editor: &a.compose.editor, window: window, y: layout.InputY, width: width, revision: a.compose.editor.Revision()}
 	available := layout.TranscriptRows
 	a.revealPending(transcript, available)
@@ -48,6 +50,13 @@ func (a *app) renderChat(width, height int) {
 	if a.chat.selectedTranscript != nil && (a.textSelection.Active() || a.textSelection.Dragging()) {
 		lines = a.chat.selectedTranscript
 	}
-	view.Chat(a.screen, view.ChatDisplay{Swarm: &a.team.hud, Notice: a.composerNotice(), Activity: a.activity(), Usage: a.chat.displayTokens(), Lines: lines, FocusedID: a.chat.chatProjection.focusedID, Scrollbar: a.scrollbar.bar, Input: window, References: references, Layout: layout, Candidates: a.candidates()}, width)
+	display.Mode = a.team.mode.String()
+	display.Swarm = &a.team.hud
+	display.Activity = a.activity()
+	display.Usage = a.chat.displayTokens()
+	display.Lines = lines
+	display.FocusedID = a.chat.chatProjection.focusedID
+	display.Scrollbar = a.scrollbar.bar
+	view.Chat(a.screen, display, width)
 	a.captureChatSources(lines, available, layout.TranscriptY())
 }

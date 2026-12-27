@@ -5,7 +5,8 @@
 
 import { ChatMessage, ChatMessageBubble, ChatMessageMetadata } from '@astryxdesign/core/Chat';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
-import { memo, useState } from 'react';
+import { Text } from '@astryxdesign/core/Text';
+import { memo } from 'react';
 import type { HistoryJump, HistoryMessageItem } from '@/pages/workspace/model/history-rows';
 import type { InspectionActions } from '@/pages/workspace/model/inspection';
 import { messageContent } from '@/pages/workspace/model/message-content';
@@ -45,12 +46,8 @@ export const HistoryRow = memo(function HistoryRow({
     event = item.event;
   const content = user ? messageContent(item.text ?? '') : undefined;
   const thinkingText = thinking?.event?.message?.thinking ?? '';
-  const [readyThinking, setReadyThinking] = useState<string>();
-  const waitingForThinking =
-    streaming && !!thinkingText && !thinking?.truncated && readyThinking !== thinkingText;
-  const answerStarted = !!item.text?.trim();
-  // Finish reasoning parsing in the same commit that releases the answer.
-  const thinkingStreaming = streaming && (!answerStarted || waitingForThinking);
+  // Finalize reasoning in the same render that introduces the answer.
+  const thinkingStreaming = streaming && !item.text;
   const request = match?.source;
   const detailKey = (sequence: string | undefined, view: 'TEXT' | 'THINKING') =>
     request?.historySequence === sequence && request?.view === view ? match?.serial : undefined;
@@ -89,6 +86,7 @@ export const HistoryRow = memo(function HistoryRow({
         />
       ) : event?.tool ? (
         <ToolCalls
+          sequence={item.sequence}
           target={target}
           events={tools?.flatMap((item) => (item.event ? [item.event] : [])) ?? [event]}
           saved={saved}
@@ -128,12 +126,9 @@ export const HistoryRow = memo(function HistoryRow({
               </VStack>
             ) : (
               <VStack gap={6} width="100%" data-testid="response-content">
+                {event?.kind === 'team_discussion' && <DiscussionContext item={item} />}
                 {thinkingText && (
-                  <Thinking
-                    text={thinkingText}
-                    streaming={thinkingStreaming}
-                    onReady={setReadyThinking}
-                  >
+                  <Thinking text={thinkingText} streaming={thinkingStreaming}>
                     {thinking?.truncated ? (
                       <DetailContent
                         target={target}
@@ -145,18 +140,17 @@ export const HistoryRow = memo(function HistoryRow({
                     ) : undefined}
                   </Thinking>
                 )}
-                {!waitingForThinking &&
-                  (item.truncated ? (
-                    <DetailContent
-                      target={target}
-                      source={source(item.sequence, 'TEXT')}
-                      key={detailKey(item.sequence, 'TEXT')}
-                      narrative
-                      fallback={item.text ?? ''}
-                    />
-                  ) : (
-                    <MarkdownText text={item.text ?? ''} streaming={streaming} />
-                  ))}
+                {item.truncated ? (
+                  <DetailContent
+                    target={target}
+                    source={source(item.sequence, 'TEXT')}
+                    key={detailKey(item.sequence, 'TEXT')}
+                    narrative
+                    fallback={item.text ?? ''}
+                  />
+                ) : (
+                  <MarkdownText text={item.text ?? ''} streaming={streaming} />
+                )}
               </VStack>
             )}
             {!!item.images?.length && (
@@ -188,3 +182,26 @@ export const HistoryRow = memo(function HistoryRow({
     </>
   );
 });
+
+// Delivery metadata belongs alongside public speech, outside its Markdown body.
+function DiscussionContext({ item }: { item: HistoryMessageItem }) {
+  const t = useLocale();
+  const note = item.event?.message?.team;
+  const recipients = new Set([note?.replyAuthor, ...(note?.mentions ?? [])]);
+  recipients.delete(item.event?.agent);
+  const names = [...recipients]
+    .filter(Boolean)
+    .map((name) => `@${name}`)
+    .join(', ');
+  const author = note?.forwardAuthor;
+  return (
+    <Text type="supporting" color="secondary" weight="medium">
+      {author
+        ? `↪ ${t('forwardedFrom')} @${author}`
+        : note?.replyAuthor
+          ? `↩ ${t('reply')}`
+          : t('discussion')}
+      {names && ` → ${names}`}
+    </Text>
+  );
+}

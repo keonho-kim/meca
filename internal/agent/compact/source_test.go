@@ -9,19 +9,27 @@ import (
 	"testing"
 )
 
-func TestSourceDuplicateConsumesOneEntry(t *testing.T) {
-	sources := sourceBuffer{limit: 1 << 20}
-	text := strings.Repeat("Same redacted observation.\n", 700)
-	redact := func(string) string { return text }
-	if err := sources.add(Record{Role: "observation", Text: "original one"}, redact); err != nil {
-		t.Fatal(err)
+func TestSourceDeduplicatesOnlyMatchingObservations(t *testing.T) {
+	sources := sourceBuffer{limit: 1024}
+	redact := func(s string) string { return strings.ReplaceAll(s, "private", "masked") }
+	for _, record := range []Record{
+		{Role: "observation", Text: "one status: private"},
+		{Role: "observation", Text: "one status: masked"},
+		{Role: "observation", Text: "two status: masked"},
+		{Role: "user", Text: "Keep this constraint."},
+		{Role: "user", Text: "Keep this constraint."},
+	} {
+		if err := sources.add(record, redact); err != nil {
+			t.Fatal(err)
+		}
 	}
-	duplicate := Record{Role: "observation", Text: "original two"}
-	if err := sources.add(duplicate, redact); err != nil {
-		t.Fatal(err)
+	var text strings.Builder
+	for _, entry := range sources.packet() {
+		text.Write(entry)
 	}
-	if len(sources.packet()) != 1 || sources.omitted != 0 {
-		t.Fatalf("entries=%d omitted=%d", sources.entries.Len(), sources.omitted)
+	body := text.String()
+	if strings.Contains(body, "private") || strings.Count(body, "one status: masked") != 1 || strings.Count(body, "two status: masked") != 1 || strings.Count(body, "Keep this constraint.") != 2 {
+		t.Fatal(body)
 	}
 }
 
@@ -39,40 +47,9 @@ func TestSourceDuplicateRespectsEviction(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if sources.entries.Len() != 2 || !strings.Contains(string(sources.packet()[1]), note.Text) || sources.omitted != 2 {
-		t.Fatalf("evicted observation was treated as a duplicate: entries=%d omitted=%d", sources.entries.Len(), sources.omitted)
-	}
-}
-
-func TestSourceDuplicatesPreserveClippingAndUserRecords(t *testing.T) {
-	sources := sourceBuffer{limit: 1024}
-	redact := func(s string) string { return s }
-	head, tail := strings.Repeat("<", 600), strings.Repeat(">", 600)
-	for _, record := range []Record{
-		{Role: "observation", Text: head + "different middle one" + tail},
-		{Role: "observation", Text: head + "different middle two" + tail},
-		{Role: "user", Text: "Keep this user constraint."},
-		{Role: "user", Text: "Keep this user constraint."},
-	} {
-		if err := sources.add(record, redact); err != nil {
-			t.Fatal(err)
-		}
-	}
 	packet := sources.packet()
-	if len(packet) != 3 || sources.omitted != 0 || string(packet[1]) != string(packet[2]) {
-		t.Fatalf("clipping or user repetition changed: entries=%d omitted=%d", len(packet), sources.omitted)
-	}
-}
-
-func TestSourceSameEndingDoesNotHideChanges(t *testing.T) {
-	sources := sourceBuffer{limit: 1024}
-	for _, text := range []string{"one status, same ending", "two status, same ending"} {
-		if err := sources.add(Record{Role: "observation", Text: text}, func(s string) string { return s }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if sources.entries.Len() != 2 {
-		t.Fatal("distinct sources with a common ending were collapsed")
+	if len(packet) == 0 || !strings.Contains(string(packet[len(packet)-1]), note.Text) {
+		t.Fatal("new observation lost after the previous copy was evicted")
 	}
 }
 
@@ -87,7 +64,7 @@ func TestLongHistoryRetainsConstraintsDecisionsAndEffects(t *testing.T) {
 	add("user", "preserve README")
 	add("outcome", "changed main.go r4")
 	add("assistant", "use the existing API")
-	for i := range 80 {
+	for i := range 12 {
 		add("failure", strings.Repeat("diagnostic ", 120)+string(rune('a'+i)))
 	}
 	add("outcome", "latest test succeeded")

@@ -39,7 +39,6 @@ type execution struct {
 	emit                func(runrecord.Event) error
 	statistics          *usage.Request
 	commandRevision     uint64
-	parentTools         []tool.Definition
 	joinBatch           bool
 	commandReview       string
 	userSequence        int64
@@ -68,7 +67,7 @@ func (r Runner) Run(ctx context.Context, input string, emit func(runrecord.Event
 	}
 	defer release()
 	if d := r.Delegation; d != nil {
-		// Command ownership and tool preparation must share the same reentrant lease.
+		// The request owns the scheduler and the workspace gate shared by its children.
 		var releaseParent func()
 		ctx, releaseParent = d.BindParent(ctx)
 		defer releaseParent()

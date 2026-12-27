@@ -64,54 +64,35 @@ func TestTeamWorkFollowsCredentialChanges(t *testing.T) {
 	}
 }
 
-func TestTeamUpdatesPreserveDecisionOrderAndRelease(t *testing.T) {
-	var p Projection
-	in := Input{TeamUpdates: true, Projection: &p, MaxBytes: 4096, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }, System: "Policy", Objective: "Task", Messages: []modelapi.Message{{Role: "user", Content: "Task"}}}
-	var history []modelapi.Message
-	for _, status := range []string{"starting", "working", "settled"} {
-		in.Observations.Text = status
-		next, err := Build(in)
+func TestTeamUpdatesOutliveCommandStatus(t *testing.T) {
+	in := Input{Projection: &Projection{}, TeamUpdates: true, System: "rules", MaxBytes: 4096, Redact: func(s string) string { return s }, RedactionVersion: func() int { return 0 },
+		Messages: []modelapi.Message{{Role: "user", Content: "task"}}, Observations: modelapi.WorkView{Text: "peer update"}, CommandStatus: "pending process"}
+	build := func() string {
+		t.Helper()
+		req, err := Build(in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, m := range history {
-			if next.Messages[i].Content != m.Content {
-				t.Fatal("earlier turn moved")
-			}
+		var text strings.Builder
+		for _, m := range req.Messages {
+			text.WriteString(m.Content + "\n")
 		}
-		history = next.Messages
-		if history[len(history)-1].Content != status {
-			t.Fatal("stale status")
-		}
-		in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "decision"})
+		return text.String()
+	}
+	if !strings.Contains(build(), "pending process") {
+		t.Fatal("missing active process")
+	}
+	in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "decision"})
+	in.CommandStatus = ""
+	in.Observations.Text = "peer completed"
+	next := build()
+	before, after, found := strings.Cut(next, "decision")
+	if !found || strings.Contains(next, "pending process") || !strings.Contains(before, "peer update") || !strings.Contains(after, "peer completed") {
+		t.Fatal("command persisted or peer decisions moved", next)
 	}
 	in.TeamUpdates = false
-	next, err := Build(in)
-	if err != nil || len(next.Messages) != len(in.Messages)+2 || p.WorkBytes() != 0 {
-		t.Fatal("retained transient state", err)
-	}
-}
-
-func TestVolatileCommandLeavesOnlyTeamSnapshot(t *testing.T) {
-	in := Input{Projection: &Projection{}, TeamUpdates: true, System: "rules", MaxBytes: 4096, Redact: func(s string) string { return s }, RedactionVersion: func() int { return 1 }, Messages: []modelapi.Message{{Role: "user", Content: "task"}}, Observations: modelapi.WorkView{Text: "peer update"}, CommandStatus: "pending process"}
-	first, err := Build(in)
-	if err != nil || first.Messages[len(first.Messages)-1].Content != "pending process" {
-		t.Fatal(err)
-	}
-	in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "finished"})
-	in.Observations.Text = "peer completed"
-	in.CommandStatus = ""
-	next, err := Build(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range next.Messages {
-		if m.Content == "pending process" {
-			t.Fatal("retired process retained")
-		}
-	}
-	if next.Messages[2].Content != "peer update" || next.Messages[len(next.Messages)-1].Content != "peer completed" {
-		t.Fatal("peer updates moved")
+	if next := build(); strings.Contains(next, "peer update") || !strings.Contains(next, "peer completed") {
+		t.Fatal("expected only the latest team state", next)
 	}
 }
 

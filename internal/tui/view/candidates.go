@@ -51,7 +51,7 @@ func candidatesAt(screen tcell.Screen, display Candidates, x, y, width, height i
 		if display.Redact != nil {
 			label = display.Redact(label)
 		}
-		Text(screen, x, y, available, label, style)
+		choice(screen, x, y, available, label, i == display.Selected)
 		y++
 	}
 	return max(0, min(len(display.Labels)-start, count))

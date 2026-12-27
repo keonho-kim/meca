@@ -17,6 +17,7 @@ import {
   BookOpen,
   ChartColumn,
   Command,
+  File,
   FolderOpen,
   Languages,
   type LucideIcon,
@@ -28,6 +29,7 @@ import { useEffect, useMemo } from 'react';
 import { reportError } from '@/entities/server-session';
 import { call } from '@/shared/api';
 import { type CopyKey, useLocale } from '@/shared/i18n';
+import { utf8Bytes } from '@/shared/lib/utf8';
 import { referenceToken } from '@/shared/ui/reference-token';
 
 const commandDisplay: Partial<Record<string, { description: CopyKey; icon: LucideIcon }>> = {
@@ -66,33 +68,52 @@ export function useComposerTriggers(workspace: string) {
     [catalog.data, t]
   );
   const skills = useSkillSuggestions(workspace);
+  const files = useSuggestions(workspace, false, true);
   const triggers = useMemo<ChatComposerTrigger[]>(
     () => [
       {
         character: '!',
         menuLabel: t('toolCommand'),
+        emptySearchText: t('noCandidate'),
+        loadingText: t('loading'),
         searchSource: commands,
         renderItem: renderSuggestion,
         onSelect: (item) => item.id,
       },
       {
-        character: '#',
+        character: '@',
+        menuLabel: t('files'),
+        emptySearchText: t('noCandidate'),
+        loadingText: t('loading'),
+        searchSource: files,
+        renderItem: renderSuggestion,
+        onSelect: (item) => item.id,
+      },
+      {
+        character: '$',
         menuLabel: t('skills'),
+        emptySearchText: t('noCandidate'),
+        loadingText: t('loading'),
         searchSource: skills,
         renderItem: renderSuggestion,
         onSelect: (item) => referenceToken(item.id, item.label),
       },
     ],
-    [commands, skills, t]
+    [commands, skills, files, t]
   );
   return { triggers, commands };
 }
 
 // The editor and dialog each cancel only their own outstanding search.
 export function useSkillSuggestions(workspace: string, palette = false) {
+  return useSuggestions(workspace, palette, false);
+}
+function useSuggestions(workspace: string, palette: boolean, paths: boolean) {
   const skills = useMemo<SearchSource>(() => {
     // A palette lives for one opening. Inline suggestions must not outlive the trigger menu.
     const results = new Map<string, SearchableItem[]>();
+    // Vary the file delay with the last successful lookup, including transport.
+    let pathDelay = 16;
     let pending:
       | { prefix: string; controller: AbortController; result: Promise<SearchableItem[]> }
       | undefined;
@@ -106,7 +127,7 @@ export function useSkillSuggestions(workspace: string, palette = false) {
         // Waiting here lets both that probe and rapid keystrokes be cancelled before I/O.
         if (!palette || prefix) {
           await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, 120);
+            const timer = setTimeout(resolve, paths ? pathDelay : 120);
             signal.addEventListener(
               'abort',
               () => {
@@ -118,11 +139,22 @@ export function useSkillSuggestions(workspace: string, palette = false) {
           });
           if (signal.aborted) return [];
         }
+        if (paths) {
+          const started = performance.now();
+          const { directory } = await call(workspace, { directory: { query: prefix } }, signal);
+          if (signal.aborted) return [];
+          pathDelay = Math.min(90, Math.max(16, performance.now() - started));
+          return (directory.items ?? []).flatMap((file) =>
+            file.reference && file.name
+              ? [{ id: file.reference, label: file.name + (file.directory ? '/' : '') }]
+              : []
+          );
+        }
         const reply = await call(workspace, { suggestSkills: { prefix } }, signal);
         if (signal.aborted) return [];
         const items = (reply.skills.items ?? []).slice(0, palette ? 32 : 8).map((skill) => ({
-          id: `#${skill.id || skill.name || ''}`,
-          label: `#${skill.name ?? ''}`,
+          id: `$${skill.id || skill.name || ''}`,
+          label: `$${skill.name ?? ''}`,
           auxiliaryData: skill.description,
         }));
         if (palette) {
@@ -135,11 +167,17 @@ export function useSkillSuggestions(workspace: string, palette = false) {
         return [];
       }
     };
-    const search = (text: string) => {
-      const prefix = text.toLowerCase();
+    const search = (prefix: string) => {
+      if (
+        paths
+          ? prefix.length > 1024 || utf8Bytes(prefix) > 1024
+          : prefix.length > 512 || !/^[a-z0-9:.-]*$/.test(prefix)
+      ) {
+        cancel();
+        return [];
+      }
       if (pending?.prefix === prefix) return pending.result;
       cancel();
-      if (text.length > 512 || !/^[a-z0-9:.-]*$/i.test(text)) return [];
       const cached = results.get(prefix);
       if (cached) return cached;
       const controller = new AbortController();
@@ -150,7 +188,7 @@ export function useSkillSuggestions(workspace: string, palette = false) {
       return result;
     };
     return { search, bootstrap: () => search(''), cancel };
-  }, [workspace, palette]);
+  }, [workspace, palette, paths]);
   useEffect(() => () => skills.cancel?.(), [skills]);
   return skills;
 }
@@ -163,14 +201,21 @@ export function renderSuggestion(item: SearchableItem) {
 function Suggestion({ item }: { item: SearchableItem }) {
   const t = useLocale();
   const display = commandDisplay[item.id];
+  const icon =
+    display?.icon ??
+    (item.id.startsWith('$')
+      ? BookOpen
+      : item.id.startsWith('[')
+        ? item.label.endsWith('/')
+          ? FolderOpen
+          : File
+        : Command);
   const description = typeof item.auxiliaryData === 'string' ? item.auxiliaryData : undefined;
   return (
     <VStack width="100%" gap={0}>
       <TypeaheadItem
         item={item}
-        icon={
-          <Icon icon={display?.icon ?? (item.id.startsWith('#') ? BookOpen : Command)} size="sm" />
-        }
+        icon={<Icon icon={icon} size="sm" />}
         description={display ? t(display.description) : description}
       />
     </VStack>

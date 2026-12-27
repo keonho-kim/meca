@@ -23,15 +23,13 @@ import (
 
 // Delegation owns the Swarm parent's bounded delegation and child guidance.
 type Delegation interface {
+	toolapi.Executor
 	toolapi.CallArgumentValidator
 	Pending() bool
 	Ready() bool
 	BindParent(context.Context) (context.Context, func())
-	CheckParent(toolapi.Call, toolapi.Preparation) error
-	ParentTools(available []toolapi.Definition) (tools []toolapi.Definition, initial bool)
 	Await(context.Context) (string, error)
 	Close()
-	Prepare(context.Context, policy.Scope, toolapi.Call) (toolapi.Execution, error)
 	ForwardSkill(instruction.Document)
 }
 

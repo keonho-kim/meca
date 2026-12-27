@@ -71,6 +71,10 @@ The command endpoint accepts `application/json` and `application/protobuf`. Send
 
 The [command](../api/meca/v1/control.proto), [reply](../api/meca/v1/state.proto) and [service](../api/meca/v1/service.proto) definitions specify the full contract. JSON uses lower camel case, decimal strings for 64-bit integers and Base64 for bytes.
 
+### Project mentions
+
+Send `{"directory":{"query":"guide"}}` in the selected workspace to search for files and folders by case-sensitive relative path. An empty query lists root suggestions. The server returns up to 20 entries with a project-relative `name`, a `directory` flag and a Markdown `reference` ready to insert. Omit `query` for normal paged directory browsing. A suggestion does not select a file or send its contents.
+
 ### Execution mode
 
 Send only changed execution settings for the target session. An idle conversation can enable [Swarm](usage.md#swarm-mode) and set its global concurrency limit in one request.
@@ -83,7 +87,8 @@ Send only changed execution settings for the target session. An idle conversatio
 - Set `swarmConcurrency` (1–16) while the resulting mode is Swarm. Send `language` separately.
 - The response contains the saved state. Session modes commit together in SQLite. The global limit commits separately in the configuration file. If the global write fails, the mode remains saved. Refresh state before retrying only the missing change.
 - `settings_changed` events with `preferences` provide the session mode flags and any updated global limit. Other settings events require a refresh.
-A Swarm parent uses one server task slot. Cancelling it also stops active children. Treat `canceling` as active. Wait for a terminal `taskStatus` before reading final usage. The `commands` operation identifies a Single child by session ID and a Team member by `sessionID/peer`.
+
+A Swarm parent uses one server task slot. Stopping the server task interrupts running assignments and preserves unfinished work for resumption. Treat `canceling` as active. Wait for a terminal `taskStatus` before reading final usage. The `commands` operation identifies a Single child by session ID and a Team member by `sessionID/peer`.
 
 ### Usage snapshots
 
@@ -94,6 +99,8 @@ Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in
 - `activeMillis` counts overlapping model calls once, `generationMillis` sums per-call usage intervals and `firstOutputMillis` measures the wait from request start to first output. See [counter semantics](usage.md#reading-the-counters).
 - Use `sessionUsage` with a session ID for one conversation or send `allUsage` without a workspace ID for installation-wide totals. The latter reports `sessions` and `unavailableSessions` across saved projects and exposes no project paths or conversation IDs.
 - An absent `cost` means unavailable. `costPartial` flags incomplete coverage. Each `costs` entry identifies a `provider`, `model` and `usd` subtotal. `estimated` is true when any part of that subtotal uses standard token prices. Older usage can lack a breakdown. Cache reads and writes are part of input usage.
+
+The [usage breakdown](usage.md#usage-dashboard) distinguishes `inferenceCalls` and `compactCalls` with their corresponding USD subtotals. The child and retry figures are overlapping subsets. Use the reported total for billing comparisons. Compare `measuredInput` with `input` before computing a cache hit rate and `measuredOutput` with `output` before interpreting reasoning coverage.
 
 ## Request state and restoration
 
@@ -121,6 +128,8 @@ Start with `state.assignments`. Apply `swarm_changed.assignmentUpdate` in cursor
 2. Match by stable `id`. Ignore older or equal revisions. Reload the snapshot for a revision gap or inconsistent slot. Preserve selection across batches.
 3. Keep the redacted objective in `title` when a status update omits it. Accept a new title on retry. Render `author` and `notify` with the current progress when present.
 
+An assignment can be `queued`, `running`, `suspended`, `completed`, `failed`, `blocked` or `cancelled`. Accept the same states in updates and snapshots. A suspended assignment can resume. A cancelled assignment has been discarded.
+
 The roster can exceed the concurrency limit as slots are reused. A resumed assignment keeps its ID and increments `attempt`. A handoff has a new ID and `sourceTask` points to the original board number.
 
 `time` records assignment and `updated` records the latest change. For each attempt, `queuedMs`, `launchedMs` and `finishedMs` are offsets from request start. A blocked assignment can finish without launching. The earliest launch measures time to first delegation.
@@ -137,6 +146,10 @@ curl --no-buffer -H "Authorization: Bearer $(cat ~/.meca/server.token)" \
 ```
 
 Use `workspace_id`, `session_id` or `task_id` to scope the stream. Track event IDs in order, including cursor-only events. Reconnect with `Last-Event-ID`. Reload state and saved history if replay is unavailable.
+
+### Tool outcomes
+
+A [tool event](../api/meca/v1/events.proto) can include an optional `tool.effect` in live updates and saved history. Its `kind` names the observed effect, `count` gives a quantity when available and `target` identifies a public subject such as a task number or peer name. For example, `{"kind":"delegated","count":4}` indicates four accepted assignments. For deferred controls, the enclosing script can supply the settlement after the initial host call. Match it by execution identity. A missing or unknown effect should fall back to the tool phase. Do not infer a successful child result from successful delegation.
 
 ## WebSocket
 

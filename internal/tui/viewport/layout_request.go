@@ -125,7 +125,7 @@ func (t *Transcript) layoutTarget(key blockKey) *Block {
 	if block == nil || block.key(t.width) != key {
 		return nil
 	}
-	if block.Reasoning && t.view.AutoCollapseThinking || !block.Reasoning && block.Details != "" && t.view.Collapsed {
+	if block.Reasoning && t.view.AutoCollapseThinking || !block.Reasoning && block.Details != "" && !t.view.ToolExpanded(block.ID) && !block.live {
 		return nil
 	}
 	return block

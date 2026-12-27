@@ -82,9 +82,7 @@ export function ExecutionStatus({
     task
       ? `${t('elapsed')} ${duration(Number.isFinite(started) ? now - started : Number(stats?.elapsedMillis ?? 0))}`
       : '',
-    task && bytes > 0
-      ? '↓ ' + (bytes < 1024 ? String(bytes) + ' B' : (bytes / 1024).toFixed(1) + ' KiB')
-      : '',
+    task && bytes > 0 ? (bytes < 1024 ? `↓ ${bytes} B` : `↓ ${(bytes / 1024).toFixed(1)} KiB`) : '',
     ...tokenSummary(totals, t),
     ...(details
       ? (totals?.costs ?? []).map(

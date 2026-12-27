@@ -21,12 +21,14 @@ export function referenceToken(value: string, label = value): ChatComposerToken 
         {label}
       </Text>
     ),
-    icon: <Icon icon={value.startsWith('#') ? BookOpen : value.endsWith('/') ? Folder : File} />,
+    icon: <Icon icon={value.startsWith('$') ? BookOpen : value.endsWith('/') ? Folder : File} />,
     variant: 'neutral',
   };
 }
 export function ReferenceText({ text }: { text: string }) {
-  const values = [...new Set(text.match(/(?:#[\w:.-]+|^![\w-]+)/g) ?? [])].slice(0, 128);
+  const values = [
+    ...new Set(text.match(/(?:(?<!\S)\$[a-z0-9:-]+(?![\w:/-])|^![\w-]+)/g) ?? []),
+  ].slice(0, 128);
   return (
     <ChatTokenizedText
       data-content="inline-value"

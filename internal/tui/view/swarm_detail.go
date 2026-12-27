@@ -1,6 +1,6 @@
 // Purpose: Display the selected parent objective with the terminal Markdown renderer.
 // Pattern: One width-keyed layout released on collapse or a new batch.
-// Usage: Visible board rows supply mouse targets. F2 and Enter inspect the highlighted activity.
+// Usage: Visible board rows supply mouse targets. F3 and Enter inspect the highlighted activity.
 // Related: internal/tui/view/swarm_board.go, internal/tui/markdown/render.go, internal/tui/session/mouse.go.
 package view
 
@@ -52,6 +52,7 @@ func previewMarkdown(source string) []markdown.Span {
 }
 
 func (h *SwarmHUD) expand(slot int) {
+	h.board.focused = true
 	h.board.paused = true
 	h.board.detail = &boardDetail{slot: slot}
 }
@@ -103,10 +104,6 @@ func (d *boardDetail) move(delta int) {
 func (h *SwarmHUD) detailKey(key tcell.Key) bool {
 	d := h.board.detail
 	switch key {
-	case tcell.KeyF2:
-		h.board.detail = nil
-		h.board.focused = false
-		h.board.roster = 0
 	case tcell.KeyEscape, tcell.KeyEnter:
 		h.board.detail = nil
 	case tcell.KeyUp:
@@ -143,6 +140,9 @@ func (h *SwarmHUD) drawDetail(screen tcell.Screen, width, height int, a Activity
 	label := fmt.Sprintf("▾ %s  #%s · %s  %d/%d", a.Language.Text("Swarm collapse"), taskNumber(job, d.slot), childMode(job.Mode), end, len(d.lines))
 	if job.SourceTask > 0 {
 		label += fmt.Sprintf(" ← #%d", job.SourceTask)
+	}
+	if job.Phase != "" || job.Attempt > 1 {
+		label += " · " + activityLabel(a, job, statusFor(job).key)
 	}
 	section(screen, 2, width, label, swarmAccent)
 	h.board.targets[2] = closeDetail

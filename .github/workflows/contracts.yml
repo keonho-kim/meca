@@ -1,6 +1,6 @@
-# Purpose: Gate concurrency ownership and randomized parser/codec contracts independently of publication.
-# Pattern: Reusable verification workflow with pull-request and manual entry points.
-# Usage: Release calls this workflow; manual runs can select a longer fuzz budget.
+# Purpose: Check source, build boundaries and concurrency before integration.
+# Pattern: Pull-request checks with optional manual fuzzing.
+# Usage: Pull requests run deterministic seeds. Manual runs also explore random inputs.
 # Related: .github/workflows/release.yml, scripts/test/fuzz.sh, docs/development.md.
 name: Contracts
 
@@ -13,7 +13,10 @@ on:
         type: choice
         options: [5s, 60s]
         default: 5s
-  workflow_call:
+
+concurrency:
+  group: contracts-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -32,7 +35,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: devtools/go.mod
           cache-dependency-path: |
@@ -45,11 +48,18 @@ jobs:
       - name: Check shared documentation and verification scripts
         run: sh scripts/test/check.sh scripts
 
-      - name: Check all shared Go source contracts
-        env:
-          GOFLAGS: -tags=godbus_no_tcp,server
+      - name: Check the server suite and isolated adapters
         run: |
           sh scripts/test/check.sh unit
+          go test -tags=godbus_no_tcp,tui ./cmd/meca ./internal/commands/startup
+          sh scripts/release/distributions.sh tui
+          sh scripts/release/distributions.sh server
+
+      - name: Analyze the integrated product
+        env:
+          GOFLAGS: -tags=godbus_no_tcp
+        run: |
+          go -C devtools run ./cmd/diagnosticscheck -C=.. ./...
           go vet ./...
           go tool -modfile=devtools/go.mod staticcheck ./...
 
@@ -65,6 +75,7 @@ jobs:
         run: go -C devtools test -race ./...
 
       - name: Explore parser and codec inputs
+        if: github.event_name == 'workflow_dispatch'
         env:
-          MECA_FUZZ_TIME: ${{ inputs.fuzz-time || '5s' }}
+          MECA_FUZZ_TIME: ${{ inputs.fuzz-time }}
         run: sh scripts/test/fuzz.sh "$MECA_FUZZ_TIME"

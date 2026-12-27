@@ -22,6 +22,7 @@ export type Draft = {
   doneThrough?: string;
 };
 export type TaskView = {
+  directions?: { preview: string }[];
   presentationGroup?: string;
   historyThrough?: string;
   id: string;
@@ -34,6 +35,8 @@ export const targetKey = (t: Target) => `${t.workspace}/${t.session}`;
 export const emptyInput = (): Input => ({ text: '', paths: [], files: [], revision: 0 });
 
 export interface WorkspaceState {
+  boardHidden?: boolean;
+  toolDisclosures?: { owner: string; choices: ReadonlyMap<string, boolean>; after?: bigint };
   completionThrough: string | null;
   replayCursor: string;
   historyRevision: number;

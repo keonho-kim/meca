@@ -12,6 +12,8 @@ type section struct {
 	start, skip, count int
 }
 type Transcript struct {
+	tail                        *commandTail
+	batch                       commandBatch
 	view                        *View
 	active                      []*Block
 	historyHead                 *Block
@@ -67,6 +69,11 @@ func (t *Transcript) Window(start, count int) []Line {
 		offset := max(0, start-part.start)
 		first := len(rows)
 		rows = part.block.appendWindow(rows, t.width, part.skip+offset, min(count-len(rows), part.count-offset))
+		if len(part.block.Commands) > 0 && (part.block.Thinking || part.block.live) {
+			for i := first; i < len(rows); i++ {
+				rows[i].Command = true
+			}
+		}
 		if part.block.layout.pending && part.block.layout.failure == "" && t.view.Loading != "" && len(rows) > first {
 			rows[first].Text = t.view.Loading
 		}

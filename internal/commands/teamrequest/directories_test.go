@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -88,13 +87,20 @@ func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 	c.base.Config.SwarmConcurrency = 2
 	c.base.Session.ProjectRoot = root
 	for _, tc := range []struct {
-		path    string
-		allowed bool
-	}{{root, true}, {home, false}} {
-		body, _ := json.Marshal(map[string]any{"root": tc.path, "tasks": []map[string]string{{"objective": "Inspect"}}})
-		_, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body})
-		if (err == nil) != tc.allowed {
-			t.Fatal("project root boundary", tc.allowed, err)
+		root, dir string
+		allowed   bool
+	}{
+		{root, ".", true},
+		{home, ".", false},
+		{" /outside", ".", false},
+		{".", root, true},
+		{".", filepath.Join(root, "sub"), true},
+		{".", home, false},
+		{".", root + "/sub/../other", false},
+	} {
+		body, _ := json.Marshal(map[string]any{"root": tc.root, "tasks": []map[string]string{{"objective": "Review", "directory": tc.dir}}})
+		if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body}); (err == nil) != tc.allowed {
+			t.Fatal("project boundary", tc, err)
 		}
 	}
 	prepare := func(second string) (tool.Execution, error) {
@@ -106,22 +112,6 @@ func TestDelegationAllocatesIndependentDirectories(t *testing.T) {
 	}
 	if _, err := prepare("../outside"); err == nil {
 		t.Fatal("allowed directory outside root")
-	}
-	if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":" /Users/me","tasks":[{"objective":"Build"}]}`)}); err == nil || !strings.Contains(err.Error(), "root") {
-		t.Fatal("missed malformed root", err)
-	}
-	for _, tc := range []struct {
-		dir     string
-		allowed bool
-	}{{root, true}, {filepath.Join(root, "sub"), true}, {home, false}, {root + "/sub/../other", false}} {
-		body, _ := json.Marshal(map[string]any{"tasks": []map[string]string{{"objective": "Review", "directory": tc.dir}}})
-		_, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: body})
-		if (err == nil) != tc.allowed {
-			t.Fatal("absolute directory boundary", tc.allowed, err)
-		}
-	}
-	if _, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"tasks":[{"objective":"Build","scope":"app.js"}]}`)}); err == nil {
-		t.Fatal("accepted obsolete scope argument")
 	}
 	blocked, err := prepare("app.js")
 	if err != nil {

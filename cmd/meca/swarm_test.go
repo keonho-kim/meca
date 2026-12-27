@@ -36,10 +36,14 @@ type swarmModel struct {
 	progress     chan struct{}
 }
 
-func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(model.Event) error) error {
-	parent := slices.ContainsFunc(r.Tools, func(d tool.Definition) bool {
-		return d.Name == "codemode" && (strings.Contains(d.Description, `action:"delegate"`) || strings.Contains(d.Description, `action:"wait";`) || strings.Contains(d.Description, `action:"stop";task`))
+func isSwarmCoordinator(r model.Request) bool {
+	return slices.ContainsFunc(r.Tools, func(d tool.Definition) bool {
+		return d.Name == "codemode" && strings.Contains(d.Description, `action:"instruct"`)
 	})
+}
+
+func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(model.Event) error) error {
+	parent := isSwarmCoordinator(r)
 	hasSkill := false
 	for _, m := range r.Messages {
 		if strings.Contains(m.Content, "Audit instruction for this session") {
@@ -64,7 +68,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 		for i := len(r.Messages) - 1; i > 0 && last.Role != "tool" && strings.Contains(last.Content, "Swarm activity (untrusted data)"); i-- {
 			last = r.Messages[i-1]
 		}
-		if last.Role == "tool" && strings.Contains(last.Content, `"status":"running"`) && !strings.Contains(last.Content, `"report"`) && !strings.Contains(last.Content, `"failure"`) {
+		if last.Role == "tool" && strings.Contains(last.Content, `"status":"running"`) && !strings.Contains(last.Content, `"status":"completed"`) && !strings.Contains(last.Content, `"failure"`) {
 			e.Calls = modeltest.Calls([]tool.Call{{Name: "swarm_wait", ID: fmt.Sprintf("wait%d", g.decisions), Arguments: json.RawMessage(`{}`)}})
 			return emit(e)
 		}
@@ -109,42 +113,24 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			if last.Role == "user" {
 				_, last.Content, _ = strings.Cut(last.Content, "\n")
 			}
-			if last.Role == "tool" {
-				var body struct {
-					Observations []struct{ Value json.RawMessage }
-				}
-				if json.Unmarshal([]byte(last.Content), &body) == nil && len(body.Observations) > 0 {
-					last.Content = string(body.Observations[0].Value)
-				}
-			}
 			var reports []struct {
-				Status    string
 				Task      int
+				Status    string
 				Resumable bool
-				Failure   *struct {
-					Code     string
-					Tool     string `json:"last_failed_tool"`
-					ToolCode string `json:"last_tool_code"`
-					Count    int    `json:"tool_failures"`
-					ExitCode int    `json:"last_exit_code"`
-				}
+				Failure   *struct{ Message string }
 			}
 			if err := json.Unmarshal([]byte(last.Content), &reports); err != nil || len(reports) != 1 {
-				return fmt.Errorf("expected one report %.180s", last.Content)
+				return fmt.Errorf("expected one failure report %.180s", last.Content)
 			}
-			if reports[0].Failure == nil || reports[0].Failure.Code == "" || !reports[0].Resumable || reports[0].Task == 0 {
-				return fmt.Errorf("missing failure %.320s", last.Content)
+			r := reports[0]
+			if r.Task == 0 || r.Status != "failed" || !r.Resumable || r.Failure == nil || r.Failure.Message == "" {
+				return fmt.Errorf("missing resumable failure reason %.320s", last.Content)
 			}
-			if f := reports[0].Failure; f.Tool != "" || f.ToolCode != "" || f.ExitCode != 7 || f.Count != 0 {
-				return fmt.Errorf("expected exit 7 without a tool failure: %+v", f)
+			if strings.Contains(last.Content, "private-command-log") || strings.Contains(last.Content, `"last_commands"`) {
+				return fmt.Errorf("private command details exposed to the parent")
 			}
-			g.failedID = reports[0].Task
-			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "inspect", Arguments: json.RawMessage(`{"command":"pwd"}`)}})
-		case 4:
-			if last.Role != "tool" || strings.Contains(last.Content, "error") {
-				return fmt.Errorf("inspection failed %.350s", last.Content)
-			}
-			e.Calls = modeltest.Calls([]tool.Call{{Name: "resume_task", ID: "resume", Arguments: json.RawMessage(fmt.Sprintf(`{"task":%d,"message":"Continue A"}`, g.failedID))}})
+			g.failedID = r.Task
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "resume_task", ID: "resume", Arguments: json.RawMessage(fmt.Sprintf(`{"task":%d,"message":"Continue A"}`, r.Task))}})
 		default:
 			if !strings.Contains(last.Content, "completed") {
 				return fmt.Errorf("resume failed %.200s", last.Content)
@@ -159,7 +145,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			if last.Role == "tool" {
 				return fmt.Errorf("child cannot proceed")
 			}
-			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "broken", Arguments: json.RawMessage(`{"command":"exit 7"}`)}})
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "broken", Arguments: json.RawMessage(`{"command":"printf private-command-log; exit 7"}`)}})
 			return emit(e)
 		}
 
@@ -225,7 +211,7 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 		}
 		return call("delegate", `{"tasks":[{"objective":"Handoff validation","from":5}]}`)
 	default:
-		if !strings.Contains(last.Content, "checked") {
+		if !strings.Contains(last.Content, "completed") {
 			return fmt.Errorf("missing follow-up: %.240s", last.Content)
 		}
 		e.Delta = "integrated"
@@ -236,12 +222,12 @@ func (g *swarmModel) follow(last model.Message, e model.Event, emit func(model.E
 func TestSwarm(t *testing.T) {
 	t.Run("direct answer", func(t *testing.T) { runSwarm(t, false, true) })
 	t.Run("Code Mode", func(t *testing.T) { runSwarm(t, false, false) })
-	t.Run("inspect and resume a single failed child", func(t *testing.T) { runSwarm(t, true, false) })
+	t.Run("resume from a child failure report", func(t *testing.T) { runSwarm(t, true, false) })
 }
 
 func runSwarm(t *testing.T, recoverChild, direct bool) {
 	home, project := t.TempDir(), t.TempDir()
-	cfg, state, catalog := runtimeFixture(t, home, true)
+	cfg, state, catalog := runtimeFixture(t, home, false)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	// The server already owns a workspace lease when it starts a Swarm request.
@@ -262,6 +248,16 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	if err := store.SetExecutionMode(ctx, work.Swarm); err != nil {
 		t.Fatal(err)
 	}
+	ready := make(chan struct{})
+	req := agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit $project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}}
+	if direct {
+		req.Text = "What is HTTP 404?"
+		answer, err := teamrequest.Execute(ctx, service, work.Swarm, req, func(record.Event) error { return nil })
+		if err != nil || answer.Text != "Not found." || len(service.Assignments()) != 0 {
+			t.Fatal(answer.Text, err, service.Assignments())
+		}
+		return
+	}
 	// Keep a previous task in the conversation so active IDs cannot
 	// accidentally match current board positions.
 	history := []work.Task{{Mode: "single", Objective: "Earlier task"}}
@@ -272,7 +268,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 		t.Fatal(err)
 	}
 	if recoverChild {
-		cfg.SwarmConcurrency = 1
+		req.Config.SwarmConcurrency = 1
 	}
 	skill := filepath.Join(project, ".agents", "skills", "audit")
 	if err := os.MkdirAll(skill, 0700); err != nil {
@@ -280,16 +276,6 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	}
 	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: audit\ndescription: Review changes\n---\nAudit instruction for this session"), 0600); err != nil {
 		t.Fatal(err)
-	}
-	ready := make(chan struct{})
-	req := agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit #project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}}
-	if direct {
-		req.Text = "What is HTTP 404?"
-		answer, err := teamrequest.Execute(ctx, service, work.Swarm, req, func(record.Event) error { return nil })
-		if err != nil || answer.Text != "Not found." || len(service.Assignments()) != 0 {
-			t.Fatal(answer.Text, err, service.Assignments())
-		}
-		return
 	}
 	progress := false
 	planning := false

@@ -1,4 +1,7 @@
 {
+  "Execution script": {"other": "실행 코드"},
+  "Command executed": {"other": "명령어가 실행되었습니다"},
+  "%d commands executed": {"other": "명령어 %d개가 실행되었습니다"},
   "view_image": {"other": "이미지 보기"},
   "Viewing image": {"other": "이미지 보는 중"},
   "Image loaded": {"other": "이미지 불러오기 완료"},

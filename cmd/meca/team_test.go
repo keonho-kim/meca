@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/work"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +20,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
@@ -39,10 +39,10 @@ type teamModel struct {
 	sawPeer       bool
 }
 
-// The model receives its identity in the system message, including for new invitees.
+// Team peers get an identity in the system message, delegated Singles in their assignment.
 func scriptedPeerName(request modelapi.Request) (string, error) {
-	if len(request.Messages) > 0 {
-		_, tail, found := strings.Cut(request.Messages[0].Content, "Your name here is ")
+	for _, m := range request.Messages {
+		_, tail, found := strings.Cut(m.Content, "Your name here is ")
 		name, _, end := strings.Cut(tail, ".")
 		if found && end && name != "" {
 			return name, nil

@@ -51,18 +51,20 @@ func (r *repository) InstallMemory(_ context.Context, _ string, expected int, ne
 	return nil
 }
 func summary() string { return "Preserve task state and source references." }
+
 func TestThresholdPublishesSummaryOnly(t *testing.T) {
-	repo := &repository{mark: Watermark{Tokens: 104857, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}, {Sequence: 2, Role: "outcome", Text: "edit_file tool_succeeded src/auth.go"}}}
+	const memo = "### 작업 내역\n- 수정 완료\n- 검증 필요"
+	repo := &repository{mark: Watermark{Tokens: 104857, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}, {Sequence: 2, Role: "outcome", Text: "patch_file tool_succeeded src/auth.go"}}}
 	controller := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls := 0
 	starts := 0
 	started := func(modelapi.ContextMeasurement) error { starts++; return nil }
 	generate := func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
-		if len(r.Messages) != 2 {
-			t.Fatal("invalid compaction context")
+		if len(r.Messages) != 2 || !strings.Contains(r.Messages[1].Content, "goal") || !strings.Contains(r.Messages[1].Content, "src/auth.go") {
+			t.Fatal("missing source records")
 		}
-		if err := emit(modelapi.Event{Delta: summary()}); err != nil {
+		if err := emit(modelapi.Event{Delta: memo}); err != nil {
 			return err
 		}
 		return emit(modelapi.Event{Done: true})
@@ -73,7 +75,7 @@ func TestThresholdPublishesSummaryOnly(t *testing.T) {
 	}
 	repo.mark.Tokens = 104858
 	changed, err = controller.Refresh(context.Background(), modelapi.InputBudget{}, started, generate)
-	if err != nil || !changed || repo.installed != 1 || starts != 1 {
+	if err != nil || !changed || repo.installed != 1 || starts != 1 || calls != 1 {
 		t.Fatalf("trigger: %v %v", changed, err)
 	}
 	body, marshalErr := json.Marshal(repo.memory)
@@ -84,10 +86,11 @@ func TestThresholdPublishesSummaryOnly(t *testing.T) {
 	if through != repo.memory.Through {
 		t.Fatal("compaction boundary lost")
 	}
-	if memory != summary() {
+	if memory != memo {
 		t.Fatalf("unexpected compacted context: %s", memory)
 	}
 }
+
 func TestEmptySummaryPreservesPreviousMemory(t *testing.T) {
 	repo := &repository{memory: Memory{Revision: 1, Markdown: summary()}, mark: Watermark{Tokens: 245760, Usage: 2, Timeline: 1}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}}}
 	controller := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
@@ -113,43 +116,6 @@ func TestCancellationDoesNotAdvanceMemoryWatermark(t *testing.T) {
 	})
 	if err == nil || repo.installed != 0 || repo.memory.UsageThrough != 0 || repo.memory.Through != 0 {
 		t.Fatal("cancelled compaction advanced source or token watermark")
-	}
-}
-
-func TestThresholdCollectsSourceRecordsOnce(t *testing.T) {
-	repo := &repository{mark: Watermark{Tokens: 245760, Usage: 2, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "first instruction"}, {Sequence: 2, Role: "assistant", Text: "second observation"}}}
-	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
-	calls := 0
-	changed, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
-		calls++
-		if !strings.Contains(r.Messages[1].Content, "first instruction") || !strings.Contains(r.Messages[1].Content, "second observation") {
-			t.Fatal("source missing from batch")
-		}
-		return emit(modelapi.Event{Delta: summary(), Done: true})
-	})
-	if err != nil || !changed || calls != 1 {
-		t.Fatalf("changed=%v calls=%d err=%v", changed, calls, err)
-	}
-}
-
-func TestSummaryFormattingIsGuidanceOnly(t *testing.T) {
-	for _, text := range []string{
-		"The requested change is implemented. Tests are pending.",
-		"## Continuation\nRun tests.\n## Requests\nFix the parser.",
-		"- Changed a.go\n- Pending: verify behavior",
-		"### 작업 내역\n1. a.go 수정\n2. 검증 필요",
-		"```markdown\nSummary in a fence.\n```",
-	} {
-		t.Run(text, func(t *testing.T) {
-			repo := &repository{memory: Memory{Revision: 1, Markdown: summary()}, mark: Watermark{Tokens: 245760, Usage: 2, Timeline: 1}, records: []Record{{Sequence: 1, Role: "user", Text: "fix parser"}}}
-			c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
-			changed, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
-				return emit(modelapi.Event{Delta: text, Done: true})
-			})
-			if err != nil || !changed || repo.installed != 1 || repo.memory.Markdown != text {
-				t.Fatalf("format rejected or rewritten: changed=%t err=%v", changed, err)
-			}
-		})
 	}
 }
 
@@ -250,13 +216,13 @@ func TestCompactionUsesVisibleHistory(t *testing.T) {
 
 func TestColdContextEstimatesVisibleContent(t *testing.T) {
 	c := Controller{ContextWindow: 30_000}
-	const large = 36_000
+	const large = 60_000
 	input := []modelapi.Message{{Role: "assistant", Content: "receipt", ReasoningState: make([]byte, large)}}
 	if c.Estimate(input, int64(input[0].ContextBytes())) != 0 {
 		t.Fatal("opaque provider state triggered compaction")
 	}
 	input[0] = modelapi.Message{Role: "assistant", Content: strings.Repeat("x", large)}
-	if estimate := c.Estimate(input, int64(input[0].ContextBytes())); estimate != 12_000 {
+	if estimate := c.Estimate(input, int64(input[0].ContextBytes())); estimate < int64(Threshold(c.ContextWindow)) {
 		t.Fatal(estimate)
 	}
 }

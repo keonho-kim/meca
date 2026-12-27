@@ -110,8 +110,7 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 				return err
 			}
 		} else {
-			// The parent joins pending work below. Routine reports can travel
-			// with that settlement. Decision requests wake the join immediately.
+			// The parent joins pending work below. A decision request wakes the join.
 			joining := s.runner.Delegation != nil && s.runner.Delegation.Pending()
 			if !joining && s.runner.Board.Unread() {
 				if err = s.saveDecision(ctx, reply, decision.supplied); err != nil {

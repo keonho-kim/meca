@@ -8,6 +8,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/commands"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
+	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/tui/composer/queue"
 	"github.com/keonho-kim/meca/internal/tui/input"
 )
@@ -21,6 +22,7 @@ type requestState struct {
 	historyIndex   int
 	draft          string
 	commandHints   []commands.Suggestion
+	paths          []fileview.Entry
 	commandOpen    bool
 	commandIndex   int
 	steering       chan requestinput.Request

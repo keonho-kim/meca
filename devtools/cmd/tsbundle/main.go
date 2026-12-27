@@ -21,10 +21,10 @@ import (
 	"strings"
 )
 
-// Pin the Microsoft TypeScript release-7.0 compiler and its repository-level NOTICE.txt.
-const module = "github.com/microsoft/TypeScript/tsc@v0.0.0-20261105172525-1272125ba92e"
-const sum = "h1:HDBCEWHMjWD3Nf0uj02hrL6h1JNf0k98tZy4xeOOFoM="
-const noticeSHA256 = "f5c708b59114507b8b27b48181b6883d106bbca0c1634bbee45b5e344237b66b"
+// Pin the Microsoft TypeScript compiler and its repository-level NOTICE.txt.
+const module = "github.com/microsoft/TypeScript/tsc@v0.0.0-20261217180605-715a8bf8d11b"
+const sum = "h1:JGjlWvVYa5UpBw82VU3QoTZ0jUZoODPbN/6xOrlmH1M="
+const noticeSHA256 = "7550906c9fa208c0d6065cf510ef5d22f10ab3550184f60716c2b66b59e62966"
 const output = "../internal/tools/codemode/tscompiler"
 
 //go:embed worker.go worker_diagnostics.go
@@ -80,18 +80,19 @@ func generate(all bool) error {
 			continue
 		}
 		if name == "go.sum" {
-			product, err := os.ReadFile("../go.sum")
+			pins, err := os.ReadFile("go.sum")
 			if err != nil {
 				return err
 			}
-			b = append(b, product...)
+			b = append(b, pins...)
 		}
 		if err = os.WriteFile(filepath.Join(work, name), b, 0600); err != nil {
 			return err
 		}
 	}
-	// Keep the temporary compiler module on the same pins as the host.
-	pins := exec.Command("go", "-C", "..", "list", "-mod=readonly", "-m", "-f", "-require={{.Path}}@{{.Version}}", "golang.org/x/text", "golang.org/x/sync", "google.golang.org/protobuf")
+	// Use this build module's verified dependency versions for the isolated worker.
+	pins := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "-require={{.Path}}@{{.Version}}",
+		"github.com/zeebo/xxh3", "golang.org/x/sync", "golang.org/x/sys", "golang.org/x/text", "google.golang.org/protobuf")
 	pins.Stderr = os.Stderr
 	requirements, err := pins.Output()
 	if err != nil {

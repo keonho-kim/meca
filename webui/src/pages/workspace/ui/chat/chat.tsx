@@ -31,6 +31,7 @@ import { HistoryWindow } from '@/pages/workspace/ui/chat/history-window';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { LiveOutput } from '@/pages/workspace/ui/chat/live-output';
 import { useHistoryViewport } from '@/pages/workspace/ui/chat/use-history-viewport';
+import { useVisibleTools } from '@/pages/workspace/ui/chat/use-tool-disclosure';
 import { ConversationInspector } from '@/pages/workspace/ui/inspection/conversation-inspector';
 import { useLocale } from '@/shared/i18n';
 
@@ -85,6 +86,7 @@ export function Chat({
     showBefore,
     showLatest,
   } = useConversationHistory(target);
+  useVisibleTools(target, scroller, history.data?.pages[0]?.through);
   const { virtual, scroll, setFocused } = useHistoryViewport(visibleRows, scroller, target);
   useLayoutEffect(() => {
     if (items.length > 0 && previousSize.current !== null && scroller) {

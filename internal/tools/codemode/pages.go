@@ -40,14 +40,20 @@ func writeReturnType(out catalogWriter, d *tool.Definition) {
 	out.WriteString(d.ResultType)
 }
 
-const pageTypes = `type ToolResult<V extends object,S extends string="ok">={status:S;value:V};
-type Page<V extends object,I,S extends string="ok">=ToolResult<V & {truncated:boolean;nextCursor:string},S> & AsyncIterable<I>;
+func (r Role) resultTypes() string {
+	const result = `type ToolResult<V extends object,S extends string="ok">={status:S;value:V};
 type Entries<T>={entries:T[]};
 type TextValue={text:string};
+`
+	if !r.hasHistory() {
+		return result
+	}
+	return result + `type Page<V extends object,I,S extends string="ok">=ToolResult<V & {truncated:boolean;nextCursor:string},S> & AsyncIterable<I>;
 type DirectoryEntry={name:string;directory:boolean};
 type HistoryEntry={ref:string;tool:string;action?:string;title?:string;target?:string;author?:string;task?:number;status?:string;isReply?:boolean};
 type SavedValue={text?:string;entries?:unknown[];path?:string;changed?:boolean;lineCount?:number;characters?:number;stdout?:string;stderr?:string;state?:string;exitCode?:number;[key:string]:unknown};
 `
+}
 
 // Native and saved pages use the same lazy iterator. A resumed page is raw
 // data, so it need not retain another iterator or chain of previous replies.

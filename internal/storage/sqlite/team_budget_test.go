@@ -5,7 +5,6 @@
 package sqlite
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -14,15 +13,16 @@ import (
 )
 
 func TestPublicPageCountsWorkMetadata(t *testing.T) {
-	root, _ := teamStorage(t)
-	ctx := context.Background()
-	contract := strings.Repeat("x", 6<<20)
+	root := testStore(t)
+	ctx := t.Context()
+	budget := channel.PageBudget{Entries: 3, Bytes: 128 << 10}
+	contract := strings.Repeat("x", 48<<10)
 	for i := 0; i < 3; i++ {
 		if _, err := root.AppendTeamMessage(ctx, channel.Message{From: "Hana", Text: "Work", Declaration: true, Note: &record.TeamNote{Work: &record.TeamWork{Paths: []string{"src"}, Contract: contract, Revision: uint64(i + 1)}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	page, err := root.TeamMessages(ctx, 0, 0, channel.PublicPage(100))
+	page, err := root.TeamMessages(ctx, 0, 0, budget)
 	if err != nil || len(page) != 2 {
 		t.Fatalf("page=%d err=%v", len(page), err)
 	}
@@ -30,18 +30,18 @@ func TestPublicPageCountsWorkMetadata(t *testing.T) {
 	for _, m := range page {
 		size += len(m.Context().Content)
 	}
-	if size > 16<<20 {
+	if size > budget.Bytes {
 		t.Fatalf("metadata escaped page budget: %d", size)
 	}
-	rest, err := root.TeamMessages(ctx, page[len(page)-1].Sequence, 0, channel.PublicPage(100))
+	rest, err := root.TeamMessages(ctx, page[len(page)-1].Sequence, 0, budget)
 	if err != nil || len(rest) != 1 {
 		t.Fatal("page boundary lost remaining work", err)
 	}
 }
 
 func TestPublicMetadataDoesNotHydrateBodies(t *testing.T) {
-	root, _ := teamStorage(t)
-	ctx := context.Background()
+	root := testStore(t)
+	ctx := t.Context()
 	value, err := root.AppendTeamMessage(ctx, channel.Message{From: "Hana", Text: strings.Repeat("x", 1<<20), Discussion: true, Note: &record.TeamNote{Mentions: []string{"Ren"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -111,19 +111,15 @@ func TestTeamNoticeAdvancesCursorWithoutPrivateMessage(t *testing.T) {
 }
 
 func TestTeamThreadResolvesRepliesWithoutOpeningOtherMessages(t *testing.T) {
-	store, _ := teamStorage(t)
+	store := testStore(t)
 	ctx := t.Context()
-	var history channel.History
-	var previous int64
 	post := func(text string, note *record.TeamNote) int64 {
 		t.Helper()
 		m, err := store.AppendTeamMessage(ctx, channel.Message{From: "Hana", Text: text, Discussion: true, Note: note})
 		if err != nil {
 			t.Fatal(err)
 		}
-		history.Append(m, previous)
-		previous = m.Sequence
-		return previous
+		return m.Sequence
 	}
 	reply := func(parent int64) int64 {
 		return post("reply", &record.TeamNote{ReplyTo: parent, ReplyAuthor: "Hana"})
@@ -150,9 +146,8 @@ func TestTeamThreadResolvesRepliesWithoutOpeningOtherMessages(t *testing.T) {
 			t.Fatal("nested reply or sibling lost across pages", err)
 		}
 	}
-	cached, ok := history.Metadata(forwarded)
 	saved, err := store.TeamMessageMetadata(ctx, forwarded)
-	if err != nil || !ok || saved.Forward != nested || cached.Forward != saved.Forward {
+	if err != nil || saved.Forward != nested {
 		t.Fatal("forward reference lost", err)
 	}
 }

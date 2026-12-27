@@ -26,7 +26,7 @@ func (d *requestDelivery) emit(ctx, presentation context.Context, queue chan<- n
 		return d.stream(ctx, queue, event)
 	}
 	switch event.Kind {
-	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished", "usage":
+	case "user_message", "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished", "usage":
 		ctx = presentation
 	}
 	if event.HistorySequence > 0 || event.Statistics != nil {

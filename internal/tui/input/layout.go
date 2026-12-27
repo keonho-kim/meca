@@ -43,7 +43,7 @@ func (e *Editor) SetPrefix(prefix string) {
 		return
 	}
 	e.prefix = prefix
-	e.display = ""
+	e.display, e.tail = "", nil
 	e.layout = editorLayout{}
 	e.vertical = false
 }

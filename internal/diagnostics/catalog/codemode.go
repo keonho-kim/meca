@@ -7,7 +7,7 @@ package catalog
 const (
 	BoardStatusScope       Message = "A child can inspect only its own assignment. Omit task when requesting status."
 	BoardStatusUnavailable Message = "Assignment status is unavailable in this session."
-	BoardInvalidPost       Message = "Use a nonempty message. Children report to the parent or a different task number. Only the parent can send instructions."
+	BoardInvalidPost       Message = "Use a nonempty message. Workers can ask the parent or share with a different task. Only the parent can instruct workers."
 	HistoryUnavailable     Message = "No readable result for this session. Use const {status, value} = await tools.history({action:'list'}) and copy a ref from value.entries."
 	HistoryCursor          Message = "Resume the same history entry or list with value.nextCursor, or start again without a cursor."
 	CompilerInstall        Message = "Cannot install the embedded TypeScript compiler: %w"

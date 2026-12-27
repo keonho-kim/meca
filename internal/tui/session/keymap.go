@@ -5,6 +5,7 @@
 package session
 
 import (
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
@@ -82,11 +83,11 @@ func (a *app) screenShortcuts() []view.Shortcut {
 		if focus == focusCommands {
 			label := "Run"
 			if len(a.compose.commandHints) > 0 {
-				if a.compose.commandHints[a.compose.commandIndex].Name[0] == '#' {
+				if a.compose.commandHints[a.compose.commandIndex].Name[0] != '!' {
 					label = "Insert"
 				}
 				command, err := commands.Parse(a.compose.commandHints[a.compose.commandIndex].Name)
-				if err == nil && !a.canSubmit(command.Kind) {
+				if err == nil && a.compose.commandHints[a.compose.commandIndex].Name[0] == '!' && !a.canSubmit(command.Kind) {
 					label = "Fill only"
 				}
 			}
@@ -96,7 +97,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 			}
 		} else {
 			controls = a.inputShortcuts()
-			controls = append(controls, view.Shortcut{Key: "PgUp/PgDn", Label: "Scroll"}, view.Shortcut{Key: "!", Label: "Commands"}, view.Shortcut{Key: "#", Label: "Skills"})
+			controls = append(controls, view.Shortcut{Key: "PgUp/PgDn", Label: "Scroll"}, view.Shortcut{Key: "!", Label: "Commands"}, view.Shortcut{Key: "$", Label: "Skills"}, view.Shortcut{Key: "@", Label: "Browse files"})
 		}
 	case focusFileInput, focusFileNavigation:
 		if focus == focusFileInput {
@@ -107,6 +108,13 @@ func (a *app) screenShortcuts() []view.Shortcut {
 			if a.files.directoryLoading {
 				controls = []view.Shortcut{{Key: "Esc", Label: "Close"}, {Key: "←", Label: "Cancel"}}
 				break
+			}
+			if a.files.find != "" {
+				keys := []view.Shortcut{{Key: "Esc", Label: "Cancel"}, {Key: "Ctrl+U", Label: "Clear field"}}
+				if a.files.matchesCurrent() {
+					keys = append(keys, view.Shortcut{Key: "↑/↓", Label: "Next"}, view.Shortcut{Key: "Enter", Label: "Open"}, view.Shortcut{Key: "Space", Label: "Toggle selection"})
+				}
+				return append(shortcuts, keys...)
 			}
 			path, directory := a.files.browser.Target()
 			if path != "" {
@@ -121,7 +129,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 				controls = append(controls, view.Shortcut{Key: "←", Label: "Parent"})
 			}
 			if c := a.files.browser.Current(); c != nil && len(c.Entries) > 0 {
-				controls = append(controls, view.Shortcut{Key: "Home/End", Label: "Start/end"})
+				controls = append(controls, view.Shortcut{Key: "/", Label: "Jump to name"}, view.Shortcut{Key: "Home/End", Label: "Start/end"})
 				if c.More {
 					controls = append(controls, view.Shortcut{Key: "PgDn", Label: "Next"})
 				}
@@ -155,8 +163,11 @@ func (a *app) screenShortcuts() []view.Shortcut {
 		}
 		controls = filtered
 	}
-	if focus == focusChat && a.team.hud.HasAssignments() {
-		controls = append(controls, view.Shortcut{Key: "F2", Label: "Board"})
+	if focus == focusChat && a.team.mode == work.Swarm {
+		controls = append(controls, a.team.hud.VisibilityShortcut())
+	}
+	if focus == focusChat && a.team.mode == work.Swarm && a.team.hud.HasAssignments() {
+		controls = append(controls, view.Shortcut{Key: "F3", Label: "Board"})
 	}
 	if a.hasToolDetails() && (focus == focusChat || focus == focusFileInput) {
 		label := "Fold tools"
@@ -164,7 +175,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 			label = "Expand tools"
 		}
 		controls = append(controls, view.Shortcut{Key: "Ctrl+O", Label: label})
-		if !a.chat.output.Collapsed {
+		if a.chat.output.HasOpenTools() {
 			controls = append(controls, view.Shortcut{Key: "Ctrl+PgUp/PgDn", Label: "Page"})
 		}
 	}

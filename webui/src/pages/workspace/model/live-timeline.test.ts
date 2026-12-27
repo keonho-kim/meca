@@ -3,6 +3,7 @@
 // Usage: Bun runs this with the workspace model tests.
 // Related: webui/src/pages/workspace/model/live-timeline.ts.
 import { expect, test } from 'bun:test';
+import { commandCounts } from '@/pages/workspace/model/command-runs';
 import { draftPositions } from '@/pages/workspace/model/draft-positions';
 import { liveTimeline } from '@/pages/workspace/model/live-timeline';
 import { snapshotDrafts } from '@/pages/workspace/model/stream-projection';
@@ -64,4 +65,81 @@ test('a new request does not jump ahead of a previous request awaiting history h
   const newer = { ...draft, task: 'new', startSequence: '2' };
   const entries = liveTimeline(draftPositions({ newer, older }), [], [], ['old', 'new']);
   expect(entries[0]?.kind === 'draft' && entries[0].draft.task).toBe('old');
+});
+
+test('a draft breaks a command run even during a saved-to-live handoff', () => {
+  const call = (id: string, seq: string): EventJson => ({
+    ...tool,
+    sequence: seq,
+    tool: { name: 'codemode', executionId: id, phase: 'TOOL_PHASE_SUCCEEDED' },
+  });
+  const saved = [{ sequence: '1', event: call('a', '1') }];
+  const live = [call('b', '3'), call('c', '10')];
+  const together = liveTimeline([], live, saved);
+  expect(together).toHaveLength(1);
+  const timeline = liveTimeline(draftPositions({ draft }), live, saved);
+  expect(timeline.map((e) => e.kind)).toEqual(['history', 'draft', 'history']);
+  const row = timeline[0];
+  expect(row?.kind === 'history' && 'item' in row.row && row.row.tools?.length).toBe(2);
+});
+
+test('parallel commands use their own outcomes and do not count a wrapper twice', () => {
+  const parent: EventJson = {
+    tool: { name: 'codemode', executionId: 'p', phase: 'TOOL_PHASE_FAILED' },
+  };
+  const phases = ['TOOL_PHASE_RUNNING', 'TOOL_PHASE_FAILED', 'TOOL_PHASE_SUCCEEDED'] as const;
+  const children = phases.map((phase, i) => ({
+    tool: { parentExecutionId: 'p', executionId: String(i), phase },
+  }));
+  expect(commandCounts([parent, ...children])).toMatchObject({ running: 1, error: 1, complete: 1 });
+  expect(commandCounts([parent]).error).toBe(1);
+});
+
+test('delegation remains distinct from routine file, image and web activity', () => {
+  const actions = [
+    'delegate',
+    'read_file',
+    'view_image',
+    'browser_action',
+    'web_fetch',
+    'execute_command',
+    'resume_task',
+  ];
+  const counts = commandCounts(
+    actions.map((name, i) => ({
+      tool: { name, executionId: String(i), phase: 'TOOL_PHASE_SUCCEEDED' },
+    }))
+  );
+  expect(counts.actions.get('actionCommands')).toBe(5);
+  expect(counts.actions.get('actionDelegate')).toBe(1);
+  expect(counts.actions.get('actionResume')).toBe(1);
+});
+
+test('a confirmed stop replaces its request even when history lists the script first', () => {
+  const stop: EventJson = {
+    kind: 'tool_succeeded',
+    tool: {
+      name: 'stop',
+      executionId: 'stop',
+      parentExecutionId: 'p',
+      phase: 'TOOL_PHASE_SUCCEEDED',
+      effect: { kind: 'stopRequested', target: '#3' },
+    },
+  };
+  const script: EventJson = {
+    kind: 'tool_succeeded',
+    tool: {
+      name: 'codemode',
+      executionId: 'p',
+      phase: 'TOOL_PHASE_SUCCEEDED',
+      effect: { kind: 'stopped', target: '#3' },
+    },
+  };
+  for (const events of [
+    [stop, script],
+    [script, stop],
+  ]) {
+    const { effects } = commandCounts(events);
+    expect([...effects.values()]).toMatchObject([{ key: 'effect_stopped', target: '#3' }]);
+  }
 });

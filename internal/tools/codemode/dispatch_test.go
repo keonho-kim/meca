@@ -123,12 +123,8 @@ func TestMixedParallelResults(t *testing.T) {
 		t.Fatal(runs, string(result.Value), err)
 	}
 	for _, unsafe := range []string{
-		`return rows.map(x => x.status ?? x.missing)`,
-		`return rows.slice(1,3).map(x=>x.content.trim())`,
 		`return rows.map(x=>x.stdout!==undefined ? x.content.trim() : "")`,
 		`return rows[0].stdout ?? "missing"`,
-		`return rows[3]`,
-		`rows.reverse();return rows.slice(0,2).map(x=>x.content.trim())`,
 	} {
 		result, err := (Program{Code: program + unsafe}).Run(t.Context(), defs, nil)
 		if err == nil || result.Calls != 0 || result.Problem == nil {

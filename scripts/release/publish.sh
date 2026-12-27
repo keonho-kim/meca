@@ -7,7 +7,7 @@ set -euo pipefail
 
 : "${GITHUB_REPOSITORY:?Repository is required}"
 : "${GITHUB_SHA:?Build commit is required}"
-: "${GITHUB_OUTPUT:?Step output file is required}"
+: "${GITHUB_STEP_SUMMARY:?Step summary file is required}"
 : "${GH_TOKEN:?GitHub authentication is required}"
 : "${MECA_RELEASE_TAG:?Prepared release tag is required}"
 if [[ ! ${MECA_PREVIOUS_TAG+x} || ! "$MECA_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]{8}$ ]]; then
@@ -26,7 +26,6 @@ release_main=$(awk '$2 == "refs/heads/main" { print $1 }' <<< "$release_refs")
 release_previous=$(awk -v ref="refs/tags/$release_tag" '$2 == ref { print $1 }' <<< "$release_refs")
 if [[ "$release_main" != "$GITHUB_SHA" ]]; then
     printf 'A newer main commit is available; skipping this release.\n'
-    printf 'published=false\n' >> "$GITHUB_OUTPUT"
     exit 0
 fi
 if [[ "$release_previous" != "$MECA_PREVIOUS_TAG" ]]; then
@@ -66,17 +65,6 @@ if [[ "$release_exists" == false ]]; then
     gh release create "$release_tag" --draft --verify-tag --title "MECA $release_tag" --notes-file docs/release-notes.md
 fi
 gh release upload "$release_tag" "${release_assets[@]}" --clobber
-# Replace same-day archives only after all new assets have uploaded.
-release_names=$(gh release view "$release_tag" --json assets --jq '.assets[].name' --repo "$GITHUB_REPOSITORY")
-while IFS= read -r release_name; do
-    case "$release_name" in
-        "meca_${release_tag#v}_"*) ;;
-        *) continue ;;
-    esac
-    suffix=${release_name#"meca_${release_tag#v}_"}
-    if [[ $suffix =~ ^(tui|server|full|minimum)_(linux|macos)_(amd64|arm64)\.tar\.gz$ || $suffix == macos_amd64.tar.gz ]]; then
-        gh release delete-asset "$release_tag" "$release_name" --yes
-    fi
-done <<< "$release_names"
 gh release edit "$release_tag" --draft=false --latest --title "MECA $release_tag" --notes-file docs/release-notes.md
-printf 'published=true\n' >> "$GITHUB_OUTPUT"
+printf 'Published [MECA %s](https://github.com/%s/releases/tag/%s) for macOS ARM64 and Linux AMD64/ARM64.\n' \
+    "$release_tag" "$GITHUB_REPOSITORY" "$release_tag" >> "$GITHUB_STEP_SUMMARY"

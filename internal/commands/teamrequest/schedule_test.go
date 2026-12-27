@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -50,19 +49,6 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 		if _, err = op.Execute(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		project := filepath.Dir(filepath.Dir(c.jobs[1].directory))
-		write := func(path string) error {
-			return c.CheckParent(tool.Call{Name: "write_file"}, tool.Preparation{Paths: []string{filepath.Join(project, path)}})
-		}
-		offered := func(name string) bool {
-			defs, _ := c.ParentTools([]tool.Definition{{Name: name}})
-			return slices.ContainsFunc(defs, func(d tool.Definition) bool { return d.Name == name })
-		}
-		if !offered("write_file") || offered("execute_command") || write("index.html") != nil || write("projects/api/main.go") == nil || c.CheckParent(tool.Call{Name: "execute_command"}, tool.Preparation{}) == nil {
-			close(free)
-			c.Close()
-			t.Fatal("parent workspace ownership not enforced")
-		}
 		b, err := c.Prepare(t.Context(), policy.System, tool.Call{Name: "delegate", Arguments: json.RawMessage(`{"root":"study-with-go","tasks":[{"team":2,"objective":"Integrate the site"}]}`)})
 		if err != nil {
 			close(free)
@@ -77,10 +63,9 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 		defer c.Close()
 		synctest.Wait()
 		row := s.Assignments()[1]
-		shared := offered("write_file")
 		close(free)
 		synctest.Wait()
-		if shared || row.Status != "queued" || row.Phase != "dependency" || s.Assignments()[1].Status != "failed" || !c.Ready() || write("projects/api/main.go") != nil {
+		if row.Status != "queued" || row.Phase != "dependency" || s.Assignments()[1].Status != "failed" || !c.Ready() {
 			t.Fatal(row, s.Assignments())
 		}
 		stop := tool.Call{Name: "stop", Arguments: json.RawMessage(`{"task":1}`)}
@@ -90,7 +75,13 @@ func TestSwarmRootWaitsForActiveSubdirectory(t *testing.T) {
 		}
 		result, err := op.Execute(t.Context())
 		if err == nil {
-			result.Content, err = result.Await(t.Context())
+			if result.Effect == nil || result.Effect.Kind != "stopRequested" || result.Effect.Target != "#1" {
+				t.Fatal("missing stop target")
+			}
+			result.Content, result.Effect, err = result.Await(t.Context())
+			if result.Effect != nil && result.Effect.Kind == "stopped" {
+				t.Fatal("already settled task was presented as stopped")
+			}
 		}
 		var reports []report
 		if err != nil || json.Unmarshal(result.Content, &reports) != nil || len(reports) != 2 || reports[0].Status != "failed" || c.Pending() {
@@ -199,7 +190,7 @@ func TestSwarmReportsFailuresAndRejectsStaleDelegation(t *testing.T) {
 	tasks := []assignment{{Mode: "single", Objective: "inspect"}, {Mode: "single", Objective: "review"}}
 	first, second := batch{owner: c, Tasks: tasks}, batch{owner: c, Tasks: tasks}
 	result, err := first.Execute(t.Context())
-	if err != nil || !result.Started {
+	if err != nil || !result.Started || result.Effect == nil || result.Effect.Kind != "delegated" || result.Effect.Count != 2 {
 		t.Fatal("parent cannot report failures", err)
 	}
 	body, err := c.Await(t.Context())

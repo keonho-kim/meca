@@ -2,7 +2,7 @@
 // Pattern: Validated in-place projection over generated JSON contracts.
 // Usage: Reply parsing and the event observer share these runtime checks.
 // Related: webui/src/shared/api/transcript-values.ts, webui/src/shared/api/reply.ts.
-import type { NotificationJson } from '@/shared/api/transcript-contract';
+import { assignmentStates, type NotificationJson } from '@/shared/api/transcript-contract';
 import {
   boolean,
   completion,
@@ -73,9 +73,7 @@ function assignments(rows: unknown, replace = true) {
       !Number.isSafeInteger(row.revision) ||
       Number(row.revision) < 1 ||
       !['team', 'single'].includes(String(row.mode)) ||
-      !['running', 'queued', 'completed', 'failed', 'blocked', 'cancelled'].includes(
-        String(row.status)
-      )
+      !assignmentStates.some((state) => state === row.status)
     )
       throw failure('invalid_response');
     if (
@@ -165,6 +163,7 @@ function parseEvent(value: unknown) {
     if (!toolKinds.includes(kind)) throw failure('invalid_response');
     object(value.tool);
     only(value.tool, [
+      'effect',
       'phase',
       'executionId',
       'parentExecutionId',
@@ -178,6 +177,21 @@ function parseEvent(value: unknown) {
     ]);
     for (const key of ['executionId', 'parentExecutionId', 'batchId', 'callId', 'name'])
       text(value.tool[key], 128);
+    const effect = value.tool.effect;
+    if (effect !== undefined) {
+      object(effect);
+      only(effect, ['kind', 'count', 'target']);
+      text(effect.kind, 64);
+      text(effect.target, 128);
+      if (
+        !effect.kind ||
+        (effect.count !== undefined &&
+          (!Number.isSafeInteger(effect.count) ||
+            Number(effect.count) < 0 ||
+            Number(effect.count) > 4294967295))
+      )
+        throw failure('invalid_response');
+    }
     text(value.tool.summary);
     text(value.tool.argumentsJson);
     reference(value.tool.reference);

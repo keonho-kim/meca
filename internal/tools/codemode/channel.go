@@ -22,12 +22,17 @@ const (
 	Child
 )
 
+func (r Role) hasHistory() bool { return r != Parent }
+
 func (r Role) declarations() string {
-	if r != Parent && r != Child {
-		return ""
+	const base = `type SwarmRoster=Record<number,{state:string;mode:"single"|"team";members:string[];receivedThrough?:Record<string,string>`
+	switch r {
+	case Parent:
+		return base + "}>;\n"
+	case Child:
+		return base + ";batch?:number[]}>;\n"
 	}
-	return `type SwarmRoster=Record<number,{state:string;mode:"single"|"team";members:string[];batch?:number[];activity?:string;progress?:string;receivedThrough?:Record<string,string>}>;
-`
+	return ""
 }
 
 const receipt = `ToolResult<{ref?:string;count:number;current?:SwarmRoster},"queued"|"unavailable">`
@@ -35,19 +40,20 @@ const receipt = `ToolResult<{ref?:string;count:number;current?:SwarmRoster},"que
 type channelAction struct{ args, result, help string }
 
 var (
-	instructAction = channelAction{`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Update a task or named agents. Grant shell or report refs via share. queued means sent. Check receivedThrough for receipt."}
-	reportAction   = channelAction{`{action:"report";message:string;share?:string[]}&({task:number;decision?:never}|{task?:never;decision?:boolean})`, receipt, "Send evidence to a sibling task or omit task for the parent. Use decision:true for blockers. Grant your shell or report refs via share. Answer with final results."}
+	instructAction = channelAction{`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Address a task or its members. Forward granted references with share. queued means sent, receivedThrough confirms delivery."}
+	askAction      = channelAction{`{action:"ask";message:string;share?:string[]}`, receipt, "Ask the parent for a decision only when blocked. A plain final answer delivers the result automatically."}
+	shareAction    = channelAction{`{action:"share";task:number;message:string;share?:string[]}`, receipt, "Send needed evidence directly to a different assignment by its task number."}
 )
 
 func (r Role) actions() []channelAction {
 	status := channelAction{args: `{action:"status";task?:number}`, result: "ToolResult<SwarmRoster>"}
 	switch r {
 	case Parent:
-		status.help = "Active tasks or one by number."
+		status.help = "Task contacts and delivery receipts, keyed by task number."
 		return []channelAction{status, instructAction}
 	case Child:
 		status.help = "Your task only, with batch task numbers when grouped."
-		return []channelAction{status, reportAction}
+		return []channelAction{status, askAction, shareAction}
 	}
 	return nil
 }
@@ -62,38 +68,41 @@ func (r Role) types() string {
 
 type Channel func(context.Context, int, Request) (any, error)
 type Request struct {
-	Share    []string        `json:"share,omitempty"`
-	Action   string          `json:"action"`
-	To       json.RawMessage `json:"to"`
-	Message  string          `json:"message"`
-	Task     int             `json:"task"`
-	Decision bool            `json:"decision,omitempty"`
-	Targets  []string        `json:"-"`
+	Share   []string        `json:"share,omitempty"`
+	Action  string          `json:"action"`
+	To      json.RawMessage `json:"to"`
+	Message string          `json:"message"`
+	Task    int             `json:"task"`
+	Targets []string        `json:"-"`
 }
 
 func (r *Request) valid(raw string, role Role) bool {
 	dec := json.NewDecoder(bytes.NewBufferString(raw))
 	dec.DisallowUnknownFields()
-	if dec.Decode(r) != nil || r.Decision && r.Action != "report" {
+	if dec.Decode(r) != nil {
 		return false
 	}
 	if (role == Child || role == Parent) && r.Action == "status" {
 		return r.Share == nil && r.Task >= 0 && r.To == nil && r.Message == ""
 	}
+	if strings.TrimSpace(r.Message) == "" {
+		return false
+	}
 	if role == Child {
-		if r.Action != "report" || r.Task < 0 || r.To != nil || strings.TrimSpace(r.Message) == "" || r.Task > 0 && r.Decision {
+		if r.To != nil {
 			return false
 		}
-		r.Targets = []string{"parent"}
-		if r.Task > 0 {
+		switch {
+		case r.Action == "ask" && r.Task == 0:
+			r.Targets = []string{"parent"}
+		case r.Action == "share" && r.Task > 0:
 			r.Targets = []string{strconv.Itoa(r.Task)}
+		default:
+			return false
 		}
 		return true
 	}
-	if role != Parent {
-		return false
-	}
-	if r.Action != "instruct" || strings.TrimSpace(r.Message) == "" {
+	if role != Parent || r.Action != "instruct" {
 		return false
 	}
 	if r.Task != 0 {

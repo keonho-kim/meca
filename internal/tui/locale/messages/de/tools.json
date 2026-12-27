@@ -1,4 +1,7 @@
 {
+  "Execution script": {"other": "Skript"},
+  "Command executed": {"other": "Befehl ausgeführt"},
+  "%d commands executed": {"other": "%d Befehle ausgeführt"},
   "view_image": {"other": "Bild anzeigen"},
   "Viewing image": {"other": "Bild wird angezeigt"},
   "Image loaded": {"other": "Bild geladen"},

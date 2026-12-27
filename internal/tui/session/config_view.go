@@ -13,9 +13,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
-	"github.com/keonho-kim/meca/internal/tui/textlayout"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -37,45 +35,6 @@ type configDetails struct {
 	storage, servers    string
 	browser             bool
 	offset, page, total int
-}
-
-func (a *app) configLines(info *configDetails) []string {
-	tokens := a.chat.displayTokens()
-	stats := a.chat.measurements
-	showRate := func(v *float64) string {
-		if v == nil {
-			return "—"
-		}
-		return fmt.Sprintf("%.1f", *v)
-	}
-	rate := "TPS      " + showRate(stats.TPS)
-	if stats.TPS == nil && stats.AverageTPS != nil {
-		rate += " · " + a.language.Text("Average") + " " + showRate(stats.AverageTPS)
-	}
-	if stats.FirstOutputMillis != nil {
-		rate += fmt.Sprintf("  ·  TTFT %d ms", *stats.FirstOutputMillis)
-	}
-	cache := a.language.Text("Cache hit") + "  —"
-	if tokens.Input > 0 && tokens.Breakdown.MeasuredInput == tokens.Input {
-		cache = fmt.Sprintf("%s  %.1f%%  ·  ↓ %d  ↑ %d", a.language.Text("Cache hit"), 100*float64(tokens.CacheRead)/float64(tokens.Input), tokens.CacheRead, tokens.CacheWrite)
-	}
-	used, limit := processmemory.Reservations()
-	return []string{
-		"Session  ·  " + a.opts.Session.ID,
-		"Model    " + a.connection.selection.Model + "  ·  " + a.connection.selection.Connection.ID,
-		fmt.Sprintf("Tokens   %d  ·  %d in  ·  %d out", tokens.Input+tokens.Output, tokens.Input, tokens.Output),
-		cache,
-		rate,
-		fmt.Sprintf("%s %d ms  ·  %s %d ms", a.language.Text("Model queue"), stats.ModelWaitMillis, a.language.Text("Request prep"), stats.PreparationMillis),
-		a.language.Text("Throughput") + "  " + showRate(stats.ThroughputTPS) + " tok/s",
-		a.language.Text("Session TPS") + "  " + showRate(tokens.SessionTPS()),
-		fmt.Sprintf("%s  %d  ·  %s %d", a.language.Text("Active calls"), stats.ActiveCalls, a.language.Text("Pending usage"), stats.PendingUsage),
-		a.language.Charge(tokens),
-		fmt.Sprintf("Memory   %s  ·  reserved %d / %d MiB", a.memory.label, used>>20, limit>>20),
-		"Session DB    " + info.storage,
-		fmt.Sprintf("Browser  %t", info.browser),
-		"MCP      " + info.servers,
-	}
 }
 
 type configPanel struct {
@@ -100,44 +59,24 @@ func (a *app) renderConfig(width, height int) {
 		return
 	}
 	lang := a.language.Text
-	normal := tcell.StyleDefault
-	if panel.details != nil {
-		lines := a.configLines(panel.details)
-		info := panel.details
-		info.total, info.page = len(lines), height
-		info.offset = max(0, min(info.offset, len(lines)-height))
-		for i, line := range lines[info.offset:min(info.offset+height, len(lines))] {
-			view.Text(a.screen, 0, i, width, line, normal)
-		}
+	if info := panel.details; info != nil {
+		rows := a.sessionRows(info)
+		info.total = len(rows)
+		info.page = max(1, height-1)
+		info.offset = max(0, min(info.offset, info.total-info.page))
+		view.SessionPanel(a.screen, a.language, rows, info.offset, width, height)
 		return
 	}
-	row := 0
-	if height >= 4 {
-		title := lang("Mode")
-		if panel.saving {
-			title = lang("Saving settings")
-		} else if panel.failed {
-			title = lang("Swarm save failed")
-		} else if panel.message != "" {
-			title = panel.message
-		}
-		view.Text(a.screen, 0, row, width, title, normal.Bold(true))
-		row++
+	title := lang("Mode")
+	switch {
+	case panel.saving:
+		title = lang("Saving settings")
+	case panel.failed:
+		title = lang("Swarm save failed")
+	case panel.message != "":
+		title = panel.message
 	}
-	for mode := work.Single; mode <= work.Swarm; mode++ {
-		selected := panel.mode == mode
-		view.Text(a.screen, 0, row, width, mode.String(), normal.Reverse(selected && !panel.limit).Bold(selected))
-		row++
-	}
-
-	if panel.mode == work.Swarm {
-		limit := lang("Swarm limit")
-		label := fmt.Sprintf("↕ %d", panel.value)
-		if width >= 7+textlayout.Width(limit)+2+4 {
-			label = limit + "  " + label
-		}
-		view.Text(a.screen, 7, row-1, width-7, label, normal.Reverse(panel.limit))
-	}
+	view.ModePanel(a.screen, a.language, title, a.team.mode, panel.mode, panel.limit, panel.value, width, height)
 }
 
 func (p *configPanel) shortcuts() []view.Shortcut {

@@ -68,7 +68,7 @@ func TestSkillsCompletionPreservesDraftWithoutSubmission(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: review\ndescription: Review source\n---\nInstructions"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	typeInput(a, "Use #rev")
+	typeInput(a, "Use $rev")
 	for a.skills.hintBusy {
 		a.workers.Wait()
 		select {
@@ -78,18 +78,18 @@ func TestSkillsCompletionPreservesDraftWithoutSubmission(t *testing.T) {
 			t.Fatal("completion worker lost its result")
 		}
 	}
-	if len(a.compose.commandHints) != 1 || a.compose.commandHints[0].Name != "#review" {
+	if len(a.compose.commandHints) != 1 || a.compose.commandHints[0].Name != "$review" {
 		t.Fatal(a.compose.commandHints)
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	if a.compose.editor.String() != "Use #review " || a.work.state.active() {
+	if a.compose.editor.String() != "Use $review " || a.work.state.active() {
 		t.Fatal("completion submitted or replaced the draft")
 	}
 }
 
 func TestSkillsCommandWaitsForOutstandingCompletion(t *testing.T) {
 	a := fixture(t)
-	typeInput(a, "#r")
+	typeInput(a, "$r")
 	a.submitCommand(commands.Command{Kind: commands.Skills})
 	for a.skills.busy {
 		a.workers.Wait()
@@ -121,7 +121,7 @@ func TestSkillsCompletionRefreshesSameQuery(t *testing.T) {
 	}
 	complete := func() {
 		t.Helper()
-		a.requestSkillHints("#rev")
+		a.requestMentionHints("$rev")
 		a.workers.Wait()
 		select {
 		case n := <-a.events:
@@ -130,7 +130,7 @@ func TestSkillsCompletionRefreshesSameQuery(t *testing.T) {
 			t.Fatal("missing refreshed completion")
 		}
 	}
-	a.compose.editor.Set("#rev")
+	a.compose.editor.Set("$rev")
 	write("Old description")
 	complete()
 	write("Current description")

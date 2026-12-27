@@ -26,6 +26,11 @@ import (
 
 func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Event) error, started time.Time) (*execution, func(), error) {
 	var err error
+	// The coordinator is the parent's only executor. No local executor is
+	// reachable through validation, preparation or command collection.
+	if r.Delegation != nil {
+		r.Tools = r.Delegation
+	}
 	if r.Generator == nil || r.Tools == nil || r.Journal == nil || r.Redact == nil || emit == nil {
 		return nil, nil, faults.Errorf(diagcatalog.RunExecutionDependenciesAreRequired)
 	}
@@ -50,17 +55,24 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 	if r.Prompts != nil {
 		templates = *r.Prompts
 	}
+	if r.Board != nil && r.Board.Branch != "" {
+		templates.System = prompt.ForAssignment(templates.System)
+	}
 	system, err := prompt.Compose(templates.System, r.ProjectInstructions)
 	if err != nil {
 		return nil, nil, err
 	}
 	if r.Board != nil {
-		if r.Board.Branch != "" {
-			system += "\n\n" + prompt.Delegated
+		// A delegated Single receives its name with the private assignment.
+		// Team members share that input, so each still needs its own identity.
+		if !r.Delegated || r.OnAnswer != nil {
+			system += "\n\nYour name here is " + r.Board.Name + "."
 		}
-		system += "\n\nYour name here is " + r.Board.Name + "."
 	}
-	if r.OnAnswer != nil || r.Delegation != nil || r.Delegated {
+	if r.Delegated && r.ProjectInstructions == "" {
+		system += "\nNo project-root AGENTS.md instructions at startup."
+	}
+	if r.OnAnswer != nil || r.Delegated {
 		if workspace, ok := r.Tools.(interface{ MissingGitMarker() bool }); ok && workspace.MissingGitMarker() {
 			system += "\nAt startup, project_root has no .git entry. A parent worktree is possible."
 		}
@@ -75,19 +87,11 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 		return nil, nil, faults.New(diagcatalog.FailedPrecondition, diagcatalog.MediaImageInputUnavailable)
 	}
 	release := r.scopeGenerator()
-	definitions := imageDefinitions(r.Tools.Definitions(), r.ImageInput)
-	if r.Delegation != nil {
-		allowed := definitions[:0]
-		for _, def := range definitions {
-			switch def.Name {
-			case "read_file", "list_directory", "execute_command", "list_command_runs", "wait_command", "keep_command", "cancel_command", "write_file", "patch_file", "create_directory", "view_image", toolapi.BrowserAction, toolapi.BrowserInspect:
-				allowed = append(allowed, def)
-			}
-		}
-		clear(definitions[len(allowed):])
-		definitions = allowed
+	var definitions []toolapi.Definition
+	if r.Delegation == nil {
+		definitions = imageDefinitions(r.Tools.Definitions(), r.ImageInput)
+		setSkillImageInput(r.Tools, r.ImageInput)
 	}
-	setSkillImageInput(r.Tools, r.ImageInput)
 	s := r.newExecution(ctx, limits, emit, started)
 	s.context.system, s.context.definitions = system, definitions
 	digest := sha256.Sum256([]byte(r.ProjectInstructions))

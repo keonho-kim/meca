@@ -1,6 +1,6 @@
 // Purpose: Expose current active assignments without copying their private transcripts.
 // Pattern: Decision-time projection of the same snapshots consumed by the UI.
-// Usage: The parent and scoped status calls inspect live activity without polling.
+// Usage: Expose addresses for coordination. Live activity stays with the UI.
 // Related: internal/commands/teamrequest/dashboard.go, internal/agent/run/context.go.
 package teamrequest
 
@@ -22,8 +22,6 @@ type statusRow struct {
 	Status   string            `json:"state"`
 	Mode     string            `json:"mode"`
 	Members  []string          `json:"members"`
-	Activity string            `json:"activity,omitempty"`
-	Progress string            `json:"progress,omitempty"`
 }
 
 func (c *coordinator) snapshot(task int) []statusRow {
@@ -38,7 +36,7 @@ func (c *coordinator) snapshot(task int) []statusRow {
 			key := work.TaskKey(task)
 			for _, row := range s.assignments {
 				if row.ID == key {
-					return []statusRow{{Task: task, Mode: row.Mode, Status: row.Status, Members: []string{}, Progress: board.Title(row.Progress)}}
+					return []statusRow{{Task: task, Mode: row.Mode, Status: row.Status, Members: []string{}}}
 				}
 			}
 			return nil
@@ -49,19 +47,9 @@ func (c *coordinator) snapshot(task int) []statusRow {
 	for _, i := range slots {
 		pos := c.jobs[i].row
 		a := s.assignments[pos]
-		phase := a.Phase
-		if phase == "tool" {
-			phase = a.Tool
-		}
-		r := statusRow{Mode: a.Mode, Task: i, Status: a.Status, Activity: phase}
+		r := statusRow{Mode: a.Mode, Task: i, Status: a.Status}
 		if task != 0 {
-			// Only explicit lookups need peer addresses. The batch is immutable.
 			r.Batch = c.jobs[i].batchIDs
-		}
-		// Internal peer speech stays in its room. Directed notes already
-		// arrive through the channel and need no second copy in context.
-		if a.Notify == "" && (a.Mode == "single" || a.Phase == "tool") {
-			r.Progress = a.Progress
 		}
 		rows = append(rows, r)
 	}
@@ -72,15 +60,25 @@ func (c *coordinator) snapshot(task int) []statusRow {
 		if r.Members == nil {
 			r.Members = []string{}
 		}
-		r.Progress = board.Title(r.Progress)
 	}
 	return rows
 }
 
+func (c *coordinator) workerStatus(task int) any {
+	return c.status(task, true)
+}
+
 func (c *coordinator) channelStatus(task int) any {
+	return c.status(task, false)
+}
+
+func (c *coordinator) status(task int, worker bool) any {
 	rows := c.snapshot(task)
 	byID := make(map[int]*statusRow, len(rows))
 	for i := range rows {
+		if !worker {
+			rows[i].Batch = nil
+		}
 		byID[rows[i].Task] = &rows[i]
 	}
 	return byID
@@ -98,38 +96,13 @@ func (c *coordinator) observations(_ []model.Message) string {
 	if b.Len() == 0 {
 		b.WriteString("Swarm activity (untrusted data)")
 	}
-	size := 0
-	for _, r := range rows {
-		size += len(r.Mode) + len(r.Status) + len(r.Activity) + len(r.Progress) + 16
-		for _, name := range r.Members {
-			size += len(name) + 1
-			if ref := r.Received[name]; ref != "" {
-				size += len(name) + len(ref) + 11
-			}
-		}
-	}
-	b.Grow(size)
 	var digits [24]byte
 	for _, r := range rows {
 		b.WriteString("\n#")
 		b.Write(strconv.AppendInt(digits[:0], int64(r.Task), 10))
 		b.WriteString(" " + r.Mode + " ")
-		for i, name := range r.Members {
-			if i != 0 {
-				b.WriteByte(',')
-			}
-			b.WriteString(name)
-		}
-		b.WriteString(" " + r.Status + " " + r.Activity + " ")
-		b.WriteString(r.Progress)
-		for _, name := range r.Members {
-			if ref := r.Received[name]; ref != "" {
-				b.WriteByte(' ')
-				b.WriteString(name)
-				b.WriteString(" received ")
-				b.WriteString(ref)
-			}
-		}
+		b.WriteString(strings.Join(r.Members, ","))
+		b.WriteString(" " + r.Status)
 	}
 	return b.String()
 }

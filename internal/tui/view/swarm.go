@@ -7,7 +7,6 @@ package view
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -51,6 +50,7 @@ func statusFor(row work.Assignment) swarmState {
 }
 
 type SwarmHUD struct {
+	hidden                                                  bool
 	board                                                   swarmBoard
 	rows                                                    []work.Assignment
 	previews                                                [][]markdown.Span
@@ -61,8 +61,6 @@ func NewSwarmHUD(rows []work.Assignment) SwarmHUD {
 	h := SwarmHUD{rows: rows, previews: make([][]markdown.Span, len(rows))}
 	h.board.progress = make([][]markdown.Span, len(rows))
 	for i, row := range rows {
-		h.previews[i] = previewMarkdown(row.Title)
-		h.board.progress[i] = previewMarkdown(row.ActivityText())
 		h.board.latest = i
 		h.count(row, 1)
 	}
@@ -72,9 +70,9 @@ func NewSwarmHUD(rows []work.Assignment) SwarmHUD {
 
 func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
 	if update.Replace && (len(h.rows) > len(update.Rows) || !slices.EqualFunc(h.rows, update.Rows[:len(h.rows)], func(old, row work.Assignment) bool { return old.ID == row.ID })) {
-		focused := h.board.focused
+		focused, hidden := h.board.focused, h.hidden
 		*h = NewSwarmHUD(update.Rows)
-		h.board.focused = focused
+		h.board.focused, h.hidden = focused && len(update.Rows) > 0, hidden
 		return
 	}
 	for pos, row := range update.Rows {
@@ -86,8 +84,8 @@ func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
 		}
 		if i == len(h.rows) && row.Title != "" {
 			h.rows = append(h.rows, row)
-			h.previews = append(h.previews, previewMarkdown(row.Title))
-			h.board.progress = append(h.board.progress, previewMarkdown(row.ActivityText()))
+			h.previews = append(h.previews, nil)
+			h.board.progress = append(h.board.progress, nil)
 			h.board.latest = i
 			h.count(row, 1)
 			continue
@@ -103,18 +101,23 @@ func (h *SwarmHUD) Apply(update work.AssignmentUpdate) {
 			row.Title = old.Title
 		}
 		if row.Title != old.Title {
-			h.previews[i] = previewMarkdown(row.Title)
+			h.previews[i] = nil
 		}
-		if old.Progress != row.Progress || old.Author != row.Author || old.Notify != row.Notify {
-			h.board.progress[i] = previewMarkdown(row.ActivityText())
+		messageChanged := old.Progress != row.Progress || old.Author != row.Author || old.Notify != row.Notify
+		if messageChanged {
+			h.board.progress[i] = nil
 		}
-		if d := h.board.detail; d != nil && d.slot == i && (row.Title != old.Title || old.ActivityText() != row.ActivityText()) {
+		if d := h.board.detail; d != nil && d.slot == i && (row.Title != old.Title || messageChanged) {
 			d.width = 0
 		}
-		h.count(old, -1)
+		if old.Status != row.Status {
+			h.count(old, -1)
+			h.count(row, 1)
+		}
 		h.rows[i] = row
-		h.board.latest = i
-		h.count(row, 1)
+		if messageChanged || old.Status != row.Status {
+			h.board.latest = i
+		}
 	}
 }
 
@@ -166,29 +169,12 @@ func phaseLabel(a Activity, row work.Assignment, fallback string) string {
 	case "memory":
 		return a.Language.Text("Swarm memory")
 	case "tool":
+		if row.Tool == "codemode" {
+			return a.Language.Text("Execution script")
+		}
 		return row.Tool
 	}
 	return a.Language.Text(fallback)
-}
-
-// Each list scrolls independently. The board also reserves a summary, activity
-// heading, footer and up to two blank lines when the terminal has room.
-const swarmWindow = 5
-const boardRows = 5 + 2*swarmWindow
-
-// Height returns unused rows to the conversation, including during inspection.
-func (h SwarmHUD) Height(available int) int {
-	if available < 3 {
-		return 0
-	}
-	limit := min(available-2, max(1, (available*7+5)/10))
-	if len(h.rows) == 0 {
-		return min(2, limit)
-	}
-	if h.board.detail != nil {
-		return min(limit, boardRows)
-	}
-	return min(limit, 5+min(swarmWindow, h.rosterCount())+min(swarmWindow, len(h.rows)))
 }
 
 func swarmInset(width int) int {
@@ -214,9 +200,11 @@ func (h SwarmHUD) drawSummary(screen tcell.Screen, a Activity, width int) {
 	x += Text(screen, x, 1, width-x, label, tcell.StyleDefault.Bold(true))
 	if width >= 68 {
 		x += 2
-		x += Text(screen, x, 1, width-x, strings.Repeat("■", done), swarmSuccess)
-		x += Text(screen, x, 1, width-x, strings.Repeat("×", h.failed), swarmError)
-		x += Text(screen, x, 1, width-x, strings.Repeat("–", h.suspended+h.cancelled)+strings.Repeat("□", total-h.finished), swarmMuted)
+		// Keep both rendering cost and space for labels independent of task count.
+		n := min(18, width/6)
+		meter := usageCanvas{screen: screen, width: width, height: 2}
+		meter.meter(x, 1, n, float64(done)/float64(total), 0)
+		x += n
 	}
 	if a.Running && h.finished == total {
 		viewLabel := a.Language.Text("Reviewing reports")

@@ -173,9 +173,7 @@ test('removing an uncertain image request releases its known staged uploads', as
     invoke.mockImplementation(async () => {
       throw new ApiError('network', 'offline');
     });
-    const request = startRequest(target, imageInput);
-    await request.catch(() => {});
-    expect(request).rejects.toThrow('offline');
+    await expect(startRequest(target, imageInput)).rejects.toThrow('offline');
     const { clearPendingTarget, pendingSubmission } = await import(
       '@/pages/workspace/model/submission'
     );

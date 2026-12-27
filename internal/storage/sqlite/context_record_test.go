@@ -14,11 +14,7 @@ import (
 
 func TestLocalContentProjectionMatchesRestoredSizeAndChecksIntegrity(t *testing.T) {
 	ctx := t.Context()
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := testStore(t)
 	text := strings.Repeat("한글 <>& \"quoted\" \\ line\n", 2048)
 	if err := store.AppendMessage(ctx, store.Session().ID, modelapi.Message{Role: "assistant", Content: text, Reasoning: "internal note"}); err != nil {
 		t.Fatal(err)
@@ -56,11 +52,7 @@ func TestLocalContentProjectionMatchesRestoredSizeAndChecksIntegrity(t *testing.
 }
 
 func TestMemoryMessageSelectsAndRechecksRepeatedSpeech(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.session.ID
 	text := `{"note":"` + strings.Repeat(`한글\n\"quoted\"`, 1<<16) + `"}`
 	for _, m := range []modelapi.Message{

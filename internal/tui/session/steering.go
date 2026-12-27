@@ -33,7 +33,7 @@ func (a *app) steerInput(text string) {
 		a.chat.output.Follow = true
 		a.compose.steeringDrafts = append(a.compose.steeringDrafts, request)
 		a.compose.editor.Set("")
-		a.status = a.language.Text("The next decision will include your message")
+		a.status = ""
 	default:
 		a.status = a.language.Text("Waiting to send; draft preserved")
 	}

@@ -42,6 +42,9 @@ func eventContent(result *v1.Event, value server.Event) {
 			}
 			t := &v1.Tool{CallId: e.CallID, Phase: wireToolPhase(phase), Summary: e.Text}
 			t.Skill = wireSkillRead(e.Skill)
+			if effect := e.DisplayEffect(); effect.Kind != "" {
+				t.Effect = &v1.ToolEffect{Kind: effect.Kind, Count: effect.Count, Target: effect.Target}
+			}
 			if e.Call != nil {
 				t.ParentExecutionId = e.Call.ParentExecutionID
 				t.ExecutionId, t.BatchId, t.CallId, t.Name, t.ArgumentsJson = e.Call.ExecutionID, e.Call.BatchID, e.Call.ID, e.Call.Name, e.Call.Arguments

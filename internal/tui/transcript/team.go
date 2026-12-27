@@ -40,26 +40,24 @@ func (f Formatter) teamEvent(event runrecord.Event) []viewport.Block {
 		return nil
 	}
 	header := f.TeamHeader(event.Agent, event.Final)
-	if event.Team != nil {
-		target := event.Team.ReplyAuthor
-		if target == event.Agent {
-			target = ""
+	if event.Kind == "team_discussion" {
+		switch {
+		case event.Team != nil && event.Team.ForwardAuthor != "":
+			header.Text += " · ↪ " + f.Language.Text("Forwarded from") + " @" + f.Redact(event.Team.ForwardAuthor)
+		case event.Team != nil && event.Team.ReplyAuthor != "":
+			header.Text += " · ↩ " + f.Language.Text("Reply")
+		default:
+			header.Text += " · " + f.Language.Text("Discussion")
 		}
-		if target == "user" {
-			target = f.Language.Text("You")
+	}
+	recipients := event.Team.Recipients(event.Agent)
+	for i, name := range recipients {
+		if name == "user" {
+			recipients[i] = f.Language.Text("You")
 		}
-		for _, name := range event.Team.Mentions {
-			if name == event.Agent || name == event.Team.ReplyAuthor {
-				continue
-			}
-			if target != "" {
-				target += ", "
-			}
-			target += name
-		}
-		if target != "" {
-			header.Text += f.Language.Format(" · to %s", f.Redact(target))
-		}
+	}
+	if len(recipients) > 0 {
+		header.Text += " → @" + f.Redact(strings.Join(recipients, ", @"))
 	}
 	return []viewport.Block{header, body}
 }

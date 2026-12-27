@@ -1,0 +1,14 @@
+{
+  "Session": {"other": "会话"},
+  "Runtime": {"other": "运行环境"},
+  "Reserved": {"other": "预留"},
+  "Memory": {"other": "内存"},
+  "Performance": {"other": "性能"},
+  "One agent": {"other": "一个智能体专注一项任务"},
+  "Equal peers": {"other": "多个智能体平等协作解决同一问题"},
+  "Parallel assignments": {"other": "协调多个独立任务并行执行"},
+  "Selected": {"other": "已选"},
+  "Empty folder": {"other": "空文件夹"},
+  "Jump to name": {"other": "按名称查找"},
+  "Pending direction": {"other": "发送中"}
+}

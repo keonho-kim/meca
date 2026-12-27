@@ -16,12 +16,8 @@ import (
 )
 
 func TestPagePayloadReleasesLastUseAndRechecksNextPage(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	ctx, cancel := context.WithCancel(context.Background())
+	s := testStore(t)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	text := strings.Repeat("원본\n", 10000)
 	for range 3 {
@@ -59,43 +55,29 @@ func TestPagePayloadReleasesLastUseAndRechecksNextPage(t *testing.T) {
 	if _, err := s.db.Exec("UPDATE payloads SET body=x'00'"); err != nil {
 		t.Fatal(err)
 	}
-	fresh := pagePayloads{store: s, ctx: context.Background()}
+	fresh := pagePayloads{store: s, ctx: t.Context()}
 	if _, err := fresh.unpack(0, page[0], nil); err == nil {
 		t.Fatal("another page reused an old authentication")
 	}
 }
 
 func TestPagePayloadBudgetDoesNotRestrictLargeOriginals(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
+	s := testStore(t)
+	ctx, id := t.Context(), s.Session().ID
+	text := strings.Repeat("x", pagePayloadBytes+1)
+	for range 2 {
+		if err := s.RecordEvent(ctx, id, runrecord.Event{Kind: "thinking", Thinking: text}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	defer s.Close()
-	ctx := context.Background()
-	text := strings.Repeat("x", pagePayloadBytes+1024)
-	if err := s.RecordEvent(ctx, s.Session().ID, runrecord.Event{Kind: "thinking", Thinking: text}); err != nil {
-		t.Fatal(err)
-	}
-	page, err := s.recordPage(ctx, "SELECT sequence,'event',body,refs,raw_bytes FROM tool_events")
-	if err != nil || len(page) != 1 {
-		t.Fatal(err)
-	}
-	p := pagePayloads{store: s, ctx: ctx}
-	if err := p.include(1, p.store, page[0].refs); err != nil {
-		t.Fatal(err)
-	}
-	body, err := p.unpack(0, page[0], nil)
-	if err != nil || !strings.Contains(string(body), text) || p.bytes != 0 {
+	page, _, err := s.Timeline(ctx, id, 0, 2)
+	if err != nil || len(page) != 2 || page[0].Event.Thinking != text || page[1].Event.Thinking != text {
 		t.Fatal("cache budget constrained an accepted original", err)
 	}
 }
 
 func TestNestedCodeResultRestoresRepeatedOriginals(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	leaf := `{"id":9007199254740993,"text":"` + strings.Repeat(`한글\n\"`, 6000) + `"}`
 	combined := `{"result":[` + leaf + `,{"copy":` + leaf + `},[]]}`
 	var ref runrecord.EventReference

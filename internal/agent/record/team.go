@@ -30,6 +30,24 @@ type TeamWork struct {
 }
 
 // Clone transfers ownership at the public append boundary; readers share the frozen result.
+// Recipients lists the reply author before other mentions. The actor and
+// a repeated mention do not add another recipient to the public attribution.
+func (n *TeamNote) Recipients(actor string) []string {
+	if n == nil {
+		return nil
+	}
+	var names []string
+	if n.ReplyAuthor != "" && n.ReplyAuthor != actor {
+		names = append(names, n.ReplyAuthor)
+	}
+	for _, name := range n.Mentions {
+		if name != "" && name != actor && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 func (n *TeamNote) Clone() *TeamNote {
 	if n == nil {
 		return nil

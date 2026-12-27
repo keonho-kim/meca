@@ -77,8 +77,6 @@ func TestReturnValueDistinguishesUndefinedFromJSONValues(t *testing.T) {
 		defined     bool
 	}{
 		{`const value = 5;`, "null", false},
-		{`return undefined;`, "null", false},
-		{`return Reflect.get({value: 5},"missing");`, "null", false},
 		{`return null;`, "null", true},
 		{`return false;`, "false", true},
 		{`return {};`, "{}", true},

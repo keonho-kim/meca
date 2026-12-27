@@ -13,6 +13,7 @@ import (
 
 type fileBrowserState struct {
 	browser                      browser.Browser
+	find                         string
 	reads                        controller.Controller
 	directoryRevision            int
 	directoryLoading             bool

@@ -30,6 +30,9 @@ func (p *messageDisplay) show(agent string, final bool, body viewport.Block, f t
 		return
 	}
 	body.SpaceAfter = 2
+	for i := range body.Commands {
+		body.Commands[i].Agent = agent
+	}
 	if p.paired(output) {
 		if final {
 			output.Update(p.header, f.TeamHeader(agent, final))

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Purpose: Verify executable dependencies and compile inputs respect the requested distribution.
 # Pattern: Offline build-boundary gate.
-# Usage: sh scripts/release/distributions.sh tui|server before and after the UI build.
-# Related: .github/workflows/release.yml, cmd/meca/execution_server.go, internal/serverapi/ui_disabled.go.
+# Usage: sh scripts/release/distributions.sh tui|server once per isolated adapter.
+# Related: .github/workflows/contracts.yml, cmd/meca/execution_server.go, internal/serverapi/ui_disabled.go.
 set -eu
 case "${1:-}" in
     tui) meca_forbidden='meca/internal/(commands/server|serverapi|webui|desktop)(/|$)' ;;

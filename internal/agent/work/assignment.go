@@ -4,6 +4,11 @@
 // Related: internal/commands/teamrequest/dashboard.go, internal/serverapi/projection.go.
 package work
 
+import (
+	"strconv"
+	"strings"
+)
+
 type Assignment struct {
 	ID                 string
 	Slot, SourceTask   uint32
@@ -31,7 +36,20 @@ func (a Assignment) ActivityText() string {
 	}
 	label := a.Author
 	if a.Notify != "" {
-		label += " → @" + a.Notify
+		var b strings.Builder
+		b.WriteString(label)
+		sep := " → "
+		for recipient := range strings.SplitSeq(a.Notify, ",") {
+			b.WriteString(sep)
+			if _, err := strconv.ParseUint(recipient, 10, 64); err == nil {
+				b.WriteByte('#')
+			} else {
+				b.WriteByte('@')
+			}
+			b.WriteString(recipient)
+			sep = ", "
+		}
+		label = b.String()
 	}
 	if a.Progress != "" {
 		label += " · " + a.Progress

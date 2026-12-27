@@ -6,11 +6,11 @@ CGO_ENABLED=0 and the godbus_no_tcp build tag.
 WebUI dependency notices are generated from the bundled modules and included as
 WEBUI_THIRD_PARTY_NOTICES.txt in release archives and at /ui/THIRD_PARTY_NOTICES.txt
 when the embedded UI is enabled. The npm packages for Astryx Core and Neutral
-0.7.26 omit their root licenses. webui/licenses/astryx-0.7.26.LICENSE preserves
-the upstream MIT license retrieved from https://github.com/meta/astryx/blob/v0.7.26/LICENSE.
+0.7.36 omit their root licenses. webui/licenses/astryx-0.7.36.LICENSE preserves
+the upstream MIT license retrieved from https://github.com/meta/astryx/blob/v0.7.36/LICENSE.
 Both packages declare MIT and the fallbacks are pinned to their release tag. Development tools and
 test-only clients are outside the product dependency set. MECA's own license is in LICENSE.
-Astryx Core 0.7.26 and react-simple-code-editor 0.14.1 include local patches
+Astryx Core 0.7.36 and react-simple-code-editor 0.14.1 include local patches
 documented in docs/webui-patches.md. Browser notices include their MIT licenses.
 Selected MUI Material file glyphs are compiled to static SVG components. Their MIT
 license is included in the generated browser notices; MUI/Emotion are build-time
@@ -325,9 +325,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-## github.com/bytedance/gopkg v0.1.4
+## github.com/bytedance/gopkg v0.2.0
 
-Source: https://pkg.go.dev/github.com/bytedance/gopkg@v0.1.4
+Source: https://pkg.go.dev/github.com/bytedance/gopkg@v0.2.0
 
 
 ### LICENSE
@@ -2435,9 +2435,9 @@ SOFTWARE.
 ````
 
 
-## github.com/lucasb-eyer/go-colorful v1.4.1
+## github.com/lucasb-eyer/go-colorful v1.5.0
 
-Source: https://pkg.go.dev/github.com/lucasb-eyer/go-colorful@v1.4.1
+Source: https://pkg.go.dev/github.com/lucasb-eyer/go-colorful@v1.5.0
 
 
 ### LICENSE
@@ -2698,9 +2698,9 @@ CC-BY-4.0. See https://creativecommons.org/licenses/by/4.0/legalcode for
 the full license text.
 ````
 
-## github.com/ncruces/go-strftime v1.2.1
+## github.com/ncruces/go-strftime v1.2.2
 
-Source: https://pkg.go.dev/github.com/ncruces/go-strftime@v1.2.1
+Source: https://pkg.go.dev/github.com/ncruces/go-strftime@v1.2.2
 
 
 ### LICENSE
@@ -2960,9 +2960,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-## github.com/yuin/goldmark/v2 v2.2.0
+## github.com/yuin/goldmark/v2 v2.2.1
 
-Source: https://pkg.go.dev/github.com/yuin/goldmark/v2@v2.2.0
+Source: https://pkg.go.dev/github.com/yuin/goldmark/v2@v2.2.1
 
 
 ### LICENSE
@@ -3496,9 +3496,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-## modernc.org/libc v1.83.2
+## modernc.org/libc v1.80.1
 
-Source: https://pkg.go.dev/modernc.org/libc@v1.83.2
+Source: https://pkg.go.dev/modernc.org/libc@v1.80.1
 
 
 ### AUTHORS
@@ -3517,7 +3517,6 @@ Source: https://pkg.go.dev/modernc.org/libc@v1.83.2
 Dan Kortschak <dan@kortschak.io>
 Dan Peterson <danp@danp.net>
 David Leadbeater <dgl@dgl.cx>
-Evan Tann <os@evantann.com>
 Fabrice Colliot <f.colliot@gmail.com>
 Jan Mercl <0xjnml@gmail.com>
 Jason DeBettencourt <jasond17@gmail.com>
@@ -6038,9 +6037,9 @@ Source: https://pkg.go.dev/connectrpc.com/connect/v2@v2.2.0
 ````
 
 
-## github.com/coder/websocket v1.8.16
+## github.com/coder/websocket v1.8.17
 
-Source: https://pkg.go.dev/github.com/coder/websocket@v1.8.16
+Source: https://pkg.go.dev/github.com/coder/websocket@v1.8.17
 
 
 ### LICENSE.txt
@@ -6477,19 +6476,19 @@ SOFTWARE.
 The optional `meca install --ext browser` command installs the pinned [agent-browser](https://github.com/vercel-labs/agent-browser) native helper. The managed installation includes its Apache-2.0 LICENSE. The setup uses an installed Chrome or Chromium when available. If it downloads Chrome for Testing, it retains the notices from that distribution. Browser runtime files are provisioned separately from MECA release archives.
 
 
-## Cloudflare workerd 1.20261217.1
+## Cloudflare workerd 1.20261223.1
 
-Source: https://github.com/cloudflare/workerd/releases/tag/v1.20261217.1
+Source: https://github.com/cloudflare/workerd/releases/tag/v1.20261223.1
 
 The distribution includes the unmodified platform executable and the
 [upstream Apache 2.0 license](../internal/tools/codemode/workerd/LICENSE) as `WORKERD_LICENSE`.
 MECA also extracts the license alongside the runtime. See the
-[upstream dependency definitions](https://github.com/cloudflare/workerd/tree/v1.20261217.1/build/deps)
+[upstream dependency definitions](https://github.com/cloudflare/workerd/tree/v1.20261223.1/build/deps)
 for the libraries linked by workerd.
 
-### V8 16.0.141.12 (bundled with workerd)
+### V8 16.1.169.4 (bundled with workerd)
 
-Source: https://github.com/v8/v8/blob/16.0.141.12/LICENSE
+Source: https://github.com/v8/v8/blob/16.1.169.4/LICENSE
 
 ```text
 This license applies to all parts of V8 that are not externally
@@ -6557,6 +6556,41 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Microsoft TypeScript 7
 
-MECA bundles a private compiler built from [Microsoft TypeScript](https://github.com/microsoft/TypeScript/tree/1272125ba92e818b48e0e8c1c6ee7f5aa597b929/tsc) (release-7.0 commit `1272125ba92e`, compiler version `7.0.3`) with MECA's own process entry point and an in-memory filesystem. Microsoft compiler sources and library declarations are unmodified. The compiler uses the versions of `golang.org/x/text` and `golang.org/x/sync` listed in this document.
+MECA bundles a private compiler built from [Microsoft TypeScript](https://github.com/microsoft/TypeScript/tree/715a8bf8d11b6ffac48be74167ea8caefa09e7a7/tsc) (release `7.1.2`, commit `715a8bf8d11b`) with MECA's own process entry point and an in-memory filesystem. Microsoft compiler sources and library declarations are unmodified. MECA builds the worker with the versions of `golang.org/x/text`, `golang.org/x/sync`, `golang.org/x/sys`, `google.golang.org/protobuf` and `github.com/zeebo/xxh3` listed here. The compiler’s upstream notice describes its original dependencies.
 
 The distribution includes the [Apache 2.0 license](../internal/tools/codemode/tscompiler/LICENSE) as `TYPESCRIPT_LICENSE` and [upstream notices](../internal/tools/codemode/tscompiler/NOTICE.txt) as `TYPESCRIPT_NOTICE.txt`. The embedded compiler installation also contains both files.
+
+### github.com/zeebo/xxh3 v1.2.1
+
+Source: https://pkg.go.dev/github.com/zeebo/xxh3@v1.2.1
+
+```text
+BSD 2-Clause License
+
+Copyright (c) 2012-2014, Yann Collet
+Copyright (c) 2019, Jeff Wendling
+All rights reserved.
+
+xxHash Library
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

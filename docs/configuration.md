@@ -21,7 +21,7 @@ Enter a base URL without a generation path. Choose a model by its serving ID. Fo
 | Claude | `claude` | `https://api.anthropic.com/v1` | Messages |
 | Gemini | `gemini` | `https://generativelanguage.googleapis.com/v1beta` | GenerateContent |
 
-Search **Model ID** with parts of the ID in any order, such as `deepseek flash 1214`. In the terminal, press Right on **Model ID**, clear an existing value with Ctrl+U, then use Up and Down to highlight a match and Tab to select it. In the WebUI, clear the current selection and type into the field.
+Search **Model ID** with parts of the ID in any order, such as `deepseek flash 1214`. In the terminal, press Right on **Model ID**, clear an existing value with Ctrl+U, then use Up and Down to highlight a match and Enter to select it. In the WebUI, clear the current selection and type into the field.
 
 ### Provider API keys
 
@@ -38,7 +38,7 @@ Set variables before starting MECA. In the WebUI they come from the server proce
 
 ### OpenAI, Gemini and Claude suggestions
 
-The terminal and WebUI show the GPT-6, Gemini 4 and Claude 5.6 chat models in MECA’s built-in list that the selected provider returns for your account. Search uses the same list and order. You can still enter an exact serving ID or reuse a saved connection outside the list. In the terminal, highlight a result with Up or Down. Tab fills the field and Enter reviews the highlighted ID for saving. Press Esc to finish a manual edit before saving it.
+The terminal and WebUI show the GPT-6, Gemini 4 and Claude 5.6 chat models in MECA’s built-in list that the selected provider returns for your account. Search uses the same list and order. You can still enter an exact serving ID or reuse a saved connection outside the list. In the terminal, highlight a result with Up or Down. Enter fills the field. A second Enter opens the save prompt. Tab moves to the next field. Press Esc to finish a manual edit before saving it.
 
 Selecting an effort enables thinking. The available levels depend on the model. For example, GPT-6.1 Terra allows Off through Max, Gemini Neon supports Low through XHigh, and Claude Opus 5.6 supports Low through Max. Models with mandatory reasoning do not offer Off. See [OpenAI reasoning](https://developers.openai.com/api/docs/guides/reasoning), [Gemini thinking](https://aistudio.google.com/docs/thinking) and [Claude effort](https://platform.claude.com/docs/en/build-with-claude/effort).
 
@@ -121,7 +121,7 @@ The context includes input and output. `max_output_tokens = 0` selects automatic
 
 An agent request has no elapsed-time or model-call limit. Calls, including retries and child sessions, can incur provider charges until the task finishes or you stop it. Provider quotas, model inactivity detection and per-operation safeguards still apply. Run `meca upgrade` to migrate an existing configuration.
 
-All agent sessions in a MECA process share four slots for preparing and sending model requests. At most two can use local connections (LM Studio, Unsloth Studio, Ollama or a loopback endpoint). A session waiting for a model does not hold up independent tool work. When the OS reports memory pressure, Swarm lets active sessions finish and admits one at a time until pressure clears.
+All agent sessions in a MECA process share four slots for preparing and sending model requests. At most two can use local connections (LM Studio, Unsloth Studio, Ollama or a loopback endpoint). Interactive Swarm workers leave capacity for a parent response. A session waiting for a model does not hold up independent tool work. When the OS reports memory pressure, Swarm lets active sessions finish and admits one at a time until pressure clears.
 
 Use `[compaction]` for summarization and `[diagnostics]` for connection checks. MECA reserves output space before selecting older records. It keeps the active instruction separate and restores it from the journal. The summary request includes its heading for orientation. The summary includes earlier instructions, decisions and execution facts such as changed paths, exit codes, active command IDs and History references. It excludes tool output bodies, command text and diagnostic logs. Recognized standalone image data in older requests is represented by its caption. Originals stay in the journal.
 
@@ -136,7 +136,7 @@ Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The defau
 | Path relative to `~/.meca` | Contents |
 | --- | --- |
 | `config.toml` | Language, default model, role inference, loop/compaction budgets and TUI preferences |
-| `prompts/single/`, `prompts/team/`, `prompts/swarm/` | Each profile owns `system.md` and `compaction.md`. Swarm uses its own parent profile and loads Single or Team for each child. Installation refreshes unchanged defaults and preserves local edits. After changing a prompt, review it against the [current tool contract](codemode.md). |
+| `prompts/single/`, `prompts/team/`, `prompts/swarm/` | Each profile owns `system.md` and `compaction.md`. Swarm uses its own parent profile and loads Single or Team for each child. Installation refreshes unchanged defaults. |
 | `runtime/` | Private executables for TypeScript, workerd, ripgrep, ast-grep and RTK OSS |
 | `sessions/` | Project conversations, private workers and disposable project metadata snapshots |
 | `credentials.db` | Encrypted provider credentials and MCP secrets |

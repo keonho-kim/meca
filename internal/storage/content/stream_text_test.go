@@ -10,9 +10,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestStreamTextDecodesEscapesAcrossChunks(t *testing.T) {
@@ -109,17 +109,6 @@ func TestStreamTextPreservesRawJSONPayload(t *testing.T) {
 	}
 }
 
-type bytewiseTextReader struct{ remaining []byte }
-
-func (r *bytewiseTextReader) Read(output []byte) (int, error) {
-	if len(r.remaining) == 0 {
-		return 0, io.EOF
-	}
-	output[0] = r.remaining[0]
-	r.remaining = r.remaining[1:]
-	return 1, nil
-}
-
 func TestStreamTextHandlesSingleByteSourceReads(t *testing.T) {
 	for _, raw := range [][]byte{
 		[]byte(`"prefix\uD83D\uDE00\n끝\\suffix"`),
@@ -127,7 +116,7 @@ func TestStreamTextHandlesSingleByteSourceReads(t *testing.T) {
 		[]byte(`{"value":"` + strings.Repeat("x", 10) + `끝"}`),
 	} {
 		var output strings.Builder
-		reader := &bytewiseTextReader{remaining: raw}
+		reader := iotest.OneByteReader(bytes.NewReader(raw))
 		isRaw := raw[0] == '{'
 		err := StreamText(t.Context(), 0, len(raw), ID(raw), reader, isRaw, nil, func(piece []byte) error {
 			_, err := output.Write(piece)
@@ -151,7 +140,7 @@ func TestStreamTextHandlesSingleByteSourceReads(t *testing.T) {
 func TestStreamTextRejectsMalformedStringsWithMatchingDigest(t *testing.T) {
 	for _, raw := range []string{`not a string`, `"open`, `"bad\q"`, `"bad\u001"`, "\"control\t\"", `"first" "second"`} {
 		body := []byte(raw)
-		reader := &bytewiseTextReader{remaining: body}
+		reader := iotest.OneByteReader(bytes.NewReader(body))
 		if err := StreamText(t.Context(), 0, len(body), ID(body), reader, false, nil, func([]byte) error { return nil }); err == nil {
 			t.Fatalf("accepted invalid text %q", raw)
 		}

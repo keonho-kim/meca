@@ -13,7 +13,7 @@ import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Text } from '@astryxdesign/core/Text';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, ChevronUp, Network } from 'lucide-react';
-import { useState } from 'react';
+import { type Ref, useState } from 'react';
 import { stateOptions } from '@/pages/workspace/api/queries';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { type Entry, type Job, taskNumber } from '@/pages/workspace/model/swarm';
@@ -25,11 +25,12 @@ import {
   BoardRow,
   preview,
   SwarmLog,
+  stateLabel,
 } from '@/pages/workspace/ui/chat/swarm-log';
 import { useLocale } from '@/shared/i18n';
 import { MarkdownText } from '@/shared/ui/markdown';
 
-export default function SwarmBoard({ target }: { target: Target }) {
+export default function SwarmBoard({ target, ref }: { target: Target; ref: Ref<HTMLDivElement> }) {
   const t = useLocale();
   const narrow = useMediaQuery('(max-width: 760px)');
   const { data: jobs } = useQuery({
@@ -75,6 +76,8 @@ export default function SwarmBoard({ target }: { target: Target }) {
       gap={0}
     >
       <VStack
+        ref={ref}
+        tabIndex={-1}
         data-surface="swarm"
         data-testid="swarm-status"
         role="region"
@@ -163,9 +166,14 @@ function Activity({ jobs, narrow, done }: { jobs: Job[]; narrow: boolean; done: 
           key={detail.row.id}
           label={t('swarmAssignments')}
           overscroll="contain"
-          height="min(19dvh, 11rem)"
+          height="min(27dvh, 17rem)"
         >
           <VStack data-slot="swarm-detail" paddingInline={2} gap={1}>
+            {detail.row.phase && (
+              <Text type="supporting" color="secondary">
+                {stateLabel(detail.row, t)}
+              </Text>
+            )}
             <MarkdownText text={detail.row.title ?? ''} />
             {(detail.row.author || detail.row.progress) && (
               <MarkdownText text={activityText(detail.row)} />

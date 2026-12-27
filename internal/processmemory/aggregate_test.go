@@ -17,10 +17,10 @@ import (
 )
 
 func TestAggregateKeepsPayloadHeadroomAndNeverWaitsForGrowth(t *testing.T) {
-	before := Reserved()
+	before, limit := Reservations()
 	lease := NewContextLease()
 	defer lease.Close()
-	working := before.Limit - before.CompletionHeadroom
+	working := limit - limit/8
 	if err := lease.Resize(working); err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestAggregateKeepsPayloadHeadroomAndNeverWaitsForGrowth(t *testing.T) {
 	if err := reply.Resize(1); err == nil {
 		t.Fatal("reply consumed completion headroom")
 	}
-	release, err := AcquirePayload(t.Context(), before.CompletionHeadroom)
+	release, err := AcquirePayload(t.Context(), limit-working)
 	if err != nil {
 		t.Fatal("completion could not make progress", err)
 	}
@@ -39,54 +39,37 @@ func TestAggregateKeepsPayloadHeadroomAndNeverWaitsForGrowth(t *testing.T) {
 	release()
 	release()
 	lease.Close()
-	if got := Reserved(); got.Used != before.Used || got.Working != before.Working {
+	if got, _ := Reservations(); got != before {
 		t.Fatal("reservation leaked", got)
 	}
 }
 
-func TestAggregateCancellationReturnsCharge(t *testing.T) {
-	before := Reserved()
+func TestCanceledAndOversizedRequestsLeaveCapacityFree(t *testing.T) {
+	before, _ := Reservations()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := AcquireCode(ctx, 1<<20); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if got := Reserved(); got.Used != before.Used {
-		t.Fatal("canceled admission retained memory", got)
+	if _, err := AcquirePayload(t.Context(), PayloadBytes+1); err == nil {
+		t.Fatal("oversized request was silently undercharged")
+	}
+	if got, _ := Reservations(); got != before {
+		t.Fatal("rejected requests retained memory", got)
 	}
 }
 
 func TestMemoryBudgetConfiguration(t *testing.T) {
-	for _, value := range []string{"127", "0", "-1", "bad", "1048577", "999999999999999999999999"} {
+	for _, value := range []string{"127", "bad", "1048577"} {
 		if _, err := memoryLimit(value); err == nil {
 			t.Fatal("invalid budget accepted", value)
 		}
 	}
-	for _, value := range []string{"", "128", "512", "2048"} {
+	for _, value := range []string{"", "128", "1048576"} {
 		if _, err := memoryLimit(value); err != nil {
 			t.Fatal(value, err)
 		}
 	}
-}
-
-func TestAggregateRejectsOversizedRequestBeforeWaiting(t *testing.T) {
-	before := Reserved()
-	if _, err := AcquirePayload(t.Context(), PayloadBytes+1); err == nil {
-		t.Fatal("oversized request was silently undercharged")
-	}
-	if got := Reserved(); got.Used != before.Used {
-		t.Fatal("rejected request retained capacity", got)
-	}
-}
-
-// Reservation describes logical ownership, not the Go heap, native allocations or external processes.
-type Reservation struct{ Used, Limit, Working, CompletionHeadroom int64 }
-
-func Reserved() Reservation {
-	b := processBudget()
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return Reservation{Used: b.used, Limit: b.limit, Working: b.working, CompletionHeadroom: b.limit / 8}
 }
 
 func TestCodeWaitsForReleasableMemoryOnly(t *testing.T) {

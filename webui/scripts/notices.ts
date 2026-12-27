@@ -38,8 +38,8 @@ export function runtimeNotices(): Plugin {
       }
       const fallback: Record<string, string> = {
         '@bufbuild/protobuf@2.17.0': 'protobuf-2.17.0.LICENSE',
-        '@astryxdesign/core@0.7.26': 'astryx-0.7.26.LICENSE',
-        '@astryxdesign/theme-neutral@0.7.26': 'astryx-0.7.26.LICENSE',
+        '@astryxdesign/core@0.7.36': 'astryx-0.7.36.LICENSE',
+        '@astryxdesign/theme-neutral@0.7.36': 'astryx-0.7.36.LICENSE',
         '@stylexjs/stylex@0.19.2': 'stylex-0.19.2.LICENSE',
       };
       const missing: string[] = [];

@@ -38,6 +38,19 @@ var systemDefault = common + "\n" + worker
 var teamDefault = systemDefault + "\n" + teamSupplement
 var swarmDefault = common + "\n" + parent
 
+// ForAssignment replaces the independent worker's startup instructions only
+// for shipped defaults. Never remove user edits or the equal-peer contract.
+func ForAssignment(system string) string {
+	switch system {
+	case systemDefault:
+		return common + "\n" + Delegated
+	case teamDefault:
+		return common + "\n" + Delegated + "\n" + teamSupplement
+	default:
+		return system + "\n\n" + Delegated
+	}
+}
+
 type Profile string
 
 const (

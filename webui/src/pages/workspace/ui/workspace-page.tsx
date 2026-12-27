@@ -15,6 +15,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { useQuery } from '@tanstack/react-query';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
+  Activity,
   lazy,
   Suspense,
   useCallback,
@@ -43,6 +44,7 @@ import { observeUnsavedWork } from '@/pages/workspace/model/unsaved-work';
 import { useFileReferences } from '@/pages/workspace/model/use-file-references';
 import { EmptyChat } from '@/pages/workspace/ui/chat/empty-chat';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
+import { useSwarmPanel } from '@/pages/workspace/ui/chat/use-swarm-panel';
 import { Composer, type ComposerHandle } from '@/pages/workspace/ui/composer/composer';
 import { Sidebar } from '@/pages/workspace/ui/navigation/sidebar';
 import { WorkspaceHeading } from '@/pages/workspace/ui/navigation/workspace-heading';
@@ -119,6 +121,7 @@ export default function WorkspaceShell() {
     enabled: false,
     select: (state) => !!state.swarm,
   });
+  const board = useSwarmPanel(!!target.session && !!swarm && mode === 'chat');
   const [isCollapsed, onCollapsedChange] = useState(false);
   const collapsible = useMemo<SideNavControlledCollapsible>(
     () => ({ isCollapsed, onCollapsedChange, hasButton: false }),
@@ -148,6 +151,7 @@ export default function WorkspaceShell() {
   useLayoutEffect(() => {
     useWorkspaceStore.getState().set({
       selection: target,
+      boardHidden: false,
       drafts: {},
       events: [],
       statistics: null,
@@ -204,7 +208,12 @@ export default function WorkspaceShell() {
       mobileNav={{ hasToggle: false }}
     >
       <Layout
-        header={<WorkspaceToolbar searchSlot={setSearchSlot} />}
+        header={
+          <WorkspaceToolbar
+            searchSlot={setSearchSlot}
+            board={target.session && swarm && mode === 'chat' ? board : undefined}
+          />
+        }
         height="fill"
         padding={0}
         content={
@@ -232,7 +241,9 @@ export default function WorkspaceShell() {
               <VStack height="100%" width="100%" gap={0} align="center">
                 {target.session && swarm && (
                   <Suspense fallback={null}>
-                    <SwarmBoard key={target.session} target={target} />
+                    <Activity mode={board.visible ? 'visible' : 'hidden'}>
+                      <SwarmBoard key={target.session} target={target} ref={board.board} />
+                    </Activity>
                   </Suspense>
                 )}
                 <Center width="100%" data-slot="message-window">
@@ -240,9 +251,9 @@ export default function WorkspaceShell() {
                     key={`${target.workspace}/${target.session}`}
                     ref={setScroller}
                     data-testid="workspace-body"
-                    density={swarm ? 'compact' : 'balanced'}
+                    density={board.visible ? 'compact' : 'balanced'}
                     composer={composer}
-                    data-landing={!target.session || (landing && !swarm && !starting)}
+                    data-landing={!target.session || (landing && !board.visible && !starting)}
                   >
                     <FeatureBoundary key={`chat:${target.workspace}/${target.session}`}>
                       <Suspense

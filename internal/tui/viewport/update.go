@@ -4,7 +4,10 @@
 // Related: internal/tui/viewport/transcript_index.go, internal/tui/session/team_events.go.
 package viewport
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 func (v *View) Update(id int, value Block) bool {
 	v.ensureBytes()
@@ -16,6 +19,7 @@ func (v *View) Update(id int, value Block) bool {
 		}
 		// Normalize incoming details before comparison without disturbing the
 		// owned block's prepared layout when the visible value is unchanged.
+		value.ID = id
 		v.showDetails(&value)
 		if block.samePresentation(&value) {
 			return true
@@ -25,6 +29,7 @@ func (v *View) Update(id int, value Block) bool {
 		v.sourceBytes -= block.bytes()
 		block.Text, block.Summary, block.Details = value.Text, value.Summary, value.Details
 		block.Changes, block.Markdown, block.Thinking, block.Centered = value.Changes, value.Markdown, value.Thinking, value.Centered
+		block.Commands = value.Commands
 		block.Streaming = value.Streaming
 		block.Reasoning = value.Reasoning
 		block.KeepWithNext = value.KeepWithNext
@@ -46,7 +51,7 @@ func (v *View) Update(id int, value Block) bool {
 }
 
 func (b *Block) samePresentation(value *Block) bool {
-	return b.Text == value.Text && b.Summary == value.Summary && b.Details == value.Details &&
+	return slices.Equal(b.Commands, value.Commands) && b.Text == value.Text && b.Summary == value.Summary && b.Details == value.Details &&
 		b.Changes == value.Changes && b.DetailRef == value.DetailRef &&
 		b.DetailPage == value.DetailPage && b.DetailPages == value.DetailPages &&
 		b.Markdown == value.Markdown && b.Thinking == value.Thinking && b.Centered == value.Centered &&
@@ -55,9 +60,20 @@ func (b *Block) samePresentation(value *Block) bool {
 
 func (t *Transcript) updateSuffix(view *View) {
 	if view.dirtyID == 0 {
-		return
+		if !view.grouped() || t.historyLength == 0 || t.historyLength == len(view.Blocks) || len(view.Blocks[t.historyLength-1].Commands) == 0 {
+			return
+		}
+		view.dirtyID = view.Blocks[t.historyLength-1].ID
 	}
 	index := sort.Search(len(view.Blocks), func(i int) bool { return view.Blocks[i].ID >= view.dirtyID })
+	if view.grouped() && index <= t.historyLength && index < len(view.Blocks) {
+		if t.tail != nil && t.tail.start <= index {
+			index = t.tail.start
+		} else {
+			index = commandStart(view.Blocks, index)
+		}
+		view.dirtyID = view.Blocks[index].ID
+	}
 	if index >= t.historyLength {
 		return
 	}

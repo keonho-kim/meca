@@ -14,7 +14,7 @@ skillTest(
     await draft.fill('Keep this draft ');
     await draft.press('Control+k');
     await page.getByRole('button', { name: '스킬 목록 보기' }).click();
-    await page.getByRole('option').filter({ hasText: '#architecture' }).click();
+    await page.getByRole('option').filter({ hasText: '$architecture' }).click();
     await page.getByRole('option').filter({ hasText: 'references/foundation.md' }).click();
     await expect(page.getByText(/Eliminate candidates/)).toBeVisible();
     await page.getByRole('button', { name: 'Streaming', exact: true }).click();

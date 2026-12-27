@@ -193,6 +193,11 @@ func TestModelCatalogPrioritizesProjectMetadataAndRefreshes(t *testing.T) {
 		strings.Contains(preview, "secret-value") || strings.Contains(preview, "body-only-marker") || strings.Contains(preview, "private") || strings.Contains(preview, "project:manual") {
 		t.Fatal(preview)
 	}
+	ids := r.ModelSkillIDs(t.Context())
+	if !strings.Contains(ids, "project:review") || !strings.Contains(ids, "meca:review") || strings.Contains(ids, "manual") ||
+		strings.Contains(ids, "Inspect") || strings.Contains(ids, "body-only-marker") {
+		t.Fatal(ids)
+	}
 	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
 		writeSkill(t, root, name, strings.Repeat("업무", 120), "secret body")
 	}

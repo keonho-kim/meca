@@ -16,7 +16,7 @@ const shortcuts = [
 export function ComposerSendHint() {
   const t = useLocale();
   return (
-    <VStack gap={2} data-testid="composer-send-hint" data-slot="send-hint">
+    <VStack gap={2} data-testid="composer-send-hint">
       {shortcuts.map(({ label, keys }) => (
         <HStack
           key={label}
@@ -28,7 +28,7 @@ export function ComposerSendHint() {
           <Text type="inherit" color="inherit" textWrap="nowrap">
             {t(label)}
           </Text>
-          <Kbd keys={keys} />
+          <Kbd data-slot="send-hint" keys={keys} />
         </HStack>
       ))}
     </VStack>

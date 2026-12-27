@@ -15,19 +15,15 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/run"
-	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
 type parentReplies struct {
-	*coordinator
 	inputs []string
 	want   int
 }
-
-func (*parentReplies) Definitions() []tool.Definition { return nil }
 
 func (g *parentReplies) Generate(_ context.Context, req model.Request, emit func(model.Event) error) error {
 	var text strings.Builder
@@ -66,8 +62,15 @@ func parentInbox(t *testing.T, ctx context.Context) (*sqlite.Store, *channel.Cli
 }
 
 func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
-	for _, wake := range []string{"settlement", "decision", "steering"} {
-		t.Run(wake, func(t *testing.T) {
+	for _, tc := range []struct {
+		wake  string
+		early []string
+	}{
+		{wake: "settlement"},
+		{"decision", []string{"Which API version?", "earlier result"}},
+		{"steering", []string{"revised requirement"}},
+	} {
+		t.Run(tc.wake, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			store, parent, child := parentInbox(t, ctx)
@@ -80,17 +83,17 @@ func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
 				done:      make(chan completion, 1),
 			}
 			c.done <- completion{1, report{Task: 1, Status: "completed", Report: "final result"}}
-			if wake == "decision" {
+			if tc.wake == "decision" {
 				// An available report must not swallow another worker's request.
 				c.completed = []report{{Task: 2, Status: "completed", Report: "earlier result"}}
 			}
 			ready := make(chan struct{}, 1)
 			c.base.Board, c.base.SteeringReady = parent, ready
-			g := &parentReplies{coordinator: c, want: 2}
-			if wake != "settlement" {
+			g := &parentReplies{want: 2}
+			if len(tc.early) != 0 {
 				g.want++
 			}
-			r := run.Runner{Board: parent, Delegation: c, Generator: g, Tools: g, Journal: store, Session: parent.Session,
+			r := run.Runner{Board: parent, Delegation: c, Generator: g, Tools: c, Journal: store, Session: parent.Session,
 				Model: "test", Scope: policy.System, Redact: func(text string) string { return text }}
 			var steering []string
 			r.PollSteering = func() []string {
@@ -100,14 +103,17 @@ func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
 			}
 			_, err := r.Run(ctx, "review", func(e record.Event) error {
 				if e.Kind == "generation_started" && len(g.inputs) == 0 {
-					_, err := child.Report(ctx, "note", "child evidence", wake == "decision")
-					return err
+					c.progress(0, child.Name, "ordinary progress", "")
+					if tc.wake == "decision" {
+						_, err := child.Send(ctx, "note", []string{"parent"}, "Which API version?")
+						return err
+					}
 				}
 				if e.Kind == "progress" {
 					if len(g.inputs) == g.want-1 {
 						done := <-c.done
 						c.completed = append(c.completed, c.finish(done.index, done.result))
-					} else if wake == "steering" {
+					} else if tc.wake == "steering" {
 						steering = []string{"revised requirement"}
 						ready <- struct{}{}
 					}
@@ -118,16 +124,13 @@ func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
 				t.Fatalf("parent decisions = %d, want %d, err = %v", len(g.inputs), g.want, err)
 			}
 			last := g.inputs[g.want-1]
-			if strings.Count(last, "child evidence") != 1 || strings.Count(last, "final result") != 1 {
-				t.Fatal("lost or duplicated child report", last)
+			if strings.Count(last, "final result") != 1 || strings.Contains(last, "ordinary progress") {
+				t.Fatal("expected only one final answer and no activity log", last)
 			}
-			if strings.Index(last, "child evidence") > strings.Index(last, "final result") {
-				t.Fatal("intermediate evidence appeared after the same child's final answer", last)
-			}
-			if g.want == 3 && (!strings.Contains(g.inputs[1], "child evidence") || strings.Contains(g.inputs[1], "final result") ||
-				wake == "decision" && !strings.Contains(g.inputs[1], "earlier result") ||
-				wake == "steering" && !strings.Contains(g.inputs[1], "revised requirement")) {
-				t.Fatal("missing early update", g.inputs[1])
+			for _, update := range tc.early {
+				if !strings.Contains(g.inputs[1], update) || strings.Contains(g.inputs[1], "final result") || strings.Count(last, update) != 1 {
+					t.Fatal("missing or repeated early update", update, g.inputs)
+				}
 			}
 		})
 	}

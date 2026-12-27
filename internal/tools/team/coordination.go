@@ -44,7 +44,21 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		if err != nil {
 			return toolapi.Result{}, err
 		}
-		return resultfmt.Encode(value, "Team invitation status")
+		result, err := resultfmt.Encode(value, "Team invitation status")
+		member, _ := value["member_name"].(string)
+		kind := "invitePending"
+		switch value["status"] {
+		case "created", "restored":
+			kind = "invited"
+		case "already_working", "domain_active":
+			kind = "alreadyWorking"
+		case "capacity_full":
+			kind = "inviteUnavailable"
+		case "closing":
+			kind = "inviteUnavailable"
+		}
+		result.Effect = &toolapi.Effect{Kind: kind, Target: member}
+		return result, err
 	case "list_team_members":
 		page, err := e.Peer.Members(ctx, op.input.Cursor)
 		if err != nil {
@@ -92,9 +106,17 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 			return toolapi.Result{}, err
 		}
 		if work.Sequence == 0 {
-			return resultfmt.Encode(map[string]any{"status": "unassigned", "changed": false}, "No active claim")
+			result, err := resultfmt.Encode(map[string]any{"status": "unassigned", "changed": false}, "No active claim")
+			result.Effect = &toolapi.Effect{Kind: "unchanged"}
+			return result, err
 		}
-		return resultfmt.Encode(map[string]any{"status": op.input.Finish, "changed": before != 0, "sequence": work.Sequence}, summary)
+		result, err := resultfmt.Encode(map[string]any{"status": op.input.Finish, "changed": before != 0, "sequence": work.Sequence}, summary)
+		if before != 0 {
+			result.Effect = &toolapi.Effect{Kind: "released"}
+		} else {
+			result.Effect = &toolapi.Effect{Kind: "unchanged"}
+		}
+		return result, err
 	case "wait":
 		path := op.input.Path
 		if path != "" {
@@ -119,7 +141,9 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 		work, err := e.Peer.SetWork(op.input.Summary, paths, op.input.Contract, op.input.ReplyTo, plan)
 		if err != nil {
 			if work.Member != "" {
-				return resultfmt.Encode(map[string]any{"status": "conflict", "next": "Keep your current work. Choose free paths or wait for the owner.", "owned": e.Peer.WorkPaths(), "owner": work.Member, "paths": work.Paths, "sequence": work.Sequence}, diagcatalog.Text(diagcatalog.TeamClaimHeld, work.Member, work.Sequence))
+				result, err := resultfmt.Encode(map[string]any{"status": "conflict", "next": "Keep your current work. Choose free paths or wait for the owner.", "owned": e.Peer.WorkPaths(), "owner": work.Member, "paths": work.Paths, "sequence": work.Sequence}, diagcatalog.Text(diagcatalog.TeamClaimHeld, work.Member, work.Sequence))
+				result.Effect = &toolapi.Effect{Kind: "claimHeld", Target: work.Member}
+				return result, err
 			}
 			return toolapi.Result{}, err
 		}
@@ -136,6 +160,7 @@ func (op *coordinationOperation) Execute(ctx context.Context) (toolapi.Result, e
 				return waitResult(agentteam.WaitTarget{Status: state, Sequence: work.Sequence}, resume, err)
 			}
 		}
+		result.Effect = &toolapi.Effect{Kind: "claimed"}
 		result.Source = &source.Public{Sequence: work.Sequence, Author: e.Peer.ID, Kind: "team_work"}
 		return result, err
 
@@ -148,14 +173,23 @@ func waitResult(response agentteam.WaitTarget, resume func(context.Context) (str
 		return toolapi.Result{}, err
 	}
 	result, err := resultfmt.Encode(response, response.Status)
-	if resume != nil {
-		result.Await = func(ctx context.Context) (json.RawMessage, error) {
+	if resume == nil {
+		kind := "waitEnded"
+		switch response.Status {
+		case "blocked", "ambiguous", "unassigned":
+			kind = "waitBlocked"
+		}
+		result.Effect = &toolapi.Effect{Kind: kind}
+	} else {
+		result.Effect = &toolapi.Effect{Kind: "teamWait"}
+		result.Await = func(ctx context.Context) (json.RawMessage, *toolapi.Effect, error) {
 			status, err := resume(ctx)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			response.Status = status
-			return json.Marshal(response)
+			body, err := json.Marshal(response)
+			return body, &toolapi.Effect{Kind: "waitEnded"}, err
 		}
 	}
 	return result, err

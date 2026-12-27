@@ -27,6 +27,7 @@ type CodeStats struct {
 }
 
 type Event struct {
+	Effect          *toolapi.Effect       `json:"effect,omitempty"`
 	CodeStats       *CodeStats            `json:"code_stats,omitempty"`
 	History         *toolapi.HistoryUsage `json:"history,omitempty"`
 	PreparedCapture io.Closer             `json:"-"`

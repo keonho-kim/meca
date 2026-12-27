@@ -2,7 +2,7 @@
 # Purpose: Require real Linux mount and non-root permission coverage for uninstall.
 # Pattern: Isolated executable integration runner using disposable containers.
 # Usage: sh scripts/install/test-linux.sh from a host with Docker.
-# Related: internal/commands/install/uninstall_linux_test.go, .github/workflows/release.yml.
+# Related: internal/commands/install/uninstall_linux_test.go, .github/workflows/integration.yml.
 set -eu
 
 meca_install_test_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
@@ -27,7 +27,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 meca_install_test_arch=$(docker version --format '{{.Server.Arch}}')
-meca_install_test_image=debian@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+meca_install_test_image=debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 cd -- "$meca_install_test_root"
 GOOS=linux GOARCH="$meca_install_test_arch" CGO_ENABLED=0 go test -c -tags=godbus_no_tcp \
     -o "$meca_install_test_dir/install.test" ./internal/commands/install

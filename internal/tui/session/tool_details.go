@@ -60,7 +60,7 @@ func (a *app) loadToolDetail(layout *viewport.Transcript) {
 		a.loadDetailLayout(*request)
 		return
 	}
-	if a.chat.output.Collapsed || a.focus().page() != "chat" {
+	if !a.chat.output.HasOpenTools() || a.focus().page() != "chat" {
 		return
 	}
 	id, ref := layout.PendingDetail()
@@ -155,7 +155,7 @@ func (a *app) receiveToolDetail(result *detailResult) {
 		}
 		return
 	}
-	if a.chat.output.Collapsed || a.focus().page() != "chat" {
+	if !a.chat.output.HasOpenTools() || a.focus().page() != "chat" {
 		return
 	}
 	if result.document != nil && result.redaction != a.opts.Vault.RedactionVersion() {

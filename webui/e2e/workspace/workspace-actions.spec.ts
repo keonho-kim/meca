@@ -58,7 +58,7 @@ skillTest(
       .filter({ hasText: 'architecture' })
       .getByRole('button', { name: /입력에 스킬 넣기/ })
       .click();
-    await expect(input(page)).toHaveText(/#meca:architecture/);
+    await expect(input(page)).toHaveText(/\$meca:architecture/);
     await send(page, '!model');
     const modal = page.getByRole('dialog');
     await expect(modal.getByRole('combobox', { name: 'Provider', exact: true })).toContainText(
@@ -86,7 +86,7 @@ test('registered workspaces display authenticated images', async ({ server: fixt
   ).toBeVisible();
   await create(page);
   const choosing = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '첨부 및 스킬', exact: true }).click();
+  await page.getByRole('button', { name: '첨부, 스킬 및 모드', exact: true }).click();
   await page.getByRole('menuitem', { name: '이미지 첨부', exact: true }).click();
   await (await choosing).setFiles(join(fixture.home, 'fixture.png'));
   await send(page, 'Inspect the attached fixture');

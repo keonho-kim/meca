@@ -6,7 +6,6 @@ package team
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -99,39 +98,20 @@ func TestCommandFailureAndCancellationStillWakeTeammates(t *testing.T) {
 	}
 }
 
-func TestCommandObservationsReleaseTerminalIdentityAndIgnoreArchivePolling(t *testing.T) {
+func TestCommandPollingPublishesOnlyStateChanges(t *testing.T) {
 	r := testRoom(t)
 	p := &Peer{ID: "Hana", room: r}
-	for i := range 128 {
-		op := &toolapi.Operation{Name: "execute_command", Status: "tool_succeeded", Process: &toolapi.ProcessOutcome{CommandID: fmt.Sprint(i), Status: "exited"}}
+	for _, step := range []struct{ name, status string }{
+		{"execute_command", "running"}, {"wait_command", "running"},
+		{"wait_command", "exited"}, {"wait_command", "exited"},
+	} {
+		op := &toolapi.Operation{Name: step.name, Status: "tool_succeeded", Process: &toolapi.ProcessOutcome{CommandID: "background", Status: step.status}}
 		if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if r.active[p.ID].statuses != nil {
-		t.Fatal("synchronously completed commands retained their identities")
-	}
-	op := &toolapi.Operation{Name: "execute_command", Status: "tool_succeeded", Process: &toolapi.ProcessOutcome{CommandID: "background", Status: "running"}}
-	if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
-		t.Fatal(err)
-	}
-	op.Name = "wait_command"
-	for range 3 {
-		if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	op.Process = &toolapi.ProcessOutcome{CommandID: "background", Status: "exited"}
-	if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
-		t.Fatal(err)
-	}
-	through := r.latestPublic
-	for range 3 {
-		if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if r.active[p.ID].statuses != nil || r.latestPublic != through || through != 130 {
-		t.Fatal("terminal state was retained or archive polling was rebroadcast", through, r.latestPublic)
+	messages, _, err := p.ReadMessages(r.ctx, 0)
+	if err != nil || len(messages) != 2 {
+		t.Fatal("command polling rebroadcast a status", len(messages), err)
 	}
 }

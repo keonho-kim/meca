@@ -25,6 +25,9 @@ func (f Formatter) Event(event runrecord.Event) []viewport.Block {
 		}
 		for i := range blocks {
 			blocks[i].SpaceAfter = 2
+			for j := range blocks[i].Commands {
+				blocks[i].Commands[j].Agent = agent
+			}
 		}
 		return append([]viewport.Block{f.TeamHeader(agent, false)}, blocks...)
 	}
@@ -39,8 +42,9 @@ func (f Formatter) Event(event runrecord.Event) []viewport.Block {
 		return nil
 	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
 		if event.Call != nil && event.Reference != nil {
-			summary := f.toolSummary(event)
-			return []viewport.Block{{Text: summary, Summary: summary, DetailRef: event.Reference}}
+			block := f.ToolBlock(event, false)
+			block.DetailRef = event.Reference
+			return []viewport.Block{block}
 		}
 		if block := f.ToolBlock(event, true); block.Text != "" {
 			return []viewport.Block{block}

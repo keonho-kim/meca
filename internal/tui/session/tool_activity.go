@@ -11,6 +11,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tui/transcript"
+	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
 type pendingTool struct {
@@ -18,10 +19,12 @@ type pendingTool struct {
 	// The immutable call borrows argument bytes until completion; rebuilding
 	// summaries must redact complete values before truncating their targets.
 	call toolapi.Call
+	run  string
 }
 
 type toolActivity struct {
 	pending     []pendingTool
+	batch       []viewport.Command
 	commands    []toolapi.CommandRun
 	text        string
 	dirty       bool
@@ -52,7 +55,7 @@ func (t *toolActivity) start(event *runrecord.Event, formatter transcript.Format
 		return
 	}
 	block := formatter.ToolBlock(*event, false)
-	entry := pendingTool{callID: toolCallID(event), kind: event.Kind, call: *event.Call, summary: block.Summary, details: block.Details}
+	entry := pendingTool{run: event.RunID, callID: toolCallID(event), kind: event.Kind, call: *event.Call, summary: block.Summary, details: block.Details}
 	if index := slices.IndexFunc(t.pending, func(p pendingTool) bool { return p.callID == entry.callID }); index >= 0 {
 		t.pending[index] = entry
 	} else {
@@ -67,7 +70,7 @@ func (a *app) finishToolActivity(event *runrecord.Event) {
 }
 
 func (a *app) liveToolActivity() string {
-	return a.chat.toolActivity.render(transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact, RedactionVersion: a.opts.Vault.RedactionVersion}, a.chat.output.Collapsed)
+	return a.chat.toolActivity.render(transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact, RedactionVersion: a.opts.Vault.RedactionVersion}, !a.chat.output.LiveExpanded())
 }
 
 func (t *toolActivity) finish(event *runrecord.Event) {
@@ -85,6 +88,27 @@ func (t *toolActivity) render(f transcript.Formatter, collapsed bool) string {
 	}
 	if !t.dirty && t.collapsed == collapsed && version >= 0 && t.maskVersion == version {
 		return t.text
+	}
+	t.batch = nil
+	if collapsed && len(t.pending) > 0 {
+		batch := make([]viewport.Command, 0, len(t.pending))
+		for _, p := range t.pending {
+			c, ok := viewport.CommandOf(runrecord.Event{Kind: p.kind, RunID: p.run, Call: &p.call})
+			if !ok {
+				batch = nil
+				break
+			}
+			batch = append(batch, c)
+		}
+		if len(batch) > 0 {
+			for i := range t.pending {
+				t.pending[i].details = ""
+			}
+			t.views = nil
+			t.batch = batch
+			t.text, t.dirty, t.collapsed, t.maskVersion = viewport.CommandSummary(batch, f.Language), false, true, version
+			return t.text
+		}
 	}
 	for i := range t.pending {
 		pending := &t.pending[i]
@@ -156,4 +180,4 @@ func (t *toolActivity) commandText(run toolapi.CommandRun, f transcript.Formatte
 
 func (t *toolActivity) hasDetails() bool { return len(t.pending) > 0 || len(t.commands) > 0 }
 
-func (a *app) clearToolActivity() { a.chat.toolActivity = toolActivity{} }
+func (a *app) clearToolActivity() { a.chat.toolActivity = toolActivity{}; a.chat.output.EndLiveTools() }

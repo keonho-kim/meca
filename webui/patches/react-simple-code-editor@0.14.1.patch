@@ -46,7 +46,7 @@ index 151add726c9636213e9e828ebcea9d105f44e496..0264b7eaf497cfc227c928d13bb6fe45
    "files": [
      "lib/",
 diff --git a/src/index.tsx b/src/index.tsx
-index 64c924d1496cd8e1cc46ed188bc791b6c41a4f81..b024ecddf97ea0b099a5703195f5c1af7d4c4e59 100644
+index 64c924d1496cd8e1cc46ed188bc791b6c41a4f81..98a5ed42a1fdc17ee859a04a18e43d8252546462 100644
 --- a/src/index.tsx
 +++ b/src/index.tsx
 @@ -7,6 +7,8 @@ type Props = React.HTMLAttributes<HTMLDivElement> & {
@@ -204,9 +204,12 @@ index 64c924d1496cd8e1cc46ed188bc791b6c41a4f81..b024ecddf97ea0b099a5703195f5c1af
          const matches = line?.match(/^\s+/);
  
          if (matches?.[0]) {
-@@ -506,8 +523,14 @@ const Editor = React.forwardRef(function Editor(
+@@ -504,10 +521,16 @@ const Editor = React.forwardRef(function Editor(
+     }
+   };
  
-   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
++  const handleChange = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
      const { value, selectionStart, selectionEnd } = e.currentTarget;
 +    if (acceptValue?.(value) === false) {
 +      const caret = Math.max(0, selectionStart - Math.max(0, value.length - props.value.length));
@@ -267,7 +270,7 @@ index 64c924d1496cd8e1cc46ed188bc791b6c41a4f81..b024ecddf97ea0b099a5703195f5c1af
          }}
          className={
            className + (textareaClassName ? ` ${textareaClassName}` : '')
-@@ -563,6 +601,16 @@ const Editor = React.forwardRef(function Editor(
+@@ -563,6 +601,19 @@ const Editor = React.forwardRef(function Editor(
          id={textareaId}
          value={value}
          onChange={handleChange}
@@ -276,7 +279,10 @@ index 64c924d1496cd8e1cc46ed188bc791b6c41a4f81..b024ecddf97ea0b099a5703195f5c1af
 +          composing.current = true;
 +          mergeHistory.current = false;
 +        }}
-+        onCompositionEnd={() => {
++        onCompositionEnd={(event) => {
++          // Some browsers commit the DOM value before dispatching the final input.
++          // Admit it before a controlled render can restore the previous value.
++          if (event.currentTarget.value !== value) handleChange(event);
 +          composing.current = false;
 +          recordCurrentState();
 +          mergeHistory.current = false;
@@ -284,7 +290,7 @@ index 64c924d1496cd8e1cc46ed188bc791b6c41a4f81..b024ecddf97ea0b099a5703195f5c1af
          onKeyDown={handleKeyDown}
          onClick={onClick}
          onKeyUp={onKeyUp}
-@@ -584,7 +632,7 @@ const Editor = React.forwardRef(function Editor(
+@@ -584,7 +635,7 @@ const Editor = React.forwardRef(function Editor(
          data-gramm={false}
        />
        {/* eslint-disable-next-line react/no-danger */}

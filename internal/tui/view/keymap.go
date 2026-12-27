@@ -28,7 +28,7 @@ const MaxKeymapRows = 2
 
 // Prefer the actions at the current focus. Global exit remains available
 // without crowding out the main action on narrow terminals.
-var primaryKeys = []string{"Enter", "Esc/Enter", "Enter/→", "Y", "Esc", "Esc/←", "Shift+N", "Tab", "Tab/→", "Tab/←", "Shift+Tab", "Tab/Shift+Tab", "F2", "End", "↑/↓", "←/→", "←", "→", "Space", "Ctrl+C", "Shift+R", "Ctrl+Backspace", "Shift+↑/↓/←/→", "Shift+↑/←", "!", "#", ":q"}
+var primaryKeys = []string{"Enter", "Esc/Enter", "Enter/→", "Y", "Esc", "Esc/←", "Shift+N", "Tab", "Tab/→", "Tab/←", "Shift+Tab", "Tab/Shift+Tab", "F2", "F3", "End", "↑/↓", "←/→", "←", "→", "Space", "Ctrl+C", "Shift+R", "Ctrl+Backspace", "Shift+↑/↓/←/→", "Shift+↑/←", "!", "$", "@", "/", ":q"}
 var supportingKeys = []string{"Backspace/Delete", "Ctrl+U", "Shift+Enter", "Ctrl+↑/↓", "Ctrl+G", "Ctrl+O", "PgUp/PgDn", "PgUp", "PgDn", "Home/End"}
 
 func LayoutKeymap(shortcuts []Shortcut, width, maxRows int) KeymapLayout {
@@ -45,7 +45,7 @@ func (l KeymapLayout) Draw(screen tcell.Screen, y int) {
 
 func drawShortcuts(screen tcell.Screen, shortcuts []keymapHint, x, y, end int) {
 	for _, shortcut := range shortcuts {
-		Text(screen, x, y, end-x, shortcut.Key, tcell.StyleDefault.Bold(true))
+		Text(screen, x, y, end-x, shortcut.Key, usageColor(1).Bold(true))
 		labelX := x + shortcut.keyWidth + 1
 		if labelX < end {
 			Text(screen, labelX, y, end-labelX, shortcut.Label, tcell.StyleDefault.Dim(true))

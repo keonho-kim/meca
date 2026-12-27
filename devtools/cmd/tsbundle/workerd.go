@@ -14,14 +14,14 @@ import (
 	"path/filepath"
 )
 
-const workerRelease = "1.20261217.1"
+const workerRelease = "1.20261223.1"
 const workerDir = "../internal/tools/codemode/workerd"
 
 func bundleWorkerd(target string) error {
 	a, ok := map[string]struct{ name, digest string }{
-		"darwin_arm64": {"darwin-arm64", "bd10451c0a34f10db8588f47ac330e68b4333bb131b095a06117e730f11b7441"},
-		"linux_amd64":  {"linux-64", "12fac0041fb75f73db5e0d31860ae27c328d6d9f39ae7be6894f64cad8c78ea8"},
-		"linux_arm64":  {"linux-arm64", "c216e78da8d7bcd61785d83ab0ba6e878e96f9d996d4639a10a1158c64d500a8"},
+		"darwin_arm64": {"darwin-arm64", "aeb93fc5c47838fe97735bbfbbc5c91899227b5a5be59db6a9be8e42289f317c"},
+		"linux_amd64":  {"linux-64", "2e748c9b469139bd740d01a7ed9cadc6b54f071c5e371b72921a7efe48ac4dc6"},
+		"linux_arm64":  {"linux-arm64", "6c6e315297d1d40b2a3d663ff5f380e84d53681b67944223d21250b624b42098"},
 	}[target]
 	if !ok {
 		return fmt.Errorf("unsupported workerd target %s", target)

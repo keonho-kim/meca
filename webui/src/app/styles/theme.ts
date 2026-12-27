@@ -100,14 +100,18 @@ export const mecaTheme = defineTheme({
         },
       },
     },
-    stack: {
+    kbd: {
       base: {
-        ...layoutComponents.stack.base,
         ':is([data-slot="send-hint"])': {
           '--color-text-primary': 'currentColor',
           '--color-neutral': 'color-mix(in srgb, currentColor 12%, transparent)',
           '--color-border-emphasized': 'color-mix(in srgb, currentColor 30%, transparent)',
         },
+      },
+    },
+    stack: {
+      base: {
+        ...layoutComponents.stack.base,
         ':is([data-surface="startup"])': {
           backgroundColor: 'var(--meca-glass-surface)',
           WebkitBackdropFilter: 'var(--meca-glass-filter)',

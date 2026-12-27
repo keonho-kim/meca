@@ -155,13 +155,17 @@ func shareSkillPreview(ctx context.Context, options *agentrequest.Options) {
 	}
 	var once sync.Once
 	var preview string
+	discover := (*skills.Reader).ModelCatalog
+	if options.Board.Shared() || options.Delegated {
+		discover = (*skills.Reader).ModelSkillIDs
+	}
 	vault := options.Vault
 	version := vault.RedactionVersion()
 	options.SkillCatalog = func(reader *skills.Reader) string {
-		if reader == nil {
+		if reader == nil || ctx.Err() != nil {
 			return ""
 		}
-		once.Do(func() { preview = reader.ModelCatalog(ctx) })
+		once.Do(func() { preview = discover(reader, ctx) })
 		if vault.RedactionVersion() != version {
 			return ""
 		}

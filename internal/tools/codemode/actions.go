@@ -16,9 +16,6 @@ type Action struct {
 	Group, Verb, IDField string
 }
 
-// IsSwarmControl identifies operations serialized by the parent scheduler.
-func IsSwarmControl(name string) bool { return actions[name].Group == "swarm" }
-
 var actions = map[string]Action{
 	"read_file":          {"io", "read", ""},
 	"list_directory":     {"io", "list", ""},
@@ -167,7 +164,7 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 		}
 	case "command":
 		if has("execute_command") {
-			out.WriteString(`const {value}=await tools.command({action:"run",command:"pwd"}); return value.stdout; Check value.exitCode and value.stderr. Use background for overlap and service for temporary servers without workspace writes. Keep only on request.`)
+			out.WriteString(`Run a program with action:"run" and command. Check value.exitCode, value.stdout and value.stderr. Use background for overlap and service for temporary servers without workspace writes. Keep only on request.`)
 		}
 	case "skill":
 		out.WriteString("Omit query to list. Load by id or ./path for the next decision. Read references by relative path.")
@@ -180,9 +177,9 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 		}
 	case "swarm":
 		if has("delegate") {
-			out.WriteString("Independent tasks in one delegate call run concurrently and join automatically. Omit team for Single or choose 2+ peers. ")
+			out.WriteString(`Group independent tasks in one batch. Omit team for Single or choose 2+ peers. Completion reports and blockers arrive automatically. `)
 			if hasReportDependency(tools) {
-				out.WriteString("after and afterReport use 1-based positions for completion and evidence. ")
+				out.WriteString("One prerequisite per task. Use after:1 for task 1 to finish or afterReport:1 for its early evidence. ")
 			}
 		}
 		if has("resume_task") {

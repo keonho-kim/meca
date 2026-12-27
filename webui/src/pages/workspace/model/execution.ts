@@ -24,9 +24,37 @@ export async function send(target: Target, input: Input, reserve = false): Promi
   if (task && (reserve || input.files.length))
     return useWorkspaceStore.getState().enqueue(target, input);
   if (task) {
-    await call(target.workspace, {
-      steer: { taskId: task.id, text: input.text, paths: input.paths },
-    });
+    // The event can arrive before the HTTP acknowledgement. Queue a compact
+    // local preview first and retire it on the ordered user event.
+    // Detach the preview from the draft and keep an identity for rollback,
+    // even when two directions have identical text.
+    const direction = { preview: Array.from(input.text.slice(0, 320)).slice(0, 160).join('') };
+    useWorkspaceStore.setState(({ tasks }) => ({
+      tasks: {
+        ...tasks,
+        [task.id]: { ...task, directions: [...(task.directions ?? []), direction] },
+      },
+    }));
+    try {
+      await call(target.workspace, {
+        steer: { taskId: task.id, text: input.text, paths: input.paths },
+      });
+    } catch (error) {
+      useWorkspaceStore.setState(({ tasks }) => {
+        const current = tasks[task.id];
+        if (!current?.directions?.includes(direction)) return {};
+        return {
+          tasks: {
+            ...tasks,
+            [task.id]: {
+              ...current,
+              directions: current.directions.filter((item) => item !== direction),
+            },
+          },
+        };
+      });
+      throw error;
+    }
     const current = useWorkspaceStore.getState().inputs[targetKey(target)] ?? emptyInput();
     if (current.revision === input.revision)
       useWorkspaceStore.getState().patchInput(target, { text: '', files: [] });

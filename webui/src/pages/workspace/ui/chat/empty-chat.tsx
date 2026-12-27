@@ -11,10 +11,12 @@ export function EmptyChat({ hasWorkspace = true }: { hasWorkspace?: boolean }) {
   const t = useLocale();
   return (
     <VStack gap={3} paddingBlock={6}>
-      <Heading level={2} type="display-2">
+      <Heading level={2} type="display-2" textWrap="balance">
         {t('emptyTitle')}
       </Heading>
-      <Text color="secondary">{t(hasWorkspace ? 'emptyHelp' : 'selectWorkspace')}</Text>
+      <Text color="secondary" textWrap="pretty">
+        {t(hasWorkspace ? 'emptyHelp' : 'selectWorkspace')}
+      </Text>
     </VStack>
   );
 }

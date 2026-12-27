@@ -39,6 +39,7 @@ export { queries } from '@/shared/api/query-client';
 export { parseNotification } from '@/shared/api/transcript';
 
 export type {
+  AssignmentState,
   EventJson,
   HistoryItemJson,
   HistoryPageJson,

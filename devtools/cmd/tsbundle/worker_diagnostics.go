@@ -164,7 +164,7 @@ func hostMember(c *checker.Checker, task *ast.SourceFile, node *ast.Node) string
 		return ""
 	}
 	sym := c.GetSymbolAtLocation(node.Expression())
-	if sym == nil || sym.ValueDeclaration != task.Statements.Nodes[0].Parameters()[0] {
+	if sym == nil || sym.ValueDeclaration() != task.Statements.Nodes[0].Parameters()[0] {
 		return ""
 	}
 	return node.Name().Text()
@@ -197,7 +197,8 @@ func propertyHint(c *checker.Checker, receiver *checker.Type, name string) strin
 	var fields []string
 	var nested []string
 	for _, symbol := range c.GetPropertiesOfType(receiver) {
-		if len(symbol.Name) > 64 || !scanner.IsIdentifierText(symbol.Name, core.LanguageVariantStandard) {
+		field := symbol.Name()
+		if len(field) > 64 || !scanner.IsIdentifierText(field, core.LanguageVariantStandard) {
 			continue
 		}
 		if len(fields) == 12 {
@@ -205,15 +206,15 @@ func propertyHint(c *checker.Checker, receiver *checker.Type, name string) strin
 			fields = append(fields, "…")
 			break
 		}
-		fields = append(fields, symbol.Name)
+		fields = append(fields, field)
 		// Suggest only a unique, required field one level below the receiver.
 		// The checker owns the shape, including instantiated generics.
-		if symbol.Flags&ast.SymbolFlagsOptional != 0 {
+		if symbol.Flags()&ast.SymbolFlagsOptional != 0 {
 			continue
 		}
-		t := c.GetTypeOfPropertyOfType(receiver, symbol.Name)
+		t := c.GetTypeOfPropertyOfType(receiver, field)
 		if t != nil && c.GetPropertyOfType(t, name) != nil {
-			nested = append(nested, symbol.Name)
+			nested = append(nested, field)
 		}
 	}
 	if len(nested) == 1 {

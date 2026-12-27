@@ -8,9 +8,9 @@ import { messageContent } from '@/pages/workspace/model/message-content';
 test('canonical file and folder references do not leak engine instructions into the bubble', () => {
   expect(
     messageContent(
-      'Inspect #review\nSelected path references (read only as needed):\n/project/a.go\n/project/docs/'
+      'Inspect $review\nSelected path references (read only as needed):\n/project/a.go\n/project/docs/'
     )
-  ).toEqual({ text: 'Inspect #review', paths: ['/project/a.go', '/project/docs/'] });
+  ).toEqual({ text: 'Inspect $review', paths: ['/project/a.go', '/project/docs/'] });
 });
 test('relative names and names with spaces retain their exact serialized value', () => {
   expect(

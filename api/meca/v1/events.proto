@@ -12,6 +12,8 @@ import "meca/v1/workspace.proto";
 
 
 message Tool {
+  // Optional, compact facts for presentation. Older events may omit them.
+  ToolEffect effect = 11;
   string parent_execution_id = 10;
   SkillRead skill = 9;
   string summary = 8;
@@ -201,4 +203,10 @@ message Event {
   string error_code = 24;
   uint64 sequence = 26;
   int64 measured_millis = 27;
+}
+
+message ToolEffect {
+  string kind = 1;
+  uint32 count = 2;
+  string target = 3;
 }

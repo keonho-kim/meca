@@ -7,8 +7,10 @@ Start with [installation](README.md#installation) and [your first request](READM
 | Task | Guide |
 | --- | --- |
 | Send, steer or queue a request | [Terminal controls](usage.md#during-a-task) · [WebUI](usage.md#web-interface) |
-| Divide work and follow progress | [Execution modes](usage.md#execution-modes) · [Swarm board](usage.md#swarm-board) |
-| Understand tokens, speed and memory | [Reading the counters](usage.md#reading-the-counters) · [Resource limits](configuration.md#resource-limits) |
+| Choose how to collaborate | [Execution modes](usage.md#execution-modes) · [Team chat](codemode.md#sharing-a-result) |
+| Delegate, interrupt or resume work | [Swarm mode](usage.md#swarm-mode) · [Live board](usage.md#swarm-board) |
+| Attach images and reference files | [Files and images](usage.md#files-and-images) · [CLI input](cli.md#non-interactive-execution) |
+| Understand tokens, speed and memory | [Usage dashboard](usage.md#usage-dashboard) · [Reading the counters](usage.md#reading-the-counters) · [Resource limits](configuration.md#resource-limits) |
 | Inspect or recover a tool result | [Previews](codemode.md#automatic-previews) · [History](codemode.md#reusing-tool-results) |
 | Find prior work | [Resume and branch](usage.md#find-and-manage-saved-conversations) · [Export](cli.md#conversation-export) |
 | Connect a provider or service | [Models](configuration.md#model-connections) · [MCP](configuration.md#mcp-servers) |

@@ -1,6 +1,6 @@
 // Purpose: Create an isolated single-session database for persistence behavior tests.
 // Pattern: Test fixture.
-// Usage: SQLite tests own the returned Store and close it after use.
+// Usage: testStore closes on cleanup. Call newTestStore for explicit lifecycle tests.
 // Related: internal/storage/sqlite/catalog.go, internal/storage/sqlite/store_test.go.
 package sqlite
 
@@ -18,6 +18,20 @@ func newTestStore(t *testing.T) (*Store, error) {
 	}
 	project := t.TempDir()
 	return sessions.Create(context.Background(), project, project)
+}
+
+func testStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := newTestStore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return s
 }
 
 func testStage(t *testing.T) *blockStage {

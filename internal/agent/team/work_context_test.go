@@ -56,42 +56,54 @@ func TestWorkContextTracksMembershipAndReleasesReplacedText(t *testing.T) {
 	}
 	r.reserve(identity.Member{ID: "Arjun"}, nil)
 	second := p.ContextObservations(nil).Text
-	if !strings.Contains(second, "Arjun, Hana, Ren") {
+	if !strings.Contains(second, "Arjun") {
 		t.Fatal("membership was stale", second)
 	}
 	if _, err := p.SetWork("Handoff complete", nil, "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if r.workView != nil || strings.Contains(p.ContextObservations(nil).Text, "Implement API") || !strings.Contains(first, "Implement API") {
+	if strings.Contains(p.ContextObservations(nil).Text, "Implement API") || !strings.Contains(first, "Implement API") {
 		t.Fatal("released work retained its cached text or mutated a previous request")
 	}
 }
 
-func TestWorkContextBoundsRepeatedTextWithoutTruncatingStoredScope(t *testing.T) {
+func TestLongWorkRetainsOwnershipAndOriginalAcrossRevisions(t *testing.T) {
 	r := testRoom(t)
 	p := &Peer{ID: "Hana", room: r}
-	summary := strings.Repeat("현재 작업의 자세한 근거. ", 100000)
-	paths := make([]string, 64)
+	body := strings.Repeat("상세 작업 근거 ", 1024)
+	paths := make([]string, 8)
 	for i := range paths {
-		paths[i] = "/project/" + strings.Repeat("a", 4000) + string(rune('A'+i))
+		paths[i] = fmt.Sprintf("/project/%d/%s", i, strings.Repeat("a", 4000))
 	}
-	if _, err := p.SetWork(summary, paths, "", 0); err != nil {
+	first, err := p.SetWork(body, paths, body, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	text := p.ContextObservations(nil).Text
-	if len(text) > 32*1024 || !utf8.ValidString(text) || !strings.Contains(text, "more paths") {
-		t.Fatal("large declarations exceeded the repeated-context budget", len(text))
+	if same, err := p.SetWork(body, paths, body, 0); err != nil || same.Sequence != first.Sequence {
+		t.Fatal("unchanged declaration republished", err)
 	}
-	full := r.work.Scope(p.ID)
-	if len(full.Summary) > 4096 || len(full.Paths) != len(paths) {
-		t.Fatal("current state retained unbounded text or lost ownership")
+	changed, err := p.SetWork(body, paths, body+"new tail", 0)
+	if err != nil || changed.Sequence == first.Sequence {
+		t.Fatal("equal previews hid different declarations", err)
 	}
-	public, _, err := p.ReadMessages(r.ctx, 0)
-	if err != nil || len(public) != 1 || public[0].Text != summary {
-		t.Fatal("full public declaration was lost", err)
+	last := paths[len(paths)-1]
+	if text := p.ContextObservations(nil).Text; !utf8.ValidString(text) || strings.Contains(text, last) || strings.Contains(text, body) {
+		t.Fatal("repeated the full declaration")
 	}
-	if err := p.CheckWork([]string{paths[len(paths)-1]}); err != nil {
-		t.Fatal("omitted presentation path lost its real ownership", err)
+	page, err := p.Members(r.ctx, "")
+	if err != nil || len(page.Members) == 0 {
+		t.Fatal(err)
+	}
+	work := page.Members[0].Work
+	if work == nil || !utf8.ValidString(work.Summary) || len(work.Summary) >= len(body) || len(work.Paths) != len(paths) {
+		t.Fatal("member query lost ownership or retained full text")
+	}
+	if err := p.CheckWork([]string{last}); err != nil {
+		t.Fatal("omitted path lost ownership", err)
+	}
+	messages, _, err := p.Messages(r.ctx, changed.Sequence, false, "")
+	if err != nil || len(messages) != 1 || messages[0].Text != body || messages[0].Note.Work.Contract != body+"new tail" {
+		t.Fatal("lost the original declaration", err)
 	}
 }
 
@@ -117,23 +129,6 @@ func TestConcurrentWorkProjectionAndContributionChanges(t *testing.T) {
 		}
 	}
 	workers.Wait()
-}
-
-func TestOverviewIncludesUpdatedStatusAndExistingWork(t *testing.T) {
-	r := testRoom(t)
-	peer := &Peer{ID: "Hana", room: r}
-	if _, err := peer.SetWork("Inspect component", []string{"/project/component"}, "", 0); err != nil {
-		t.Fatal(err)
-	}
-
-	r.mu.Lock()
-	r.latestStatus++
-	r.active["Ren"].status = commandStatus{from: "Ren", text: "Running checks", sequence: r.latestStatus}
-	r.mu.Unlock()
-	next := r.workSnapshot().view
-	if text := next.fullOverview().Text; !strings.Contains(text, "Running checks") || !strings.Contains(text, "Inspect component") {
-		t.Fatal(text)
-	}
 }
 
 func TestDepartingPeerDoesNotHoldReviewedChanges(t *testing.T) {

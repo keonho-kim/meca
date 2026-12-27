@@ -45,10 +45,10 @@ func TestSkillPreviewLifecycle(t *testing.T) {
 
 func TestSkillHintCannotReopenAfterCursorMoves(t *testing.T) {
 	a := screenFixture(t)
-	a.compose.editor.Set("#rev")
+	a.compose.editor.Set("$rev")
 	a.compose.editor.Cursor = 1
 	a.skills.hintBusy = true
-	a.receiveSkills(&skillNotice{query: "#rev", suggestions: []instruction.Metadata{{Name: "review"}}})
+	a.receiveSkills(&skillNotice{query: "$rev", suggestions: []instruction.Metadata{{Name: "review"}}})
 	if a.skills.hintBusy || a.compose.commandOpen || len(a.compose.commandHints) != 0 {
 		t.Fatal("late completion reopened hints away from the insertion boundary")
 	}

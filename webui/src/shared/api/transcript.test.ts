@@ -122,7 +122,7 @@ test('code parents and execution counts survive stream and history validation', 
   expect(() => parseSnapshot({ execution: { statistics: { codeExecutions: '-1' } } })).toThrow();
 });
 
-test('Swarm accepts later batches and retries without losing handoff identity', () => {
+test('Swarm preserves a suspended handoff in live updates and restored snapshots', () => {
   const rows = Array.from({ length: 64 }, (_, i) => ({
     id: String(i + 1),
     time: '10:20:30',
@@ -134,7 +134,18 @@ test('Swarm accepts later batches and retries without losing handoff identity', 
   }));
   const event = { kind: 'swarm_changed', assignmentUpdate: { replace: true, rows } };
   expect(parseEvent(event)).toEqual(event);
-  const next = { ...rows[63], sourceTask: 62, revision: 9 };
+  const next = { ...rows[63], status: 'suspended', sourceTask: 62, revision: 9 };
   const update = { kind: 'swarm_changed', assignmentUpdate: { replace: false, rows: [next] } };
   expect(parseEvent(update)).toEqual(update);
+  expect(() => parseSnapshot({ assignments: [next] })).not.toThrow();
+  expect(() => parseSnapshot({ assignments: [{ ...next, status: 'unknown' }] })).toThrow();
+});
+
+test('task effects survive stream parsing without using tool arguments', () => {
+  const effect = { kind: 'delegated', count: 4 };
+  const event = { kind: 'tool_succeeded', tool: { name: 'delegate', effect } };
+  expect(parseEvent(event)?.tool?.effect).toEqual(effect);
+  expect(() =>
+    parseEvent({ ...event, tool: { ...event.tool, effect: { ...effect, count: -1 } } })
+  ).toThrow();
 });

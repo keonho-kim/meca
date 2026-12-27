@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 	"github.com/keonho-kim/meca/internal/tui/view"
@@ -26,6 +28,7 @@ type skillBrowserState struct {
 	cancel      context.CancelFunc
 	hintBusy    bool
 	hintJob     uint64
+	pathLatency time.Duration
 	hintCancel  context.CancelFunc
 	width       int
 	openPending bool
@@ -37,6 +40,8 @@ type skillNotice struct {
 	document    *instruction.Document
 	preview     *view.Preview
 	suggestions []instruction.Metadata
+	paths       []fileview.Entry
+	pathLatency time.Duration
 	query       string
 	err         error
 	width       int
@@ -58,9 +63,7 @@ func (a *app) closeSkills() {
 	if a.skills.cancel != nil {
 		a.skills.cancel()
 	}
-	if a.skills.hintCancel != nil {
-		a.skills.hintCancel()
-	}
+	a.closeCommandHints()
 	a.skills.document, a.skills.preview = nil, nil
 	a.skills.page = skills.Page{}
 	a.skills.list = nil
@@ -71,9 +74,7 @@ func (a *app) closeSkills() {
 func (a *app) openSkills() {
 	a.page, a.previewOffset, a.choice = "skills", 0, 0
 	a.skills.document, a.skills.preview = nil, nil
-	if a.skills.hintCancel != nil {
-		a.skills.hintCancel()
-	}
+	a.closeCommandHints()
 	if a.skills.busy {
 		a.skills.openPending = true
 		if a.skills.cancel != nil {
@@ -158,7 +159,7 @@ func (a *app) receiveSkills(n *skillNotice) {
 			a.skills.hintCancel()
 			a.skills.hintCancel = nil
 		}
-		a.receiveSkillHints(n)
+		a.receiveMentionHints(n)
 		return
 	}
 	if n.job != a.skills.job {

@@ -19,5 +19,5 @@ func statusLine(screen tcell.Screen, status Status, y, w int) {
 	if model == "" {
 		model = status.Language.Text("no-model")
 	}
-	Text(screen, 0, y, w, model, tcell.StyleDefault)
+	Text(screen, 0, y, w, model, usageColor(2).Bold(true))
 }

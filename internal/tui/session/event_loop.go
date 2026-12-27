@@ -58,6 +58,13 @@ func (a *app) loop() error {
 				a.work.advanceIndicator()
 				fullUpdate = false
 			case n := <-a.events:
+				// Retain the latest assignment revisions without drawing an unrelated
+				// surface. A scheduled parent frame stays armed while the board is hidden.
+				if n.SwarmChanged != nil && (a.page != "chat" || !a.team.hud.Visible()) {
+					a.receive(n)
+					preferInput = true
+					continue
+				}
 				fullUpdate = a.receiveFrame(n)
 			case result := <-a.thinkingSave.done:
 				a.receiveThinkingSave(result)

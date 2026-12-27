@@ -17,6 +17,7 @@ export function browserBuildID() {
   const hash = createHash('sha256');
   for (const file of [
     ...inputs('src').filter((path) => !path.endsWith('.test.ts')),
+    ...inputs('patches').filter((path) => path.endsWith('.patch')),
     'package.json',
     'bun.lock',
     'index.html',

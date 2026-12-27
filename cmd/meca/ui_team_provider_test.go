@@ -38,8 +38,12 @@ func uiSwarmReply(w http.ResponseWriter, first bool, messages []uiFixtureMessage
 		uiBoardCall(w, "delegate", fmt.Sprintf(`await tools.swarm({action:"delegate",...%s})`, args))
 		return
 	}
+	if strings.Contains(stringMustMessages(messages), "Which version is active?") {
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Version 42 is active."},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+		return
+	}
 	if strings.Contains(stringMustMessages(messages), "contract-revision-42") {
-		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Parent received the route contract."},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"Keep route version 42."},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 		return
 	}
 	http.Error(w, "unexpected parent inference", http.StatusBadRequest)

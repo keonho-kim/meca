@@ -53,7 +53,7 @@ skillTest(
     await dialog.getByRole('button', { name: '닫기', exact: true }).click();
     const composer = page.locator('[data-testid="composer"]');
     await expect(page.getByTestId('execution-status')).toContainText('Single');
-    await composer.getByRole('button', { name: '첨부 및 스킬', exact: true }).click();
+    await composer.getByRole('button', { name: '첨부, 스킬 및 모드', exact: true }).click();
     await page.getByRole('menuitem', { name: '스킬 목록 보기', exact: true }).click();
     const skills = page.getByRole('dialog', { name: '스킬', exact: true });
     await expect(skills).toBeVisible();
@@ -63,10 +63,10 @@ skillTest(
       'aria-selected',
       'true'
     );
-    await expect(page.getByRole('combobox', { name: '작업 입력', exact: true })).toContainText('#');
+    await expect(page.getByRole('combobox', { name: '작업 입력', exact: true })).toContainText('$');
     await expect(page.getByRole('combobox', { name: '작업 입력', exact: true })).toBeFocused();
     const choosing = page.waitForEvent('filechooser');
-    await composer.getByRole('button', { name: '첨부 및 스킬', exact: true }).click();
+    await composer.getByRole('button', { name: '첨부, 스킬 및 모드', exact: true }).click();
     await page.getByRole('menuitem', { name: '이미지 첨부', exact: true }).click();
     await (await choosing).setFiles(`${fixture.home}/fixture.png`);
     await expect(page.getByRole('group', { name: /^fixture\.png/ })).toBeVisible();

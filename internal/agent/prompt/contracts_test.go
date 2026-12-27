@@ -9,11 +9,14 @@ import "testing"
 func TestCustomToolGuidance(t *testing.T) {
 	const surface = `declare const tools: {
 io(args:{action:"read";path:string}):Promise<string>;
-swarm(args:{action:"report";message:string}):Promise<void>;
+swarm(args:{action:"ask";message:string}):Promise<void>;
 };`
-	if Conflicts(`await tools.io({action:"read",path:"notes"}); await tools.swarm({action:"report",message:"done"})`, surface) ||
-		Conflicts("history label io.read", surface) || !Conflicts("tools.io.read({path: path})", surface) ||
-		!Conflicts("catalog.search()", surface) || !Conflicts("tools.read(path)", surface) || !Conflicts("tools.leave_team()", surface) || !Conflicts(`tools.swarm({action:"leave"})`, surface) {
-		t.Fatal("wrong custom tool warning")
+	if Conflicts(`await tools.io({action:"read",path:"notes"}); await tools.swarm({action:"ask",message:"Which version?"})`, surface) || Conflicts("history label io.read", surface) {
+		t.Fatal("valid tool guidance triggered an upgrade warning")
+	}
+	for _, legacy := range []string{"tools.io.read({path: path})", "catalog.search()", "tools.leave_team()", `tools.swarm({action:"report"})`} {
+		if !Conflicts(legacy, surface) {
+			t.Errorf("missing upgrade warning for %s", legacy)
+		}
 	}
 }

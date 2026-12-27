@@ -42,10 +42,19 @@ func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
 		t.Fatalf("missing %q on the Swarm board", label)
 	}
 	click("Review")
+	a.keyEvent(tcell.NewEventKey(tcell.KeyF2, "", 0))
+	a.render()
+	if a.team.hud.BoardFocused() || a.activity().Swarm || strings.Contains(strings.Join(screenRows(a, 30), "\n"), "Check routes") {
+		t.Fatal("hidden board retained focus or content")
+	}
 	a.team.hud.Apply(work.AssignmentUpdate{Rows: []work.Assignment{{
 		ID: "task/123", Revision: 2, Mode: "single", Status: "completed",
 	}}})
+	a.keyEvent(tcell.NewEventKey(tcell.KeyF3, "", 0))
 	a.render()
+	if !a.team.hud.BoardFocused() {
+		t.Fatal("board did not resume inspection")
+	}
 	if text := strings.Join(screenRows(a, 9), "\n"); !strings.Contains(text, "#123") || !strings.Contains(text, "Collapse") || !strings.Contains(text, "Check routes") || strings.Contains(text, "**") {
 		t.Fatal(text)
 	}
@@ -66,7 +75,7 @@ func TestSwarmScrollsAssignmentsAndActivityIndependently(t *testing.T) {
 	a.language = locale.English
 	a.screen.SetSize(100, 35)
 	a.team.mode = work.Swarm
-	jobs := make([]work.Assignment, 8)
+	jobs := make([]work.Assignment, 16)
 	for i := range jobs {
 		id := fmt.Sprintf("Job-%d", i+1)
 		jobs[i] = work.Assignment{ID: id, Revision: 1, Status: "running", Mode: "single", Title: id, Progress: fmt.Sprintf("Step-%d", i+1)}
@@ -77,23 +86,28 @@ func TestSwarmScrollsAssignmentsAndActivityIndependently(t *testing.T) {
 		return strings.Join(screenRows(a, 35), "\n")
 	}
 	for n := 2; n <= 60; n++ {
-		row := jobs[7]
+		row := jobs[len(jobs)-1]
 		row.Revision = uint32(n)
-		row.Progress = fmt.Sprintf("Step-8 **%d**", n)
+		row.Progress = fmt.Sprintf("Step-16 **%d**", n)
 		a.team.hud.Apply(work.AssignmentUpdate{Rows: []work.Assignment{row}})
 	}
 	shown := render()
-	if strings.Count(shown, "Job-") != 5 || strings.Count(shown, "Step-") != 5 || !strings.Contains(shown, "Step-8 60") || strings.Count(shown, "Step-8") != 1 {
+	if strings.Count(shown, "Job-") <= 5 || strings.Count(shown, "Step-") <= 5 || !strings.Contains(shown, "Step-16 60") || strings.Count(shown, "Step-16") != 1 {
 		t.Fatal(shown)
 	}
-	for range 3 {
+	for range len(jobs) {
 		a.mouse(tcell.NewEventMouse(4, 3, tcell.WheelDown, 0))
 	}
-	if shown = render(); !strings.Contains(shown, "Job-8") || !strings.Contains(shown, "Step-8 60") || strings.Count(shown, "Step-8") != 1 {
+	if shown = render(); !strings.Contains(shown, "Job-16") || !strings.Contains(shown, "Step-16 60") || strings.Count(shown, "Step-16") != 1 {
 		t.Fatal(shown)
 	}
-	a.mouse(tcell.NewEventMouse(4, 10, tcell.WheelUp, 0))
-	if shown = render(); !strings.Contains(shown, "Job-8") || strings.Contains(shown, "Step-8") {
+	for y, line := range screenRows(a, 35) {
+		if strings.Contains(line, "Step-16") {
+			a.mouse(tcell.NewEventMouse(4, y, tcell.WheelUp, 0))
+			break
+		}
+	}
+	if shown = render(); !strings.Contains(shown, "Job-16") || strings.Contains(shown, "Step-16") {
 		t.Fatal(shown)
 	}
 }

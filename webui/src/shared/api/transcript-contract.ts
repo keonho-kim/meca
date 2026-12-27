@@ -18,6 +18,18 @@ import type {
   SnapshotJson as WireSnapshot,
 } from '@/shared/api/gen/meca/v1/state_pb';
 
+// Both live deltas and restored snapshots carry the same assignment states.
+export const assignmentStates = [
+  'queued',
+  'running',
+  'suspended',
+  'completed',
+  'failed',
+  'blocked',
+  'cancelled',
+] as const;
+export type AssignmentState = (typeof assignmentStates)[number];
+
 type Exclusive<T> = {
   [K in keyof T]: Required<Pick<T, K>> & Partial<Record<Exclude<keyof T, K>, never>>;
 }[keyof T];

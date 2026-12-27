@@ -42,9 +42,8 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	request = parameters.ApplyThinking(request, s.runner.ThinkingSupported)
 	if d := s.runner.Delegation; d != nil {
 		// Use the same capability snapshot for the model, TS7 and dispatch.
-		var initial bool
-		s.parentTools, initial = d.ParentTools(s.context.definitions)
-		catalog := codemode.Catalog{Shared: s.channelRole(), Tools: s.parentTools, Assigning: initial}
+		s.context.definitions = d.Definitions()
+		catalog := codemode.Catalog{Shared: s.channelRole(), Tools: s.context.definitions}
 		size := catalog.DefinitionBytes()
 		if err := s.reserveCatalog(size); err != nil {
 			return modelapi.Request{}, err
@@ -92,9 +91,17 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	}
 	price := s.runner.Pricing
 	stable := price.Input > 0 && price.Cached < price.Input
+	root := s.runner.ProjectRoot
+	if s.runner.Delegation != nil {
+		root = ""
+	} else if root != "" && s.runner.Delegated {
+		// Each worker already resolves tools against its own root. Keep the
+		// physical path available to scripts via process.cwd(), not in handoffs.
+		root = "."
+	}
 	return contextbuild.BuildJournal(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates,
 		Request: request, ImageInput: s.runner.ImageInput,
-		System: s.context.system, ProjectRoot: s.runner.ProjectRoot,
+		System: s.context.system, ProjectRoot: root,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,
 		Messages: s.context.messages, SkillReads: s.context.guidance.texts,
 		SkillCatalog: s.context.skillCatalog,

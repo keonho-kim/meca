@@ -17,7 +17,7 @@ export const layoutComponents = {
       ':is([data-slot="composer-frame"])': { marginInline: 'auto' },
       ':is([data-slot="swarm-frame"])': {
         flexShrink: '0',
-        maxHeight: 'min(58%, max(15rem, calc(100% - 21rem)))',
+        maxHeight: 'min(70%, max(15rem, calc(100% - 17rem)))',
         minHeight: '0',
       },
       ':is([data-surface="swarm"])': {
@@ -31,8 +31,8 @@ export const layoutComponents = {
       },
       ':is([data-slot="swarm-body"])': { minHeight: '0', flex: '1 1 auto' },
       ':is([data-slot="swarm-roster"], [data-slot="swarm-log"])': {
-        // Five compact rows and their four inter-row gaps. Short lists size to content.
-        flex: '0 1 calc(5 * var(--spacing-8) + 4 * var(--spacing-0-5))',
+        // Eight compact rows per list on tall displays. Short lists size to content.
+        flex: '0 1 calc(8 * var(--spacing-8) + 7 * var(--spacing-0-5))',
         minHeight: '0',
         maxHeight: 'max-content',
       },

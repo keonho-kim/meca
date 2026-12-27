@@ -138,7 +138,7 @@ func TestModelInlineSelectionFillsWithoutConfirming(t *testing.T) {
 	f.RefreshHints()
 	a.render()
 	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	if f.Name.String() != "model-two" || f.Editing || f.Confirm {
 		t.Fatal("inline candidate selection changed its fill-only behavior")
 	}

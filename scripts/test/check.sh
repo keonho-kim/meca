@@ -23,6 +23,7 @@ if [ "$profile" != scripts ]; then
         [ ! -f "$runtime.go" ] || [ ! -f "$runtime.gz" ] || [ devtools/cmd/tsbundle/workerd.go -nt "$runtime.go" ] ||
         [ ! -f "$search/assets_$target.go" ] || [ ! -f "$search/rg_$target.gz" ] || [ ! -f "$search/ast_$target.gz" ] ||
         [ devtools/cmd/tsbundle/search.go -nt "$search/assets_$target.go" ] || [ ! -f "$worker.go" ] || [ ! -f "$worker.gz" ] || [ go.mod -nt "$worker.go" ] ||
+        [ devtools/go.mod -nt "$worker.go" ] || [ devtools/go.sum -nt "$worker.go" ] ||
         [ internal/tools/codemode/tscompiler/wire/compiler.pb.go -nt "$worker.go" ] ||
         [ devtools/cmd/tsbundle/worker.go -nt "$worker.go" ] || [ devtools/cmd/tsbundle/worker_diagnostics.go -nt "$worker.go" ] ||
         [ devtools/cmd/tsbundle/main.go -nt "$worker.go" ]; then

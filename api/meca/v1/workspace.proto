@@ -16,9 +16,9 @@ message StateRequest {
   // Selects the global model projection without a task or session filter.
   bool default_model = 5;
 }
-message FileRequest { string path = 1; int32 offset = 2; int32 limit = 3; string revision = 4; }
+message FileRequest { string path = 1; int32 offset = 2; int32 limit = 3; string revision = 4; optional string query = 5; }
 message FileSelection { string session_id = 1; string path = 2; bool selected = 3; }
-message FileEntry { string name = 1; bool directory = 2; }
+message FileEntry { string name = 1; bool directory = 2; string reference = 3; }
 message DirectoryPage { repeated FileEntry items = 1; int32 next_offset = 2; bool more = 3; string path = 4; string parent = 5; string revision = 6; }
 message FilePreview { string path = 1; string text = 2; int64 offset = 3; int64 next_offset = 4; bool truncated = 5; string revision = 6; int64 total_bytes = 7; bool source_truncated = 8; }
 message FileSelections { repeated string paths = 1; }

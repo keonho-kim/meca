@@ -33,7 +33,7 @@ func (c *coordinator) definition() tool.Definition {
 		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "Children see contract and their own objective, not the chat. Put common requirements in contract once and exact specs and relative paths in each objective. Omit directory unless reserving a separate subtree. Set root only for a new project."
+	description := "Assign complete outcomes including execution and checks. Workers see contract and their own objective, not the chat. State shared requirements once in contract. Use relative paths. Reserve a directory for a dedicated subtree. Set root only for a new project."
 	if n := len(c.base.Images); n > 0 {
 		description += fmt.Sprintf(" Forward selected attachments with share:[\"image:1\"] using image numbers 1–%d. Children receive only selected images.", n)
 	}
@@ -131,9 +131,6 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 	}
 	if call.Name != "delegate" && call.Name != "resume_task" || c.service.Spawn == nil {
 		return nil, fault.Errorf(diag.SwarmUnavailable)
-	}
-	if commands, ok := c.base.Tools.(tool.CommandExecutor); ok && commands.HasCommands() {
-		return nil, fault.New(diag.FailedPrecondition, diag.SwarmCommandsActive)
 	}
 	if c.free() <= 0 {
 		return nil, fault.New(diag.FailedPrecondition, diag.SwarmBusy)

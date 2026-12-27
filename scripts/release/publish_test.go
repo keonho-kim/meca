@@ -18,7 +18,7 @@ import (
 )
 
 func TestPublishRelease(t *testing.T) {
-	for _, mode := range []string{"existing", "new", "resume draft", "extra build tags", "stale", "changed tag", "bad checksum", "missing notice", "missing UI notice", "conflicting tags", "wrong platform", "CGO enabled", "missing build tag", "lookalike build tag", "wrong variant tag", "unreadable build metadata", "immutable", "auth failure", "lease failure", "upload failure", "cleanup failure"} {
+	for _, mode := range []string{"existing", "new", "extra build tags", "stale", "changed tag", "bad checksum", "missing notice", "missing UI notice", "conflicting tags", "wrong platform", "CGO enabled", "missing build tag", "lookalike build tag", "wrong variant tag", "unreadable build metadata", "immutable", "auth failure", "lease failure", "upload failure"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			copyReleaseScript(t, root, "publish.sh")
@@ -56,7 +56,7 @@ func TestPublishRelease(t *testing.T) {
 			command.Env = append(os.Environ(),
 				"PATH="+filepath.Join(root, "commands")+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"GITHUB_REPOSITORY=example/meca", "GITHUB_SHA="+commit, "GH_TOKEN=fixture-token",
-				"GITHUB_OUTPUT="+filepath.Join(root, "output"), "MECA_RELEASE_TAG=v0.0.20261026", "MECA_PREVIOUS_TAG="+previous,
+				"GITHUB_STEP_SUMMARY="+filepath.Join(root, "output"), "MECA_RELEASE_TAG=v0.0.20261026", "MECA_PREVIOUS_TAG="+previous,
 				"RELEASE_TEST_COMMIT="+commit, "RELEASE_TEST_MAIN="+main, "RELEASE_TEST_TAG="+remote,
 				"RELEASE_TEST_MODE="+mode, "RELEASE_TEST_CALLS="+filepath.Join(root, "calls"))
 			command.Env = append(command.Env, "RELEASE_TEST_METADATA="+filepath.Join(root, "metadata-calls"))
@@ -66,14 +66,14 @@ func TestPublishRelease(t *testing.T) {
 				t.Fatalf("release verification files remain: %v, %v", remaining, globErr)
 			}
 			calls, _ := os.ReadFile(filepath.Join(root, "calls"))
-			status, _ := os.ReadFile(filepath.Join(root, "output"))
-			success := mode == "existing" || mode == "new" || mode == "resume draft" || mode == "extra build tags"
+			summary, _ := os.ReadFile(filepath.Join(root, "output"))
+			success := mode == "existing" || mode == "new" || mode == "extra build tags"
 			if success {
 				metadataCalls, readErr := os.ReadFile(filepath.Join(root, "metadata-calls"))
 				if readErr != nil || strings.Count(string(metadataCalls), "\n") != 3 {
 					t.Fatal("archives were not verified exactly once", string(metadataCalls), readErr)
 				}
-				if err != nil || string(status) != "published=true\n" || !strings.Contains(string(calls), "push --force-with-lease=refs/tags/v0.0.20261026:"+previous) {
+				if err != nil || !bytes.Contains(summary, []byte("/example/meca/releases/tag/v0.0.20261026")) || !strings.Contains(string(calls), "push --force-with-lease=refs/tags/v0.0.20261026:"+previous) {
 					t.Fatalf("publish: %v\n%s\n%s", err, output, calls)
 				}
 				create := strings.Index(string(calls), "release create")
@@ -84,44 +84,26 @@ func TestPublishRelease(t *testing.T) {
 				} else if create >= 0 {
 					t.Fatal("existing release was not reused", string(calls))
 				}
-				if !strings.Contains(string(calls), "release edit") {
-					t.Fatal("verified release was not published")
-				}
-				deleted := strings.Count(string(calls), "release delete-asset")
-				wantDeleted := 17
-				if mode == "new" || mode == "resume draft" {
-					wantDeleted = 0
-				}
-				if deleted != wantDeleted {
-					t.Fatal("incorrect obsolete archive cleanup", string(calls))
-				}
-				if deleted > 0 && strings.Index(string(calls), "release delete-asset") < strings.Index(string(calls), "release upload") {
-					t.Fatal("old archives were removed before uploading all platforms")
-				}
-				for _, call := range strings.Split(string(calls), "\n") {
-					if strings.Contains(call, "release delete-asset") && (strings.Contains(call, "20261026_linux_") || strings.Contains(call, "20261026_macos_arm64") || strings.Contains(call, "20261025") || strings.Contains(call, "unrelated-notes")) {
-						t.Fatal("cleanup removed a current or unrelated asset", call)
-					}
+				upload := strings.Index(string(calls), "release upload")
+				if upload < 0 || strings.Index(string(calls), "release edit") < upload {
+					t.Fatal("expected upload before publishing", string(calls))
 				}
 				return
 			}
 			if mode == "stale" {
-				if err != nil || string(status) != "published=false\n" || len(calls) != 0 {
+				if err != nil || len(summary) != 0 || len(calls) != 0 {
 					t.Fatal("stale commit performed publication work")
 				}
 				return
 			}
-			if err == nil || strings.Contains(string(status), "published=true") || strings.Contains(string(calls), "release edit") {
+			if err == nil || len(summary) != 0 || strings.Contains(string(calls), "release edit") {
 				t.Fatalf("failed publication reported success: %v\n%s\n%s", err, output, calls)
 			}
-			if mode != "lease failure" && mode != "upload failure" && mode != "cleanup failure" && (strings.Contains(string(calls), "push ") || strings.Contains(string(calls), "release upload")) {
+			if mode != "lease failure" && mode != "upload failure" && (strings.Contains(string(calls), "push ") || strings.Contains(string(calls), "release upload")) {
 				t.Fatal("preflight failure moved the remote tag or uploaded assets")
 			}
 			if mode == "lease failure" && strings.Contains(string(calls), "release upload") {
 				t.Fatal("conflicting tag update still uploaded assets")
-			}
-			if mode == "upload failure" && strings.Contains(string(calls), "release delete-asset") {
-				t.Fatal("failed upload removed old archives")
 			}
 		})
 	}
@@ -171,27 +153,7 @@ esac
 `
 
 const fakeReleaseGitHub = `#!/bin/sh
-if [ "$1" = api ] && { [ "$RELEASE_TEST_MODE" = new ] || [ "$RELEASE_TEST_MODE" = 'resume draft' ]; }; then
-  echo 'gh: Not Found (HTTP 404)' >&2
-  exit 1
-fi
-if [ "$1" = api ] || [ "$1 $2" = 'release view' ]; then
-  selection=$7
-  if [ "$1" = api ]; then selection=$4; fi
-  if [ "$selection" = '.assets[].name' ]; then
-    if [ "$RELEASE_TEST_MODE" != new ] && [ "$RELEASE_TEST_MODE" != 'resume draft' ]; then
-      for platform in linux_amd64 linux_arm64 macos_amd64 macos_arm64; do
-        printf 'meca_0.0.20261026_%s.tar.gz\n' "$platform"
-        printf 'meca_0.0.20261026_minimum_%s.tar.gz\n' "$platform"
-        printf 'meca_0.0.20261026_tui_%s.tar.gz\n' "$platform"
-        printf 'meca_0.0.20261026_full_%s.tar.gz\n' "$platform"
-        printf 'meca_0.0.20261026_server_%s.tar.gz\n' "$platform"
-        printf 'meca_0.0.20261025_minimum_%s.tar.gz\n' "$platform"
-      done
-      echo unrelated-notes.txt
-    fi
-    exit 0
-  fi
+if [ "$1 $2" = 'release view' ]; then
   case "$RELEASE_TEST_MODE" in
     new) echo 'release not found' >&2; exit 1 ;;
     'auth failure') echo 'gh: Unauthorized (HTTP 401)' >&2; exit 1 ;;
@@ -201,7 +163,6 @@ if [ "$1" = api ] || [ "$1 $2" = 'release view' ]; then
 else
   printf '%s\n' "$*" >> "$RELEASE_TEST_CALLS"
   if [ "$2" = upload ] && [ "$RELEASE_TEST_MODE" = 'upload failure' ]; then exit 1; fi
-  if [ "$2" = delete-asset ] && [ "$RELEASE_TEST_MODE" = 'cleanup failure' ]; then exit 1; fi
 fi
 `
 

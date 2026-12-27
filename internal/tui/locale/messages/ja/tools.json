@@ -1,4 +1,7 @@
 {
+  "Execution script": {"other": "実行コード"},
+  "Command executed": {"other": "コマンドを実行しました"},
+  "%d commands executed": {"other": "%d 件のコマンドを実行しました"},
   "view_image": {"other": "画像を表示"},
   "Viewing image": {"other": "画像を表示中"},
   "Image loaded": {"other": "画像を読み込みました"},

@@ -1,4 +1,4 @@
-// Purpose: Render bounded Markdown and report when character reveal catches up with its source.
+// Purpose: Render bounded Markdown with Astryx streaming during live bursts.
 // Pattern: Restricted content renderer.
 // Usage: Conversation and skill/file reading share this component.
 // Related: webui/src/pages/workspace/ui/chat/chat.tsx, webui/src/pages/workspace/ui/skills/skills.tsx.
@@ -63,13 +63,11 @@ export const MarkdownText = memo(function MarkdownText({
   streaming = false,
   tone,
   onReference,
-  onRevealComplete,
 }: {
   text: string;
   streaming?: boolean;
   tone?: 'thinking';
   onReference?: (href: string) => void;
-  onRevealComplete?: (text: string) => void;
 }) {
   const [tail] = useState(streaming);
   const [page, setPage] = useState(tail ? Number.MAX_SAFE_INTEGER : 0);
@@ -105,9 +103,7 @@ export const MarkdownText = memo(function MarkdownText({
   return (
     <FollowCode value={follow}>
       <Markdown
-        isStreaming={streaming}
-        isRevealing={follow && revealing && !reducedMotion}
-        onRevealComplete={onRevealComplete}
+        isStreaming={revealing}
         headingLevelStart={2}
         components={renderers}
         plugins={plugins}

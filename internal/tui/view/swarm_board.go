@@ -1,6 +1,6 @@
 // Purpose: Inspect the latest activity per assignment without changing the chat draft.
 // Pattern: Event-loop-owned selection over immutable assignment snapshots.
-// Usage: Swarm keeps the board above chat. F2 moves keyboard focus between activity and the draft.
+// Usage: Swarm keeps the board above chat. F3 moves keyboard focus between activity and the draft.
 // Related: internal/tui/view/swarm.go, internal/tui/session/render.go, internal/tui/session/keys.go.
 package view
 
@@ -18,24 +18,23 @@ import (
 )
 
 type boardEntry struct {
-	slot     int
-	at       string
-	row      work.Assignment
-	progress []markdown.Span
+	slot int
+	at   string
+	row  work.Assignment
 }
 
 type swarmBoard struct {
-	progress                                [][]markdown.Span
-	focused                                 bool
-	showDone                                bool
-	targets                                 []int
-	activityStart, firstEntry               int
-	rosterOffset, rosterOverflow, rosterEnd int
-	roster                                  int // One-based assignment selected with Tab. Zero selects the activity list.
-	detail                                  *boardDetail
-	lastFollow                              time.Duration
-	selected, latest                        int
-	paused                                  bool
+	progress                                            [][]markdown.Span
+	focused                                             bool
+	showDone                                            bool
+	targets                                             []int
+	activityStart, firstEntry, activityRows, rosterRows int
+	rosterOffset, rosterOverflow, rosterEnd             int
+	roster                                              int // One-based assignment selected with Tab. Zero selects the activity list.
+	detail                                              *boardDetail
+	lastFollow                                          time.Duration
+	selected, latest                                    int
+	paused                                              bool
 }
 
 // A slot is a viewport position. Commands always address the saved task.
@@ -50,7 +49,7 @@ func (h *SwarmHUD) Sync(rows []work.Assignment) {
 	h.Apply(work.AssignmentUpdate{Replace: true, Rows: rows})
 }
 
-func (h SwarmHUD) BoardFocused() bool   { return h.board.focused || h.board.detail != nil }
+func (h SwarmHUD) BoardFocused() bool   { return !h.hidden && h.board.focused }
 func (h SwarmHUD) HasAssignments() bool { return len(h.rows) > 0 }
 
 // moveSelection keeps the current focus when scrolling with the pointer.
@@ -69,16 +68,16 @@ func (b *swarmBoard) moveActivity(delta int) {
 
 func (h *SwarmHUD) BoardKey(key tcell.Key) bool {
 	b := &h.board
-	if key == tcell.KeyF2 && b.detail == nil && len(h.rows) > 0 {
+	if key == tcell.KeyF3 && len(h.rows) > 0 {
+		h.hidden = false
 		b.focused = !b.focused
-		b.roster = 0
 		return true
-	}
-	if b.detail != nil {
-		return h.detailKey(key)
 	}
 	if !b.focused {
 		return false
+	}
+	if b.detail != nil {
+		return h.detailKey(key)
 	}
 	switch key {
 	case tcell.KeyEscape:
@@ -101,9 +100,9 @@ func (h *SwarmHUD) BoardKey(key tcell.Key) bool {
 	case tcell.KeyDown:
 		h.moveSelection(1)
 	case tcell.KeyPgUp:
-		h.moveSelection(-swarmWindow)
+		h.moveSelection(-b.pageSize())
 	case tcell.KeyPgDn:
-		h.moveSelection(swarmWindow)
+		h.moveSelection(b.pageSize())
 	case tcell.KeyHome:
 		h.moveSelection(-len(h.rows))
 	case tcell.KeyEnd:
@@ -143,7 +142,7 @@ func (h *SwarmHUD) drawSwarmRow(screen tcell.Screen, a Activity, y, width int, i
 	}
 	id := "#" + taskNumber(row, item.slot)
 	field(max(3, len(id)), id, tcell.StyleDefault.Bold(true))
-	body := item.progress
+	var body []markdown.Span
 	if roster {
 		if width >= 34 {
 			field(6, childMode(row.Mode), tcell.StyleDefault)
@@ -152,14 +151,21 @@ func (h *SwarmHUD) drawSwarmRow(screen tcell.Screen, a Activity, y, width int, i
 			width -= 6
 			Text(screen, width+1, y, 5, fmt.Sprintf("←#%d", row.SourceTask), swarmMuted)
 		}
+		if h.previews[item.slot] == nil {
+			h.previews[item.slot] = previewMarkdown(row.Title)
+		}
 		body = h.previews[item.slot]
 	} else {
+		if h.board.progress[item.slot] == nil && (row.Progress != "" || row.Author != "") {
+			h.board.progress[item.slot] = previewMarkdown(row.ActivityText())
+		}
+		body = h.board.progress[item.slot]
 		// Only the terminal size determines where progress starts.
-		cells := min(width-x, max(9, width/4), 24)
+		cells := min(width-x, max(9, width/6), 14)
 		if cells <= 0 {
 			return
 		}
-		label := activityLabel(a, row, state.key)
+		label := a.Language.Text(state.key)
 		if textlayout.Width(label) > cells {
 			Text(screen, x, y, cells-1, label, state.style)
 			Text(screen, x+cells-1, y, 1, "…", state.style)
@@ -218,16 +224,17 @@ func (h *SwarmHUD) draw(screen tcell.Screen, width int, layout ComposerLayout, a
 		b.lastFollow = a.Elapsed
 	}
 	selected := b.selected
-	rosterRows := min(swarmWindow, h.rosterCount(), max(1, height-4))
+	rosterRows := min(h.rosterCount(), max(1, (height-3)/2))
 	if b.roster == 0 && b.focused && height < rosterRows+5 {
 		rosterRows = 0
 	}
 
+	b.rosterRows = rosterRows
 	y := h.drawRoster(screen, width, 2, rosterRows, a)
 	if y >= height {
 		return
 	}
-	if height-y >= min(swarmWindow, len(h.rows))+2 {
+	if height-y >= len(h.rows)+2 {
 		y++
 	}
 	if height-y >= 2 {
@@ -242,7 +249,8 @@ func (h *SwarmHUD) draw(screen tcell.Screen, width int, layout ComposerLayout, a
 		section(screen, y, width, title, style)
 		y++
 	}
-	visible := min(swarmWindow, height-y)
+	visible := min(len(h.rows), height-y)
+	b.activityRows = visible
 	first := max(0, selected-visible+1)
 	if !b.paused && selected >= b.firstEntry && selected < b.firstEntry+visible {
 		first = b.firstEntry
@@ -256,13 +264,13 @@ func (h *SwarmHUD) draw(screen tcell.Screen, width int, layout ComposerLayout, a
 		if at == "" {
 			at = row.Time
 		}
-		h.drawSwarmRow(screen, a, y, width, boardEntry{slot: i, at: at, row: row, progress: b.progress[i]}, false, b.roster == 0 && i == selected)
+		h.drawSwarmRow(screen, a, y, width, boardEntry{slot: i, at: at, row: row}, false, b.roster == 0 && i == selected)
 		y++
 	}
 }
 
 func (h SwarmHUD) BoardShortcuts() []Shortcut {
-	keys := []Shortcut{{Key: "F2", Label: "Input"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Ctrl+C", Label: "Exit"}}
+	keys := []Shortcut{{Key: "F3", Label: "Input"}, h.VisibilityShortcut(), {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Ctrl+C", Label: "Exit"}}
 	if h.board.detail != nil {
 		return append(keys, Shortcut{Key: "Esc/Enter", Label: "Swarm collapse"}, Shortcut{Key: "Home/End", Label: "Start/end"})
 	}

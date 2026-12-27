@@ -12,36 +12,25 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-func TestActiveRequestAppearsOnceAfterCompaction(t *testing.T) {
-	objective := "Create only the requested directories and empty files."
-	for _, history := range [][]modelapi.Message{
-		nil,
-		{{Role: "user", Content: objective}, {Role: "assistant", Content: "created empty files"}},
-	} {
-		request, err := Build(Input{System: "rules", Objective: objective, Memory: "Old task: implement an unrelated feature.", Messages: history, Redact: func(s string) string { return s }, MaxBytes: 20000})
+func TestActiveRequestAppearsOnce(t *testing.T) {
+	const goal = "Create the requested directories."
+	history := []modelapi.Message{{Role: "user", Content: goal}, {Role: "assistant", Content: "Created"}}
+	for _, in := range []Input{{Messages: history}, {Memory: "Prior work"}, {Memory: "Prior work", Messages: history}} {
+		in.Objective, in.MaxBytes = goal, 10000
+		in.Redact = func(s string) string { return s }
+		req, err := Build(in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		count := 0
-		for _, m := range request.Messages {
-			if m.Role == "user" && m.Content == objective {
+		var count int
+		for _, m := range req.Messages {
+			if m.Role == "user" && m.Content == goal {
 				count++
 			}
 		}
-		if count != 1 {
-			t.Fatalf("active request count=%d: %+v", count, request.Messages)
+		if count != 1 || len(in.Messages) > 0 && req.Messages[len(req.Messages)-1].Content != "Created" {
+			t.Fatalf("active request lost, repeated or out of order: %+v", req.Messages)
 		}
-
-	}
-}
-
-func TestMinimalContextKeepsOneRequestAndEndsWithToolResult(t *testing.T) {
-	request, err := Build(Input{Objective: "Implement this", Messages: []modelapi.Message{
-		{Role: "user", Content: "Implement this"},
-		{Role: "assistant", Content: "Working"},
-	}, Redact: func(s string) string { return s }, MaxBytes: 10000})
-	if err != nil || len(request.Messages) != 3 || request.Messages[2].Content != "Working" {
-		t.Fatalf("request=%+v err=%v", request, err)
 	}
 }
 
@@ -161,75 +150,92 @@ func TestReceiptPreservesMoreValuableCachedTail(t *testing.T) {
 	}
 }
 
-func TestCoordinationKeepsLatestFileView(t *testing.T) {
-	view := `{"result":"` + strings.Repeat("line", 2000) + `"}`
-	p := &Projection{}
-	in := Input{System: "test", Messages: []modelapi.Message{{Role: "user", Content: "edit"}}, MaxBytes: 1 << 20, Projection: p, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
-	add := func(id, body string, e *modelapi.Evidence) string {
-		in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
-			modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: id, Content: body, ResultSequence: 4, Evidence: e, AcknowledgesInput: true})
-		req, err := Build(in)
+// Append one completed action and read the evidence visible at the next decision.
+func toolDialogue(t *testing.T, cached bool) func(string, string, *modelapi.Evidence) string {
+	in := Input{System: "policy", Messages: []modelapi.Message{{Role: "user", Content: "compare"}},
+		PreservePrefix: cached, MaxBytes: 1 << 20, Projection: &Projection{},
+		RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
+	if cached {
+		in.Pricing = modelapi.Pricing{Input: 1, Write: 1.25, Cached: 0.05}
+	}
+	return func(id, text string, e *modelapi.Evidence) string {
+		t.Helper()
+		call := tool.Call{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}
+		in.Messages = append(in.Messages,
+			modelapi.Message{Role: "assistant", Calls: []tool.Call{call}},
+			modelapi.Message{Role: "tool", ToolName: call.Name, ToolCallID: id, Content: `{"result":"` + text + `"}`, Evidence: e, ResultSequence: int64(len(in.Messages)), AcknowledgesInput: true})
+		req, err := BuildJournal(in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return req.Messages[3].Content
-	}
-	if add("read", view, &modelapi.Evidence{Reads: []string{"a"}}) != view || add("report", "{}", nil) != view {
-		t.Fatal("report discarded active file content")
-	}
-	if got := add("edit", "{}", &modelapi.Evidence{Writes: []string{"a"}}); !strings.Contains(got, tool.HistoryCall(4)) {
-		t.Fatal("missing original after edit")
+		var body strings.Builder
+		for _, m := range req.Messages {
+			if m.Role == "tool" {
+				body.WriteString(m.Content)
+			}
+		}
+		return body.String()
 	}
 }
 
-func TestCompareReadsSurviveAlternationUntilTheEdit(t *testing.T) {
-	p := new(Projection)
-	in := Input{System: "policy", Messages: []modelapi.Message{{Role: "user", Content: "compare"}},
-		MaxBytes: 1 << 20, Projection: p, RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
-	var req modelapi.Request
-	add := func(id, body string, e *modelapi.Evidence) {
-		t.Helper()
-		in.Messages = append(in.Messages,
-			modelapi.Message{Role: "assistant", Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
-			modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: id, Content: body, ResultSequence: int64(len(in.Messages)), Evidence: e, AcknowledgesInput: true})
-		var err error
-		req, err = BuildJournal(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+func TestFileAndCommandComparisons(t *testing.T) {
+	add := toolDialogue(t, false)
 	left, right := strings.Repeat("이전", 800), strings.Repeat("신규", 800)
-	for i, text := range []string{left, right, left, right} {
-		name := string(rune('a' + i%2))
-		add(string(rune('1'+i)), `{"result":"`+text+`"}`, &modelapi.Evidence{Reads: []string{name}, ReadKey: &[32]byte{name[0]}})
-		var a, b int
-		for _, m := range req.Messages {
-			if strings.Contains(m.Content, left) {
-				a++
-			}
-			if strings.Contains(m.Content, right) {
-				b++
-			}
-		}
-		if i > 0 && (a != 1 || b != 1) {
-			t.Fatalf("comparison %d exposes %d and %d copies", i, a, b)
+	a := &modelapi.Evidence{Reads: []string{"a"}, ReadKey: &[32]byte{1}}
+	b := &modelapi.Evidence{Reads: []string{"b"}, ReadKey: &[32]byte{2}}
+	add("left", left, a)
+	add("right", right, b)
+	add("recheck-left", left, a)
+	checkFiles := func(body string) {
+		t.Helper()
+		if strings.Count(body, left) != 1 || strings.Count(body, right) != 1 {
+			t.Fatal("expected one visible copy of each file")
 		}
 	}
-	// A successful command and a file comparison have different lifetimes.
+	checkFiles(add("recheck-right", right, b))
+
+	command := func(name, result string) string {
+		return add(name, result, &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: name}}})
+	}
+	first, second := strings.Repeat("view", 3600), strings.Repeat("index", 350)
+	command("view", first)
+	pair := command("index", second)
+	if !strings.Contains(pair, first) || !strings.Contains(pair, second) {
+		t.Fatal("consecutive command selections never appeared together")
+	}
 	log := strings.Repeat("ok", tool.InlineOutputBytes/2-32)
-	add("check", `{"result":"`+log+`"}`, &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: "check"}}})
-	if !strings.Contains(req.Messages[len(req.Messages)-1].Content, log) {
-		t.Fatal("latest check not delivered")
+	latest := command("check", log)
+	if !strings.Contains(latest, log) || strings.Contains(latest, first) || strings.Contains(latest, second) {
+		t.Fatal("expected only the latest command output when both no longer fit")
 	}
-	add("handoff", "{}", nil)
-	if !strings.Contains(req.Messages[3].Content, left) || !strings.Contains(req.Messages[5].Content, right) ||
-		strings.Contains(req.Messages[len(req.Messages)-3].Content, log) {
-		t.Fatal("consumed command displaced file comparison")
+	handoff := add("handoff", "", nil)
+	checkFiles(handoff)
+	if strings.Contains(handoff, log) {
+		t.Fatal("consumed command retained")
 	}
-	add("write", "{}", &modelapi.Evidence{Writes: []string{"b"}})
-	for _, m := range req.Messages {
-		if strings.Contains(m.Content, left) || strings.Contains(m.Content, right) {
-			t.Fatal("retired comparison expanded again after edit")
+	after := add("edit", "", &modelapi.Evidence{Writes: []string{"b"}})
+	if strings.Contains(after, left) || strings.Contains(after, right) || !strings.Contains(after, tool.HistoryCall(1)) {
+		t.Fatal("edit did not replace the comparison with recoverable receipts")
+	}
+}
+
+func TestCachedComparisonSurvivesOnlyIndependentWrites(t *testing.T) {
+	for _, cached := range []bool{false, true} {
+		add := toolDialogue(t, cached)
+		source := strings.Repeat("source", 600)
+		read := &modelapi.Evidence{Reads: []string{"original"}, ReadKey: &[32]byte{1}}
+		add("view", source, read)
+		add("details", strings.Repeat("x", 400), nil)
+		after := add("new", "", &modelapi.Evidence{Writes: []string{"copy"}})
+		if strings.Contains(after, source) != cached {
+			t.Fatal("wrong independent read lifetime", cached)
+		}
+		if again := add("recheck", source, read); strings.Count(again, source) != 1 {
+			t.Fatal("repeated read lost or duplicated", cached)
+		}
+		stale := add("edit", "", &modelapi.Evidence{Writes: []string{"original"}})
+		if strings.Contains(stale, source) || !strings.Contains(stale, tool.HistoryCall(1)) {
+			t.Fatal("stale or missing source", cached)
 		}
 	}
 }

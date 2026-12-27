@@ -14,9 +14,20 @@ import (
 
 // Catalog describes the functions available to this model decision.
 type Catalog struct {
-	Assigning bool
-	Shared    Role
-	Tools     []toolapi.Definition
+	Shared Role
+	Tools  []toolapi.Definition
+}
+
+// Filter once at each public entry point. A broader caller-supplied catalog
+// cannot widen the parent dispatcher, discovery results or TypeScript surface.
+func (c Catalog) scoped() Catalog {
+	if c.Shared == Parent {
+		hidden := func(d toolapi.Definition) bool { return route(&d).Group != "swarm" }
+		if slices.ContainsFunc(c.Tools, hidden) {
+			c.Tools = slices.DeleteFunc(slices.Clone(c.Tools), hidden)
+		}
+	}
+	return c
 }
 
 const resultBinding = "const {status, value} = await "
@@ -36,18 +47,25 @@ func (c Catalog) SizedDefinition(size int64) toolapi.Definition {
 }
 
 func (c Catalog) writeDefinition(description catalogWriter) {
+	c = c.scoped()
 	tools := c.Tools
 	description.WriteString(executionContract)
-	if !c.Assigning {
-		description.WriteString(`TS7 checks ES2023 before execution. No type suppression. Pages support for await. agent.name identifies you.
-Search tools by query or describe a path ("runtime" for script APIs). ` + historyHelp + "\n")
+	if c.Shared == Parent {
+		writeSurface(description, tools, c.Shared, "")
+		return
 	}
+	if c.Shared == Child && canIndexActions(tools) {
+		c.writeWorkerIndex(description)
+		return
+	}
+	description.WriteString(`TS7 checks ES2023 before execution. No type suppression. Pages support for await. agent.name identifies you.
+Search tools by query or describe a path ("runtime" for script APIs). ` + historyHelp + "\n")
 	writeSurface(description, tools, c.Shared, "")
 }
 
 // The model and exact lookup must show the same active capabilities.
 func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, only string) {
-	out.WriteString(pageTypes)
+	out.WriteString(shared.resultTypes())
 	writeDeclarations(out, tools, only)
 	if only == "" || only == "swarm" {
 		out.WriteString(shared.declarations())
@@ -59,7 +77,7 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 	if only == "" || only == "catalog" {
 		out.WriteString(catalogAPI)
 	}
-	if only == "" || only == "history" {
+	if shared.hasHistory() && (only == "" || only == "history") {
 		if only != "" {
 			out.WriteString("/** " + historyHelp + " */\n")
 		}
@@ -68,6 +86,10 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 	if only == "" || only == "swarm" {
 		out.WriteString(shared.types())
 	}
+	writeFunctions(out, tools, only, false)
+}
+
+func writeFunctions(out catalogWriter, tools []toolapi.Definition, only string, inputsOnly bool) {
 	var seen []string
 	for i := range tools {
 		d := &tools[i]
@@ -93,7 +115,13 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 				} else if member.Name == "delegate" {
 					out.WriteString("/** " + member.Description + " */\n")
 				}
-				writeSignature(out, *member, name)
+				if inputsOnly {
+					out.WriteString(name + "(args:")
+					route(member).arguments(out, *member)
+					out.WriteString(")\n")
+				} else {
+					writeSignature(out, *member, name)
+				}
 			}
 			continue
 		}

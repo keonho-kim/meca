@@ -91,6 +91,13 @@ func (s *execution) recordExecution(ctx context.Context, v validatedCall, ready 
 	}
 	event.Operation = &opFact
 	event.Source = outcome.Source
+	if event.Kind == "tool_succeeded" && v.definition.Name != "" && !v.definition.Native {
+		event.Effect = &toolapi.Effect{Kind: "appUsed"}
+	} else if event.Kind == "tool_succeeded" && outcome.Effect != nil {
+		effect := *outcome.Effect
+		effect.Target = r.Redact(effect.Target)
+		event.Effect = &effect
+	}
 	event.Output = outcome.Content
 	if outcome.Skill != nil && event.Kind == "tool_succeeded" {
 		event.Skill = skillReadMetadata(*outcome.Skill)

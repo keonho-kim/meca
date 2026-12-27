@@ -14,6 +14,7 @@ import (
 )
 
 type ChatDisplay struct {
+	Mode       string
 	Swarm      *SwarmHUD
 	Notice     string
 	Activity   Activity
@@ -42,6 +43,9 @@ func Chat(screen tcell.Screen, display ChatDisplay, width int) {
 		if display.Lines[i].Thinking {
 			style = style.Dim(true)
 		}
+		if display.Lines[i].Command {
+			style = usageColor(1)
+		}
 		if display.FocusedID != 0 && display.Lines[i].ID == display.FocusedID {
 			style = tcell.StyleDefault.Foreground(tcell.NewHexColor(0x7aa2c1)).Bold(true)
 		}
@@ -58,6 +62,21 @@ func Chat(screen tcell.Screen, display ChatDisplay, width int) {
 		y++
 	}
 	Scrollbar(screen, width-1, layout.TranscriptY(), display.Scrollbar)
+	// The existing boundary row keeps completions and the draft anchored.
+	if y := layout.CandidateY - 1; y > layout.SwarmRows && width >= 16 {
+		accent := usageColor(0)
+		if display.Swarm != nil && display.Swarm.BoardFocused() {
+			accent = usageColor(1)
+		}
+		label := "◆ MECA"
+		if display.Mode != "" && width >= 30 {
+			label += "  /  " + display.Mode
+		}
+		used := Text(screen, 0, y, width, label, accent.Bold(true))
+		if used+1 < width {
+			screen.FillArea(used+1, y, width-used-1, 1, '─', tcell.StyleDefault.Dim(true))
+		}
+	}
 	candidates(screen, display.Candidates, layout.CandidateY, width, layout.CandidateEnd)
 	drawReferences(screen, display.References, layout.ReferenceY, width, layout.ReferenceRows)
 	if display.Notice != "" && layout.InputY > 1 {

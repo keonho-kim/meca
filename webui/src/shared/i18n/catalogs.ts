@@ -7,6 +7,9 @@ import type { InterfaceLocale } from '@/shared/i18n/locales';
 import english from '@/shared/i18n/messages/en.json';
 
 export type CopyKey = keyof typeof english;
+export function isCopyKey(key: string): key is CopyKey {
+  return Object.hasOwn(english, key);
+}
 type InterfaceMessages = Record<keyof typeof english, string>;
 export interface LocaleCatalog {
   locale: InterfaceLocale;

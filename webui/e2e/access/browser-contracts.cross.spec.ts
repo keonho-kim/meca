@@ -194,5 +194,13 @@ test('focused tool rows stay mounted while distant history is visible', async ({
     parent.scrollTop = parent.scrollHeight;
   });
   await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe(name);
-  await expect(page.locator('[data-testid="tool-entry"]').filter({ hasText: name })).toHaveCount(1);
+  const retained = page.locator('[data-testid="tool-entry"]').filter({ hasText: name });
+  await expect(retained).toHaveCount(1);
+  await expect(retained).not.toBeInViewport();
+  await page.keyboard.press('Control+o');
+  await expect(retained.locator('[data-testid="tool-disclosure"] > button')).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  );
+  await expect(page.getByTestId('tool-content').first()).toBeAttached();
 });

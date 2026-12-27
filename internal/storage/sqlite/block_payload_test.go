@@ -17,7 +17,7 @@ import (
 )
 
 func TestBlockedPassageVerifiesSelectedBlocksAndWholeRestoreChecksAll(t *testing.T) {
-	s := blockPayloadStore(t)
+	s := testStore(t)
 	text := strings.Repeat("x", 2<<20) + " original conclusion"
 	if err := s.AppendMessage(t.Context(), s.session.ID, model.Message{Role: "user", Content: text}); err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestBlockedPassageVerifiesSelectedBlocksAndWholeRestoreChecksAll(t *testing
 }
 
 func TestBlockedOriginalStreamsWithoutCompleteHydration(t *testing.T) {
-	s := blockPayloadStore(t)
+	s := testStore(t)
 	text := "한글 " + strings.Repeat("original text ", 150000)
 	if err := s.AppendMessage(t.Context(), s.session.ID, model.Message{Role: "user", Content: text}); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestBlockedOriginalStreamsWithoutCompleteHydration(t *testing.T) {
 }
 
 func TestBlockMigrationStreamsWithinSmallPayloadHeadroom(t *testing.T) {
-	s := blockPayloadStore(t)
+	s := testStore(t)
 	text := strings.Repeat("x", 8<<20) + " preserved migration conclusion"
 	if err := s.AppendMessage(t.Context(), s.session.ID, model.Message{Role: "user", Content: text}); err != nil {
 		t.Fatal(err)
@@ -123,14 +123,4 @@ func TestBlockMigrationStreamsWithinSmallPayloadHeadroom(t *testing.T) {
 	if result, err := migrateSessions(t.Context(), directory); err != nil || result.Migrated != 0 {
 		t.Fatal("completed migration replayed", result, err)
 	}
-}
-
-func blockPayloadStore(t *testing.T) *Store {
-	t.Helper()
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	return s
 }

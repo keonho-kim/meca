@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
@@ -29,23 +30,23 @@ type Worker struct {
 	Finish  func(string) error
 }
 
+// Only settlement fields cross into the parent model. UI and handoff data
+// belong to their respective consumers even on early waits and failures.
 type report struct {
-	Received  map[string]string `json:"received_through,omitempty"`
-	Task      int               `json:"task"`
-	Session   string            `json:"-"`
-	Resumable bool              `json:"resumable,omitempty"`
-	Mode      string            `json:"mode"`
-	Status    string            `json:"status"`
-	Report    string            `json:"report,omitempty"`
-	Failure   *failure          `json:"failure,omitempty"`
-	Warning   string            `json:"warning,omitempty"`
-	Issues    *issues           `json:"issues,omitempty"`
+	Task      int      `json:"task"`
+	Mode      string   `json:"mode"`
+	Status    string   `json:"status"`
+	Report    string   `json:"report,omitempty"`
+	Resumable bool     `json:"resumable,omitempty"`
+	Failure   *failure `json:"failure,omitempty"`
 
+	Received   map[string]string `json:"-"`
+	Session    string            `json:"-"`
+	Warning    string            `json:"-"`
+	Paths      []string          `json:"-"`
+	seenPaths  map[string]bool
 	settlement error
 	ref        record.MessageReference
-	evidence   failure
-	Paths      []string `json:"changed_files,omitempty"`
-	seenPaths  map[string]bool
 }
 
 // A saved path has only one initially runnable root. A lower setting may
@@ -85,10 +86,11 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 		return tool.Result{}, err
 	}
 	if c.done == nil {
-		shareSkillPreview(ctx, &c.base)
 		if c.requestCtx == nil {
 			c.requestCtx = ctx
 		}
+		// Discovery runs lazily, after the delegate call may have returned.
+		shareSkillPreview(c.requestCtx, &c.base)
 		c.start(c.requestCtx)
 	}
 	c.submitted += len(b.Tasks)
@@ -103,7 +105,14 @@ func (b *batch) Execute(ctx context.Context) (tool.Result, error) {
 		reports[i] = report{Task: t.id, Mode: j.mode, Status: j.status}
 	}
 	c.mu.Unlock()
-	return encodeReports(reports)
+	result, err := encodeReports(reports)
+	if b.resume {
+		// A resume may also admit prerequisites. Only the selected task is the target.
+		result.Effect = &tool.Effect{Kind: "resumed", Target: "#" + strconv.Itoa(b.Tasks[len(b.Tasks)-1].id)}
+	} else {
+		result.Effect = &tool.Effect{Kind: "delegated", Count: uint32(len(reports))}
+	}
+	return result, err
 }
 
 func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, row int, t assignment, out *report) (err error) {
@@ -156,16 +165,13 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 		o.Session.ProjectRoot = t.Directory
 		o.WorkDirectory = t.Directory
 	}
-	o.Text, err = c.service.childInput(ctx, t, scope, t.inputs)
-	if err != nil {
-		return err
-	}
 	o.Images, o.PollSteering, o.SteeringReady = images, nil, nil
 	live := childActivity{owner: c, slot: row}
 	ctx = admission.Observe(ctx, func(phase string) { live.update("", phase, "") })
 	if o.Board != nil {
 		client := *o.Board
 		client.Branch = w.Session.ID
+		client.Status = c.workerStatus
 		client.Task = t.id
 		client.Delivered = c.delivered
 		client.Scope = scope
@@ -182,6 +188,10 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 			live.author = o.Board.Name
 			client.Progress(o.Board.Name, "", "")
 		}
+	}
+	o.Text, err = c.service.childInput(ctx, t, scope, live.author)
+	if err != nil {
+		return err
 	}
 	o.ModelWaiting = func() { live.waiting() }
 	emit := func(e record.Event) error {

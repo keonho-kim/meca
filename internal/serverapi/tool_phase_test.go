@@ -43,3 +43,11 @@ func TestToolPhaseProjectionPreservesCommandCompletion(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandExitRemainsDistinctFromToolFailure(t *testing.T) {
+	value := server.Event{Record: record.Event{Kind: "command_finished", Call: &tool.Call{Name: "execute_command"}, Operation: &tool.Operation{Status: "tool_succeeded", Process: &tool.ProcessOutcome{Status: "exited", ExitCode: 7}}}}
+	wire := event(server.ProjectEvent(server.ProjectEvent(value))).GetTool()
+	if wire.GetPhase() != v1.ToolPhase_TOOL_PHASE_SUCCEEDED || wire.GetEffect().GetKind() != "nonzero" || wire.GetEffect().GetTarget() != "7" {
+		t.Fatal(wire)
+	}
+}

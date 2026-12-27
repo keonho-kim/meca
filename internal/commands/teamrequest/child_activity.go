@@ -6,7 +6,7 @@ package teamrequest
 
 import (
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/board"
+
 	"strings"
 	"sync"
 	"time"
@@ -87,22 +87,11 @@ func (a *childActivity) observe(e record.Event) {
 		a.update(e.Agent, "compacting", "")
 	case "tool_started":
 		if e.Call != nil {
-			name := c.base.Vault.Redact(e.Call.Name)
-			agent := e.Agent
-			if agent == "" {
-				agent = a.author
-			}
-			// Only project the prepared workspace target; never the command body.
-			switch name {
-			case "read_file", "write_file", "patch_file", "create_directory", "list_directory":
-				_, target, _ := strings.Cut(e.Text, " ")
-				if target != "" {
-					c.progress(a.slot, agent, board.Title(c.base.Vault.Redact(target)), "")
-				}
-			}
-			a.update(e.Agent, "tool", name)
+			// Transport phase belongs in details. Never overwrite a peer's message
+			// with command arguments, paths or stream counters.
+			a.update(e.Agent, "tool", c.base.Vault.Redact(e.Call.Name))
 		}
-	case "progress", "team_progress", "team_message":
+	case "progress", "team_progress", "team_message", "team_work", "team_discussion":
 		if e.Kind == "team_message" {
 			a.update(e.Agent, "", "")
 		}
@@ -111,7 +100,11 @@ func (a *childActivity) observe(e record.Event) {
 			e.Agent = a.author
 		}
 		if text != "" {
-			c.progress(a.slot, c.base.Vault.Redact(e.Agent), text, "")
+			to := strings.Join(e.Team.Recipients(e.Agent), ",")
+			if e.Team != nil && e.Team.ForwardAuthor != "" {
+				text = "↪ @" + c.base.Vault.Redact(e.Team.ForwardAuthor) + " · " + text
+			}
+			c.progress(a.slot, c.base.Vault.Redact(e.Agent), text, c.base.Vault.Redact(to))
 		}
 	}
 }

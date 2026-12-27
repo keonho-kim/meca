@@ -4,6 +4,7 @@
 // Related: webui/src/pages/workspace/ui/chat/chat.tsx, webui/src/pages/workspace/ui/chat/history-row.tsx.
 
 import { toolGroupIdentity, toolIdentity } from '@/pages/workspace/model/chat-events';
+import { commandRuns } from '@/pages/workspace/model/command-runs';
 import { orderPresentation } from '@/pages/workspace/model/presentation-order';
 import type {
   DetailRequestJson,
@@ -27,6 +28,15 @@ export type HistoryRowValue =
   | { item: HistoryMessageItem; thinking?: HistoryMessageItem; tools?: HistoryMessageItem[] }
   | { sequence?: string; completion: RunCompletionJson };
 export function historyRows(items: HistoryItemJson[]): HistoryRowValue[] {
+  return commandRuns(
+    orderedRows(items),
+    (row) => row,
+    (_, row) => row
+  );
+}
+
+// Streaming drafts must be interleaved before adjacent runs can fold.
+export function orderedRows(items: HistoryItemJson[]): HistoryRowValue[] {
   const result: HistoryRowValue[] = [];
   const tools = new Map<string, { row: number; member?: number }>();
   const batches = new Map<string, number>();

@@ -64,6 +64,9 @@ func (a *app) receiveRuntime(e *runrecord.Event) {
 		for _, block := range (transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact}).Event(*e) {
 			a.chat.output.AppendBlock(block)
 		}
+		if !a.chat.toolActivity.hasDetails() {
+			a.chat.output.EndLiveTools()
+		}
 		return
 	}
 	a.chat.receiveTranscript(e, transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact})

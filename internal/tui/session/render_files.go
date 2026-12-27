@@ -5,6 +5,7 @@
 package session
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/keonho-kim/meca/internal/tui/view"
@@ -20,6 +21,12 @@ func (a *app) renderFiles(w, h int) {
 		display.Status = a.language.Text(prompt)
 	}
 	display.BrowserWidth = w
+	display.Language = a.language
+	display.Selected = len(a.files.browser.Selected)
+	if a.files.find != "" {
+		display.Find = a.files.find
+		display.Miss = !a.files.matchesCurrent()
+	}
 	if column := a.files.browser.Current(); column != nil {
 		display.Path = a.opts.Vault.Redact(column.Path)
 	}
@@ -57,17 +64,37 @@ func (a *app) renderFiles(w, h int) {
 	entryRows := max(0, display.Layout.ReferenceY-4)
 	visible := max(1, display.BrowserWidth/(display.ColumnWidth+1))
 	start := max(0, a.files.browser.Active-visible+1)
+	count := min(visible, len(a.files.browser.Columns)-start)
+	if count > 0 {
+		display.ColumnWidth = max(1, display.BrowserWidth/count-1)
+		display.Columns = make([]view.FileColumn, 0, count)
+	}
 	for i := start; i < min(len(a.files.browser.Columns), start+visible); i++ {
 		column := a.files.browser.Columns[i]
 		offset := max(0, column.Index-entryRows+1)
-		value := view.FileColumn{Title: a.opts.Vault.Redact(filepath.Base(filepath.Clean(column.Path)) + "/"), Selected: column.Index - offset, X: (i - start) * (display.ColumnWidth + 1), Active: i == a.files.browser.Active, Divider: i < start+visible-1}
-		for index := offset; index < len(column.Entries) && index-offset < entryRows; index++ {
-			entry := column.Entries[index]
-			path := filepath.Join(column.Path, entry.Name)
-			if entry.Directory {
-				path += "/"
+		value := view.FileColumn{Title: a.opts.Vault.Redact(filepath.Base(filepath.Clean(column.Path)) + "/"), Selected: column.Index - offset, X: (i - start) * (display.ColumnWidth + 1), Active: i == a.files.browser.Active, Divider: i < start+count-1}
+		if column.Path == "." {
+			value.Title = a.language.Text("Project")
+		}
+		if len(column.Entries) > 0 {
+			value.Position = fmt.Sprintf("%d/%d", column.Index+1+column.Offset, len(column.Entries)+column.Offset)
+			if column.More {
+				value.Position += "+"
 			}
-			value.Entries = append(value.Entries, view.FileEntry{Name: a.opts.Vault.Redact(entry.Name), Directory: entry.Directory, Marked: a.files.browser.Selected[path]})
+		}
+		end := min(len(column.Entries), offset+entryRows)
+		value.Entries = make([]view.FileEntry, 0, max(0, end-offset))
+		for index := offset; index < end; index++ {
+			entry := column.Entries[index]
+			marked := false
+			if display.Selected != 0 {
+				path := filepath.Join(column.Path, entry.Name)
+				if entry.Directory {
+					path += "/"
+				}
+				marked = a.files.browser.Selected[path]
+			}
+			value.Entries = append(value.Entries, view.FileEntry{Name: a.opts.Vault.Redact(entry.Name), Directory: entry.Directory, Marked: marked})
 		}
 		display.Columns = append(display.Columns, value)
 	}

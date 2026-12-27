@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/agent/model"
 )
 
 func TestCodeFallbackBatch(t *testing.T) {
@@ -52,38 +54,20 @@ func TestCodeFallbackBatch(t *testing.T) {
 	}
 }
 
-func TestConsumedCalculationRestoresItsOwnResult(t *testing.T) {
-	r, _, _, _ := historyRunner(t)
-	g := &generator{replies: []string{
-		codeCall(`return "a".repeat(4000)+"selected"+"b".repeat(4000)`),
-		codeCall("return 2"),
-		"done",
-	}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "calculate", emit); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(latestCodeOutput(g.requests[1]), "selected") {
-		t.Fatal("missing first delivery")
-	}
-	var receipt struct {
-		Restore string `json:"saved_result"`
-	}
-	for _, m := range g.requests[2].Messages {
-		if m.Role == "tool" && json.Unmarshal([]byte(m.Content), &receipt) == nil && receipt.Restore != "" {
-			break
+// A live receipt is a tool result. Archived receipts appear one per line.
+func savedResults(req model.Request) []string {
+	var refs []string
+	for _, m := range req.Messages {
+		for line := range strings.SplitSeq(m.Content, "\n") {
+			var receipt struct {
+				Restore string `json:"saved_result"`
+			}
+			if json.Unmarshal([]byte(line), &receipt) == nil && receipt.Restore != "" {
+				refs = append(refs, receipt.Restore)
+			}
 		}
 	}
-	if receipt.Restore == "" {
-		t.Fatal("missing recovery handle after consumption")
-	}
-	g.replies = append(g.replies, codeCall("const {value}="+receipt.Restore+";return String(value.result).slice(4000,4008)"), "done")
-	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(latestCodeOutput(g.requests[4]), `"result":"selected"`) {
-		t.Fatal("calculated value not restored")
-	}
+	return refs
 }
 
 func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
@@ -111,17 +95,15 @@ func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
 	if !strings.Contains(latestCodeOutput(g.requests[3]), line) || !strings.Contains(latestCodeOutput(g.requests[4]), "new:"+line) {
 		t.Fatal("new range or computed value lost")
 	}
-	var ref struct {
-		Saved string `json:"saved_result"`
+	refs := savedResults(g.requests[2])
+	if len(refs) != 1 {
+		t.Fatalf("expected a receipt for the duplicate read, got %v", refs)
 	}
-	if err := json.Unmarshal([]byte(repeated), &ref); err != nil || ref.Saved == "" {
-		t.Fatal(err)
-	}
-	g.replies = append(g.replies, codeCall("const {value}="+ref.Saved+";return String(value.result).length"), "done")
+	g.replies = append(g.replies, codeCall("const {value}="+refs[0]+";return value.result"), "done")
 	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(latestCodeOutput(g.requests[6]), `"result":601`) {
+	if !strings.Contains(latestCodeOutput(g.requests[6]), line) {
 		t.Fatal("rechecked original not found")
 	}
 }
@@ -137,21 +119,15 @@ func TestRecalledResultsStayTogetherForComparison(t *testing.T) {
 	if _, err := r.Run(t.Context(), "record", emit); err != nil {
 		t.Fatal(err)
 	}
-	var reads []string
-	for _, m := range g.requests[3].Messages {
-		var receipt struct {
-			Restore string `json:"saved_result"`
-		}
-		if m.Role == "tool" && json.Unmarshal([]byte(m.Content), &receipt) == nil && receipt.Restore != "" {
-			reads = append(reads, receipt.Restore)
-		}
+	if !strings.Contains(latestCodeOutput(g.requests[1]), strings.Repeat("before", 800)) {
+		t.Fatal("first delivery lost the computed result")
 	}
+	reads := savedResults(g.requests[3])
 	if len(reads) != 2 {
 		t.Fatalf("expected two saved calculations, got %d", len(reads))
 	}
 	original := codeCall("const {value}=" + reads[0] + "; return value.result")
 	g.replies = append(g.replies, original, codeCall("return ("+reads[1]+").value.result"), original,
-		codeCall("return ("+reads[0]+").value.result"),
 		codeCall("return String(("+reads[0]+").value.result).slice(-600)"),
 		codeCall("return String(("+reads[1]+").value.result).slice(-600)"), "done")
 	if _, err := r.Run(t.Context(), "compare", emit); err != nil {

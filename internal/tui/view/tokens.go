@@ -57,7 +57,13 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 	if title != "" && !activity.Compressing {
 		label += " · " + title
 	}
-	style := tcell.StyleDefault.Bold(activity.Running).Dim(!activity.Running)
+	style := tcell.StyleDefault.Dim(true)
+	if activity.Running {
+		style = usageColor(0).Bold(true)
+	}
+	if activity.Compressing {
+		style = usageColor(3).Bold(true)
+	}
 	if activity.Swarm {
 		style = swarmAccent
 		if uniseg.StringWidth(label+tokens)+1 > width {
@@ -72,7 +78,10 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 	}
 	used := Text(screen, 0, 0, max(0, x-1), label, style)
 	screen.FillArea(used, 0, x-used, 1, ' ', tcell.StyleDefault)
-	Text(screen, x, 0, width-x, tokens, tcell.StyleDefault.Dim(true))
+	if used+5 < x && !activity.Compressing {
+		screen.FillArea(used+2, 0, x-used-4, 1, '─', tcell.StyleDefault.Dim(true))
+	}
+	Text(screen, x, 0, width-x, tokens, tcell.StyleDefault)
 }
 
 func compactTokens(n int64) string {

@@ -47,6 +47,16 @@ func (a *app) selectionMouse(e *tcell.EventMouse) bool {
 	if a.textSelection.Dragging() {
 		a.textSelection.Move(x, y)
 		a.textSelection.Release()
+		if !a.textSelection.Active() && a.page == "chat" {
+			if row := y - a.scrollbar.y; row >= 0 && row < len(a.chat.chatVisible) {
+				line := a.chat.chatVisible[row]
+				if a.chat.chatProjection.layout.ToolAt(line.ID, &a.chat.chatProjection.tools) {
+					a.clearSelection()
+					a.toggleToolsAt(&line.ID)
+					return true
+				}
+			}
+		}
 		if !a.textSelection.Active() && a.selectionInput.contains(x, y) && a.selectionInput.editor.Revision() == a.selectionInput.revision {
 			r := a.selectionInput
 			r.editor.MoveTo(r.window.Offset(x-r.x, y-r.y, false))

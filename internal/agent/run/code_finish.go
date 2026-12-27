@@ -112,7 +112,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	if err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
-	event := runrecord.Event{Kind: "tool_succeeded", Call: &state.call, CallID: state.call.ID, Output: body, CodeStats: stats, History: state.history, Text: "Code " + status}
+	event := runrecord.Event{Kind: "tool_succeeded", Call: &state.call, CallID: state.call.ID, Output: body, Effect: state.delivery, CodeStats: stats, History: state.history, Text: "Code " + status}
 	if state.toolRejected {
 		// Preserve the inner reason and never count the enclosing script a second time.
 		event.Kind, event.Text = "tool_interrupted", "Code stopped by a failed tool call"

@@ -81,7 +81,7 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 		}
 		q = lookupName(q)
 		if args[0] == "describe" {
-			if q == "catalog" || q == "history" || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d) == q }) {
+			if q == "catalog" || q == "history" && shared.hasHistory() || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d) == q }) {
 				var count catalogCount
 				writeSurface(&count, defs, shared, q)
 				if count > MaxResultBytes {
@@ -108,7 +108,10 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 				params[i] = strings.ToLower(text.String())
 			}
 		}
-		limit := len(defs) + 2 // Catalog and History are always available.
+		limit := len(defs) + 1 // Catalog is always available.
+		if shared.hasHistory() {
+			limit++
+		}
 		if shared != 0 {
 			limit++
 		}
@@ -118,7 +121,9 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 			query.Consider(f, f, searchText[i], params[i])
 		}
 		query.Consider("catalog", "catalog", "discover tools and signatures", "search describe query path runtime")
-		query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
+		if shared.hasHistory() {
+			query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
+		}
 		if shared != 0 {
 			query.Consider("swarm", "swarm", channelText, "")
 		}

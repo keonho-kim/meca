@@ -17,10 +17,10 @@ MECA works in your project from the terminal, a browser or a script. Connect a l
 
 ## Key features
 
-- **Choose how to collaborate.** Work with one agent, pair equal peers on one problem or let a Swarm coordinate separate assignments and bring the results back to one conversation.
+- **Choose how to collaborate.** Use a single agent, solve one problem with equal Team peers or run independent assignments in a Swarm.
 - **Catch tool mistakes before execution.** [Code Mode](codemode.md) checks a TypeScript script against the available tools before running it locally. Independent operations can run in parallel.
 - **Reuse evidence.** Agents can retrieve an earlier file read or command result from [History](codemode.md#reusing-tool-results). Large outputs stay on disk until needed.
-- **Stay in control.** Steer the current task, queue the next request or [resume and branch](usage.md#find-and-manage-saved-conversations) a saved conversation.
+- **Stay in control.** Steer a running task, resume a suspended assignment or [branch a saved conversation](usage.md#find-and-manage-saved-conversations).
 
 ## Preview
 
@@ -65,19 +65,19 @@ MECA installs to `~/.local/bin` and keeps local state under `~/.meca`. If the in
 
 > Trace how this project handles a request. Identify the entry point, cite the relevant files and suggest one test. Leave the files unchanged.
 
-Use `!dir` to include a path, `!usage` to [compare costs and tokens](usage.md#usage-dashboard), `!config` to [inspect the session](usage.md#session-information) and `meca resume` to reopen a conversation.
+Type `@` to mention a file or folder, use `!dir` to browse and preview files, `!usage` to [compare costs and tokens](usage.md#usage-dashboard), `!config` to [inspect the session](usage.md#session-information) and `meca resume` to reopen a conversation.
 
 ## Execution modes
 
-Choose a mode with `!mode` in the terminal or **Settings → Execution** in the WebUI.
+Choose a mode with `!mode` in the terminal or **+** in the WebUI composer.
 
 | Mode | How it works | Example |
 | --- | --- | --- |
 | **Single** | One agent works in the current conversation. | Fix a handler and run its tests. |
-| **Team** | Equal peers investigate one problem from different angles, share evidence and coordinate changes. | Coordinate an API change with its integration tests. |
-| **Swarm** | A parent assigns connected goals to Single or Team sessions. Children can exchange findings while work continues. | Ship a feature across the API, storefront and documentation. |
+| **Team** | Equal peers investigate one problem, discuss evidence in threads and coordinate changes. | Coordinate an API change with its integration tests. |
+| **Swarm** | A parent coordinates Single or Team workers and combines their final answers. Workers deliver and verify their own assignments. | Ship a feature across the API, storefront and documentation. |
 
-Swarm can pass findings between assignments before either finishes. Press **F2** in the terminal to inspect the [live board](usage.md#swarm-board). [Mode controls and examples](usage.md#execution-modes)
+In Swarm, press **F2** to show or hide the [live board](usage.md#swarm-board) and **F3** to switch keyboard focus. Send a question while work continues or ask to resume a specific task in the same conversation. [Mode controls and examples](usage.md#execution-modes)
 
 ## WebUI
 
@@ -102,7 +102,7 @@ Start self-hosted endpoints before connecting. Hosted providers can use [environ
 
 MECA bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RTK OSS. Search runs locally. RTK can shorten [automatic command previews](codemode.md#automatic-previews) while preserving the recorded output.
 
-- **[Skills](skills.md)** — Browse with `!skills` or type `#` to select a skill. Put project-wide instructions in `AGENTS.md`.
+- **[Skills](skills.md)** — Browse with `!skills` or type `$` to select a skill. Put project-wide instructions in `AGENTS.md`.
 - **[MCP](configuration.md#mcp-servers)** — Use `!mcp` to add and manage servers that expose tools and resources.
 - **[Browser](codemode.md#browser-tools)** — Stop MECA and run `meca install --ext browser` to prepare Chrome or Chromium for page inspection and interaction.
 
@@ -127,7 +127,7 @@ Check the [release notes](release-notes.md#installation-and-upgrade) for any req
 
 [All guides](guides.md) · [Build and verify](development.md) · [Releases](releases.md)
 
-Source builds require Go 1.27.5 or later and the [runtime generation step](development.md#source-builds). Building the embedded WebUI also requires Bun 1.4.4 or later.
+Source builds require Go 1.27.5 or later and the [runtime generation step](development.md#source-builds). Building the embedded WebUI also requires Bun 1.5.0 or later.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/keonho-kim/meca/internal/tui/markdown"
 	"github.com/keonho-kim/meca/internal/tui/textlayout"
 )
@@ -16,6 +17,7 @@ import (
 const sourceMemoryBudget = 16 * 1024 * 1024
 
 type Block struct {
+	Commands                []Command
 	Summary, Details        string
 	DetailRef               *runrecord.EventReference
 	DetailPage, DetailPages int
@@ -37,6 +39,7 @@ type Block struct {
 	SpaceAfter              uint8 // Exact trailing blank rows when positive, capped by the chat boundary budget.
 }
 type Line struct {
+	Command  bool
 	Copy     textlayout.Fragment
 	Spans    []markdown.Span
 	ID, Row  int
@@ -45,6 +48,9 @@ type Line struct {
 	Change   byte
 }
 type View struct {
+	opened               map[int]bool
+	liveOpen             bool
+	Language             locale.Language
 	layoutRevision       uint64
 	dirtyID              int
 	sourceBytes          int
@@ -72,12 +78,18 @@ func (v *View) Append(text string, thinking bool) {
 }
 func (v *View) AppendBlock(block Block) {
 	v.ensureBytes()
+	block.ID = v.Next + 1
+	if v.opened != nil && !block.Reasoning && (block.Summary != "" || len(block.Commands) > 0 || block.DetailRef != nil) {
+		if !v.Collapsed || v.liveOpen {
+			v.opened[block.ID] = true
+		}
+	}
 	v.showDetails(&block)
 	if strings.TrimSpace(block.Text) == "" {
+		delete(v.opened, block.ID)
 		return
 	}
 	v.Next++
-	block.ID = v.Next
 	v.Blocks = append(v.Blocks, block)
 	v.sourceBytes += block.bytes()
 	v.trackStream(block.ID, block.Streaming)
@@ -134,6 +146,7 @@ func (v *View) bound(older bool) {
 		for _, block := range v.Blocks[first:last] {
 			v.sourceBytes -= block.bytes()
 			delete(v.streams, block.ID)
+			delete(v.opened, block.ID)
 		}
 		copy(v.Blocks[first:], v.Blocks[last:])
 		size := len(v.Blocks) - (last - first)
@@ -173,5 +186,5 @@ func (b Block) bytes() int {
 			size += len(b.Changes.Source)
 		}
 	}
-	return size
+	return size + cap(b.Commands)*int(unsafe.Sizeof(Command{}))
 }

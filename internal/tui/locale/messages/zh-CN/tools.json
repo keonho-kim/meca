@@ -1,4 +1,7 @@
 {
+  "Execution script": {"other": "执行脚本"},
+  "Command executed": {"other": "已执行命令"},
+  "%d commands executed": {"other": "已执行 %d 条命令"},
   "view_image": {"other": "查看图像"},
   "Viewing image": {"other": "正在查看图像"},
   "Image loaded": {"other": "图像已加载"},

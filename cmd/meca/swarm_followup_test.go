@@ -34,14 +34,21 @@ func (g *followupModel) Generate(_ context.Context, r model.Request, emit func(m
 	defer g.mu.Unlock()
 	g.calls++
 	e := model.Event{Done: true, Usage: &model.TokenUsage{Input: 10, Output: 1}}
-	if strings.Contains(r.Tools[0].Description, `action:"instruct"`) {
+	if isSwarmCoordinator(r) {
 		g.step++
 		var code string
 		switch g.step {
 		case 1:
-			code = `return await tools.swarm({action:"delegate",contract:"shared-marker",tasks:[{directory:"draft.v1",objective:"Draft one"},{team:2,objective:"Draft together"}]})`
+			code = `await tools.swarm({action:"delegate",contract:"shared-marker",tasks:[{directory:"draft.v1",objective:"Draft one"},{team:2,objective:"Draft together"}]})`
 		case 2:
-			code = `await tools.swarm({action:"resume",task:1,message:"Revise draft one"});return await tools.swarm({action:"resume",task:2,message:"Review together"})`
+			// The parent receives the answer once, without a second lookup.
+			history := fmt.Sprint(r.Messages)
+			if strings.Count(history, "draft-middle") != 1 || strings.Count(history, "end-of-draft") != 1 {
+				return fmt.Errorf("missing or repeated child answer")
+			}
+			code = `if (Reflect.has(tools,"io") || Reflect.has(tools,"history")) throw Error("parent gained worker tools");
+                await tools.swarm({action:"resume",task:1,message:"Revise draft one"});
+                await tools.swarm({action:"resume",task:2,message:"Review together"})`
 		case 3, 5:
 			e.Delta = "integrated"
 		case 4:
@@ -54,29 +61,43 @@ func (g *followupModel) Generate(_ context.Context, r model.Request, emit func(m
 			e.Calls = []tool.Call{{ID: fmt.Sprintf("work%d", g.step), Name: "codemode", Arguments: args}}
 		}
 	} else {
+		history := fmt.Sprint(r.Messages)
+		if !strings.Contains(history, "meca:backend") {
+			return fmt.Errorf("missing skill catalog in child request")
+		}
 		name, err := scriptedPeerName(r)
 		if err != nil {
 			return err
 		}
-		history := fmt.Sprint(r.Messages)
 		if !strings.Contains(history, "shared-marker") {
 			return fmt.Errorf("lost shared contract")
 		}
 		if g.step == 1 {
+			if strings.Contains(history, "Draft one") == strings.Contains(history, "Draft together") {
+				return fmt.Errorf("expected exactly one private assignment")
+			}
 			if !g.authors[name] {
 				g.authors[name] = true
-				args, _ := json.Marshal(map[string]string{"code": `const {value}=await tools.swarm({action:"status"});
-                    return Object.values(value).map(row=>row.batch)`})
+				args, _ := json.Marshal(map[string]string{"code": fmt.Sprintf(`if (agent.name!==%q) throw Error("identity mismatch");
+                    const {value}=await tools.swarm({action:"status"});
+                    return Object.values(value)[0].batch`, name)})
 				e.Calls = []tool.Call{{ID: "addresses", Name: "codemode", Arguments: args}}
 				return emit(e)
 			}
-			if !strings.Contains(history, "[[1,2]]") {
+			if !strings.Contains(history, "[1,2]") {
 				return fmt.Errorf("batch addresses unavailable in own status")
 			}
 		} else if !g.authors[name] || !strings.Contains(history, "evidence-"+name) {
 			return fmt.Errorf("missing private prior answer")
 		}
+		if g.step > 1 && strings.Contains(history, "Draft one") && !strings.Contains(history, "draft-middle") {
+			return fmt.Errorf("resumed author lost the full draft")
+		}
 		e.Delta = "evidence-" + name
+		if g.step == 1 && strings.Contains(history, "Draft one") {
+			padding := strings.Repeat("part ", 4096)
+			e.Delta += "\n" + padding + "draft-middle" + padding + "end-of-draft"
+		}
 	}
 	return emit(e)
 }

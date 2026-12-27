@@ -59,7 +59,7 @@ func actionTypes(out *strings.Builder, defs []tool.Definition, role Role) []stri
 func declarations(defs []tool.Definition, shared Role) string {
 	var out strings.Builder
 	out.WriteString(hostTypes)
-	out.WriteString(pageTypes + "declare const agent: {readonly name:string};\n")
+	out.WriteString(shared.resultTypes() + "declare const agent: {readonly name:string};\n")
 	out.WriteString(shared.declarations())
 	writeDeclarations(&out, defs, "")
 	groups := actionTypes(&out, defs, shared)
@@ -67,7 +67,10 @@ func declarations(defs []tool.Definition, shared Role) string {
 type ActionGroup<C extends [{action:string},unknown]> = <A extends C[0]["action"]>(args:C[0]&{action:A}) => Promise<ActionResult<C,A>>;
 type MecaTools = {
 `)
-	out.WriteString(catalogAPI + historyAPI)
+	out.WriteString(catalogAPI)
+	if shared.hasHistory() {
+		out.WriteString(historyAPI)
+	}
 	for _, name := range groups {
 		out.WriteString(name + ":ActionGroup<Calls_" + name + ">;\n")
 	}

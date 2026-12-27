@@ -190,21 +190,34 @@ func (p *Projection) selectReceipts(input Input) int {
 	// File views and deliberately recalled results share a comparison budget.
 	// Incidental command output still uses the ordinary prefix cost policy.
 	remaining := min(input.MaxBytes, tool.InlineOutputBytes)
+	canReuse := input.PreservePrefix && p.cache != cacheMiss && input.Pricing.Input > input.Pricing.Cached
+	active, lastWrite := true, -1
 	for i := len(p.entries) - 1; i >= p.archived; i-- {
 		e := &p.entries[i]
 		facts := p.sources[i].Evidence
-		if (p.sources[i].Role == "user" && p.sources[i].Source == nil) || (facts != nil && len(facts.Writes) > 0) {
-			remaining = 0
+		if p.sources[i].Role == "user" && p.sources[i].Source == nil {
+			active = false
+		} else if active && remaining > 0 && facts != nil && len(facts.Writes) > 0 {
+			if !canReuse {
+				active = false
+			} else if lastWrite < 0 {
+				lastWrite = i
+			}
 		}
 		comparing := facts != nil && len(facts.Writes) == 0 && (len(facts.Reads) > 0 || facts.ReadKey != nil)
-		if comparing && remaining > 0 {
+		preserve := input.PreservePrefix && !comparing
+		if comparing && active && remaining > 0 {
 			view := e
 			if e.repeatOf != 0 {
 				view = &p.entries[e.repeatOf-1]
 			}
 			if !view.keep && view.condensed == "" && len(view.message.Content) > tool.InlineEvidenceBytes && len(view.message.Content) <= remaining {
-				remaining -= len(view.message.Content)
-				view.keep = true
+				if lastWrite < 0 {
+					remaining -= len(view.message.Content)
+					view.keep = true
+				} else if i < last && e.repeatOf == 0 && unaffected(facts, p.sources[i+1:lastWrite+1]) {
+					preserve = true
+				}
 			}
 		}
 		keep := e.keep
@@ -213,7 +226,6 @@ func (p *Projection) selectReceipts(input Input) int {
 			displaced := 0
 			// Compare cache costs for other computed results. Observations
 			// outside the working set must not keep growing the prefix.
-			preserve := input.PreservePrefix && !comparing
 			if i < last && preserve {
 				displaced = tail
 				if p.workThrough > i-p.omitted {
@@ -226,12 +238,21 @@ func (p *Projection) selectReceipts(input Input) int {
 				}
 			}
 			e.condensed = e.chooseReceipt(&p.sources[i], input.Pricing, preserve, displaced)
+			if comparing && preserve && len(e.condensed) == len(e.message.Content) {
+				remaining -= len(e.message.Content)
+				e.condensed = ""
+			}
 		}
 		if i < last {
-			tail += e.visibleBytes
+			// An already rewritten suffix cannot be saved by keeping an earlier view.
+			if i < consumed && e.condensed != "" && e.visibleBytes != e.bytes-len(e.message.Content)+len(e.condensed) {
+				tail = 0
+			} else {
+				tail += e.visibleBytes
+			}
 		}
 	}
-	return consumed
+	return p.compareCommands(consumed, remaining)
 }
 
 // Byte lengths are relative estimates, never usage. Compare one additional

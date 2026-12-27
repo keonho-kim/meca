@@ -22,7 +22,7 @@ func (s *execution) validateModelCall(calls []toolapi.Call, offered []toolapi.De
 	}
 	def := toolDefinition(offered, call.Name)
 	if def == nil {
-		if hint := codemode.CallHint(s.codeTools(), call.Name); hint != "" {
+		if hint := codemode.CallHint(s.context.definitions, call.Name); hint != "" {
 			return validatedCall{}, faults.New(diag.InvalidArgument, diag.CodeNestedTool, hint)
 		}
 		return validatedCall{}, faults.New(diag.InvalidArgument, diag.CodeOnlyTool)

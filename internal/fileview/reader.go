@@ -17,6 +17,7 @@ type Target struct {
 }
 
 type Source interface {
+	Suggestions(context.Context, string) ([]Entry, error)
 	Reference(context.Context, policy.Scope, string) (Reference, error)
 	Directory(context.Context, policy.Scope, string, int, int, string) (DirectoryPage, error)
 	Preview(context.Context, policy.Scope, string) (Preview, error)
@@ -25,6 +26,7 @@ type Source interface {
 type Reader struct {
 	watches     directoryWatches
 	directories directorySnapshots
+	mentions    *mentionIndex
 	project     string
 	check       func() error
 	target      func(policy.Scope, string) (Target, error)
@@ -34,7 +36,7 @@ type Reader struct {
 // NewGuarded checks the pinned root once per operation. A directory page
 // checks it again before publishing any individually resolved entries.
 func NewGuarded(project string, check func() error, target func(policy.Scope, string) (Target, error), redact func(string) string) *Reader {
-	return &Reader{project: project, check: check, target: target, redact: redact}
+	return &Reader{mentions: newMentionIndex(), project: project, check: check, target: target, redact: redact}
 }
 
 func (r *Reader) resolve(scope policy.Scope, path string) (Target, error) {

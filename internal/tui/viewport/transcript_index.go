@@ -11,12 +11,17 @@ func (t *Transcript) Prepare(width int, view *View, live []*Block) {
 	t.view = view
 	t.live = live
 	t.activeStreams(view)
+
 	history := view.Blocks
 	var head *Block
 	if len(history) > 0 {
 		head = &history[0]
 	}
 	reset := t.width != width || t.historyHead != head || t.historyRevision != view.layoutRevision || len(history) < t.historyLength
+	if reset || view.dirtyID != 0 {
+		t.tail = nil
+	}
+	t.pendingCommands(view, live)
 	if !reset {
 		t.updateSuffix(view)
 	}
@@ -61,16 +66,38 @@ func (t *Transcript) Prepare(width int, view *View, live []*Block) {
 		push(part)
 		trailing = min(maxBoundaryBlanks, block.layout.trailing)
 	}
+	if reset || t.historyLength < len(history) {
+		t.batch.joined = false
+	}
 	for i := t.historyLength; i < len(history); i++ {
+		if view.grouped() && len(history[i].Commands) > 0 {
+			summary, end := t.commandBlock(view, i)
+			add(summary)
+			if view.HasOpenTools() {
+				for j := i; j <= end; j++ {
+					if !history[j].KeepWithNext && view.ToolExpanded(history[j].ID) {
+						add(&history[j])
+					}
+				}
+			}
+			i = end
+			continue
+		}
 		history[i].live = history[i].Streaming
 		add(&history[i])
 		if !history[i].visible && !history[i].live {
 			t.retainPrepared(&history[i])
 		}
 	}
+	if t.tail != nil && t.tail.last != len(history)-1 {
+		t.tail = nil
+	}
 	t.historyHead, t.historyRevision, t.historyLength = head, view.layoutRevision, len(history)
 	t.historySections, t.historyRows, t.historyTrailing = len(t.sections), t.total, trailing
 	for _, block := range live {
+		if t.batch.joined && block == t.batch.pending {
+			continue
+		}
 		block.live = true
 		if block.Reasoning && block.Details != "" {
 			view.showDetails(block)

@@ -65,9 +65,9 @@ func TestModeSelectionPersistsWithoutStartingWork(t *testing.T) {
 	for _, width := range []int{80, 18, 12} {
 		a.screen.SetSize(width, 18)
 		a.render()
-		rows := screenRows(a, 6)
-		for i, label := range []string{"Single", "Team", "Swarm"} {
-			if !strings.Contains(rows[i+1], label) {
+		rows := screenRows(a, 12)
+		for _, label := range []string{"Single", "Team", "Swarm"} {
+			if !strings.Contains(strings.Join(rows, "\n"), label) {
 				t.Fatalf("missing %s: %q", label, rows)
 			}
 		}
@@ -81,7 +81,7 @@ func TestModeSelectionPersistsWithoutStartingWork(t *testing.T) {
 	a.screen.SetSize(80, 18)
 	a.showConfig()
 	a.render()
-	if text := strings.Join(screenRows(a, 18), "\n"); strings.Contains(text, "Single") || !strings.Contains(text, "Tokens") {
+	if text := strings.Join(screenRows(a, 18), "\n"); strings.Contains(text, "Single") || !strings.Contains(text, a.language.Text("Tokens")) {
 		t.Fatal(text)
 	}
 	a.configKey(tcell.KeyUp)
@@ -193,7 +193,7 @@ func TestSwarmChatKeepsDraftAndModeDuringAssignments(t *testing.T) {
 	for _, width := range []int{80, 38} {
 		a.screen.SetSize(width, 18)
 		text := shown()
-		if !strings.Contains(text, "Inspect API") || !strings.Contains(text, "Review tests") || !strings.Contains(text, "follow-up") || strings.Count(text, "read_file") != 1 || !strings.Contains(text, "Checking routes") {
+		if !strings.Contains(text, "Inspect API") || !strings.Contains(text, "Review tests") || !strings.Contains(text, "follow-up") || strings.Contains(text, "read_file") || !strings.Contains(text, "Running") || !strings.Contains(text, "Checking routes") {
 			t.Fatal(text)
 		}
 	}
@@ -203,6 +203,10 @@ func TestSwarmChatKeepsDraftAndModeDuringAssignments(t *testing.T) {
 		t.Fatal(text)
 	}
 	key(tcell.KeyF2)
+	if text := shown(); strings.Contains(text, "Inspect API") || !strings.Contains(text, "follow-up") || a.team.mode != work.Swarm || !a.work.state.active() {
+		t.Fatal(text)
+	}
+	key(tcell.KeyF3)
 	if labels := keymapLabels(t, a); labels["Tab"] != "Assignments" || labels["Enter"] != "Open" || labels["F1"] != "" {
 		t.Fatal(labels)
 	}

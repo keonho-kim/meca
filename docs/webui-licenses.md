@@ -4,7 +4,7 @@
 
 | Package | Local text | Upstream source |
 | --- | --- | --- |
-| Astryx Core and Neutral 0.7.26 | [MIT](../webui/licenses/astryx-0.7.26.LICENSE) | [Astryx license](https://github.com/meta/astryx/blob/v0.7.26/LICENSE) |
+| Astryx Core and Neutral 0.7.36 | [MIT](../webui/licenses/astryx-0.7.36.LICENSE) | [Astryx license](https://github.com/meta/astryx/blob/v0.7.36/LICENSE) |
 | @bufbuild/protobuf 2.17.0 | [Apache and BSD](../webui/licenses/protobuf-2.17.0.LICENSE) | [Project license](https://github.com/bufbuild/protobuf-es/blob/v2.17.0/LICENSE) and [varint notice](https://github.com/bufbuild/protobuf-es/blob/v2.17.0/packages/protobuf/src/wire/varint.ts) |
 | StyleX 0.19.2 | [License](../webui/licenses/stylex-0.19.2.LICENSE) | [StyleX license](https://github.com/facebook/stylex/blob/0.19.2/LICENSE) |
 

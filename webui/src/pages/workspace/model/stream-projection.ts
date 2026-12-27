@@ -83,6 +83,8 @@ export function applyEvents(
     if (e.kind === 'request_started' || e.kind === 'request_finished') {
       if (tasks === state.tasks) tasks = { ...tasks };
       tasks[e.taskId] = {
+        ...(e.kind === 'request_started' &&
+          tasks[e.taskId]?.directions && { directions: tasks[e.taskId]?.directions }),
         id: e.taskId,
         workspace: e.workspaceId ?? '',
         session: e.sessionId ?? '',
@@ -90,7 +92,12 @@ export function applyEvents(
         historyThrough: e.historyThrough,
       };
     }
-    const task = tasks[e.taskId];
+    let task = tasks[e.taskId];
+    if (task?.directions?.length && e.kind === 'user_message') {
+      if (tasks === state.tasks) tasks = { ...tasks };
+      task = { ...task, directions: task.directions.slice(1) };
+      tasks[e.taskId] = task;
+    }
     if (e.presentation && task && !task.presentationGroup) {
       if (tasks === state.tasks) tasks = { ...tasks };
       tasks[e.taskId] = {

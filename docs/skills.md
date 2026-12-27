@@ -1,23 +1,23 @@
 # Skills
 
-Put shared project rules in `AGENTS.md`. Use a skill for instructions that apply to particular kinds of work. Each skill has a `SKILL.md` entry point and can link to supporting files. Browse available skills with `!skills` or type `#` in the composer. Mention a skill explicitly to load its instructions before the first model decision.
+Put shared project rules in `AGENTS.md`. Use a skill for instructions that apply to particular kinds of work. Each skill has a `SKILL.md` entry point and can link to supporting files. Browse available skills with `!skills` or type `$` in the composer. Mention a skill explicitly to load its instructions before the next model decision. Use `$review` or qualify the source with `$project:review`. Use backticks for literal shell variables and single-quote shell prompts such as `meca -p '$review Check this change'`. A hash sign remains ordinary text.
 
 ## Bundled library
 
 | Skill | Use it for |
 | --- | --- |
-| `#meca:engineering` | General coding, scripts, implementation, testing, performance, refactoring, dependencies and technical writing |
-| `#meca:architecture` | System boundaries, algorithms, workflows and resilience |
-| `#meca:backend` | APIs, data storage, consistency and error handling |
-| `#meca:frontend` | Client state, browser behavior and interactions |
-| `#meca:design` | Layout, typography, color and motion |
-| `#meca:create-skill` | Writing skills and organizing references |
+| `$meca:engineering` | General coding, scripts, implementation, testing, performance, refactoring, dependencies and technical writing |
+| `$meca:architecture` | System boundaries, algorithms, workflows and resilience |
+| `$meca:backend` | APIs, data storage, consistency and error handling |
+| `$meca:frontend` | Client state, browser behavior and interactions |
+| `$meca:design` | Layout, typography, color and motion |
+| `$meca:create-skill` | Writing skills and organizing references |
 
 ## Using a skill
 
 A guide enters the active conversation when it is loaded. A later load keeps earlier context in order. Revisit discovery as the work changes and reuse guidance that is still valid.
 
-The agent sees a short list of skill IDs and descriptions. It can search again when a task changes direction or a check reveals a gap. A search finds candidates without loading their instructions. Team peers and Swarm children maintain separate contexts.
+Single and Team sessions start with a short preview of skill IDs and descriptions. Swarm workers, including delegated teams, share a compact preview of IDs. Each worker can search the full catalog for relevant guidance as the task changes or a check reveals a gap. A search finds candidates without loading their instructions into anyone’s context.
 
 ```typescript
 const { status, value } = await tools.skill({action: "search", query: "circuit breaker"});
@@ -77,7 +77,7 @@ description: Review changed code for correctness and failure handling.
 - Report observed results separately from unverified behavior.
 ```
 
-Add `references/checklist.md` alongside the entry point, then try `#review Review the current changes.` Use `!skills` to check loading errors.
+Add `references/checklist.md` alongside the entry point, then try `$review Review the current changes.` Use `!skills` to check loading errors.
 
 Names use lowercase letters, digits and single internal hyphens, up to 64 characters. Write a description of when the skill applies. MECA also respects existing manual-only invocation policies. Such skills require an explicit mention.
 

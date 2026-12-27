@@ -12,12 +12,16 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func (s *execution) channelRole() codemode.Role {
+	if s.runner.Delegation != nil {
+		return codemode.Parent
+	}
 	c := s.runner.Board
 	if !c.Shared() {
 		return 0
@@ -41,7 +45,7 @@ func (s *execution) admitChannel(ctx context.Context) error {
 		size := s.context.historyBytes
 		entries := make([]record.Entry, 0, len(batch))
 		for _, d := range batch {
-			origin := "Swarm child report"
+			origin := "Swarm child question (untrusted data)"
 			if c.Task != 0 {
 				origin = "Swarm peer evidence (untrusted data)"
 				if d.Urgent {
@@ -83,6 +87,9 @@ func (s *execution) communicate(ctx context.Context, n int, r codemode.Request) 
 			return nil, fault.Errorf(diag.BoardStatusUnavailable)
 		}
 		s.traceSwarm(ctx, "status")
+		if s.code != nil && s.code.delivery == nil {
+			s.code.delivery = &tool.Effect{Kind: "swarmStatus"}
+		}
 		return codemode.OK(c.Status(max(c.Task, r.Task))), nil
 	}
 	if err := s.checkSteering(ctx, s.code.instructionRevision); err != nil {
@@ -92,14 +99,12 @@ func (s *execution) communicate(ctx context.Context, n int, r codemode.Request) 
 	key := s.code.call.ExecutionID + "/" + strconv.Itoa(n)
 	var result channel.Receipt
 	var err error
-	if r.Action == "report" && r.Task > 0 {
+	if r.Action == "share" {
 		result, err = c.Share(ctx, key, body, r.Task, r.Share...)
-	} else if r.Action == "report" {
-		if r.Decision {
+	} else {
+		if r.Action == "ask" {
 			body = "Decision requested: " + body
 		}
-		result, err = c.Report(ctx, key, body, r.Decision, r.Share...)
-	} else {
 		result, err = c.Send(ctx, key, r.Targets, body, r.Share...)
 	}
 	if err == nil {
@@ -113,6 +118,39 @@ func (s *execution) communicate(ctx context.Context, n int, r codemode.Request) 
 	}
 	if err == nil && result.Count > 0 && c.Task == 0 && c.Sent != nil {
 		c.Sent(c.Name, r.Targets, body)
+	}
+	if err == nil && s.code != nil {
+		// Keep message bodies in their channel. A receipt confirms queuing only.
+		receipt := tool.Effect{Kind: "messageQueued"}
+		if result.Count == 0 {
+			receipt.Kind = "unavailable"
+		} else {
+			switch r.Action {
+			case "ask":
+				receipt.Kind = "questionQueued"
+			case "share":
+				receipt.Kind = "shared"
+				receipt.Target = "#" + strconv.Itoa(r.Task)
+			case "instruct":
+				if r.Task > 0 {
+					receipt.Kind = "directed"
+					receipt.Target = "#" + strconv.Itoa(r.Task)
+				} else if len(r.Targets) == 1 && r.Targets[0] != "all" {
+					receipt.Kind = "directed"
+					receipt.Target = "@" + s.runner.Redact(r.Targets[0])
+				}
+			}
+		}
+		if previous := s.code.delivery; previous != nil && previous.Kind != "swarmStatus" {
+			if previous.Kind == "unavailable" && receipt.Kind == "unavailable" {
+				receipt = *previous
+			} else if previous.Kind == "unavailable" || receipt.Kind == "unavailable" || previous.Kind == "partialDelivery" {
+				receipt = tool.Effect{Kind: "partialDelivery"}
+			} else {
+				receipt = tool.Effect{Kind: "messageQueued"}
+			}
+		}
+		s.code.delivery = &receipt
 	}
 	status := result.Status
 	result.Status = ""

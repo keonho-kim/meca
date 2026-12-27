@@ -4,8 +4,11 @@
 // Related: internal/tools/codemode/bridge.go, internal/tools/codemode/discovery.go.
 package codemode
 
-const catalogAPI = `catalog(args:{action:"search";query?:string}):Promise<ToolResult<Entries<SearchKey>>>;
-catalog(args:{action:"describe";path:string}):Promise<ToolResult<TextValue>>;
+const catalogSearch = `catalog(args:{action:"search";query?:string})`
+const catalogDescribe = `catalog(args:{action:"describe";path:string})`
+const catalogAPI = catalogSearch + `:Promise<ToolResult<Entries<SearchKey>>>;
+` +
+	catalogDescribe + `:Promise<ToolResult<TextValue>>;
 `
 
 const catalogSource = `

@@ -12,6 +12,9 @@ func (a *app) candidates() view.Candidates {
 	if !a.compose.commandOpen {
 		return view.Candidates{}
 	}
+	if a.skills.hintBusy {
+		return view.Candidates{Language: a.language, Open: true, Labels: []string{a.language.Text("Loading…")}}
+	}
 	labels := make([]string, len(a.compose.commandHints))
 	for i, suggestion := range a.compose.commandHints {
 		labels[i] = suggestion.Name + "  " + suggestion.Description

@@ -15,18 +15,22 @@ import { memo, type ReactNode, useCallback, useLayoutEffect, useRef } from 'reac
 import { type Entry, type Job, phases, states, taskNumber } from '@/pages/workspace/model/swarm';
 import { type CopyKey, useLocale } from '@/shared/i18n';
 
-function stateLabel(row: Job, t: (key: CopyKey) => string) {
+export function stateLabel(row: Job, t: (key: CopyKey) => string) {
   const { phase, status } = row;
   if (phase === 'receiving' && row.tool) return `${row.tool} · ${t('swarmModel')}`;
   if (phase && Object.hasOwn(phases, phase)) return t(phases[phase as keyof typeof phases]);
-  if (row.tool) return row.tool;
+  if (row.tool) return row.tool === 'codemode' ? t('commandScript') : row.tool;
   return status && Object.hasOwn(states, status)
     ? t(states[status as keyof typeof states][0])
     : '—';
 }
 
 export function activityText(job: Job) {
-  const author = job.notify ? `${job.author ?? ''} → @${job.notify}` : job.author;
+  const to = job.notify
+    ?.split(',')
+    .map((name) => (/^\d+$/.test(name) ? `#${name}` : `@${name}`))
+    .join(', ');
+  const author = to ? `${job.author ?? ''} → ${to}` : job.author;
   return [author, job.progress].filter(Boolean).join(' · ');
 }
 
@@ -86,12 +90,11 @@ export const BoardRow = memo(
             data-swarm-status={row.status}
             gap={1.5}
             align="center"
-            width={narrow ? '100%' : 'min(11rem, 36%)'}
+            width={narrow ? '100%' : 'min(7.5rem, 32%)'}
           >
             {!narrow && <StatusDot variant={variant} label={t(name)} />}
             <Text type="supporting" color="primary" weight="medium" maxLines={1} textWrap="nowrap">
-              {(row.attempt ?? 1) > 1 && `↻${String(row.attempt)} `}
-              {stateLabel(row, t)}
+              {t(name)}
             </Text>
           </HStack>
         )}
@@ -106,7 +109,14 @@ export const BoardRow = memo(
     );
   },
   (prev, next) =>
-    prev.entry.row === next.entry.row &&
+    prev.entry.time === next.entry.time &&
+    prev.entry.row.id === next.entry.row.id &&
+    prev.entry.row.status === next.entry.row.status &&
+    prev.entry.row.title === next.entry.row.title &&
+    prev.entry.row.mode === next.entry.row.mode &&
+    prev.entry.row.author === next.entry.row.author &&
+    prev.entry.row.notify === next.entry.row.notify &&
+    prev.entry.row.progress === next.entry.row.progress &&
     prev.entry.slot === next.entry.slot &&
     prev.narrow === next.narrow &&
     prev.roster === next.roster
@@ -148,7 +158,15 @@ export function SwarmLog({
   }, []);
   useLayoutEffect(() => {
     jobs.forEach((job, i) => {
-      if (previous.current[i]?.id !== job.id || previous.current[i]?.revision !== job.revision)
+      const prior = previous.current[i];
+      if (
+        !prior ||
+        prior.id !== job.id ||
+        prior.status !== job.status ||
+        prior.author !== job.author ||
+        prior.progress !== job.progress ||
+        prior.notify !== job.notify
+      )
         latest.current = i;
     });
     previous.current = jobs;

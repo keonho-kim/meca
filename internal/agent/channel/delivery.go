@@ -93,11 +93,6 @@ func (c *Client) Send(ctx context.Context, key string, to []string, body string,
 	return c.send(ctx, key, to, body, true, share...)
 }
 
-// Report stores normal milestones without scheduling a parent inference.
-func (c *Client) Report(ctx context.Context, key, body string, decision bool, share ...string) (Receipt, error) {
-	return c.send(ctx, key, []string{"parent"}, body, decision, share...)
-}
-
 // Share sends evidence to one other assignment. It cannot steer work or wake the parent.
 func (c *Client) Share(ctx context.Context, key, body string, task int, share ...string) (Receipt, error) {
 	if c.Task <= 0 || task <= 0 || task == c.Task {

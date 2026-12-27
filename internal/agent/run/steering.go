@@ -61,12 +61,12 @@ func (s *execution) applyInstructions(ctx context.Context, messages []string) er
 		}
 		s.instructionRevision++
 		s.commandReview = ""
-		if err := s.readMentions(ctx, text); err != nil {
-			return err
-		}
 		s.checkpoint.Objective = s.runner.Redact(text)
 		s.context.webFetchUserInput = s.checkpoint.Objective
 		if err := s.emit(runrecord.Event{Presentation: position, Kind: "user_message", Text: s.checkpoint.Objective}); err != nil {
+			return err
+		}
+		if err := s.readMentions(ctx, text); err != nil {
 			return err
 		}
 	}

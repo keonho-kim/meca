@@ -4,7 +4,7 @@
 // Related: webui/src/shared/ui/code-editor/index.tsx.
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { type BrowserFixture, connectBrowser, createInGroup } from '#e2e/fixture';
 export const source = 'const answer = 42;\nconst result = answer';
 export const large = '// bounded source line\n'.repeat(44000);
@@ -26,7 +26,7 @@ export async function openEditor(page: Page, filename: string) {
   const input = page.getByRole('textbox', {
     name: new RegExp(`${filename.replaceAll('.', '\\.')}$`),
   });
-  await expect(input).toBeVisible();
+  await input.waitFor({ state: 'visible' });
   return input;
 }
 export async function atEnd(input: Locator) {

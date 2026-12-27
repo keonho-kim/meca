@@ -20,12 +20,12 @@ func (v *View) showDetails(block *Block) {
 		block.showFolded(text)
 		return
 	}
-	if block.DetailRef != nil && v.Collapsed {
+	if block.DetailRef != nil && !v.ToolExpanded(block.ID) {
 		block.releaseDetails()
 	}
 	if block.Details != "" {
 		text := block.Details
-		if v.Collapsed {
+		if !v.ToolExpanded(block.ID) {
 			text = block.Summary
 		}
 		block.showFolded(text)
@@ -65,22 +65,15 @@ func (v *View) HasDetails() bool {
 	return false
 }
 
-func (v *View) ToggleDetails() {
-	v.ensureBytes()
+// ToggleDetails sets the default for subsequent calls. Interactive views pass
+// the visible ranges, including an empty slice when only live output is visible.
+func (v *View) ToggleDetails(ranges ...[2]int) {
 	v.Collapsed = !v.Collapsed
-	v.layoutRevision++
-	for i := range v.Blocks {
-		block := &v.Blocks[i]
-		if block.Reasoning {
-			continue
-		}
-		before := block.bytes()
-		v.showDetails(block)
-		v.sourceBytes += block.bytes() - before
-		if block.Details != "" && block.ID == v.AnchorID {
-			v.AnchorRow = 0
-		}
+	v.liveOpen = !v.Collapsed
+	if ranges == nil {
+		ranges = [][2]int{{0, len(v.Blocks) - 1}}
 	}
+	v.setRanges(ranges, !v.Collapsed)
 }
 
 // SetThinkingCollapsed updates completed reasoning without changing tool presentation.
@@ -105,7 +98,7 @@ func (v *View) SetThinkingCollapsed(collapsed bool) {
 // PendingDetail returns the first visible original that expanded presentation needs.
 func (t *Transcript) PendingDetail() (int, *runrecord.EventReference) {
 	for _, block := range t.visible {
-		if block.DetailRef != nil && block.Details == "" {
+		if block.DetailRef != nil && block.Details == "" && t.view.ToolExpanded(block.ID) {
 			return block.ID, block.DetailRef
 		}
 	}
@@ -119,7 +112,7 @@ func (v *View) UpdateDetails(id int, reference runrecord.EventReference, detail 
 		return false
 	}
 	block := v.Blocks[index]
-	if block.DetailRef == nil || *block.DetailRef != reference {
+	if !v.ToolExpanded(id) || block.DetailRef == nil || *block.DetailRef != reference {
 		return false
 	}
 	block.Details, block.Changes = detail.Text, detail.Changes
@@ -129,12 +122,12 @@ func (v *View) UpdateDetails(id int, reference runrecord.EventReference, detail 
 
 // PageDetails changes the visible original's page while keeping its durable source identity.
 func (v *View) PageDetails(delta int) bool {
-	if v.Collapsed {
+	if !v.HasOpenTools() {
 		return false
 	}
 	for i := len(v.Blocks) - 1; i >= 0; i-- {
 		block := &v.Blocks[i]
-		if !block.visible || block.DetailPages < 2 || block.DetailRef == nil {
+		if !v.ToolExpanded(block.ID) || !block.visible || block.DetailPages < 2 || block.DetailRef == nil {
 			continue
 		}
 		next := min(block.DetailPages-1, max(0, block.DetailPage+delta))

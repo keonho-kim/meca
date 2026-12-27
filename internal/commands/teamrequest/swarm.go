@@ -140,17 +140,12 @@ func (c *coordinator) free() int {
 	return c.base.Config.SwarmConcurrency - len(c.activeIDs)
 }
 
-// ParentTools takes one snapshot for the model, compiler and dispatcher.
-// CheckParent still enforces ownership at the point of execution.
-func (c *coordinator) ParentTools(available []tool.Definition) ([]tool.Definition, bool) {
+// Definitions is the complete parent capability set, including after all
+// children finish. Status and messages share the separate channel binding.
+func (c *coordinator) Definitions() []tool.Definition {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	initial := c.submitted == 0
-	capacity := 3
-	if !initial {
-		capacity += len(available)
-	}
-	tools := make([]tool.Definition, 0, capacity)
+	tools := make([]tool.Definition, 0, 4)
 	if c.free() > 0 {
 		tools = append(tools, c.definition())
 		if c.reader != nil && c.maxID > 0 {
@@ -163,23 +158,7 @@ func (c *coordinator) ParentTools(available []tool.Definition) ([]tool.Definitio
 	if len(c.activeIDs) > 0 || len(c.completed) > 0 {
 		tools = append(tools, tool.Definition{Name: "stop", Native: true, ResultType: "never", Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: c.maxID, Description: "The original task number, including after resume."}}})
 	}
-	if initial {
-		return tools, true
-	}
-	if len(c.activeIDs) == 0 {
-		return append(tools, available...), false
-	}
-	for _, i := range c.activeIDs {
-		if c.jobs[i].shared {
-			return tools, false
-		}
-	}
-	for _, def := range available {
-		if scopedTool(def.Name) {
-			tools = append(tools, def)
-		}
-	}
-	return tools, false
+	return tools
 }
 
 func (c *coordinator) ForwardSkill(doc instruction.Document) {

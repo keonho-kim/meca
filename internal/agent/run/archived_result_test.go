@@ -23,20 +23,15 @@ func TestArchivedCalculation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, m := range g.requests[2].Messages {
-		_, expr, ok := strings.Cut(m.Content, `"saved_result":"`)
-		if !ok {
-			continue
-		}
-		call, _, _ := strings.Cut(expr, `"`)
-		g.replies = append(g.replies, codeCall("const {value}="+call+";return value.result"), "restored")
-		if _, err := r.Run(t.Context(), "restore", emit); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(latestCodeOutput(g.requests[4]), strings.Repeat("abc", 512)) {
-			t.Fatal("computed value not recovered")
-		}
-		return
+	refs := savedResults(g.requests[2])
+	if len(refs) != 1 {
+		t.Fatalf("expected one archived result, got %v", refs)
 	}
-	t.Fatal("no recoverable computed result")
+	g.replies = append(g.replies, codeCall("const {value}="+refs[0]+";return value.result"), "restored")
+	if _, err := r.Run(t.Context(), "restore", emit); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(latestCodeOutput(g.requests[4]), strings.Repeat("abc", 512)) {
+		t.Fatal("computed value not recovered")
+	}
 }

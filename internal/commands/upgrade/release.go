@@ -1,7 +1,7 @@
 // Purpose: Select the latest platform archive and verify SHA-256 before extraction.
 // Pattern: Release download use case.
 // Usage: Run passes a private staging root to fetch.
-// Related: internal/commands/upgrade/request.go, internal/commands/upgrade/archive.go, .goreleaser.yaml.
+// Related: internal/commands/upgrade/request.go, internal/commands/upgrade/archive.go, scripts/release/build.sh.
 package upgrade
 
 import (

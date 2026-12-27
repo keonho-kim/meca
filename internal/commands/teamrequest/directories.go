@@ -108,47 +108,6 @@ func (c *coordinator) directoryBusy(t *assignment) bool {
 	return false
 }
 
-func scopedTool(name string) bool {
-	switch name {
-	case "read_file", "list_directory", "view_image", "web_fetch", "create_directory":
-		return true
-	}
-	return tool.FileMutation(name)
-}
-
-// The parent owns common files. Never infer a command's write set from shell text.
-func (c *coordinator) CheckParent(call tool.Call, prepared tool.Preparation) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.activeIDs) == 0 {
-		return nil
-	}
-	if !scopedTool(call.Name) {
-		switch call.Name {
-		case "delegate", "resume_task", "swarm_wait", "stop":
-			return nil
-		}
-		return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
-	}
-	if tool.FileMutation(call.Name) || call.Name == "create_directory" {
-		if len(prepared.Paths) == 0 {
-			return fault.New(diag.FailedPrecondition, diag.SwarmAwaitChildren)
-		}
-		for _, i := range c.activeIDs {
-			child := c.jobs[i]
-			if !child.active() {
-				continue
-			}
-			for _, path := range prepared.Paths {
-				if child.directory == "" || contribution.Overlaps(path, child.directory) {
-					return fault.New(diag.FailedPrecondition, diag.SwarmPathOwned, i)
-				}
-			}
-		}
-	}
-	return nil
-}
-
 func relativeDirectory(path string) bool {
 	if path == "" {
 		return true

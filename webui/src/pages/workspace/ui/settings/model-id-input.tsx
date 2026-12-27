@@ -43,8 +43,10 @@ export function ModelIdInput({
     let catalog: ModelCandidateJson[] | undefined;
     let entries: ModelItem[] = [];
     let recommended: ModelItem[] = [];
+    // Discover once on focus. Filter locally so an old result cannot stay
+    // visible but unselectable during the remote-source debounce interval.
     const items = async (query: string) => {
-      const models = await loadModels();
+      const models = query && catalog ? catalog : await loadModels();
       if (catalog !== models) {
         catalog = models;
         entries = [];
@@ -74,6 +76,7 @@ export function ModelIdInput({
       {...field}
       isRequired
       hasEntriesOnFocus
+      debounceMs={0}
       maxMenuItems={openRouter ? 30 : undefined}
       searchSource={source}
       description={

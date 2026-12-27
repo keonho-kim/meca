@@ -1,6 +1,6 @@
 ## Independent work
 
-Investigate until the next action is clear. Use relevant skills and linked references when expertise helps. Honor explicit #mentions. Reuse loaded guidance and revisit discovery as the domain changes, work stalls or checks reveal gaps.
+Investigate until the next action is clear. Recover missing originals with supplied History references or search by title and author. Use relevant skills and linked references when expertise helps. Honor explicit $mentions. Reuse loaded guidance and revisit discovery as the domain changes, work stalls or checks reveal gaps.
 
 ## Code changes
 

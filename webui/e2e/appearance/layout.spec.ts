@@ -83,7 +83,7 @@ skillTest(
   'a narrow skill dialog shows a readable document and can return to its list',
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: '첨부 및 스킬', exact: true }).click();
+    await page.getByRole('button', { name: '첨부, 스킬 및 모드', exact: true }).click();
     await page.getByRole('menuitem', { name: '스킬 목록 보기', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '스킬', exact: true });
     await dialog

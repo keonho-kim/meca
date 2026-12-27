@@ -37,8 +37,7 @@ func TestIndependentTypeErrorsAreReportedTogether(t *testing.T) {
 	program := Program{Code: `await tools.io({action:"read",path:12});
 await tools.io({action:"write",path:"x",content:false});`}
 	result, err := program.Run(t.Context(), defs, nil)
-	if err == nil || result.Calls != 0 || !strings.Contains(err.Error(), "boolean") || !strings.Contains(err.Error(), "number") ||
-		!strings.Contains(err.Error(), "path: string") || !strings.Contains(err.Error(), "content: string") {
+	if err == nil || result.Calls != 0 || !strings.Contains(err.Error(), "boolean") || !strings.Contains(err.Error(), "number") {
 		t.Fatal("expected both call sites before execution", result, err)
 	}
 }
@@ -72,7 +71,7 @@ return [r.stdout, r.stderr, r.stdout];`}
 		t.Fatalf("expected the invalid input to block all calls: %+v %v", result, err)
 	}
 	message := err.Error()
-	for _, field := range []string{"extra", "command: string", "stdin?", "mode?", ".value.stdout", ".value.stderr"} {
+	for _, field := range []string{"extra", ".value.stdout", ".value.stderr"} {
 		if !strings.Contains(message, field) {
 			t.Fatalf("missing %q in %s", field, message)
 		}

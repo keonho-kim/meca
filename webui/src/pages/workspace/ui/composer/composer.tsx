@@ -9,8 +9,6 @@ import {
   type ChatComposerInputHandle,
   ChatSendButton,
 } from '@astryxdesign/core/Chat';
-import { Icon } from '@astryxdesign/core/Icon';
-import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
@@ -27,14 +25,20 @@ import {
   useState,
 } from 'react';
 import { reportError } from '@/entities/server-session';
+import { savePreferences } from '@/pages/workspace/api/execution-state';
 import {
   capabilitiesOptions,
   defaultModelOptions,
   stateOptions,
 } from '@/pages/workspace/api/queries';
-import { command, settings, view } from '@/pages/workspace/model/commands';
+import {
+  command,
+  executionMode,
+  modeSettings,
+  settings,
+  view,
+} from '@/pages/workspace/model/commands';
 import { send } from '@/pages/workspace/model/execution';
-import { selectReference } from '@/pages/workspace/model/file-references';
 import { waitSelections } from '@/pages/workspace/model/reference-queue';
 import {
   emptyInput,
@@ -50,6 +54,7 @@ import { useInputEdit } from '@/pages/workspace/model/use-input-edit';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { AttachmentMenu } from '@/pages/workspace/ui/composer/attachment-menu';
 import { ComposerQueueAction } from '@/pages/workspace/ui/composer/composer-actions';
+import { ComposerReferences } from '@/pages/workspace/ui/composer/composer-references';
 import { ExecutionStatus } from '@/pages/workspace/ui/composer/execution-status';
 import { Queue } from '@/pages/workspace/ui/composer/queue';
 import { ComposerSendHint } from '@/pages/workspace/ui/composer/send-hint';
@@ -58,7 +63,7 @@ import { SkillPicker } from '@/pages/workspace/ui/skills/skill-picker';
 import { cancelTask } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { failure } from '@/shared/lib/errors';
-import { ReferenceToken, referenceToken } from '@/shared/ui/reference-token';
+import { referenceToken } from '@/shared/ui/reference-token';
 
 const MCPInput = lazy(() =>
   import('@/pages/workspace/ui/settings/mcp-input').then(({ MCPInput }) => ({ default: MCPInput }))
@@ -93,7 +98,7 @@ export function Composer({
   const inputEdit = useInputEdit(target);
   const insertSkill = (mention: string) => {
     editor.current?.focus();
-    editor.current?.insertToken(referenceToken(`#${mention}`));
+    editor.current?.insertToken(referenceToken(`$${mention}`));
   };
   useImperativeHandle(ref, () => ({ insertSkill }), []);
   const focusInput = useCallback(() => editor.current?.focus(), []);
@@ -113,7 +118,7 @@ export function Composer({
   const state = useQuery({
     ...stateOptions(target),
     enabled: !!target.session,
-    select: ({ model, swarm }) => ({ model, swarm }),
+    select: ({ model, swarm, team }) => ({ model, swarm, team }),
   });
   const defaultModel = useQuery({ ...defaultModelOptions, enabled: !target.session });
   const capabilities = useQuery(capabilitiesOptions);
@@ -167,6 +172,11 @@ export function Composer({
         {t(showStop ? 'stop' : task ? 'steer' : 'send')}
       </Text>
       <Queue target={target} />
+      {!!task?.directions?.length && (
+        <Text role="status" type="supporting" color="secondary" maxLines={1}>
+          {t('steerActive')} · {task.directions.length}　{task.directions.at(-1)?.preview}
+        </Text>
+      )}
       {task && (
         <Suspense fallback={null}>
           <MCPInput key={target.workspace} workspace={target.workspace} busy={false} />
@@ -227,28 +237,26 @@ export function Composer({
         }
         headerActions={
           input.paths.length ? (
-            <HStack gap={2} wrap="wrap">
-              {input.paths.map((path) => (
-                <HStack key={path} gap={0} maxWidth="100%">
-                  <ReferenceToken value={path} />
-                  <IconButton
-                    size="sm"
-                    variant="ghost"
-                    label={`${t('removeReference')} · ${path}`}
-                    icon={<Icon icon="close" />}
-                    onClick={() => {
-                      void selectReference(target, path, false).catch(reportError);
-                    }}
-                  />
-                </HStack>
-              ))}
-            </HStack>
+            <ComposerReferences paths={input.paths} target={target} />
           ) : undefined
         }
         footerActions={
           <HStack gap={1}>
             <AttachmentMenu
               disabled={!target.workspace || busy}
+              mode={executionMode(state.data)}
+              running={!!task}
+              chooseMode={async (mode) => {
+                if (busy || mode === executionMode(state.data)) return;
+                setBusy(true);
+                try {
+                  await savePreferences(await prepareSession(), modeSettings(mode));
+                } catch (error) {
+                  reportError(error);
+                } finally {
+                  setBusy(false);
+                }
+              }}
               attach={images.attach}
               openSkills={() => setSkillsOpen(true)}
               openPalette={() => setPaletteOpen(true)}
@@ -295,7 +303,7 @@ export function Composer({
             commands={commands}
             close={() => setPaletteOpen(false)}
             select={(id) => {
-              if (id.startsWith('#')) {
+              if (id.startsWith('$')) {
                 insertSkill(id.slice(1));
                 return;
               }

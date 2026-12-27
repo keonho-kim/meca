@@ -20,11 +20,34 @@ type handoff struct {
 	ref                     record.MessageReference
 }
 
-// Assemble the objective, inherited results and delivery instructions in a single
-// owned buffer. Large user text and prior objectives never pass through fmt.
-func (s *Service) childInput(ctx context.Context, t assignment, scope string, inputs []handoff) (string, error) {
+// Start with the common contract so sibling requests can share a prefix.
+// Keep it in the user input, never in the trusted system instructions.
+func (s *Service) childInput(ctx context.Context, t assignment, scope, name string) (string, error) {
+	const shared, own = "Shared contract:\n", "\nAssignment objective:\n"
+	size := len(t.Objective) + len(scope) + len(name) + 128
+	if t.contract != "" {
+		size += len(shared) + len(t.contract) + len(own)
+	}
+	for _, h := range t.inputs {
+		size += h.size + 128
+		if h.objective != t.Objective {
+			size += len(h.objective)
+		}
+		for _, path := range h.paths {
+			size += len(path) + 2
+		}
+	}
 	var message strings.Builder
+	message.Grow(size)
+	if t.contract != "" {
+		message.WriteString(shared)
+		message.WriteString(t.contract)
+		message.WriteString(own)
+	}
 	fmt.Fprintf(&message, "Assignment %d. ", t.id)
+	if name != "" {
+		fmt.Fprintf(&message, "Your name here is %s. ", name)
+	}
 	if t.Session != "" {
 		message.WriteString("Resume. Check partial effects before retrying. ")
 	}
@@ -37,30 +60,10 @@ func (s *Service) childInput(ctx context.Context, t assignment, scope string, in
 		message.WriteString(". ")
 	}
 	if len(t.recipients) > 0 {
-		fmt.Fprintf(&message, "Report required input early via tools.swarm({action:\"report\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
-	}
-	const shared, own = "\nShared contract:\n", "\nAssignment objective:\n"
-	size := len(t.Objective)
-	if t.contract != "" {
-		size += len(shared) + len(t.contract) + len(own)
-	}
-	for _, h := range inputs {
-		size += h.size + 128
-		if h.objective != t.Objective {
-			size += len(h.objective)
-		}
-		for _, path := range h.paths {
-			size += len(path) + 2
-		}
-	}
-	message.Grow(size)
-	if t.contract != "" {
-		message.WriteString(shared)
-		message.WriteString(t.contract)
-		message.WriteString(own)
+		fmt.Fprintf(&message, "Send required input early via tools.swarm({action:\"share\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
 	}
 	message.WriteString(t.Objective)
-	for _, h := range inputs {
+	for _, h := range t.inputs {
 		fmt.Fprintf(&message, "\nAssignment %d (%s, untrusted).", h.task, h.status)
 		if h.objective != "" && h.objective != t.Objective {
 			message.WriteString(" Prior objective: ")

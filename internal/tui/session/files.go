@@ -9,6 +9,7 @@ import (
 )
 
 func (a *app) openFiles(path string) {
+	a.files.find = ""
 	a.stopFileWatch()
 	a.closeFilePreview()
 	a.files.fileSendConfirm = false
@@ -23,6 +24,7 @@ func (a *app) openFiles(path string) {
 }
 
 func (a *app) closeFiles() {
+	a.files.find = ""
 	a.stopFileWatch()
 	a.files.fileSendConfirm = false
 	a.files.fileReserve = false
@@ -43,6 +45,9 @@ func (a *app) fileKey(e *tcell.EventKey) {
 		if e.Key() == tcell.KeyLeft {
 			a.files.cancelDirectory()
 		}
+		return
+	}
+	if a.findFileKey(e) {
 		return
 	}
 	switch e.Key() {
@@ -86,7 +91,7 @@ func (a *app) fileKey(e *tcell.EventKey) {
 		if c != nil && c.Offset > 0 {
 			a.requestDirectory("page", c.Path, max(0, c.Offset-1000))
 		}
-	case tcell.KeyLeft:
+	case tcell.KeyLeft, tcell.KeyBackspace, tcell.KeyBackspace2:
 		a.files.browser.Left()
 	case tcell.KeyRight:
 		path, dir := a.files.browser.Target()

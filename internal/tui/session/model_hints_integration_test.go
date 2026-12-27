@@ -93,7 +93,7 @@ func TestModelHintsConnection(t *testing.T) {
 				if !strings.Contains(modelScreen(a), "$0.25 / $2") {
 					t.Fatal("missing catalog prices")
 				}
-				a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+				a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 			}
 			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 			if !f.Confirm || a.connection.selection.Model != "" {
@@ -146,7 +146,7 @@ func TestModelHintsRefreshOnReentry(t *testing.T) {
 	if calls.Load() != 2 || f.Name.String() != "model" || len(f.Hints) != 1 || f.Hints[0] != "model-2" {
 		t.Fatalf("refreshed catalog: calls=%d input=%q hints=%v", calls.Load(), f.Name.String(), f.Hints)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	if f.Name.String() != "model-2" || f.Editing || a.connection.selection.Model != "" || a.connection.client != nil {
 		t.Fatal("refreshed selection did not remain an unsaved draft")
 	}
@@ -179,6 +179,10 @@ func TestModelHintsEnterSavesHighlightedOpenAIModel(t *testing.T) {
 	f.Models = []string{"gpt-6.1-sol", id}
 	typeInput(a, "gpt-6.1")
 	press(tcell.KeyDown)
+	press(tcell.KeyEnter)
+	if f.Confirm || f.ModelID() != id {
+		t.Fatal("selection should only fill the field")
+	}
 	press(tcell.KeyEnter)
 	if !f.Confirm || f.ModelID() != id {
 		t.Fatal("review kept the query", f.ModelID())

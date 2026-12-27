@@ -1,4 +1,4 @@
-// Purpose: Render monochrome settings with explicit selected values and save confirmation.
+// Purpose: Render settings with explicit selected values and save confirmation.
 // Pattern: Read-only terminal projection.
 // Usage: Model and language screens supply read-only setting snapshots.
 // Related: internal/tui/session/render_model.go, internal/tui/session/render_language.go, internal/tui/view/input.go.
@@ -47,7 +47,7 @@ func Settings(screen tcell.Screen, d SettingsDisplay, w, h int) int {
 		return -1
 	}
 	Header(screen, d.Title, d.Usage, w, d.Activity)
-	Text(screen, 0, 1, w, d.Subject, tcell.StyleDefault)
+	Text(screen, 0, 1, w, d.Subject, usageColor(1).Bold(true))
 	x := uniseg.StringWidth(d.Subject) + 2
 	if x < w {
 		Text(screen, x, 1, w-x, d.Annotation, tcell.StyleDefault.Dim(true))
@@ -91,7 +91,11 @@ func Settings(screen tcell.Screen, d SettingsDisplay, w, h int) int {
 					Text(screen, x, y, max(0, w-x), " / ", tcell.StyleDefault.Dim(true))
 					x += 3
 				}
-				Text(screen, x, y, max(0, w-x), row.Values[i], SelectionStyle(i == row.Selected))
+				style := tcell.StyleDefault.Dim(true)
+				if i == row.Selected {
+					style = usageColor(0).Bold(true).Underline(true)
+				}
+				Text(screen, x, y, max(0, w-x), row.Values[i], style)
 				x += uniseg.StringWidth(row.Values[i])
 			}
 			if row.Hint != "" {

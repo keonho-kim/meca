@@ -44,6 +44,8 @@ def native(commands):
 
 def ui(commands):
     commands.run(["sh", "scripts/build-ui.sh"], timeout=600)
+    if sys.platform == "linux" and os.environ.get("GITHUB_ACTIONS") == "true":
+        commands.run(["bun", "run", "--cwd", "webui", "playwright", "install-deps", "chromium"], timeout=300)
     # Browser provisioning and the scenario share one supervised process group.
     output = commands.run([
         "bun", "run", "--cwd", "webui", "test:e2e", "--project=chromium",

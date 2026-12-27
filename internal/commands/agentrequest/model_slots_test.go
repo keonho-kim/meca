@@ -12,20 +12,28 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
+func immediateSlot(t *testing.T, slots *generationSlots, c connection.Connection, o Options) func() {
+	t.Helper()
+	o.ModelWaiting = func() { t.Fatal("unexpected wait") }
+	release, err := slots.forRequest(c, o)(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return release
+}
+
+func interactiveParent() Options {
+	return Options{Board: &channel.Client{Group: &channel.Group{}}, SteeringReady: make(chan struct{})}
+}
+
 func TestGenerationQueue(t *testing.T) {
+	var slots generationSlots
 	local := connection.Connection{Kind: connection.LMStudio}
 	remote := connection.Connection{Kind: connection.OpenRouter}
-	take := func(c connection.Connection) func() {
-		release, err := modelSlots.forRequest(c, Options{ModelWaiting: func() { t.Fatal("unexpected wait") }})(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return release
-	}
 	queued := func(c connection.Connection) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		release, err := modelSlots.forRequest(c, Options{ModelWaiting: cancel})(ctx)
+		release, err := slots.forRequest(c, Options{ModelWaiting: cancel})(ctx)
 		if release != nil {
 			release()
 		}
@@ -33,22 +41,23 @@ func TestGenerationQueue(t *testing.T) {
 			t.Fatalf("expected cancellable queue, got %v", err)
 		}
 	}
-	first := take(local)
-	defer take(local)()
+	first := immediateSlot(t, &slots, local, Options{})
+	defer immediateSlot(t, &slots, local, Options{})()
 	queued(local)
-	defer take(remote)()
-	defer take(remote)()
+	defer immediateSlot(t, &slots, remote, Options{})()
+	defer immediateSlot(t, &slots, remote, Options{})()
 	queued(remote)
 	first()
-	defer take(local)()
+	defer immediateSlot(t, &slots, local, Options{})()
 }
 
 func TestInteractiveParentAdmission(t *testing.T) {
 	for _, c := range []connection.Connection{{Kind: connection.OpenRouter}, {Kind: connection.LMStudio}} {
 		t.Run(string(c.Kind), func(t *testing.T) {
+			var slots generationSlots
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			child := modelSlots.forRequest(c, Options{InteractiveChild: true, ModelWaiting: cancel})
+			child := slots.forRequest(c, Options{InteractiveChild: true, ModelWaiting: cancel})
 			for {
 				release, err := child(ctx)
 				if err == context.Canceled {
@@ -59,11 +68,7 @@ func TestInteractiveParentAdmission(t *testing.T) {
 				}
 				defer release()
 			}
-			release, err := modelSlots.forRequest(c, Options{ModelWaiting: func() { t.Fatal("parent queued behind children") }})(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			release()
+			immediateSlot(t, &slots, c, interactiveParent())()
 		})
 	}
 }
@@ -71,18 +76,9 @@ func TestInteractiveParentAdmission(t *testing.T) {
 func TestSaturatedParentGetsNextTurnWithoutStarvingPeers(t *testing.T) {
 	var slots generationSlots
 	c := connection.Connection{Kind: connection.OpenRouter}
-	acquire := slots.forRequest(c, Options{})
-	var free func()
-	for i := range allSlots {
-		release, err := acquire(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if i == 0 {
-			free = release
-		} else {
-			defer release()
-		}
+	free := immediateSlot(t, &slots, c, Options{})
+	for range allSlots - 1 {
+		defer immediateSlot(t, &slots, c, Options{})()
 	}
 	type grant struct {
 		who     string
@@ -91,11 +87,11 @@ func TestSaturatedParentGetsNextTurnWithoutStarvingPeers(t *testing.T) {
 	granted := make(chan grant, 3)
 	for _, who := range []string{"peer", "parent", "another parent"} {
 		queued := make(chan struct{})
-		o := Options{ModelWaiting: func() { close(queued) }}
+		var o Options
 		if who != "peer" {
-			o.Board = &channel.Client{Group: &channel.Group{}}
-			o.SteeringReady = make(chan struct{})
+			o = interactiveParent()
 		}
+		o.ModelWaiting = func() { close(queued) }
 		go func() {
 			release, err := slots.forRequest(c, o)(t.Context())
 			if err != nil {

@@ -1,4 +1,4 @@
-// Purpose: Verify shared history reads, isolated cancellation and rejection of oversized entries.
+// Purpose: Verify shared history reads, isolated cancellation and on-demand oversized entries.
 // Pattern: Controlled concurrent repository tests.
 // Usage: go test -race ./internal/agent/channel.
 // Related: internal/agent/channel/history_load.go, internal/agent/channel/history.go.
@@ -38,70 +38,67 @@ func TestOversizedConcurrentReadSharesOnlyItsInflightBody(t *testing.T) {
 			values []Entry
 			err    error
 		}
-		out := make(chan result, 8)
-		for range 8 {
-			go func() { v, e := h.Read(context.Background(), r, 0, 1, PublicPage(100)); out <- result{v, e} }()
+		out := make(chan result, 2)
+		for range 2 {
+			go func() { v, e := h.Read(t.Context(), r, 0, 1, PublicPage(1)); out <- result{v, e} }()
 		}
 		<-r.entered
 		synctest.Wait()
 		close(r.release)
-		for range 8 {
+		for range 2 {
 			v := <-out
-			if v.err != nil || len(v.values) != 1 {
+			if v.err != nil || len(v.values) != 1 || v.values[0].Message.Text != r.body {
 				t.Fatal(v.err)
 			}
 		}
-		if r.calls.Load() != 1 || h.loading != nil || len(h.values) != 0 {
+		if r.calls.Load() != 1 {
 			t.Fatal("oversized body was copied or retained", r.calls.Load())
 		}
-		if _, err := h.Read(context.Background(), r, 0, 1, PublicPage(100)); err != nil || r.calls.Load() != 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := h.Read(ctx, r, 0, 1, PublicPage(1)); err != context.Canceled || r.calls.Load() != 1 {
+			t.Fatal("cancelled read reached the repository", err)
+		}
+		if _, err := h.Read(t.Context(), r, 0, 1, PublicPage(1)); err != nil || r.calls.Load() != 2 {
 			t.Fatal("completed oversized load was retained", err)
 		}
 	})
 }
 
-func TestCancelledWaiterDoesNotCancelSharedRead(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := &sharedLargeReader{entered: make(chan struct{}), release: make(chan struct{}), body: "text"}
-		var h History
-		owner := make(chan error, 1)
-		go func() { _, err := h.Read(context.Background(), r, 0, 1, PublicPage(100)); owner <- err }()
-		<-r.entered
-		ctx, cancel := context.WithCancel(context.Background())
-		waiter := make(chan error, 1)
-		go func() { _, err := h.Read(ctx, r, 0, 1, PublicPage(100)); waiter <- err }()
-		synctest.Wait()
-		cancel()
-		if err := <-waiter; err != context.Canceled {
-			t.Fatal(err)
-		}
-		close(r.release)
-		if err := <-owner; err != nil || r.calls.Load() != 1 {
-			t.Fatal("waiter cancelled the original read", err)
-		}
-	})
-}
-
-func TestCancelledOriginalReaderLetsLiveWaiterReload(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := &sharedLargeReader{entered: make(chan struct{}), release: make(chan struct{}), body: "text"}
-		var h History
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		owner, waiter := make(chan error, 1), make(chan error, 1)
-		go func() { _, err := h.Read(ctx, r, 0, 1, PublicPage(100)); owner <- err }()
-		<-r.entered
-		go func() { _, err := h.Read(context.Background(), r, 0, 1, PublicPage(100)); waiter <- err }()
-		synctest.Wait()
-		cancel()
-		if err := <-owner; err != context.Canceled {
-			t.Fatal(err)
-		}
-		close(r.release)
-		if err := <-waiter; err != nil || r.calls.Load() != 2 {
-			t.Fatal("cancelled original poisoned a live receiver", err)
-		}
-	})
+func TestSharedReadCancellation(t *testing.T) {
+	for _, cancelOwner := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			r := &sharedLargeReader{entered: make(chan struct{}), release: make(chan struct{}), body: "text"}
+			var h History
+			read := func(ctx context.Context) <-chan error {
+				done := make(chan error, 1)
+				go func() { _, err := h.Read(ctx, r, 0, 1, PublicPage(1)); done <- err }()
+				return done
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			var stopped, live <-chan error
+			want := int64(1)
+			if cancelOwner {
+				stopped = read(ctx)
+				<-r.entered
+				live = read(t.Context())
+				want = 2 // The surviving waiter reloads the cancelled page.
+			} else {
+				live = read(t.Context())
+				<-r.entered
+				stopped = read(ctx)
+			}
+			synctest.Wait()
+			cancel()
+			if err := <-stopped; err != context.Canceled {
+				t.Fatal(err)
+			}
+			close(r.release)
+			if err := <-live; err != nil || r.calls.Load() != want {
+				t.Fatal("cancellation affected the other reader", cancelOwner, err, r.calls.Load())
+			}
+		})
+	}
 }
 
 func TestDistinctColdSelectionsProceedIndependently(t *testing.T) {

@@ -68,7 +68,7 @@ func TestModelFormConfirmedGlobalSettingsSurviveReconnect(t *testing.T) {
 	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
 	drainTask(t, a)
 	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "ali", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	f.Row = modelsettings.Thinking
 	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
 	drainTask(t, a)

@@ -18,14 +18,30 @@ func (f Formatter) Tool(event runrecord.Event) string {
 
 // ToolBlock parses display arguments once for the selected summary/detail representation.
 func (f Formatter) ToolBlock(event runrecord.Event, expanded bool) viewport.Block {
+	c, compact := viewport.CommandOf(event)
+	if !compact {
+		return f.formatTool(event, expanded)
+	}
+	// A folded row needs only the execution identity. Parse arguments on demand.
+	label := f.toolLabel(event)
+	block := viewport.Block{Text: label, Summary: label}
+	if expanded {
+		block = f.formatTool(event, true)
+	}
+	block.Commands = []viewport.Command{c}
+	return block
+}
+
+func (f Formatter) formatTool(event runrecord.Event, expanded bool) viewport.Block {
 	if event.Call == nil {
 		return viewport.Block{}
 	}
-	args, err := toolapi.DisplayArgs(event.Call.Arguments)
-	summary := f.toolSummaryWithArguments(event, args, err)
 	if !expanded {
+		summary := f.toolSummary(event)
 		return viewport.Block{Text: summary, Summary: summary}
 	}
+	args, err := toolapi.DisplayArgs(event.Call.Arguments)
+	summary := f.toolSummaryWithArguments(event, args, err)
 	arguments := indentTool(f.Language.Text("Check argument format"))
 	if err == nil {
 		arguments = f.displayArguments(args)
@@ -84,6 +100,9 @@ func (f Formatter) toolBlockWithArguments(event runrecord.Event, arguments strin
 
 func (f Formatter) toolLabel(event runrecord.Event) string {
 	label := f.Language.Text(event.Call.Name)
+	if event.Call.Name == "codemode" {
+		label = f.Language.Text("Execution script")
+	}
 	if event.Call.ParentExecutionID != "" {
 		return "  ↳ " + label
 	}

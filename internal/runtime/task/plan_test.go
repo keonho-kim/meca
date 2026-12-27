@@ -17,7 +17,8 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
-func TestRestartWithPendingWork(t *testing.T) {
+func conversation(t *testing.T) (*sqlite.Store, func() *sqlite.Store) {
+	t.Helper()
 	ctx, project := t.Context(), t.TempDir()
 	sessions, err := sqlite.OpenSessions(t.TempDir())
 	if err != nil {
@@ -27,14 +28,32 @@ func TestRestartWithPendingWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := db.Session().ID
+	t.Cleanup(func() { db.Close() })
+	id := db.Session().ID
+	return db, func() *sqlite.Store {
+		t.Helper()
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		next, err := sessions.Open(ctx, project, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db = next
+		return next
+	}
+}
+
+func TestRestartWithPendingWork(t *testing.T) {
+	ctx := t.Context()
+	db, reopen := conversation(t)
 	tasks := []work.Task{
 		{Mode: "team", Objective: "Decide the interface", Members: 3},
 		{Mode: "single", Objective: "Integrate", Predecessor: 1},
 		{Mode: "single", Objective: "Draft examples", Predecessor: 1, AfterReport: true},
 	}
 	const contract = "interface v1"
-	if err = db.Plan(ctx, tasks, contract); err != nil {
+	if err := db.Plan(ctx, tasks, contract); err != nil {
 		t.Fatal(err)
 	}
 	child, lease, gen, err := db.OpenSwarmChild(ctx, tasks[0])
@@ -45,21 +64,16 @@ func TestRestartWithPendingWork(t *testing.T) {
 	if _, err = db.Send(ctx, board.Post{Actor: board.Actor{Branch: id, Session: id, Space: "Swarm", Name: "Ren"}, Tool: "channel", Key: "early", Body: "GET /", Title: "interface"}, []string{"task/3"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.FinishSwarmChild(ctx, id, gen, "suspended", nil); err != nil {
+	if err := db.FinishSwarmChild(ctx, id, gen, "suspended", nil); err != nil {
 		t.Fatal(err)
 	}
 	child.Close()
 	lease.Close()
-	if err = db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err = sessions.Open(ctx, project, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db = reopen()
 	chain, err := task.Recover(ctx, db, tasks[1].ID)
-	if err != nil || len(chain) != 2 || chain[0].Session != id || chain[0].Members != 3 || chain[1].Session != "" || chain[1].Objective != "Integrate" || chain[0].Contract != contract || chain[1].Contract != contract {
+	if err != nil || len(chain) != 2 || chain[0].Session != id || chain[0].Members != 3 ||
+		chain[1].Session != "" || chain[1].Objective != "Integrate" ||
+		chain[0].Contract != contract || chain[1].Contract != contract {
 		t.Fatalf("%+v %v", chain, err)
 	}
 	early, err := task.Recover(ctx, db, tasks[2].ID)
@@ -71,7 +85,7 @@ func TestRestartWithPendingWork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = db.FinishSwarmChild(ctx, id, gen, "completed", nil); err != nil {
+	if err := db.FinishSwarmChild(ctx, id, gen, "completed", nil); err != nil {
 		t.Fatal(err)
 	}
 	child.Close()
@@ -90,18 +104,10 @@ func TestRestartWithPendingWork(t *testing.T) {
 }
 
 func TestStoppedDependencyDoesNotReturnAsQueued(t *testing.T) {
-	ctx, project := t.Context(), t.TempDir()
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	ctx := t.Context()
+	db, _ := conversation(t)
 	batch := []work.Task{{Objective: "A"}, {Objective: "B", Predecessor: 1}, {Objective: "C", Predecessor: 2}, {Objective: "D"}}
-	if err = db.Plan(ctx, batch, ""); err != nil {
+	if err := db.Plan(ctx, batch, ""); err != nil {
 		t.Fatal(err)
 	}
 	if cancelled, err := db.CancelTask(ctx, batch[0].ID); err != nil || !cancelled {
@@ -114,21 +120,13 @@ func TestStoppedDependencyDoesNotReturnAsQueued(t *testing.T) {
 }
 
 func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
-	ctx, project := t.Context(), t.TempDir()
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
+	ctx := t.Context()
+	db, reopen := conversation(t)
+	tasks := []work.Task{{Mode: "single", Objective: "Compile", Directory: db.Session().ProjectRoot, Shared: true}, {Objective: "Check", Predecessor: 1}}
+	if err := db.Plan(ctx, tasks, ""); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sessions.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tasks := []work.Task{{Mode: "single", Objective: "Compile", Directory: project, Shared: true}, {Objective: "Check", Predecessor: 1}}
-	if err = db.Plan(ctx, tasks, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err = db.AmendTask(ctx, tasks[1].ID, 0, "Check the revised API"); err != nil {
+	if err := db.AmendTask(ctx, tasks[1].ID, 0, "Check the revised API"); err != nil {
 		t.Fatal(err)
 	}
 	child, lease, _, err := db.OpenSwarmChild(ctx, tasks[0])
@@ -138,7 +136,7 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 	id := child.Session().ID
 	post := board.Post{Actor: board.Actor{Space: "Swarm", Session: id, Branch: id, Name: "Ren"}, Tool: "report", Key: "final", Title: "Compile"}
 	var ref record.MessageReference
-	if err = child.Commit(ctx, id, []record.Entry{{Message: &model.Message{Role: "assistant", Content: "Complete"}, MessageReceipt: &ref, Board: &post}}); err != nil {
+	if err := child.Commit(ctx, id, []record.Entry{{Message: &model.Message{Role: "assistant", Content: "Complete"}, MessageReceipt: &ref, Board: &post}}); err != nil {
 		t.Fatal(err)
 	}
 	if stopped, err := db.CancelTask(ctx, tasks[0].ID); err != nil || stopped {
@@ -173,15 +171,7 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 	if err := db.AmendTask(ctx, done.ID, done.Attempt, "Follow up"); err != nil {
 		t.Fatal(err)
 	}
-	owner := db.Session().ID
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := sessions.Open(ctx, project, owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
+	reopened := reopen()
 	pending, err := reopened.LoadTask(ctx, done.ID)
 	if err != nil || pending.State != work.Suspended || pending.Session != done.Session || pending.Objective != "Follow up" || pending.Report != 0 {
 		t.Fatal("follow-up lost", pending, err)
@@ -201,18 +191,10 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 }
 
 func TestInterfaceAndDirectedReportsReachOnlyAssignedPeers(t *testing.T) {
-	ctx, root := t.Context(), t.TempDir()
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(ctx, root, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	ctx := t.Context()
+	db, _ := conversation(t)
 	tasks := []work.Task{{Objective: "producer"}, {Objective: "consumer", Mode: "team", Members: 2}}
-	if err = db.Plan(ctx, tasks, "interface v1"); err != nil {
+	if err := db.Plan(ctx, tasks, "interface v1"); err != nil {
 		t.Fatal(err)
 	}
 	group := &channel.Group{}

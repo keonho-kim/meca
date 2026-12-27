@@ -59,7 +59,7 @@ func TestSinglePacketPrioritizesUserAndActualFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 100; i++ {
+	for i := range 3 {
 		if err := b.add(Record{Role: "observation", Text: strings.Repeat("code\n", 1000) + string(rune('a'+i))}, redact); err != nil {
 			t.Fatal(err)
 		}

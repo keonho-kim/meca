@@ -33,10 +33,23 @@ type FileChange struct {
 	Action, Path, Destination string
 	BeforeDigest, AfterDigest string
 }
+
+// Effect is a public receipt from the operation owner. Target is a task
+// number or peer name, never raw arguments, file data or a message body.
+type Effect struct {
+	Kind   string `json:"kind"`
+	Count  uint32 `json:"count,omitempty"`
+	Target string `json:"target,omitempty"`
+}
+
+// Await returns the observation and its confirmed public outcome after VM release.
+type Await func(context.Context) (json.RawMessage, *Effect, error)
+
 type Result struct {
-	ReadPath string `json:"-"` // Resolved by the file owner, never inferred from display text.
+	Effect   *Effect `json:"-"`
+	ReadPath string  `json:"-"` // Resolved by the file owner, never inferred from display text.
 	// Await resumes a pending observation after the script VM and leases close.
-	Await func(context.Context) (json.RawMessage, error) `json:"-"`
+	Await Await `json:"-"`
 	// Skill is the already-read instruction result, retained only for this request.
 	Skill  *instruction.Document `json:"-"`
 	Source *source.Public        `json:"source,omitempty"`

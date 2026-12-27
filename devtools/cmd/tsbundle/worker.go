@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/compiler"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/tsoptions"
+	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 	"github.com/microsoft/TypeScript/tsc/internal/vfs/vfstest"
 	"github.com/microsoft/TypeScript/tsc/internal/wire"
 	"google.golang.org/protobuf/proto"
@@ -46,8 +47,8 @@ func compile(code, types string) *wire.Result {
 	files := vfstest.FromMap(map[string]string{
 		source: "async function __meca(tools: MecaTools & ToolPaths) {\n" + code + "\n}",
 		api:    types,
-	}, true)
-	host := compiler.NewCompilerHost("/", bundled.WrapFS(files), bundled.LibPath(), nil, nil)
+	}, tspath.CaseSensitive)
+	host := compiler.NewCompilerHost(bundled.WrapFS(files), bundled.LibPath(), nil, nil, nil)
 	options := &core.CompilerOptions{
 		Target: core.ScriptTargetES2023, Module: core.ModuleKindES2022,
 		ModuleDetection: core.ModuleDetectionKindLegacy, Lib: []string{"lib.es2023.d.ts"}, Types: []string{},
@@ -56,11 +57,14 @@ func compile(code, types string) *wire.Result {
 		// Keep checking the generated API and the task. The bundled ES declarations are immutable.
 		SkipDefaultLibCheck: core.TSTrue,
 	}
-	p := compiler.NewProgram(compiler.ProgramOptions{
-		Config: &tsoptions.ParsedCommandLine{ParsedConfig: &core.ParsedOptions{
-			FileNames: []string{api, source}, CompilerOptions: options,
-		}}, Host: host,
+	config := tsoptions.NewParsedCommandLine(options, []tspath.RootedFilePath{api, source}, nil, "/", files.CaseSensitivity())
+	p, err := compiler.NewProgram(ctx, compiler.ProgramOptions{
+		ProgramConfig: compiler.ProgramConfig{Config: config},
+		ProgramHosts:  compiler.ProgramHosts{Host: host},
 	})
+	if err != nil {
+		return &wire.Result{Message: err.Error()}
+	}
 	task := p.GetSourceFile(source)
 	if errs := p.GetSyntacticDiagnostics(ctx, nil); len(errs) > 0 {
 		r := diagnostics(errs, nil)
@@ -82,7 +86,7 @@ func compile(code, types string) *wire.Result {
 		return diagnostics(errs, c)
 	}
 	var js string
-	result := p.Emit(ctx, compiler.EmitOptions{WriteFile: func(name, text string, _ *compiler.WriteFileData) error {
+	result := p.Emit(ctx, compiler.EmitOptions{WriteFile: func(name tspath.RootedFilePath, text string, _ *compiler.WriteFileData) error {
 		if name == "/task.js" {
 			js = text
 		}

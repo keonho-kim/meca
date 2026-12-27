@@ -68,7 +68,7 @@ export default function ComposerPalette({ workspace, commands, select, insert, c
     const search = async (text: string) => {
       const query = text.trim();
       if (query.startsWith('!')) return commands.search(query.slice(1));
-      if (query.startsWith('#')) return skills.search(query.slice(1));
+      if (query.startsWith('$')) return skills.search(query.slice(1));
       const [actions, mentions] = await Promise.all([commands.search(query), skills.search(query)]);
       return [...actions, ...mentions];
     };
@@ -94,7 +94,7 @@ export default function ComposerPalette({ workspace, commands, select, insert, c
     if (!action) return;
     switch (action.kind) {
       case 'insert':
-        select(`#${action.skill}`);
+        select(`$${action.skill}`);
         close();
         return;
       case 'reference':
@@ -111,7 +111,7 @@ export default function ComposerPalette({ workspace, commands, select, insert, c
       case 'skills':
         return t('skills');
       case 'skill':
-        return `#${page.name} · ${t('skillReferences')}`;
+        return `$${page.name} · ${t('skillReferences')}`;
       case 'servers':
         return t('mcp');
       case 'server':
@@ -148,7 +148,7 @@ export default function ComposerPalette({ workspace, commands, select, insert, c
       input={
         <CommandPaletteInput
           label={title}
-          placeholder={page ? title : `! ${t('toolCommand')} · # ${t('skills')}`}
+          placeholder={page ? title : `! ${t('toolCommand')} · $ ${t('skills')}`}
         />
       }
       searchSource={source}

@@ -40,6 +40,7 @@ type codeObservation struct {
 }
 
 type codeExecution struct {
+	delivery            *toolapi.Effect
 	console             json.RawMessage
 	written             []string
 	completed           int
@@ -47,7 +48,7 @@ type codeExecution struct {
 	awaitIndex          int
 	awaitName           string
 	notExecuted         []operationLabel
-	await               func(context.Context) (json.RawMessage, error)
+	await               toolapi.Await
 	toolRejected        bool
 	observed            int
 	signature           [32]byte
@@ -108,7 +109,10 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 		return errors.Join(err, s.finishCode(ctx, state, nil, "not_executed", err))
 	}
 	input.Directory = s.runner.ProjectRoot
-	input.History = s.history
+	input.Role = s.channelRole()
+	if input.Role != codemode.Parent {
+		input.History = s.history
+	}
 	input.Observe = func(name, action string, raw json.RawMessage) error {
 		safe, err := redaction.RedactJSON(raw, s.runner.Redact)
 		if err != nil {
@@ -119,7 +123,7 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	if b := s.runner.Board; b != nil {
 		input.AgentName = b.Name
 		if b.Shared() {
-			input.Channel, input.Role = s.communicate, s.channelRole()
+			input.Channel = s.communicate
 			if b.Task > 0 {
 				if commands, ok := s.runner.Tools.(toolapi.CommandExecutor); !ok || !commands.HasCommands() {
 					ctx = admission.OrdinaryChild(ctx)
@@ -133,11 +137,14 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	result, err := s.runProgram(ctx, input)
 	if state.await != nil && errors.Is(err, errCodeBoundary) && state.terminal == nil {
 		s.traceSwarm(ctx, "wait_start")
-		resumed, waitErr := state.await(ctx)
+		resumed, settled, waitErr := state.await(ctx)
 		s.traceSwarm(ctx, "wait_end")
 		if waitErr != nil {
 			err = waitErr
 		} else {
+			if settled != nil {
+				state.delivery = settled
+			}
 			projected, projectErr := codemode.ModelOutput(state.awaitName, resumed)
 			if projectErr != nil {
 				return projectErr
@@ -199,5 +206,5 @@ func (s *execution) runProgram(ctx context.Context, input codemode.Program) (cod
 	if s.context.bindings != nil {
 		return s.context.bindings.Run(ctx, input, s.dispatchCode)
 	}
-	return input.Run(ctx, s.codeTools(), s.dispatchCode)
+	return input.Run(ctx, s.context.definitions, s.dispatchCode)
 }

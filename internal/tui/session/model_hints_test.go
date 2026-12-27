@@ -23,9 +23,9 @@ func TestModelHintsFilterSelectAndClose(t *testing.T) {
 		t.Fatal(f.Hints)
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	if f.Name.String() != "Qwen-3.8-180B" || f.Editing || a.work.state.active() || a.connection.selection.Model != "" {
-		t.Fatal("Tab did not only fill the model field")
+		t.Fatal("Enter did not only fill the model field")
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	if !f.Confirm || a.work.state.active() {
@@ -49,5 +49,18 @@ func TestModelHintsPasteDoesNotSave(t *testing.T) {
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
 	if a.page != "model" || f.Editing || f.Name.String() != "custom/model" {
 		t.Fatal("Esc lost draft model")
+	}
+}
+
+func TestModelTabMovesWithoutApplyingCandidate(t *testing.T) {
+	a := screenFixture(t)
+	a.openModel()
+	f := a.connection.modelForm
+	f.Row, f.Editing = modelsettings.Name, true
+	f.Models = []string{"first", "second"}
+	f.RefreshHints()
+	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if f.Row == modelsettings.Name || f.Confirm || f.Name.String() != "" {
+		t.Fatal("Tab accepted a model or entered save confirmation")
 	}
 }

@@ -29,15 +29,15 @@ func (a *app) modelSettingsShortcuts() []view.Shortcut {
 		return append(keys, view.Shortcut{Key: "Esc", Label: "Cancel connection"})
 	}
 	if f != nil && f.Editing {
-		move, tab := "Move", "Next setting"
+		move, enter := "Move", "Review save"
 		escape := "Finish editing"
 		if a.work.state.active() {
 			escape = "Cancel lookup"
 		}
 		if f.Row == modelsettings.Name && len(f.Hints) > 0 {
-			move, tab = "Select", "Input"
+			move, enter = "Select", "Insert"
 		}
-		return append(keys, view.Shortcut{Key: "↑/↓", Label: move}, view.Shortcut{Key: "Tab", Label: tab}, view.Shortcut{Key: "Enter", Label: "Review save"}, view.Shortcut{Key: "Ctrl+U", Label: "Clear field"}, view.Shortcut{Key: "Esc", Label: escape})
+		return append(keys, view.Shortcut{Key: "↑/↓", Label: move}, view.Shortcut{Key: "Tab/Shift+Tab", Label: "Move"}, view.Shortcut{Key: "Enter", Label: enter}, view.Shortcut{Key: "Ctrl+U", Label: "Clear field"}, view.Shortcut{Key: "Esc", Label: escape})
 	}
 	keys = append(keys, view.Shortcut{Key: "↑/↓", Label: "Move"}, view.Shortcut{Key: "Tab/Shift+Tab", Label: "Move"}, view.Shortcut{Key: "Enter", Label: "Review save"}, view.Shortcut{Key: "Esc", Label: "Close"})
 	if f == nil {

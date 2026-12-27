@@ -10,6 +10,8 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
+	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/tui/input"
 )
@@ -55,5 +57,25 @@ func TestOversizedSteeringRestoresSeparateRequests(t *testing.T) {
 	a.finishPending(true)
 	if len(a.compose.queued.Messages) != 2 || a.compose.editor.String() != "current draft" || a.work.state.active() {
 		t.Fatal("another completion automatically dispatched recovered input")
+	}
+}
+
+func TestSwarmSteeringShowsPendingThenOneCommittedMessage(t *testing.T) {
+	a := screenFixture(t)
+	a.team.mode = work.Swarm
+	a.work.state = workerAgent
+	a.compose.steering = make(chan requestinput.Request, 2)
+	a.chat.output.Follow = true
+	a.steerInput("Switch version")
+	a.render()
+	if !strings.Contains(strings.Join(screenRows(a, 24), " "), "Switch version") {
+		t.Fatal(screenRows(a, 24))
+	}
+	a.receiveRuntime(&record.Event{Kind: "user_message", Text: "Switch version"})
+	a.receiveRuntime(&record.Event{Kind: "progress", Text: "Updated version"})
+	a.render()
+	got := strings.Join(screenRows(a, 24), " ")
+	if strings.Count(got, "Switch version") != 1 || strings.Index(got, "Updated version") < strings.Index(got, "Switch version") {
+		t.Fatal(got)
 	}
 }

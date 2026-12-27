@@ -19,7 +19,7 @@ func releaseMetadata(platform, mode string) string {
 	architecture, cgo := parts[1], "0"
 	if platform == "macos_arm64" {
 		switch mode {
-		case "missing build tag", "missing build metadata":
+		case "missing build tag":
 			return "fixture without build settings\n"
 		case "lookalike build tag":
 			tags = "prefix_godbus_no_tcp,godbus_no_tcp_suffix"

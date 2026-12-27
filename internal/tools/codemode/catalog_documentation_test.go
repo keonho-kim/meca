@@ -1,12 +1,13 @@
 // Purpose: Verify callable native, team and app declarations in the model-facing catalog.
 // Pattern: Public catalog projection contract tests.
-// Usage: go test ./internal/tools/codemode -run TestCatalogDeclarations.
+// Usage: go test ./internal/tools/codemode -run TestCatalog.
 // Related: internal/tools/codemode/catalog.go, internal/tools/codemode/catalog_documentation.go, internal/agent/tool/schema.go.
 package codemode_test
 
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
@@ -26,8 +27,6 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
 			{Name: "value", Description: "Choose */ a gemstone", Kind: tool.Text, Required: true, MaxBytes: 32, Values: []string{"a*/b", "other"}},
 		}}},
 	})
-	catalog := codemode.Catalog{Tools: definitions}
-	description := catalog.SizedDefinition(catalog.DefinitionBytes()).Description
 	result, err := (codemode.Program{Code: `
  const first = async (query:string) => {
    const {value} = await tools.catalog({action:"search",query});
@@ -55,32 +54,12 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
    throw new Error("Directory lookup and execution disagree");
  }
  if (await first("modify file") !== "tools.io") throw Error("Wrong mutation group");
- const work = await first("claim");
- const {value: workHelp} = await tools.catalog({action:"describe",path:"tools.team"});
- if (await help(work) !== workHelp.text) throw Error("Tool help disagrees with search");
  const app = await first("9lookup");
  if (app !== "tools.app" || await first("gemstone") !== app || !(await help(app)).includes("args.items[].value")) throw Error("Missing app schema");
- return [work, app];
+ return await first("claim");
  `}).Run(t.Context(), definitions, nil)
-	var paths []string
-	if err != nil || json.Unmarshal(result.Value, &paths) != nil || len(paths) != 2 {
+	if err != nil || string(result.Value) != `"tools.team"` {
 		t.Fatalf("catalog lookup failed: %s %v", result.Value, err)
-	}
-	// Use the returned paths as a model would, including a numeric app name.
-	for i, want := range []string{"set_work", "9lookup"} {
-		var name string
-		out, err := (codemode.Program{Code: "return await " + paths[i] + []string{`({action:"claim",summary:"Read",paths:[]})`, `({action:"9lookup",args:{items:[]}})`}[i]}).Run(t.Context(), definitions, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
-			name = calls[0].Name
-			_, err := deliver(calls[0].ID, codemode.Reply{})
-			return err
-		})
-		if err != nil || out.Calls != 1 || name != want {
-			t.Fatalf("cannot invoke %s: %q %v", paths[i], name, err)
-		}
-	}
-
-	if !strings.Contains(description, "items[].value") || !strings.Contains(description, `"a*/b"`) {
-		t.Fatal("nested input or literal alternatives lost")
 	}
 }
 
@@ -96,11 +75,9 @@ func TestAppActionsPreserveHostArguments(t *testing.T) {
 	}
 	for _, code := range []string{
 		`tools["9lookup"]({action:"get",row_id:1})`,
-		`tools.app({action:"9lookup"})`,
 		`tools.app({action:"9lookup",args:{action:"list"}})`,
 		`tools.app({action:"9lookup",args:{action:"get",rowId:1}})`,
 		`tools.app({action:"9lookup",args:{action:"drop",row_id:1}})`,
-		`tools.app({action:"preview",args:{row_id:1}})`,
 		`tools.app({action:"ping",args:{extra:true}})`,
 		`tools.app(JSON.parse('{"action":"preview","cursor":"misplaced"}'))`,
 		`tools.app(JSON.parse('{"action":"ping","args":null}'))`,
@@ -111,21 +88,25 @@ func TestAppActionsPreserveHostArguments(t *testing.T) {
 		}
 	}
 	program := codemode.Program{Code: `
- const {value:found} = await tools.catalog({action:"search"});
- if (found.entries.filter(path=>path==="tools.app").length!==1) throw Error("Duplicate app path");
+ const {value:{entries}} = await tools.catalog({action:"search",query:"9lookup"});
+ const [app] = entries;
+ if (app !== "tools.app") throw Error("Missing app action");
  const [lookup] = await Promise.all([
-   tools.app({action:"9lookup",args:{action:"get",row_id:3,"display.name":"A"}}),
+   tools[app]({action:"9lookup",args:{action:"get",row_id:3,"display.name":"A"}}),
    tools.app({action:"preview"}),
    tools.app({action:"ping"})
  ]);
  return lookup.value.row_id;`}
 	got, err := program.Run(t.Context(), defs, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
-		if len(calls) != 3 {
-			t.Fatal(calls)
+		want := map[string]map[string]any{
+			"9lookup": {"action": "get", "row_id": 3.0, "display.name": "A"},
+			"preview": {}, "ping": {},
 		}
-		for i, call := range calls {
-			if call.Name != []string{"9lookup", "preview", "ping"}[i] ||
-				string(call.Arguments) != []string{`{"action":"get","row_id":3,"display.name":"A"}`, "{}", "{}"}[i] {
+		for _, call := range calls {
+			var args map[string]any
+			expected, ok := want[call.Name]
+			delete(want, call.Name)
+			if !ok || json.Unmarshal(call.Arguments, &args) != nil || !maps.Equal(args, expected) {
 				t.Fatal("app input changed", call.Name, string(call.Arguments))
 			}
 			if _, err := deliver(call.ID, codemode.Reply{Value: codemode.ExternalOutput(json.RawMessage(`{"row_id":3}`))}); err != nil {
@@ -167,30 +148,63 @@ func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
 	}
 }
 
-func TestSwarmCatalogIncludesRoleAndStatus(t *testing.T) {
+func TestSwarmCatalogMatchesRole(t *testing.T) {
 	for _, tc := range []struct {
-		role       codemode.Role
-		own, other string
-	}{{codemode.Parent, "instruct", "report"}, {codemode.Child, "report", "instruct"}} {
+		role            codemode.Role
+		allowed, hidden string
+	}{
+		{codemode.Parent, "instruct", "ask"},
+		{codemode.Child, "ask", "instruct"},
+	} {
 		catalog := codemode.Catalog{Shared: tc.role}
 		program := codemode.Program{Role: tc.role, Code: `
- const [{value: all}, {value: matches}] = await Promise.all([tools.catalog({action:"search"}), tools.catalog({action:"search",query:"receivedThrough"})]);
- if (!all.entries.includes("tools.swarm")) throw Error("missing Swarm channel");
- const {value: help} = await tools.catalog({action:"describe",path:matches.entries[0]});
- const roster: SwarmRoster = (await tools.swarm({action:"status"})).value;
+ const {value: roster} = await tools.swarm({action:"status"});
  if (roster[1]?.receivedThrough?.Rin !== "b2") throw Error("missing receipt");
+ const {value:help} = await tools.catalog({action:"describe", path:"tools.swarm"});
  return help.text;`, Channel: func(context.Context, int, codemode.Request) (any, error) {
 			return codemode.OK(json.RawMessage(`{"1":{"state":"running","mode":"single","members":["Rin"],"receivedThrough":{"Rin":"b2"}}}`)), nil
 		}}
 		result, err := program.Run(t.Context(), nil, nil)
 		var help string
 		if err != nil || json.Unmarshal(result.Value, &help) != nil {
-			t.Fatalf("%s: %s %v", tc.own, result.Value, err)
+			t.Fatal(string(result.Value), err)
 		}
 		for _, text := range []string{catalog.SizedDefinition(catalog.DefinitionBytes()).Description, help} {
-			if !strings.Contains(text, "members") || !strings.Contains(text, `action:"`+tc.own+`"`) || strings.Contains(text, `action:"`+tc.other+`"`) {
-				t.Fatalf("incomplete or wrong Swarm contract for %s", tc.own)
+			if !strings.Contains(text, `action:"`+tc.allowed+`"`) || strings.Contains(text, `action:"`+tc.hidden+`"`) {
+				t.Fatalf("expected %s without %s", tc.allowed, tc.hidden)
 			}
+		}
+	}
+}
+
+func TestParentCanOnlyCoordinate(t *testing.T) {
+	// The runtime must enforce the role even if given the full worker catalog.
+	defs := append(local.AvailableDefinitions(true, true, "sample"), team.Definitions()...)
+	defs = append(defs, tool.Definition{Name: "registered"})
+	bindings := (codemode.Catalog{Tools: defs, Shared: codemode.Parent}).Bind()
+	program := codemode.Program{Role: codemode.Parent, Code: `
+        const {value:{entries}} = await tools.catalog({action:"search"});
+        if (entries.sort().join() !== "tools.catalog,tools.swarm") throw Error("unexpected catalog");
+        for (const key of Object.getOwnPropertyNames(tools)) {
+            if (!entries.some(path => path === key || path === "tools."+key)) throw Error("unexpected binding");
+        }
+        try {await tools.catalog({action:"describe",path:"tools.history"})} catch {return true}
+        throw Error("private history visible");`, Channel: func(context.Context, int, codemode.Request) (any, error) {
+		t.Fatal("unexpected channel call")
+		return nil, nil
+	}}
+	if got, err := bindings.Run(t.Context(), program, nil); err != nil || string(got.Value) != "true" {
+		t.Fatal(string(got.Value), err)
+	}
+	for _, body := range []string{
+		`return tools.history({action:"list"})`,
+		`return tools.io({action:"list"})`,
+		`return (await tools.swarm({action:"status"})).value[1].progress`,
+	} {
+		program.Code = body
+		r, err := bindings.Run(t.Context(), program, nil)
+		if err == nil || r.Problem == nil || r.Problem.Phase != "preflight" || r.Calls != 0 {
+			t.Fatal("parent could inspect a worker", body, err)
 		}
 	}
 }

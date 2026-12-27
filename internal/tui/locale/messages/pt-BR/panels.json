@@ -1,0 +1,14 @@
+{
+  "Session": {"other": "Sessão"},
+  "Runtime": {"other": "Ambiente"},
+  "Reserved": {"other": "Reservada"},
+  "Memory": {"other": "Memória"},
+  "Performance": {"other": "Desempenho"},
+  "One agent": {"other": "Um agente para uma tarefa"},
+  "Equal peers": {"other": "Colegas resolvem um problema juntos"},
+  "Parallel assignments": {"other": "Coordenar tarefas em paralelo"},
+  "Selected": {"other": "Seleção"},
+  "Empty folder": {"other": "Pasta vazia"},
+  "Jump to name": {"other": "Buscar por nome"},
+  "Pending direction": {"other": "Enviando"}
+}

@@ -93,18 +93,10 @@ func TestSharedEvidence(t *testing.T) {
 	if len(names) != 1 || seen[worker.Name] == "" {
 		t.Fatalf("missing queued instruction receipt %v", seen)
 	}
-	if _, err := worker.Report(ctx, "milestone", "Independent progress", false); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-parent.Notifications():
-		t.Fatal("routine report interrupted the parent")
-	default:
-	}
 	got := execute(child, worker, `
  await tools.io({action:"read",path:"note.txt"});
  await tools.command({action:"run",command:"printf 'CHECK pass'"});
- const posted=await tools.swarm({action:"report",message:"Public value",decision:true});
+ const posted=await tools.swarm({action:"ask",message:"Public value"});
  if(posted.status!=="queued")throw Error("invalid receipt");
  return agent.name;`)
 	if !strings.Contains(got, worker.Name) || !parent.Unread() || parent.Urgent() || worker.Unread() {
@@ -127,20 +119,17 @@ func TestSharedEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got = execute(db, parent, `
- if ((await tools.history({action:"list",query:"note.txt"})).value.entries.length) throw Error("private read exposed");
- const read=async(query:string)=>tools.history({action:"read",ref:(await tools.history({action:"list",query})).value.entries[0].ref});
- await tools.swarm({action:"instruct",task:1,message:"Reviewed"});
- return [(await read("Public value")).value.text,(await read("command.run")).value.stdout,(await read("routes")).value.text];`)
+	got = execute(db, parent, `return await tools.swarm({action:"instruct",task:1,message:"Reviewed"});`)
 	r.BeforeDecision = nil
-	seenLatest := false
+	var visible strings.Builder
 	for _, msg := range r.Generator.(*generator).requests[0].Messages {
-		seenLatest = seenLatest || strings.Contains(msg.Content, "Result is ready")
+		visible.WriteString(msg.Content)
 	}
-	if !seenLatest {
-		t.Fatal("sent stale decision before collecting the second report")
+	if !strings.Contains(visible.String(), "Result is ready") || !strings.Contains(visible.String(), "Public value") ||
+		strings.Contains(visible.String(), "CHECK pass") {
+		t.Fatal("expected only explicit decisions in parent context")
 	}
-	if !strings.Contains(got, "Public value") || !strings.Contains(got, "CHECK pass") || !strings.Contains(got, `"done"`) || parent.Unread() || !worker.Unread() {
+	if !strings.Contains(got, "queued") || parent.Unread() || !worker.Unread() {
 		t.Fatal(got)
 	}
 	got = execute(child, worker, `
@@ -157,7 +146,7 @@ func TestSharedEvidence(t *testing.T) {
 	if _, err := worker.Share(ctx, "unowned", "not visible", 2, "b999999"); err == nil {
 		t.Fatal("accepted an unavailable reference")
 	}
-	if out := execute(child, worker, `return await tools.swarm({action:"report",task:2,message:"schema ready",share:["`+evidence.Items[0].Ref+`"]})`); !strings.Contains(out, "queued") {
+	if out := execute(child, worker, `return await tools.swarm({action:"share",task:2,message:"schema ready",share:["`+evidence.Items[0].Ref+`"]})`); !strings.Contains(out, "queued") {
 		t.Fatal(out)
 	}
 	peerDB, otherLease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})

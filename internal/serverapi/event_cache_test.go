@@ -15,6 +15,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/config/credentials"
+	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
 func TestEventProjectionRevisionDuringDelivery(t *testing.T) {
@@ -42,28 +43,20 @@ func TestEventProjectionRevisionDuringDelivery(t *testing.T) {
 	}
 }
 
-func TestEventProjectionLateEncodingAndEviction(t *testing.T) {
+func TestLateEventDeliveryStaysWithinBudget(t *testing.T) {
 	api := &API{RedactionVersion: func() int { return 1 }}
 	defer api.events.observe()()
 	defer api.events.observe()()
-	event := func(i int) server.Event {
-		return server.Event{Cursor: fmt.Sprintf("epoch:%03d", i), Record: record.Event{Kind: "progress", Text: strings.Repeat("x", 16<<10)}}
-	}
-	oldest, next := api.projectEvent(event(0)), api.projectEvent(event(1))
-	for i := 2; i < 60; i++ {
-		api.projectEvent(event(i))
-	}
-	if api.projectEvent(event(1)) != next {
-		t.Fatal("projection evicted before reaching the budget")
-	}
-	if _, err := api.notificationJSON(oldest); err != nil {
-		t.Fatal(err)
-	}
-	if api.projectEvent(event(0)) != oldest || api.projectEvent(event(1)) == next || api.events.bytes > projectionBytes {
-		t.Fatal("late encoding failed to protect its entry or evict the next oldest")
-	}
-	if api.projectEvent(event(0)) == oldest {
-		t.Fatal("late encoding changed the original eviction order")
+
+	// Both messages fit, but the delayed JSON encoding requires eviction.
+	text := strings.Repeat("x", 2*projectionBytes/5)
+	first := api.projectEvent(server.Event{Cursor: "epoch:1", Record: record.Event{Kind: "progress", Text: text}})
+	second := api.projectEvent(server.Event{Cursor: "epoch:2", Record: record.Event{Kind: "progress", Text: text}})
+	for _, notification := range []*v1.Notification{first, second} {
+		body, err := api.notificationJSON(notification)
+		if err != nil || !bytes.Contains(body, []byte(text)) || api.events.bytes > projectionBytes {
+			t.Fatal("late delivery lost content or exceeded the observer budget", err)
+		}
 	}
 }
 

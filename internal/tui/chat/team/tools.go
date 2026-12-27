@@ -36,7 +36,7 @@ func (s *State) startTool(event runrecord.Event, f transcript.Formatter, output 
 	copy := event
 	block.pending = &copy
 	block.maskVersion = commandMaskVersion(f)
-	block.show(event.Agent, false, f.ToolBlock(event, !output.Collapsed), f, output)
+	block.show(event.Agent, false, f.ToolBlock(event, block.body == 0 && !output.Collapsed || output.ToolExpanded(block.body)), f, output)
 	s.tools[id] = block
 }
 func (s *State) finishTool(event runrecord.Event, f transcript.Formatter, output *viewport.View) {
@@ -86,7 +86,7 @@ func (s *State) finishTool(event runrecord.Event, f transcript.Formatter, output
 func (s *State) RefreshPending(f transcript.Formatter, output *viewport.View) {
 	for id, block := range s.tools {
 		if block.pending != nil {
-			block.show(block.pending.Agent, false, f.ToolBlock(*block.pending, !output.Collapsed), f, output)
+			block.show(block.pending.Agent, false, f.ToolBlock(*block.pending, output.ToolExpanded(block.body)), f, output)
 			s.tools[id] = block
 		}
 	}
