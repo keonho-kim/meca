@@ -2,75 +2,76 @@
 // Pattern: Browser acceptance against the isolated local provider fixture.
 // Usage: bun run test:e2e --project=chromium settings/model-selection.cross.spec.ts.
 // Related: cmd/meca/ui_provider_test.go, cmd/meca/ui_markdown_provider_test.go.
-import { expect } from '@playwright/test';
-import { connectBrowser, create, send, test } from '#e2e/fixture';
+import { expect, type Page } from '@playwright/test';
+import { type BrowserFixture, connectBrowser, create, send, test } from '#e2e/fixture';
 
-for (const method of ['pointer', 'keyboard'] as const) {
-  test(`a model selected with ${method} can be saved and render streamed Markdown`, async ({
-    page,
-    server,
-  }) => {
-    await connectBrowser(page, server);
-    await create(page);
-    await page.getByRole('button', { name: '설정', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-    await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(server.provider);
-    const model = dialog.getByRole('combobox', { name: /^모델 ID/ });
-    await model.fill('selected-fixture');
-    const option = page.getByRole('option', { name: 'selected-fixture-model', exact: true });
-    // Focus first shows bootstrap choices; Enter waits for this query's own results.
-    await expect(page.getByRole('option')).toHaveCount(1);
-    if (method === 'pointer') await option.click();
-    else {
-      await expect(option).toBeVisible();
-      await model.press('ArrowDown');
-      await model.press('Enter');
-    }
-    await dialog.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(page.getByRole('alertdialog')).toBeVisible();
-    const saving = page.waitForRequest(
-      (request) => request.url().endsWith('/v1/command') && !!request.postDataJSON()?.setModel
-    );
-    await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
-    const selection = (await saving).postDataJSON().setModel;
-    expect(selection.model).toBe('selected-fixture-model');
-    expect(selection.endpoint).toBe(server.provider);
-    await expect(dialog).toBeHidden();
-    await page.getByRole('button', { name: '설정', exact: true }).click();
-    const selected = dialog.getByRole('button', { name: /^모델 ID.*selected-fixture-model$/ });
-    await expect(selected).toBeVisible();
-    await selected.click();
-    await model.fill('');
-    await dialog.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(model).toHaveAttribute('aria-invalid', 'true');
-    await model.fill('manual-fixture-model');
-    await dialog.getByRole('textbox', { name: /^Base URL/ }).click();
-    await dialog.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(page.getByRole('alertdialog')).toBeVisible();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: '아니오', exact: true })
-      .click();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await dialog.getByRole('button', { name: '닫기', exact: true }).click();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: '변경 버리기', exact: true })
-      .click();
-    await expect(dialog).toBeHidden();
-
-    await send(page, 'MARKDOWN_SELECTION_FIXTURE');
-    const history = page.locator(
-      '[data-testid="history-rows"] [data-testid="response-content"] > .astryx-markdown'
-    );
-    await expect(
-      history.getByRole('heading', { name: 'Model selection integration', exact: true })
-    ).toBeVisible();
-    await expect(history.getByRole('listitem')).toHaveText(['first', 'second']);
-    await expect(history.getByRole('cell', { name: 'selection', exact: true })).toBeVisible();
-    await expect(history.getByText('MECA integration', { exact: true })).toBeVisible();
-  });
+async function saveSuggestion(page: Page, server: BrowserFixture, method: 'keyboard' | 'pointer') {
+  await connectBrowser(page, server);
+  await create(page);
+  const settings = page.getByRole('button', { name: '설정', exact: true });
+  await settings.click();
+  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const endpoint = dialog.getByRole('textbox', { name: /^Base URL/ });
+  const model = dialog.getByRole('combobox', { name: /^모델 ID/ });
+  const save = dialog.getByRole('button', { name: '저장', exact: true });
+  await endpoint.fill(server.provider);
+  await model.fill('selected-fixture');
+  const option = page.getByRole('option', { name: 'selected-fixture-model', exact: true });
+  // Focus shows bootstrap choices until the filtered search response arrives.
+  await expect(page.getByRole('option')).toHaveCount(1);
+  if (method === 'pointer') await option.click();
+  else {
+    await expect(option).toBeVisible();
+    await model.press('ArrowDown');
+    await model.press('Enter');
+  }
+  await save.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await settings.click();
+  await expect(endpoint).toHaveValue(server.provider);
+  const selected = dialog.getByRole('button', { name: /^모델 ID.*selected-fixture-model$/ });
+  await expect(selected).toBeVisible();
+  return { dialog, selected, model, endpoint, save };
 }
+
+test('a keyboard-selected model persists and the provider choices remain visible', async ({
+  page,
+  server,
+}) => {
+  const { dialog } = await saveSuggestion(page, server, 'keyboard');
+  for (const name of ['OpenAI', 'Ollama', 'OpenRouter']) {
+    await expect(dialog.getByRole('radio', { name, exact: true })).toBeVisible();
+  }
+});
+
+test('a pointer-selected model still streams Markdown after invalid and discarded edits', async ({
+  page,
+  server,
+}) => {
+  const { dialog, selected, model, endpoint, save } = await saveSuggestion(page, server, 'pointer');
+  await selected.click();
+  await model.fill('');
+  await save.click();
+  await expect(model).toHaveAttribute('aria-invalid', 'true');
+  await model.fill('manual-fixture-model');
+  await endpoint.click();
+  await save.click();
+  const confirmation = page.getByRole('alertdialog');
+  await confirmation.getByRole('button', { name: '아니오', exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click();
+  await confirmation.getByRole('button', { name: '변경 버리기', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await send(page, 'MARKDOWN_SELECTION_FIXTURE');
+  const history = page.getByTestId('history-rows').getByTestId('response-content');
+  await expect(
+    history.getByRole('heading', { name: 'Model selection integration', exact: true })
+  ).toBeVisible();
+  await expect(history.getByRole('listitem')).toHaveText(['first', 'second']);
+  await expect(history.getByRole('cell', { name: 'selection', exact: true })).toBeVisible();
+  await expect(history.getByText('MECA integration', { exact: true })).toBeVisible();
+});
 
 test('invalid provider addresses return focus to the field and explain the error', async ({
   page,

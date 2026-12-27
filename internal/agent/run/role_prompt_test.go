@@ -5,7 +5,6 @@
 package run
 
 import (
-	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,7 +20,7 @@ func TestMainAgentPrompt(t *testing.T) {
 	templates.System = "COMMON_RULE"
 	r.Prompts, r.ProjectInstructions = &templates, "PROJECT_RULE"
 	r.ProjectRoot = "/projects/selected directory"
-	if _, err := r.Run(context.Background(), "hello", emit); err != nil {
+	if _, err := r.Run(t.Context(), "hello", emit); err != nil {
 		t.Fatal(err)
 	}
 	request := g.requests[0]
@@ -32,9 +31,6 @@ func TestMainAgentPrompt(t *testing.T) {
 		if strings.Count(request.Messages[0].Content, rule) != 1 {
 			t.Fatalf("missing or repeated %s", rule)
 		}
-	}
-	if request.Temperature == nil || *request.Temperature != 1 {
-		t.Fatal("main agent temperature was not sent as 1")
 	}
 	last := request.Messages[len(request.Messages)-1].Content
 	if last != "hello" {

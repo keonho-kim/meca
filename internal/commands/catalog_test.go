@@ -4,10 +4,7 @@
 // Related: internal/commands/catalog.go, internal/commands/browser.go, internal/commands/parse.go.
 package commands
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
 func describeCommand(description string) string { return description }
 
@@ -16,10 +13,8 @@ func TestCommandCatalog(t *testing.T) {
 		"!mcp": MCP, "!model": Model, "!dir": Directory, "!new": NewSession,
 		"!quit": Exit, "!mode": Mode, "!config": Config, "!usage": Usage, "!skills": Skills, "!compact": Compact,
 	}
-	terminal := Suggestions("!", describeCommand)
-	browser := BrowserCatalog()
-	var visible []Suggestion
-	for _, suggestion := range terminal {
+	visible := map[string]bool{"!language": true}
+	for _, suggestion := range Suggestions("!", describeCommand) {
 		name := suggestion.Name
 		command, err := Parse(name)
 		want, ok := supported[name]
@@ -27,28 +22,27 @@ func TestCommandCatalog(t *testing.T) {
 			t.Fatalf("invalid or duplicate command %q: %+v, %v", name, command, err)
 		}
 		delete(supported, name)
-		action, argument, err := BrowserInput(" " + name + " ")
 		if want == NewSession || want == Exit {
-			if err == nil {
+			if _, _, err := BrowserInput(name); err == nil {
 				t.Errorf("browser accepted terminal command %q", name)
 			}
-			continue
+		} else {
+			visible[name] = true
 		}
-		if err != nil || action != name[1:] || argument != "" {
-			t.Errorf("browser command %q: %q %q %v", name, action, argument, err)
-		}
-		visible = append(visible, suggestion)
 	}
 	if len(supported) != 0 {
 		t.Errorf("missing commands: %v", supported)
 	}
-	action, _, err := BrowserInput("!language")
-	if err != nil || action != "language" {
-		t.Fatal("browser language menu unavailable", err)
+	for _, suggestion := range BrowserCatalog() {
+		name := suggestion.Name
+		action, argument, err := BrowserInput(" " + name + " ")
+		if !visible[name] || suggestion.Description == "" || err != nil || action != name[1:] || argument != "" {
+			t.Fatalf("invalid or duplicate browser command %q: %q %q %v", name, action, argument, err)
+		}
+		delete(visible, name)
 	}
-	visible = append(visible, Suggestion{"!language", "Interface language"})
-	if !slices.Equal(browser, visible) {
-		t.Errorf("browser catalog: %v, want %v", browser, visible)
+	if len(visible) != 0 {
+		t.Errorf("missing browser commands: %v", visible)
 	}
 }
 

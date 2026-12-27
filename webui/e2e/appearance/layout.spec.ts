@@ -30,9 +30,6 @@ test('the empty composer accepts pointer typing after settings closes', async ({
   const input = page.getByRole('combobox', { name: '작업 입력', exact: true });
   await page.getByRole('button', { name: '설정', exact: true }).click();
   const settings = page.getByRole('dialog', { name: '설정', exact: true });
-  for (const name of ['OpenAI', 'Ollama', 'OpenRouter']) {
-    await expect(settings.getByRole('radio', { name, exact: true })).toBeVisible();
-  }
   await settings.getByRole('button', { name: '닫기', exact: true }).click();
   await input.click();
   await input.pressSequentially('Pointer typing works');

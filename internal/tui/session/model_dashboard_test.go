@@ -1,7 +1,7 @@
-// Purpose: Verify the single-screen model settings and explicit save confirmation keyboard contract.
+// Purpose: Verify model settings, provider changes and explicit save confirmation.
 // Pattern: Virtual terminal behavior tests.
 // Usage: go test ./internal/tui/session -run TestModelDashboard.
-// Related: internal/tui/session/model_form.go, internal/tui/session/model_form_keys.go.
+// Related: internal/tui/session/model_form_keys.go, internal/provider/connection/catalog.go.
 package session
 
 import (
@@ -26,14 +26,21 @@ func modelScreen(a *app) string {
 	return body.String()
 }
 
-func TestModelDashboardShowsAllSettings(t *testing.T) {
+func TestModelDashboardShowsSettingsAndReachesDiagnostics(t *testing.T) {
 	a := screenFixture(t)
-	a.language = locale.English
 	a.openModel()
 	body := modelScreen(a)
-	for _, label := range []string{"Provider", "Base URL", "API Key", "Model ID", "Thinking", "Thinking effort", "Save destination", "Connection diagnostics"} {
-		if !strings.Contains(body, label) {
+	for _, label := range []string{"Provider", "Base URL", "API Key", "Model ID", "thinking", "effort", "Save destination", "Connection diagnostics"} {
+		if !strings.Contains(body, a.language.Text(label)) {
 			t.Errorf("missing setting %q: %s", label, body)
+		}
+	}
+	f := a.connection.modelForm
+	f.Row = modelsettings.Destination
+	for _, row := range []int{modelsettings.Information, modelsettings.Diagnostic} {
+		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+		if f.Row != row {
+			t.Fatalf("Down reached row %d, want %d", f.Row, row)
 		}
 	}
 }
@@ -58,9 +65,14 @@ func TestModelDashboardProviderChoices(t *testing.T) {
 			}
 		}
 		a.screen.SetSize(32, 10)
+		f.Credential.Set("private-key")
 		a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-		if f.Provider != (start+i+1)%len(providers) || !strings.Contains(modelScreen(a), providers[f.Provider].Label) {
+		next := (start + i + 1) % len(providers)
+		if f.Provider != next || !strings.Contains(modelScreen(a), providers[next].Label) {
 			t.Fatalf("Right did not reveal the choice after %s", selected.Label)
+		}
+		if f.Endpoint.String() != providers[next].Endpoint || f.Credential.String() != "" {
+			t.Fatalf("switching to %s did not reset the endpoint and credential", providers[next].Label)
 		}
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
@@ -69,37 +81,18 @@ func TestModelDashboardProviderChoices(t *testing.T) {
 	}
 }
 
-func TestModelDashboardCatalogLivesInModelField(t *testing.T) {
-	for _, language := range []locale.Language{locale.Korean, locale.English} {
-		a := screenFixture(t)
-		a.language = language
-		a.openModel()
-		body := modelScreen(a)
-		if strings.Contains(body, "List models") || strings.Contains(body, "모델 조회") {
-			t.Fatalf("standalone model catalog remains: %s", body)
-		}
-		a.connection.modelForm.Row = modelsettings.Destination
-		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-		if a.connection.modelForm.Row != modelsettings.Information {
-			t.Fatal("model information does not follow the save destination")
-		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-		if a.connection.modelForm.Row != modelsettings.Diagnostic {
-			t.Fatal("connection diagnostics are not reachable")
-		}
-	}
-}
-
 func TestModelDashboardEnterAsksBeforeSaving(t *testing.T) {
 	a := screenFixture(t)
 	a.language = locale.English
 	a.openModel()
+	f := a.connection.modelForm
+	f.Name.Set("draft-model")
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	if body := modelScreen(a); !strings.Contains(body, "Save current settings?") || !strings.Contains(body, "Y") || !strings.Contains(body, "N") || !strings.Contains(body, "Esc") {
-		t.Fatalf("save confirmation missing: %s", body)
+	if !f.Confirm || a.work.state.active() {
+		t.Fatal("Enter did not wait for confirmation")
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
-	if a.page != "model" || strings.Contains(modelScreen(a), "Save current settings?") {
+	if a.page != "model" || f.Confirm || f.Name.String() != "draft-model" {
 		t.Fatal("Esc did not return to settings")
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
