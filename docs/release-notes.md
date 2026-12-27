@@ -2,6 +2,12 @@
 
 You can now interrupt a Swarm, reopen the conversation and continue with the same workers. While a task runs, ask the parent a question or redirect work without losing your place.
 
+## Faster repeat builds from source
+
+MECA now [reuses verified runtimes](https://github.com/keonho-kim/meca/blob/main/docs/development.md#runtime-cache) across source installs and local checks. The TypeScript compiler and native tools are cached separately. Changing a prompt or the WebUI leaves both groups reusable. If a file is missing or damaged, the builder regenerates just that file.
+
+The downloadable archives still include all runtimes. If you installed the earlier build today, you can keep using it. Run `meca upgrade` to get the refreshed binary under the same release tag.
+
 ## Before upgrading
 
 - Stop MECA, [back up your state](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#api-key-encryption-and-recovery) and run `meca upgrade`. MECA migrates supported sessions and refreshes unmodified prompts. Older Swarm tasks with an uncertain stop reason require an explicit request to resume.
