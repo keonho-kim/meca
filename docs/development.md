@@ -17,10 +17,23 @@ go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 
 ### Bundled runtimes
 
-Run [tsbundle](../devtools/cmd/tsbundle/main.go) before the first Go build or test and after changes to the worker, toolchain or pins. It generates ignored assets for the current target. Pass `-all` for all release targets. Downloads use the OS user cache under `meca-build`.
+Run [tsbundle](../devtools/cmd/tsbundle/main.go) before building. It checks existing files by content, so an unchanged checkout can reuse them. The source installer and test runner call the same generator. The default target is the host. Use `-target linux_arm64` for one cross-build or `-all` for every release target.
 
 - **TypeScript 7** — The builder verifies the pinned [Microsoft compiler](https://github.com/microsoft/TypeScript/tree/v7.1.2/tsc) module checksum and builds [the worker](../devtools/cmd/tsbundle/worker.go) with its [diagnostic formatter](../devtools/cmd/tsbundle/worker_diagnostics.go) in a disposable copy. [Compiler-only imports](../devtools/cmd/tsbundle/deps.go) keep the worker’s dependencies in the [development module](../devtools/go.mod) through `go mod tidy`. The worker uses those versions for `xxh3`, `x/sync`, `x/sys`, `x/text` and Protobuf.
 - **Native executables** — The [workerd](../devtools/cmd/tsbundle/workerd.go), [search](../devtools/cmd/tsbundle/search.go) and [RTK OSS](../devtools/cmd/tsbundle/rtk.go) builders verify release archives against pinned SHA-256 digests. Check targets, licenses and notices when updating a pin.
+
+#### Runtime cache
+
+Use `go -C devtools run ./cmd/tsbundle -all -keys` to inspect the two [input fingerprints](../devtools/cmd/tsbundle/cache.go) without generating assets. The output keys include the selected targets. Both groups track the Go version and shared generator sources. When adding a build input, include it in the owning fingerprint.
+
+| Group | Additional inputs |
+| --- | --- |
+| Compiler | TypeScript module and notice pins, compiler builder, worker sources, compiler wire files, license and notice, development module files, Go experiments and FIPS settings |
+| Native | Runtime and search builders, download locations and archive digests |
+
+The generator checks the executable format and architecture when building. A receipt in `.cache/tsbundle/` binds each compressed payload and executable digest to the input fingerprint, name and target. Missing or damaged files rebuild individually. Go embed declarations are generated locally on every run and unchanged files keep their timestamps. The separate `meca-build` directory in the OS user cache holds upstream archives verified against their pinned digests.
+
+The [release action](../.github/actions/runtime-bundle/action.yml) caches only compressed assets and receipts. Read the job summary for actual reuse and generation time, and the action log for transfers. Only restore caches from trusted builds. Receipts detect corruption and stale inputs, not malicious replacement of both the payload and its receipt. If the same corrupt entry keeps returning, evict that exact cache key in GitHub Actions. To force a local rebuild, remove the corresponding receipts before running the generator.
 
 The host exchanges a single [compiler request and result](../internal/tools/codemode/tscompiler/wire/compiler.proto) over stdin and stdout. After a schema change, regenerate the binding with the pinned `protoc-gen-go` and rebuild the bundles.
 
@@ -77,7 +90,7 @@ Use local fixtures for providers and remote tools. Keep timings and allocation c
 
 - [Contracts](../.github/workflows/contracts.yml) runs on pull requests and manual dispatch. A new commit supersedes the previous run for that pull request. It covers the server suite, isolated adapter boundaries, source analysis, concurrency, development tools and documentation. Go runs deterministic fuzz seeds with the regular suite. Dispatch Contracts manually to explore new inputs for 5 or 60 seconds per target.
 - [Integration](../.github/workflows/integration.yml) runs with Contracts or independently. Linux AMD64 and macOS ARM64 verify the managed browser. Linux AMD64 also builds the embedded UI once for the external-host scenario, frontend checks and Astryx Doctor. Linux ARM64 runs the isolated clipboard and installation recovery tests in Docker.
-- [Release](releases.md#automatic-publication) checks the integrated product from the exact main commit. Run `go test -tags=godbus_no_tcp ./...` after building the UI to include executable and upgrade tests. The release Go cache includes the compiler sources and wire binding in its key so that a native-only build cannot preempt the cross-build cache.
+- [Release](releases.md#automatic-publication) checks the integrated product from the exact main commit. Run `go test -tags=godbus_no_tcp ./...` after building the UI to include executable and upgrade tests. The release Go cache uses the module checksums and release series. [Runtime cache](#runtime-cache) keys track their own inputs independently.
 
 ### Swarm timing
 
