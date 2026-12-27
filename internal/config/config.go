@@ -56,6 +56,10 @@ func Load(directory string) (configuration Config, err error) {
 		}
 		return configuration, faults.Errorf(diagcatalog.ConfigParseConfiguration, err)
 	}
+	// A retired default must not prevent startup or selecting its replacement.
+	if m := configuration.Model; m != nil && m.External == nil && m.Provider != "" && m.Provider.DefaultEndpoint() == "" {
+		configuration.Model = nil
+	}
 	return configuration, check(configuration)
 }
 

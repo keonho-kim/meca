@@ -69,7 +69,7 @@ func appendMessages(messages []Message, kind connection.ProviderKind, source []m
 		}
 		if kind == connection.Ollama {
 			message.Thinking = m.Reasoning
-		} else if kind == connection.SGLang || kind == connection.LiteLLM || kind == connection.UnslothStudio {
+		} else if kind == connection.SGLang || kind == connection.LiteLLM {
 			message.ReasoningContent = m.Reasoning
 		} else {
 			message.Reasoning = m.Reasoning

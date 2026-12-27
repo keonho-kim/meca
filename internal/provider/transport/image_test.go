@@ -22,6 +22,8 @@ func TestImageRejectionClassification(t *testing.T) {
 		{"The model does not support images larger than 20 MB", 400, false},
 		{"Invalid image encoding", 400, false},
 		{"Not authorized", 401, false},
+		{"Image input is not supported", 500, true},
+		{"Image backend overloaded", 500, false},
 		{"Image backend overloaded", 503, false},
 	} {
 		body, _ := json.Marshal(map[string]any{"error": map[string]string{"message": tc.message}})

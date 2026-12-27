@@ -40,16 +40,6 @@ func TestWorkspaceSessionIsolationAndDiscovery(t *testing.T) {
 	if continued.GetText() != " preview" {
 		t.Fatal(continued)
 	}
-	providers := nativeCommand(t, transport, &v1.Command{Operation: &v1.Command_Providers{Providers: &v1.Empty{}}}).GetProviders()
-	found := false
-	for _, item := range providers.GetItems() {
-		if item.GetId() == "unsloth-studio" && item.GetName() == "Unsloth Studio" && item.GetEndpoint() == "http://127.0.0.1:8888/v1" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal(providers)
-	}
 	models := nativeCommand(t, transport, &v1.Command{Operation: &v1.Command_DiscoverModels{DiscoverModels: &v1.ModelQuery{SessionId: first, Provider: "ollama"}}})
 	if len(models.GetModels().GetItems()) != 1 || f.app.State().Session.ID != second {
 		t.Fatal(models)

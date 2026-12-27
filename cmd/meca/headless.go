@@ -77,7 +77,7 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if err != nil {
 		return err
 	}
-	if selected.Model == "" && cfg.Model != nil {
+	if selected.InheritsDefault() && cfg.Model != nil {
 		selected, err = cfg.Model.Selection()
 		if err != nil {
 			return err

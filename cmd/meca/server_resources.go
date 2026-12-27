@@ -141,7 +141,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 			if err != nil {
 				return nil, errors.Join(err, store.Close())
 			}
-			inheritsModel := selected.Model == ""
+			inheritsModel := selected.InheritsDefault()
 			selected, err = serverSelection(selected, current().Model)
 			if err != nil {
 				return nil, errors.Join(err, store.Close())

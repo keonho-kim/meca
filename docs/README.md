@@ -93,7 +93,7 @@ Open the printed URL and sign in with the server token. Choose **Settings → Mo
 
 | Connection | Providers |
 | --- | --- |
-| Local or self-hosted | Ollama, LM Studio, Unsloth Studio, vLLM, SGLang, LiteLLM |
+| Local or self-hosted | Ollama, LM Studio, vLLM, SGLang, LiteLLM |
 | Hosted | OpenRouter, OpenAI, Claude, Gemini |
 
 Start self-hosted endpoints before connecting. Hosted providers can use [environment API keys](configuration.md#provider-api-keys). [OpenRouter](configuration.md#openrouter-suggestions) shows the weekly top 30 compatible models with token prices. Search by name or ID across the full catalog. Image input, reasoning controls and usage or cost reporting depend on the provider and model. [Connection settings and diagnostics](configuration.md#model-connections)

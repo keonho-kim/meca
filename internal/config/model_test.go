@@ -49,3 +49,15 @@ func TestSavedModelRoundTrip(t *testing.T) {
 		t.Fatal("persisted endpoint credentials")
 	}
 }
+
+func TestRetiredDefaultDoesNotBlockStartup(t *testing.T) {
+	dir := t.TempDir()
+	const saved = "swarm_concurrency = 3\n[model]\nprovider = 'retired'\nname = 'alias'\n"
+	if err := os.WriteFile(filepath.Join(dir, Filename), []byte(saved), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(dir)
+	if err != nil || cfg.Model != nil || cfg.SwarmConcurrency != 3 {
+		t.Fatal("could not restore independent settings", err)
+	}
+}

@@ -122,7 +122,7 @@ func (s *generationSlots) release(c modelClass) {
 }
 
 func localEndpoint(c connection.Connection) bool {
-	if c.Kind == connection.Ollama || c.Kind == connection.LMStudio || c.Kind == connection.UnslothStudio {
+	if c.Kind == connection.Ollama || c.Kind == connection.LMStudio {
 		return true
 	}
 	u, err := url.Parse(c.Endpoint)

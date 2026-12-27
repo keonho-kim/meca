@@ -30,13 +30,7 @@ func (c Connection) CredentialScope() string {
 }
 
 func New(kind ProviderKind, endpoint string) (Connection, error) {
-	defaultEndpoint := ""
-	for _, provider := range Providers() {
-		if provider.Kind == kind {
-			defaultEndpoint = provider.Endpoint
-			break
-		}
-	}
+	defaultEndpoint := kind.DefaultEndpoint()
 	if defaultEndpoint == "" {
 		return Connection{}, faults.Errorf(diagcatalog.ConnectionUnknownProvider, kind)
 	}

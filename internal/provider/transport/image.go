@@ -12,7 +12,12 @@ import (
 // ImageUnsupported recognizes explicit model or serving API image-input rejection.
 func ImageUnsupported(err error) bool {
 	var failure *responseError
-	if !errors.As(err, &failure) || failure.status != 0 && failure.status != 400 && failure.status != 404 && failure.status != 422 {
+	if !errors.As(err, &failure) {
+		return false
+	}
+	switch failure.status {
+	case 0, 400, 404, 422, 500: // Some local engines use 500 for unsupported modalities.
+	default:
 		return false
 	}
 	switch failure.code {

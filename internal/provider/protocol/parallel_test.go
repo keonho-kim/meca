@@ -41,7 +41,7 @@ func TestParallelWorkUsesOneOptionalOuterCall(t *testing.T) {
 	def := toolapi.Definition{Name: "codemode", Description: "Run", Parameters: []toolapi.Parameter{{Name: "code", Kind: toolapi.Text, Required: true, MaxBytes: 4096}}}
 	request := modelapi.Request{ModelID: "gpt-6-luna", MaxOutput: 100, Tools: []toolapi.Definition{def}}
 	messages := []Message{{Role: "user", Content: "inspect"}}
-	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.UnslothStudio, connection.LMStudio, connection.OpenRouter, connection.Claude} {
+	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.LMStudio, connection.OpenRouter, connection.Claude} {
 		t.Run(def.Name+"/"+string(kind), func(t *testing.T) {
 			var encoder Encoder
 			defer encoder.Clear()

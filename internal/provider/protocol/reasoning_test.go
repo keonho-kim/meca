@@ -17,6 +17,7 @@ func TestProviderReasoningFields(t *testing.T) {
 		body     string
 	}{
 		{modelconn.VLLM, `{"choices":[{"message":{"reasoning":"observed reasoning","content":"hello"},"finish_reason":"stop"}]}`},
+		{modelconn.VLLM, `{"choices":[{"message":{"reasoning_content":"observed reasoning","content":"hello"},"finish_reason":"stop"}]}`},
 		{modelconn.SGLang, `{"choices":[{"message":{"reasoning_content":"observed reasoning","content":"hello"},"finish_reason":"stop"}]}`},
 		{modelconn.LiteLLM, `{"choices":[{"message":{"reasoning_content":"observed reasoning","content":"hello"},"finish_reason":"stop"}]}`},
 		{modelconn.Ollama, `{"message":{"thinking":"observed reasoning","content":"hello"},"done":true}`},

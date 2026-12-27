@@ -46,7 +46,7 @@ func (a *app) restore() error {
 	if err != nil {
 		return err
 	}
-	if a.connection.selection.Model == "" && a.opts.Config.Model != nil {
+	if a.connection.selection.InheritsDefault() && a.opts.Config.Model != nil {
 		a.connection.selection, err = a.opts.Config.Model.Selection()
 		if err != nil {
 			return err

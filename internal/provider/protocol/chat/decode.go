@@ -25,6 +25,9 @@ func Decode(content []byte, single bool) (native.Frame, error) {
 			Details struct {
 				Cached *int64 `json:"cached_tokens"`
 			} `json:"prompt_tokens_details"`
+			Completion struct {
+				Reasoning *int64 `json:"reasoning_tokens"`
+			} `json:"completion_tokens_details"`
 			Input  *int64   `json:"prompt_tokens"`
 			Output *int64   `json:"completion_tokens"`
 			Cost   *float64 `json:"cost"`
@@ -36,6 +39,7 @@ func Decode(content []byte, single bool) (native.Frame, error) {
 	var value native.Frame
 	if wire.Usage != nil {
 		value.CacheRead = wire.Usage.Details.Cached
+		value.ReasoningTokens = wire.Usage.Completion.Reasoning
 		value.Input, value.Output, value.Cost = wire.Usage.Input, wire.Usage.Output, wire.Usage.Cost
 	}
 	if len(wire.Error) > 0 && string(wire.Error) != "null" && string(wire.Error) != `""` {

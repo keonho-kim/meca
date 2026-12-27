@@ -12,7 +12,7 @@ import (
 )
 
 func serverSelection(selected connection.Selection, fallback *config.SavedModel) (connection.Selection, error) {
-	if selected.Model != "" || fallback == nil {
+	if !selected.InheritsDefault() || fallback == nil {
 		return selected, nil
 	}
 	return fallback.Selection()

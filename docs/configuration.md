@@ -14,7 +14,6 @@ Enter a base URL without a generation path. Choose a model by its serving ID. Fo
 | vLLM | `vllm` | `http://localhost:8000/v1` | Chat Completions |
 | SGLang | `sglang` | `http://localhost:8000/v1` | Chat Completions |
 | LM Studio | `lm-studio` | `http://localhost:1234` | Responses |
-| Unsloth Studio | `unsloth-studio` | `http://127.0.0.1:8888/v1` | Chat Completions |
 | LiteLLM | `litellm` | `http://localhost:4000/v1` | Chat Completions |
 | OpenRouter | `openrouter` | `https://openrouter.ai/api/v1` | Chat Completions |
 | OpenAI | `openai` | `https://api.openai.com/v1` | Responses |
@@ -24,6 +23,8 @@ Enter a base URL without a generation path. Choose a model by its serving ID. Fo
 Search **Model ID** with parts of the ID in any order, such as `deepseek flash 1214`. In the terminal, press Right on **Model ID**, clear an existing value with Ctrl+U, then use Up and Down to highlight a match and Enter to select it. In the WebUI, clear the current selection and type into the field.
 
 For a standalone llama.cpp Chat Completions endpoint, use the `vllm` adapter with its `/v1` base URL. MECA reads the loaded window from `meta.n_ctx` and input support from `architecture.input_modalities` when the server provides them. The training window is not a serving limit. A server that only reports `meta.n_ctx` does not need to implement vLLM's chat tokenizer. When connecting through the LM Studio app's own server, select **LM Studio** instead.
+
+If a saved provider is no longer available, choose another default in `!model` or `meca config`. A conversation with a retired explicit selection keeps its history and will not silently switch providers. Reopen the conversation and save a new model for that session in `!model`, or send [`setModel` with its session ID](server.md#common-commands).
 
 ### Provider API keys
 
@@ -59,8 +60,6 @@ For OpenRouter, choose **Mode** above **Model ID**. In the terminal use Left and
 Routing and reasoning are separate. Leave thinking at its default to use the provider’s automatic setting. **Fold thinking** only changes the display. A model can use reasoning tokens even when no reasoning text appears.
 
 ### Local models
-
-For Unsloth Studio, start Studio and enter its API key when authentication is enabled. Select the exact serving ID from `/v1/models`, including the quantization suffix when present. MECA uses the active context length when available, then the advertised maximum or native window. Loading and hardware settings belong to Studio.
 
 Tool use requires native tool calling. Images require image input support. Reasoning controls depend on the selected model and provider.
 
@@ -123,7 +122,7 @@ The context includes input and output. `max_output_tokens = 0` selects automatic
 
 An agent request has no elapsed-time or model-call limit. Calls, including retries and child sessions, can incur provider charges until the task finishes or you stop it. Provider quotas, model inactivity detection and per-operation safeguards still apply. Run `meca upgrade` to migrate an existing configuration.
 
-All agent sessions in a MECA process share four slots for preparing and sending model requests. At most two can use local connections (LM Studio, Unsloth Studio, Ollama or a loopback endpoint). Interactive Swarm workers leave capacity for a parent response. A session waiting for a model does not hold up independent tool work. When the OS reports memory pressure, Swarm lets active sessions finish and admits one at a time until pressure clears.
+All agent sessions in a MECA process share four slots for preparing and sending model requests. At most two can use local connections (LM Studio, Ollama or a loopback endpoint). Interactive Swarm workers leave capacity for a parent response. A session waiting for a model does not hold up independent tool work. When the OS reports memory pressure, Swarm lets active sessions finish and admits one at a time until pressure clears.
 
 Use `[compaction]` for summarization and `[diagnostics]` for connection checks. MECA reserves output space before selecting older records. It keeps the active instruction separate and restores it from the journal. The summary request includes its heading for orientation. The summary includes earlier instructions, decisions and execution facts such as changed paths, exit codes, active command IDs and History references. It excludes tool output bodies, command text and diagnostic logs. Recognized standalone image data in older requests is represented by its caption. Originals stay in the journal.
 

@@ -51,9 +51,6 @@ func (client *Client) ListModels(ctx context.Context) (models []modelconn.ModelI
 			Meta          json.RawMessage `json:"meta"`
 			Architecture  json.RawMessage `json:"architecture"`
 			ContextWindow int             `json:"max_model_len"`
-			Runtime       int             `json:"context_length"`
-			Maximum       int             `json:"max_context_length"`
-			Native        int             `json:"native_context_length"`
 		} `json:"data"`
 	}
 	if err := readMetadata(ctx, client, endpoint, &listing); err != nil {
@@ -105,15 +102,6 @@ func (client *Client) ListModels(ctx context.Context) (models []modelconn.ModelI
 		}
 		if len(model.Architecture) > 0 && json.Unmarshal(model.Architecture, &arch) == nil && len(arch.Input) > 0 {
 			info.ImageInput = modelconn.DeclaredImageInput(slices.Contains(arch.Input, "image"), "/v1/models.architecture.input_modalities")
-		}
-		if client.Connection.Kind == modelconn.UnslothStudio {
-			// A loaded model can have a smaller KV window than the advertised maximum.
-			for _, n := range []int{model.Runtime, model.Maximum, model.Native} {
-				if n > 0 {
-					info.ContextWindow = n
-					break
-				}
-			}
 		}
 		if err := appendModel(info); err != nil {
 			return nil, err

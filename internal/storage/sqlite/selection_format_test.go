@@ -1,56 +1,52 @@
-// Purpose: Reject unknown persisted selection fields while preserving the stored bytes.
+// Purpose: Keep old explicit model bindings isolated without accepting unknown schemas.
 // Pattern: Storage boundary contract test.
-// Usage: go test ./internal/storage/sqlite -run TestSelectionRejectsUnsupportedFields.
+// Usage: go test ./internal/storage/sqlite -run TestStoredSelection.
 // Related: internal/storage/sqlite/selection.go, internal/provider/selection/validate.go.
 package sqlite
 
 import (
-	"context"
-	"encoding/json"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
-func TestSelectionRejectsUnsupportedFields(t *testing.T) {
+func TestStoredSelection(t *testing.T) {
 	store, err := newTestStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
+	defer store.Close()
+	ctx, id := t.Context(), store.Session().ID
+	write := func(body string) {
+		t.Helper()
+		if _, err := store.db.ExecContext(ctx, "UPDATE sessions SET selection=? WHERE id=?", []byte(body), id); err != nil {
+			t.Fatal(err)
 		}
-	}()
-	ctx, session := context.Background(), store.Session()
+	}
+	const retired = `{"model":"alias","connection":{"kind":"retired","id":"old","credential_ref":"private"}}`
+	write(retired)
+	selected, err := store.Selection(ctx, id)
+	if err != nil || selected.InheritsDefault() || selected.Model != "" || selected.Connection.CredentialRef != "" {
+		t.Fatal("retired binding must require reselection", err)
+	}
+	if err := store.SaveSelection(ctx, id, selected); err == nil {
+		t.Fatal("unavailable selection saved")
+	}
+
+	const invalid = `{"model":"alias","connection":{"kind":"retired","id":"old"},"unexpected":true}`
+	write(invalid)
+	if _, err := store.Selection(ctx, id); err == nil {
+		t.Fatal("unknown stored field accepted")
+	}
+	var retained string
+	if err := store.db.QueryRowContext(ctx, "SELECT selection FROM sessions WHERE id=?", id).Scan(&retained); err != nil || retained != invalid {
+		t.Fatal("unsupported selection was modified", err)
+	}
 	conn, err := connection.New(connection.VLLM, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := json.Marshal(connection.Selection{Connection: conn, Model: "alias"})
-	if err != nil {
+	if err := store.SaveSelection(ctx, id, connection.Selection{Connection: conn, Model: "new"}); err != nil {
 		t.Fatal(err)
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(encoded, &fields); err != nil {
-		t.Fatal(err)
-	}
-	fields["unexpected"] = json.RawMessage(`true`)
-	body, err := json.Marshal(fields)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.db.ExecContext(ctx, "UPDATE sessions SET selection=? WHERE id=?", body, session.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Selection(ctx, session.ID); err == nil {
-		t.Fatal("unknown stored field accepted")
-	}
-	var retained []byte
-	if err := store.db.QueryRowContext(ctx, "SELECT selection FROM sessions WHERE id=?", session.ID).Scan(&retained); err != nil {
-		t.Fatal(err)
-	}
-	if string(retained) != string(body) {
-		t.Fatal("unsupported selection was modified")
 	}
 }

@@ -22,11 +22,12 @@ type Message struct {
 }
 
 type Frame struct {
-	DecodeDuration time.Duration
-	Message        Message
-	Input, Output  *int64
-	CacheRead      *int64
-	Cost           *float64
-	Reason         *string
-	Done           *bool
+	DecodeDuration  time.Duration
+	Message         Message
+	Input, Output   *int64
+	CacheRead       *int64
+	ReasoningTokens *int64
+	Cost            *float64
+	Reason          *string
+	Done            *bool
 }

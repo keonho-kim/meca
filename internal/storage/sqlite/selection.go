@@ -71,5 +71,11 @@ func (s *Store) Selection(ctx context.Context, session string) (modelconn.Select
 	if decoder.Decode(new(any)) != io.EOF {
 		return selected, faults.Errorf(diagcatalog.SqliteInvalidTrailingModelSelectionContent)
 	}
+	// Keep the explicit binding unavailable instead of routing old history
+	// to a different default. Leave its stored settings and credentials intact.
+	c := selected.Connection
+	if selected.External == nil && c.ID != "" && c.Kind != "" && c.Kind.DefaultEndpoint() == "" {
+		return modelconn.Selection{Connection: modelconn.Connection{ID: c.ID}}, nil
+	}
 	return selected, selectioncheck.Validate(selected)
 }

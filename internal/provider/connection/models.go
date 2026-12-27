@@ -46,6 +46,12 @@ type Selection struct {
 	ThinkingSupported bool             `json:"thinking_supported"`
 }
 
+// InheritsDefault excludes explicit selections whose provider is no longer available.
+// Those retain only their connection identity until the user chooses another model.
+func (s Selection) InheritsDefault() bool {
+	return s.Model == "" && s.Connection.ID == ""
+}
+
 // Effort returns the effective request value; empty delegates to provider defaults.
 func (s Selection) Effort() string {
 	if s.ReasoningEffort == nil {

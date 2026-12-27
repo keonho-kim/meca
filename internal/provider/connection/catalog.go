@@ -8,16 +8,15 @@ package connection
 type ProviderKind string
 
 const (
-	Ollama        ProviderKind = "ollama"
-	VLLM          ProviderKind = "vllm"
-	SGLang        ProviderKind = "sglang"
-	LMStudio      ProviderKind = "lm-studio"
-	UnslothStudio ProviderKind = "unsloth-studio"
-	LiteLLM       ProviderKind = "litellm"
-	OpenRouter    ProviderKind = "openrouter"
-	OpenAI        ProviderKind = "openai"
-	Claude        ProviderKind = "claude"
-	Gemini        ProviderKind = "gemini"
+	Ollama     ProviderKind = "ollama"
+	VLLM       ProviderKind = "vllm"
+	SGLang     ProviderKind = "sglang"
+	LMStudio   ProviderKind = "lm-studio"
+	LiteLLM    ProviderKind = "litellm"
+	OpenRouter ProviderKind = "openrouter"
+	OpenAI     ProviderKind = "openai"
+	Claude     ProviderKind = "claude"
+	Gemini     ProviderKind = "gemini"
 )
 
 type Provider struct {
@@ -32,11 +31,20 @@ func Providers() []Provider {
 		{"vLLM", VLLM, "http://localhost:8000/v1"},
 		{"SGLang", SGLang, "http://localhost:8000/v1"},
 		{"LM Studio", LMStudio, "http://localhost:1234"},
-		{"Unsloth Studio", UnslothStudio, "http://127.0.0.1:8888/v1"},
 		{"LiteLLM", LiteLLM, "http://localhost:4000/v1"},
 		{"OpenRouter", OpenRouter, "https://openrouter.ai/api/v1"},
 		{"OpenAI", OpenAI, "https://api.openai.com/v1"},
 		{"Claude", Claude, "https://api.anthropic.com/v1"},
 		{"Gemini", Gemini, "https://generativelanguage.googleapis.com/v1beta"},
 	}
+}
+
+// DefaultEndpoint returns an empty string for an unregistered provider.
+func (kind ProviderKind) DefaultEndpoint() string {
+	for _, p := range Providers() {
+		if p.Kind == kind {
+			return p.Endpoint
+		}
+	}
+	return ""
 }

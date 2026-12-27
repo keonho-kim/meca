@@ -59,7 +59,7 @@ func openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config
 	if err != nil {
 		return nil, err
 	}
-	inheritsModel := selected.Model == ""
+	inheritsModel := selected.InheritsDefault()
 	selected, err = serverSelection(selected, cfg.Model)
 	if err != nil {
 		return nil, err

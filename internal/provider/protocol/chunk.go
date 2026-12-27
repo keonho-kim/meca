@@ -6,6 +6,7 @@
 package protocol
 
 import (
+	"cmp"
 	"errors"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -21,11 +22,11 @@ import (
 )
 
 type streamState struct {
-	headerCost            *float64
-	chatInput, chatOutput *int64
-	chatCache             *int64
-	chatCost              *float64
-	router                chat.ReasoningState
+	headerCost               *float64
+	chatInput, chatOutput    *int64
+	chatCache, chatReasoning *int64
+	chatCost                 *float64
+	router                   chat.ReasoningState
 	native.State
 	responses  responses.Decoder
 	provider   modelconn.ProviderKind
@@ -66,6 +67,7 @@ func (state *streamState) consume(content []byte, single bool, emit func(modelap
 		}
 		if output != nil {
 			state.chatOutput = output
+			state.chatReasoning = frame.ReasoningTokens
 		}
 		if frame.Cost != nil {
 			state.chatCost = frame.Cost
@@ -79,6 +81,10 @@ func (state *streamState) consume(content []byte, single bool, emit func(modelap
 		if frame.CacheRead != nil {
 			state.Usage.CacheRead = *frame.CacheRead
 			state.Usage.Breakdown.MeasuredInput = state.Usage.Input
+		}
+		if state.chatReasoning != nil {
+			state.Usage.Breakdown.Reasoning = *state.chatReasoning
+			state.Usage.Breakdown.MeasuredOutput = *output
 		}
 		if state.provider == modelconn.OpenRouter || state.provider == modelconn.LiteLLM {
 			state.Usage.Cost = frame.Cost
@@ -110,11 +116,8 @@ func (state *streamState) consume(content []byte, single bool, emit func(modelap
 		}
 	}
 
-	reasoning := message.Reasoning
-	if state.provider == modelconn.LiteLLM || state.provider == modelconn.SGLang || (state.provider == modelconn.UnslothStudio && message.ReasoningContent != "") {
-		reasoning = message.ReasoningContent
-	}
-	reason := message.Thinking + reasoning
+	// Compatible endpoints use different aliases, sometimes in the same frame.
+	reason := cmp.Or(message.Thinking, message.ReasoningContent, message.Reasoning)
 	opaqueProgress := false
 	if state.provider == modelconn.OpenRouter {
 		previous := state.router.Progress()

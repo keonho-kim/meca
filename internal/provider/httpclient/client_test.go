@@ -17,7 +17,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/discovery"
 )
 
 func mockClient(t *testing.T, kind modelconn.ProviderKind, handler http.HandlerFunc) *Client {
@@ -193,51 +192,5 @@ func TestSingleJSONResponseDoesNotClaimStreamingOrTools(t *testing.T) {
 	capabilities, err := diagnose(client, context.Background(), "model")
 	if err != nil || !capabilities.Chat || capabilities.Streaming {
 		t.Fatalf("capabilities = %+v, %v", capabilities, err)
-	}
-}
-
-func TestUnslothStudio(t *testing.T) {
-	const id = "org/model:Q4_K_M"
-	client := mockClient(t, modelconn.UnslothStudio, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer test-secret" {
-			t.Error("missing Studio credential")
-		}
-		switch r.Method + " " + r.URL.Path {
-		case "GET /v1/models":
-			fmt.Fprintf(w, `{"data":[{"id":%q,"context_length":32768,"max_context_length":65536},{"id":"unloaded","max_context_length":8192}]}`, id)
-		case "POST /v1/chat/completions":
-			var body struct {
-				Model  string
-				Stream bool
-			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != id || !body.Stream {
-				t.Error("invalid generation request", err)
-			}
-			w.Header().Set("Content-Type", "text/event-stream")
-			fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"analysis"}}]}
-
-data: {"choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}
-
-data: [DONE]
-
-`)
-		default:
-			t.Error("unexpected route", r.URL.Path)
-			w.WriteHeader(404)
-		}
-	})
-	catalog := discovery.Client{Connection: client.connection, HTTP: client.transport}
-	models, err := catalog.ListModels(t.Context())
-	if err != nil || len(models) != 2 || models[0].ID != id || models[0].ContextWindow != 32768 || models[1].ContextWindow != 8192 {
-		t.Fatal(models, err)
-	}
-	var output, thinking string
-	err = client.Generate(t.Context(), modelapi.Request{ModelID: id, MaxOutput: 128, Messages: []modelapi.Message{{Role: "user", Content: "hi"}}}, func(e modelapi.Event) error {
-		output += e.Delta
-		thinking += e.Thinking
-		return nil
-	})
-	if err != nil || thinking != "analysis" || output != "answer" {
-		t.Fatal(output, thinking, err)
 	}
 }

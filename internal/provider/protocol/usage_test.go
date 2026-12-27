@@ -51,7 +51,7 @@ func TestTokenUsageAcrossDelegateFragments(t *testing.T) {
 	for _, frame := range []string{
 		`{"choices":[],"usage":{"prompt_tokens":40}}`,
 		`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"task","function":{"name":"delegate","arguments":"{}"}}]}}],"usage":{"completion_tokens":3}}`,
-		`{"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"completion_tokens":5}}`,
+		`{"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":2}}}`,
 		`{"choices":[],"usage":{"cost":0.01}}`,
 	} {
 		if err := state.consume([]byte(frame), false, emit); err != nil {
@@ -61,7 +61,8 @@ func TestTokenUsageAcrossDelegateFragments(t *testing.T) {
 	if err := state.complete(emit); err != nil {
 		t.Fatal(err)
 	}
-	if len(updates) == 0 || updates[0].Output != 3 || !updates[len(updates)-1].Equal(modelapi.TokenUsage{Input: 40, Output: 5, Cost: new(0.01)}) {
+	want := modelapi.TokenUsage{Input: 40, Output: 5, Cost: new(0.01), Breakdown: modelapi.Breakdown{Reasoning: 2, MeasuredOutput: 5}}
+	if len(updates) == 0 || updates[0].Output != 3 || !updates[len(updates)-1].Equal(want) {
 		t.Fatal(updates)
 	}
 }

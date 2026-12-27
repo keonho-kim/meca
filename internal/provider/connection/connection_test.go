@@ -24,21 +24,12 @@ func TestLiteLLMConnection(t *testing.T) {
 }
 
 func TestOpenRouterConnection(t *testing.T) {
-	kind := ProviderKind("openrouter")
+	kind := OpenRouter
 	for _, endpoint := range []string{"", "https://openrouter.ai", "https://openrouter.ai/api", "https://openrouter.ai/api/v1/"} {
 		c, err := New(kind, endpoint)
 		if err != nil || c.APIBase() != "https://openrouter.ai/api/v1" {
 			t.Fatalf("endpoint %q: %+v %v", endpoint, c, err)
 		}
-	}
-	found := false
-	for _, provider := range Providers() {
-		if provider.Kind == kind && provider.Label == "OpenRouter" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("OpenRouter is missing from provider selection")
 	}
 }
 
