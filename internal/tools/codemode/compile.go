@@ -67,10 +67,7 @@ func declarations(defs []tool.Definition, shared Role) string {
 type ActionGroup<C extends [{action:string},unknown]> = <A extends C[0]["action"]>(args:C[0]&{action:A}) => Promise<ActionResult<C,A>>;
 type MecaTools = {
 `)
-	out.WriteString(catalogAPI)
-	if shared.hasHistory() {
-		out.WriteString(historyAPI)
-	}
+	writeLookups(&out, shared, "", compilerMethod)
 	for _, name := range groups {
 		out.WriteString(name + ":ActionGroup<Calls_" + name + ">;\n")
 	}

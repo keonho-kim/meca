@@ -81,16 +81,6 @@ func (a Action) hint() string {
 	return Reference(a.Group) + `({action:"` + a.Verb + `", ...})`
 }
 
-// Method overloads preserve the exact return type for each action.
-func (a Action) signature(out catalogWriter, d tool.Definition) {
-	out.WriteString(a.Group)
-	out.WriteString("(args:")
-	a.arguments(out, d)
-	out.WriteString("):Promise<")
-	writeActionResult(out, &d)
-	out.WriteString(">;\n")
-}
-
 func writeActionResult(out catalogWriter, d *tool.Definition) {
 	if !d.Native {
 		out.WriteString("ToolResult<Record<string,unknown>>")

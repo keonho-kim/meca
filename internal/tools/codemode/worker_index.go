@@ -28,10 +28,7 @@ Paths resolve from your assigned directory (process.cwd()). Status gives members
 	for _, d := range c.Tools {
 		writeInputTypes(out, d)
 	}
-	out.WriteString("declare const tools: {\n")
-	out.WriteString(catalogSearch + "\n" + catalogDescribe + "\n" + historyList + "\n" + historyRead + "\n")
-	for _, a := range c.Shared.actions() {
-		out.WriteString("swarm(args:" + a.args + ")\n")
-	}
+	writeLookups(out, c.Shared, "", workerInput)
+	c.Shared.writeChannel(out, workerInput)
 	writeFunctions(out, c.Tools, "", true)
 }

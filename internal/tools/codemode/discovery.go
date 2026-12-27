@@ -96,7 +96,10 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 		}
 		if searchText == nil {
 			if shared != 0 {
-				channelText = strings.ToLower(shared.declarations() + shared.types())
+				var text strings.Builder
+				text.WriteString(shared.declarations())
+				shared.writeChannel(&text, qualifiedCall)
+				channelText = strings.ToLower(text.String())
 			}
 			searchText = make([]string, len(defs))
 			params = make([]string, len(defs))

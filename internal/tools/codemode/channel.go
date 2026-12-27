@@ -58,12 +58,15 @@ func (r Role) actions() []channelAction {
 	return nil
 }
 
-func (r Role) types() string {
-	var out strings.Builder
+func (r Role) writeChannel(out catalogWriter, form signatureFormat) {
 	for _, a := range r.actions() {
-		out.WriteString("/** " + a.help + " */\nswarm(args:" + a.args + "):Promise<" + a.result + ">;\n")
+		if form == qualifiedCall {
+			out.WriteString("/** ")
+			out.WriteString(a.help)
+			out.WriteString(" */\n")
+		}
+		writeCall(out, "swarm", a.args, a.result, form)
 	}
-	return out.String()
 }
 
 type Channel func(context.Context, int, Request) (any, error)

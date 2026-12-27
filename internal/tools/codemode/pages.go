@@ -48,7 +48,7 @@ type TextValue={text:string};
 	if !r.hasHistory() {
 		return result
 	}
-	return result + `type Page<V extends object,I,S extends string="ok">=ToolResult<V & {truncated:boolean;nextCursor:string},S> & AsyncIterable<I>;
+	return result + `type Page<V extends object,I,S extends string="ok">={status:S;value:V & {truncated:boolean;nextCursor:string}} & AsyncIterable<I>;
 type DirectoryEntry={name:string;directory:boolean};
 type HistoryEntry={ref:string;tool:string;action?:string;title?:string;target?:string;author?:string;task?:number;status?:string;isReply?:boolean};
 type SavedValue={text?:string;entries?:unknown[];path?:string;changed?:boolean;lineCount?:number;characters?:number;stdout?:string;stderr?:string;state?:string;exitCode?:number;[key:string]:unknown};

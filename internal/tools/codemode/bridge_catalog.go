@@ -4,13 +4,6 @@
 // Related: internal/tools/codemode/bridge.go, internal/tools/codemode/discovery.go.
 package codemode
 
-const catalogSearch = `catalog(args:{action:"search";query?:string})`
-const catalogDescribe = `catalog(args:{action:"describe";path:string})`
-const catalogAPI = catalogSearch + `:Promise<ToolResult<Entries<SearchKey>>>;
-` +
-	catalogDescribe + `:Promise<ToolResult<TextValue>>;
-`
-
 const catalogSource = `
 	tools.catalog = tools["tools.catalog"] = input => {
 		const action = input?.action;

@@ -33,8 +33,8 @@ func (c Catalog) scoped() Catalog {
 const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
-const executionContract = `One async TypeScript body. Use declared APIs only. No imports or direct I/O.
-Call tools functions with one action object. Omit unused fields. Results wrap data in value. Destructure {status,value} and return selected facts. Batch independent calls with Promise.all.
+const executionContract = `One Code Mode call per response. Use an async TypeScript body. No imports or direct I/O.
+Await methods on tools with one action object. Arrows show resolved types. Destructure {status,value}. Return selected facts. Batch independent calls with Promise.all.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -51,6 +51,7 @@ func (c Catalog) writeDefinition(description catalogWriter) {
 	tools := c.Tools
 	description.WriteString(executionContract)
 	if c.Shared == Parent {
+		description.WriteString("All actions are listed here. Delegate workspace tasks via tools.swarm.\n")
 		writeSurface(description, tools, c.Shared, "")
 		return
 	}
@@ -73,18 +74,9 @@ func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, on
 	if only == "" || only == "catalog" {
 		out.WriteString("type SearchKey = `tools.${string}`;\n")
 	}
-	out.WriteString("declare const tools: {\n")
-	if only == "" || only == "catalog" {
-		out.WriteString(catalogAPI)
-	}
-	if shared.hasHistory() && (only == "" || only == "history") {
-		if only != "" {
-			out.WriteString("/** " + historyHelp + " */\n")
-		}
-		out.WriteString(historyAPI)
-	}
+	writeLookups(out, shared, only, qualifiedCall)
 	if only == "" || only == "swarm" {
-		out.WriteString(shared.types())
+		shared.writeChannel(out, qualifiedCall)
 	}
 	writeFunctions(out, tools, only, false)
 }
@@ -115,20 +107,23 @@ func writeFunctions(out catalogWriter, tools []toolapi.Definition, only string, 
 				} else if member.Name == "delegate" {
 					out.WriteString("/** " + member.Description + " */\n")
 				}
-				if inputsOnly {
-					out.WriteString(name + "(args:")
-					route(member).arguments(out, *member)
-					out.WriteString(")\n")
-				} else {
-					writeSignature(out, *member, name)
+				out.WriteString("tools.")
+				out.WriteString(name)
+				out.WriteByte('(')
+				route(member).arguments(out, *member)
+				out.WriteByte(')')
+				if !inputsOnly {
+					out.WriteString(" → ")
+					writeActionResult(out, member)
 				}
+				out.WriteByte('\n')
 			}
 			continue
 		}
 		writeToolDocumentation(out, *d, only != "")
+		out.WriteString("tools.")
 		writeSignature(out, *d, name)
 	}
-	out.WriteString("};")
 }
 
 func optionalFields(fields []toolapi.Parameter) bool {
@@ -141,10 +136,6 @@ func optionalFields(fields []toolapi.Parameter) bool {
 }
 
 func writeSignature(description catalogWriter, tool toolapi.Definition, name string) {
-	if a := route(&tool); a.Group != "" {
-		a.signature(description, tool)
-		return
-	}
 	if isIdentifier(name) {
 		description.WriteString(name)
 	} else {

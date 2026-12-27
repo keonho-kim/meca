@@ -18,10 +18,6 @@ func Conflicts(system, catalog string) bool {
 	if !strings.Contains(system, "tools.") {
 		return false
 	}
-	_, api, ok := strings.Cut(catalog, "declare const tools: {")
-	if !ok {
-		return false
-	}
 	for {
 		match := invocation.FindStringSubmatchIndex(system)
 		if match == nil {
@@ -34,8 +30,11 @@ func Conflicts(system, catalog string) bool {
 		}
 		system = system[match[1]:]
 		found := false
-		for line := range strings.SplitSeq(api, "\n") {
-			line = strings.TrimSpace(line)
+		for line := range strings.SplitSeq(catalog, "\n") {
+			line, ok := strings.CutPrefix(line, "tools.")
+			if !ok {
+				continue
+			}
 			if !strings.HasPrefix(line, name+"(") && !strings.HasPrefix(line, name+":") && !strings.HasPrefix(line, name+"<") {
 				continue
 			}
