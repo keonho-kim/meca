@@ -73,11 +73,7 @@ type Options struct {
 
 func New(options Options) agentsession.Request {
 	selected := options.Selection
-	var reported int
-	if selected.Details != nil {
-		reported = selected.Details.ContextWindow
-	}
-	window := connection.EffectiveContextLength(options.Config.ContextLength, reported)
+	window := connection.EffectiveContextLength(options.Config.ContextLength, selected.ContextWindow())
 	parameters := options.Config.InferenceSettings()
 	var thinking *bool
 	if selected.Thinking != nil {

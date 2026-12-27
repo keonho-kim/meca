@@ -13,6 +13,7 @@ import (
 )
 
 type continuationModel struct {
+	usageOnly                                        bool
 	requests, sends                                  int
 	unmeasured, fullWindow, secondLimit, partialTool bool
 	suffix                                           string
@@ -24,7 +25,7 @@ func (m *continuationModel) Generate(context.Context, modelapi.Request, func(mod
 func (m *continuationModel) Prepare(_ context.Context, r modelapi.Request) (modelapi.PreparedGeneration, error) {
 	m.requests++
 	budget := modelapi.InputBudget{Window: 4096, InputTokens: 100, OutputTokens: 300}
-	if m.requests > 1 && m.unmeasured {
+	if m.usageOnly || m.requests > 1 && m.unmeasured {
 		budget.InputTokens = 0
 	}
 	if m.requests > 1 && m.fullWindow {
@@ -36,6 +37,11 @@ func (m *continuationModel) Prepare(_ context.Context, r modelapi.Request) (mode
 			return err
 		}
 		if m.sends == 1 {
+			if m.usageOnly {
+				if err := emit(modelapi.Event{Usage: &modelapi.TokenUsage{Input: 120, Output: 300}}); err != nil {
+					return err
+				}
+			}
 			if err := emit(modelapi.Event{Delta: "First.", Streaming: true}); err != nil {
 				return err
 			}
@@ -64,6 +70,7 @@ func TestBoundedTextContinuation(t *testing.T) {
 		incomplete bool
 	}{
 		{"measured suffix", continuationModel{suffix: " Next."}, false, 2, "First. Next.", false},
+		{"usage without tokenizer", continuationModel{usageOnly: true, suffix: " Next."}, false, 2, "First. Next.", false},
 		{"full replay", continuationModel{suffix: "First. Next."}, false, 2, "First. Next.", false},
 		{"legitimate repeated prefix", continuationModel{suffix: "Fir"}, false, 2, "First.Fir", false},
 		{"repeated token limit", continuationModel{suffix: " More", secondLimit: true}, false, 2, "First. More", true},

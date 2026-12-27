@@ -69,3 +69,29 @@ func TestInferenceMainThinkingPolicyUsesConfirmedSupport(t *testing.T) {
 		})
 	}
 }
+
+func TestAutomaticBudgetRetriesUnexecutedCallWithMoreRoom(t *testing.T) {
+	g := &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "a", "content": "complete"}), "done"}}
+	ex := &executor{}
+	r := fixture(g, ex, &journal{})
+	var sizes []int
+	r.Generator = preparingModel{prepare: func(_ context.Context, req modelapi.Request) (modelapi.PreparedGeneration, error) {
+		b := modelapi.InputBudget{Window: 128000, InputTokens: 2000, Expandable: true}
+		n, err := req.OutputBudget(b.Window, 0, b.InputTokens)
+		b.OutputTokens = n
+		return modelapi.PreparedGeneration{Budget: b, Send: func(ctx context.Context, send func(modelapi.Event) error) error {
+			sizes = append(sizes, n)
+			if len(sizes) == 1 {
+				return &modelapi.OutputLimitError{TokenLimit: true, PartialTool: true}
+			}
+			if err := send(modelapi.Event{Usage: &modelapi.TokenUsage{Input: 2000, Output: 125}}); err != nil {
+				return err
+			}
+			return g.Generate(ctx, req, send)
+		}}, err
+	}}
+	result, err := r.Run(t.Context(), "Write a", emit)
+	if err != nil || result.Text != "done" || ex.executed != 1 || len(sizes) != 3 || sizes[1] <= sizes[0] || sizes[2] >= sizes[1] {
+		t.Fatalf("budgets=%v writes=%d result=%s err=%v", sizes, ex.executed, result.Text, err)
+	}
+}

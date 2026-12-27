@@ -75,6 +75,8 @@ type Request struct {
 	ModelID         string
 	Messages        []Message
 	MaxOutput       int
+	AutoOutput      ResponseBudget
+	EstimatedInput  int64
 	Thinking        *bool
 
 	// OutputContextPercent further bounds output using the effective context window.

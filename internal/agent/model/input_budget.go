@@ -8,6 +8,8 @@ package model
 // InputTokens is zero when the provider did not tokenize the request.
 type InputBudget struct {
 	Window, InputTokens, OutputTokens int
+	// Expandable means an automatic wire limit, below known serving limits.
+	Expandable bool
 }
 
 type ContextMeasurement struct {

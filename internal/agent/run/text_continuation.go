@@ -14,10 +14,11 @@ import (
 )
 
 type textContinuation struct {
-	anchor   string
-	text     string
-	revision uint64
-	cause    error
+	priorInput int64
+	anchor     string
+	text       string
+	revision   uint64
+	cause      error
 }
 
 func (c *textContinuation) prepare(s *execution, r *modelapi.Request) error {
@@ -40,6 +41,10 @@ func (c *textContinuation) prepare(s *execution, r *modelapi.Request) error {
 }
 
 func (c *textContinuation) fits(b modelapi.InputBudget, revision uint64) bool {
+	if b.InputTokens == 0 && c.priorInput > 0 {
+		// Prior usage includes the draft and reasoning, independent of language.
+		return revision == c.revision && b.OutputTokens > 0 && c.priorInput+256 <= int64(b.Window-b.OutputTokens)
+	}
 	if c.anchor != "" && b.InputTokens == 0 {
 		return revision == c.revision && b.Window > 0 && b.OutputTokens > 0 && len(c.text)+len(c.anchor) <= b.Window-b.OutputTokens
 	}

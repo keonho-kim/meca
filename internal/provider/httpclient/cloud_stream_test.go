@@ -64,7 +64,21 @@ func TestCloudProviderStreamingAndSignedToolContinuation(t *testing.T) {
 					t.Error(err)
 					return
 				}
+				var limits struct {
+					OpenAI *int `json:"max_output_tokens"`
+					Claude *int `json:"max_tokens"`
+					Gemini struct {
+						Max *int `json:"maxOutputTokens"`
+					} `json:"generationConfig"`
+				}
+				if err := json.Unmarshal(body, &limits); err != nil {
+					t.Error(err)
+				}
+				limit := map[connection.ProviderKind]*int{connection.OpenAI: limits.OpenAI, connection.Claude: limits.Claude, connection.Gemini: limits.Gemini.Max}[kind]
 				if requests.Add(1) == 1 {
+					if limit == nil || *limit != 128 {
+						t.Error("explicit output ceiling missing")
+					}
 					if len(wire["tools"]) == 0 {
 						t.Error("native tools omitted")
 					}
@@ -79,6 +93,9 @@ func TestCloudProviderStreamingAndSignedToolContinuation(t *testing.T) {
 					}
 					_, _ = io.WriteString(w, tool+finish)
 					return
+				}
+				if kind == connection.Claude && (limit == nil || *limit < 1) || kind != connection.Claude && limit != nil {
+					t.Error("wrong automatic output policy")
 				}
 				if !strings.Contains(string(body), marker) || !strings.Contains(string(body), "file output") {
 					t.Error("signed continuation or tool result missing")
@@ -118,6 +135,7 @@ func TestCloudProviderStreamingAndSignedToolContinuation(t *testing.T) {
 				t.Fatal("missing or duplicate tool progress", received)
 			}
 			call := final.Calls[0]
+			request.MaxOutput = 0
 			request.Messages = append(request.Messages, modelapi.Message{Role: "assistant", Calls: final.Calls, ReasoningState: final.ReasoningState, ProviderID: client.connection.ID, ModelID: "alias"}, modelapi.Message{Role: "tool", ToolCallID: call.ID, ToolName: call.Name, Content: "file output"})
 			var answer strings.Builder
 			if err := client.Generate(ctx, request, func(event modelapi.Event) error { answer.WriteString(event.Delta); return nil }); err != nil || answer.String() != "answer" || requests.Load() != 2 {

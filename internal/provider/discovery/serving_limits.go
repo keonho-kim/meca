@@ -90,6 +90,8 @@ func (c *Client) liteLLMLimits(ctx context.Context, model string) (connection.Mo
 	if unknownInput {
 		info.MaxInput = 0
 	}
+	// Only a limit shared by every eligible deployment can bound the alias.
+	info.ContextWindow = info.MaxInput
 	if unknownOutput {
 		info.MaxOutput = 0
 	}

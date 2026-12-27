@@ -27,6 +27,7 @@ type execution struct {
 	releaseSlot         func()
 	repetition          repetition
 	context             contextState
+	output              modelapi.ResponseBudget
 	code                *codeExecution
 	beforeCompaction    *modelapi.ContextMeasurement
 	order               *presentation.Sequence

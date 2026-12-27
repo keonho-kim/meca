@@ -19,7 +19,7 @@ type Request struct {
 	Stream      bool              `json:"stream"`
 	Store       bool              `json:"store"`
 	Truncation  string            `json:"truncation"`
-	MaxOutput   int               `json:"max_output_tokens"`
+	MaxOutput   int               `json:"max_output_tokens,omitempty"`
 	Reasoning   map[string]string `json:"reasoning,omitempty"`
 }
 

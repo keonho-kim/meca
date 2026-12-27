@@ -97,10 +97,7 @@ func (f *Form) Display(w, h, contextLength int, language locale.Language, redact
 			selected--
 		}
 	}
-	reported := 0
-	if selection.Details != nil {
-		reported = selection.Details.ContextWindow
-	}
+	reported := selection.ContextWindow()
 	display := view.SettingsDisplay{
 		Language: language, Rows: rows, Selected: selected, Confirm: f.Confirm,
 		Subject: redact(selection.Model), Annotation: identifiedName(selection, redact),

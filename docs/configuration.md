@@ -110,9 +110,14 @@ swarm_concurrency = 4
 max_output_tokens = 0
 ```
 
-With `context_length = 0`, MECA uses the serving model’s context window. The fallback is 262,144 tokens when capacity is unknown. A positive value caps the window. Existing limits, including an older `context_length = 262144`, remain in effect until you remove the setting or set it to zero.
+Leave both values at zero for automatic operation. MECA reads serving metadata and uses feedback from real requests. Selecting a model does not send trial prompts to guess its window.
 
-The context includes input and output. `max_output_tokens = 0` selects automatic output sizing. A positive output limit and any serving limit apply independently of the compaction trigger.
+- **Context window** — MECA plans with up to 1,000,000 tokens for direct OpenAI and Claude connections. A smaller reported limit still wins. Other connections use the loaded or routed model’s reported capacity. When that is unknown, 262,144 tokens is a planning fallback. MECA does not send that fallback as Ollama’s `num_ctx`. A positive `context_length` overrides the fallback and caps known capacity.
+- **Response budget** — OpenAI, OpenRouter and Gemini normally choose the output limit. A smaller user window, a positive `max_output_tokens` or an operation such as summarization can require an explicit limit. On OpenRouter, omitting an unnecessary output limit leaves more providers eligible.
+- **Adaptive sizing** — For APIs that receive an automatic output limit, MECA starts with up to 16,384 tokens. It targets twice the most recent output including reasoning, reduces the previous target by at most a quarter per measured response and normally keeps at least 8,192 tokens in reserve. The model’s output limit and available context take precedence. Missing usage does not reduce the target. Each execution learns independently, including each Team peer, Swarm parent and worker.
+- **Recovery** — A confirmed rejection with exact input and positive remaining space can be retried with a smaller automatic output allowance before summarizing history. MECA remembers a lower serving limit for that execution. A token-limited response can continue only when safe. [Partial tool calls](codemode.md#script-environment) never execute.
+
+The output allowance is separate from the input sent for prefill and from billed usage. A provider may process only the uncached portion of the input. Check [usage](usage.md#reading-the-counters) for measured input, cache reads and actual output.
 
 | Setting | Default | Controls |
 | --- | --- | --- |

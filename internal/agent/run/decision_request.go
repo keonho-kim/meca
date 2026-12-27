@@ -54,6 +54,10 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 		}
 	}
 	request.IdleTimeout = s.modelIdleTimeout()
+	request.AutoOutput = s.output
+	if tail != nil && tail.priorInput > 0 {
+		request.EstimatedInput = tail.priorInput + 256
+	}
 	*d = decisionRequest{
 		owner: &s.context.projection, request: request, supplied: len(s.context.messages), commandRevision: s.commandRevision,
 		instructionRevision: s.instructionRevision,
@@ -62,6 +66,9 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 	size := contextMessageBytes(request.Messages) + s.context.catalogBytes
 	if memory := s.runner.Memory; memory != nil {
 		memory.ProjectedInput = memory.Estimate(request.Messages, size)
+		if d.request.EstimatedInput == 0 {
+			d.request.EstimatedInput = memory.ProjectedInput
+		}
 	}
 	if err = d.wire.Resize(size); err != nil {
 		d.close()
@@ -161,6 +168,12 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 			if err != nil || retry.compacted {
 				return reply, true, err
 			}
+		}
+		if retry.growFrom > 0 && retry.revision != s.instructionRevision {
+			retry.growFrom, retry.limit = 0, nil
+		}
+		if retry.growFrom > 0 && d.prepared.Budget.OutputTokens <= retry.growFrom {
+			return reply, false, retry.limit
 		}
 		if tail := draft.continuation; tail != nil {
 			if !tail.fits(d.prepared.Budget, s.instructionRevision) {

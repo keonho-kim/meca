@@ -24,7 +24,7 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 	if err := ctx.Err(); err != nil {
 		return modelapi.Response{}, err
 	}
-	draft.truncatedText = false
+	draft.truncatedText, draft.priorInput = false, 0
 	s.presentation = draft.presentation
 	hideThinking := s.runner.HideThinking
 	var reply, thinking strings.Builder
@@ -175,6 +175,9 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 		captureErr := capture(output, true)
 		if captureErr == nil && textTokenLimit(err) && len(calls) == 0 {
 			draft.truncatedText = output.text == draft.output.text && strings.TrimSpace(output.text) != ""
+			if measuredUsage.Input > 0 && measuredUsage.Output > 0 {
+				draft.priorInput = measuredUsage.Input + measuredUsage.Output
+			}
 		}
 		return modelapi.Response{}, errors.Join(err, captureErr)
 	}
@@ -198,6 +201,9 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 		if err := s.emit(runrecord.Event{Kind: "thinking", Thinking: output.thinking}); err != nil {
 			return modelapi.Response{}, err
 		}
+	}
+	if request.MaxOutput == 0 {
+		s.output.Observe(measuredUsage.Output)
 	}
 	response := modelapi.Response{Text: answer, Reasoning: output.thinking, ReasoningState: continuation, Calls: calls}
 	s.context.webFetchAllowance = s.pageAllowance(request, response, inputBudget, measuredUsage, wireBytes)

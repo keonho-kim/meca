@@ -37,8 +37,8 @@ func TestAutomaticOutput(t *testing.T) {
 				if kind == connection.LMStudio {
 					got = body.MaxOutput
 				}
-				if got != 196608 {
-					t.Errorf("output=%d, want 196608", got)
+				if got != 16384 {
+					t.Errorf("output=%d, want 16384", got)
 				}
 				switch kind {
 				case connection.Ollama:
@@ -51,6 +51,50 @@ func TestAutomaticOutput(t *testing.T) {
 			})
 			if err := c.Generate(context.Background(), modelapi.Request{ModelID: "alias", Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}, func(modelapi.Event) error { return nil }); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestOpenRouterOutputBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		context   int
+		percent   uint8
+		budget    int
+		wireLimit string
+	}{
+		{"automatic", 0, 0, 4096, ""},
+		{"provider smaller", 16384, 0, 4096, ""},
+		{"user smaller", 4096, 0, 2048, "2048"},
+		{"summary", 0, 25, 2048, "2048"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := bufferedClient(t, connection.OpenRouter, func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					MaxTokens json.RawMessage `json:"max_tokens"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || string(body.MaxTokens) != tc.wireLimit {
+					t.Errorf("max_tokens=%q, want %q: %v", body.MaxTokens, tc.wireLimit, err)
+				}
+				fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
+			})
+			if err := c.BindModel(connection.ModelInfo{ID: "alias", ContextWindow: 8192}); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.SetContextLength(tc.context); err != nil {
+				t.Fatal(err)
+			}
+			req := modelapi.Request{ModelID: "alias", OutputContextPercent: tc.percent, Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}
+			var budget int
+			err := c.Generate(t.Context(), req, func(e modelapi.Event) error {
+				if e.InputBudget != nil {
+					budget = e.InputBudget.OutputTokens
+				}
+				return nil
+			})
+			if err != nil || budget != tc.budget {
+				t.Fatalf("local output budget=%d, want %d: %v", budget, tc.budget, err)
 			}
 		})
 	}
@@ -69,8 +113,8 @@ func TestAutomaticOutputUsesTokenizerCapacity(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if body.MaxTokens != 3072 {
-			t.Errorf("output=%d, want 3072", body.MaxTokens)
+		if body.MaxTokens != 3996 {
+			t.Errorf("output=%d, want 3996", body.MaxTokens)
 		}
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
 	})

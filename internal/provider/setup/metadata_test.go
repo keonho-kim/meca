@@ -58,7 +58,7 @@ func TestOpenAIWindowWithRestrictedCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ configured, window int }{{0, 1_050_000}, {262144, 262144}} {
+	for _, tc := range []struct{ configured, window int }{{0, 1_000_000}, {262144, 262144}} {
 		defaults := Defaults{ContextLength: tc.configured}
 		prepared, err := Prepare(t.Context(), conn, "fixture-key", "gpt-6.1-terra", defaults, connection.Selection{}, nil)
 		if err != nil {
@@ -70,7 +70,7 @@ func TestOpenAIWindowWithRestrictedCatalog(t *testing.T) {
 		}).Prepare(t.Context(), model.Request{ModelID: prepared.Selection.Model, Messages: []model.Message{{Role: "user", Content: "hello"}}})
 		release()
 		prepared.Client.Close()
-		if err != nil || p.Budget.Window != tc.window || p.Budget.OutputTokens != 128_000 || prepared.Selection.Details.ContextWindow != 1_050_000 {
+		if err != nil || p.Budget.Window != tc.window || p.Budget.OutputTokens != 16_384 || prepared.Selection.Details.MaxOutput != 128_000 || prepared.Selection.Details.ContextWindow != 1_000_000 {
 			t.Fatalf("configured=%d budget=%+v err=%v", tc.configured, p.Budget, err)
 		}
 	}

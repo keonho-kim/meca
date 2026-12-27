@@ -46,7 +46,7 @@ type ThinkingConfig struct {
 }
 
 type Generation struct {
-	MaxOutput   int             `json:"maxOutputTokens"`
+	MaxOutput   int             `json:"maxOutputTokens,omitempty"`
 	Temperature *float64        `json:"temperature,omitempty"`
 	Thinking    *ThinkingConfig `json:"thinkingConfig,omitempty"`
 }

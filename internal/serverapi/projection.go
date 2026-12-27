@@ -82,8 +82,9 @@ func wireModel(m connection.Selection) *v1.Model {
 	if m.ReasoningEffort != nil {
 		value.ReasoningEffort = new(*m.ReasoningEffort)
 	}
+	value.ContextWindow = int32(m.ContextWindow())
 	if m.Details != nil {
-		value.ContextWindow, value.Notice = int32(m.Details.ContextWindow), m.Details.Notice
+		value.Notice = m.Details.Notice
 		value.ImageInputState, value.ImageInputSupported = m.Details.ImageInput.State, m.Details.ImageInput.Supported()
 	}
 	return value

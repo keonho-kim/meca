@@ -14,7 +14,10 @@ import (
 )
 
 type decisionRecovery struct {
-	compacted, capacity, corrected bool
+	compacted, capacity, corrected, refitted bool
+	revision                                 uint64
+	growFrom                                 int
+	limit                                    error
 }
 
 func (s *execution) recoverDecision(ctx context.Context, decision *decisionRequest, draft *replyDraft, retry *decisionRecovery, askErr error) error {
@@ -27,17 +30,28 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 		}
 		return errors.Join(tail.cause, askErr)
 	}
-	if draft.truncatedText && decision.request.MaxOutput == 0 && decision.prepared.Budget.InputTokens > 0 {
-		draft.continuation = &textContinuation{text: draft.output.text, revision: decision.instructionRevision, cause: askErr}
-		return nil
-	}
 	var limit *modelapi.OutputLimitError
 	if errors.As(askErr, &limit) {
-		if decision.request.MaxOutput == 0 && limit.TokenLimit && limit.PartialTool && draft.output.text == "" && decision.instructionRevision == s.instructionRevision {
+		if decision.request.MaxOutput != 0 || !limit.TokenLimit || decision.instructionRevision != s.instructionRevision {
+			return askErr
+		}
+		b := decision.prepared.Budget
+		s.output.Observe(int64(b.OutputTokens))
+		if draft.truncatedText && (b.InputTokens > 0 || draft.priorInput > 0) {
+			draft.continuation = &textContinuation{text: draft.output.text, priorInput: draft.priorInput, revision: decision.instructionRevision, cause: askErr}
+			return nil
+		}
+		if limit.PartialTool && draft.output.text == "" {
 			if tail := s.resumeCode(limit, askErr); tail != nil {
 				draft.continuation = tail
 				return nil
 			}
+		}
+		// No operation has been dispatched. Retry an incomplete tool or
+		// reasoning-only response once, and only with more actual space.
+		if b.Expandable && draft.output.text == "" && retry.growFrom == 0 {
+			retry.growFrom, retry.limit, retry.revision = b.OutputTokens, askErr, s.instructionRevision
+			return nil
 		}
 		return askErr
 	}
@@ -54,6 +68,10 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 	}
 	var capacity *modelapi.ContextLimitError
 	if !retry.capacity && errors.As(askErr, &capacity) && !capacity.Partial {
+		if s.output.Refit(capacity, decision.prepared.Budget.Window) && !retry.refitted && decision.request.MaxOutput == 0 {
+			retry.refitted = true
+			return nil
+		}
 		if s.shedOptionalContext() {
 			return nil
 		}

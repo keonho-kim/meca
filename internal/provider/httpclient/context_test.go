@@ -93,7 +93,7 @@ func TestLoadedContextWithoutChatTokenizer(t *testing.T) {
 			var body struct {
 				Limit int `json:"max_tokens"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Limit != 96000 {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Limit != 16384 {
 				t.Errorf("limit=%d err=%v", body.Limit, err)
 			}
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)

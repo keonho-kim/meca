@@ -29,11 +29,11 @@ func TestRejectedOutputTriggersCompaction(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if body.Output != 196608 {
+			if body.Output <= 0 || setting != 0 && body.Output != setting {
 				t.Errorf("unexpected output request: %d", body.Output)
 			}
 			w.WriteHeader(http.StatusBadRequest)
-			fmt.Fprint(w, `{"error":{"type":"BadRequestError","code":400,"message":"You requested 196608 output tokens and your prompt contains at least 65537 input tokens for a total of at least 262145 tokens."}}`)
+			fmt.Fprintf(w, `{"error":{"type":"BadRequestError","code":400,"message":"You requested %d output tokens and your prompt contains at least 260000 input tokens for a total of at least %d tokens."}}`, body.Output, 260000+body.Output)
 		})
 		err := c.Generate(t.Context(), modelapi.Request{ModelID: "alias", MaxOutput: setting, Messages: []modelapi.Message{{Role: "user", Content: "inspect this page"}}}, func(event modelapi.Event) error {
 			if event.Retry != nil {

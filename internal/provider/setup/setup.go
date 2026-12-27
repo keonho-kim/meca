@@ -67,7 +67,7 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 			return prepared, ctx.Err()
 		}
 		info = connection.ModelInfo{ID: model, ImageInput: info.ImageInput, Notice: "Model discovery unavailable: " + discoveryErr.Error()}
-		if connectionValue.Kind == connection.OpenAI {
+		if connectionValue.Kind == connection.OpenAI || connectionValue.Kind == connection.Claude {
 			info = connection.WithChatCapabilities(connectionValue.Kind, info)
 		}
 	}

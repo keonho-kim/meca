@@ -146,7 +146,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 				t.Error("missing current page")
 			}
 			w.WriteHeader(400)
-			fmt.Fprint(w, `{"error":{"type":"BadRequestError","code":400,"message":"You requested 196608 output tokens and your prompt contains at least 65537 input tokens for a total of at least 262145 tokens."}}`)
+			fmt.Fprintf(w, `{"error":{"type":"BadRequestError","code":400,"message":"You requested %d output tokens and your prompt contains at least 262144 input tokens for a total of at least %d tokens."}}`, req.Max, 262144+req.Max)
 		case 4:
 			if len(req.Tools) != 0 || !strings.Contains(req.Messages[0].Content, summaryPrompt) {
 				t.Error("provider rejection did not trigger a summary first")
@@ -158,7 +158,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 			}
 			answer("Continue the browser inspection.")
 		case 5:
-			if req.Max != 196608 || toolResult != pending {
+			if req.Max <= 0 || toolResult != pending {
 				t.Error("lost or changed the pending page or output policy")
 			}
 			if len(live) != 1 || live[0].Tool != "web" || live[0].Action != "more" || live[0].Cursor == "" || live[0].Cursor == pinned.Next {

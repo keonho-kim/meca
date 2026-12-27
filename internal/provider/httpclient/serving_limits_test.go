@@ -24,7 +24,7 @@ func TestServingLimits(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := mockClient(t, connection.LiteLLM, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, tc.body) })
 			info, err := prepareModel(c, context.Background(), "alias")
-			if err != nil || info.MaxInput != tc.input || info.MaxOutput != tc.output || info.ContextWindow != 0 {
+			if err != nil || info.MaxInput != tc.input || info.MaxOutput != tc.output || info.ContextWindow != tc.input {
 				t.Fatalf("limits=%+v err=%v", info, err)
 			}
 		})

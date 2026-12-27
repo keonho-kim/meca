@@ -19,7 +19,7 @@ func TestConfiguredContextOllama(t *testing.T) {
 	for _, tc := range []struct {
 		name                       string
 		configured, reported, want int
-	}{{"default", 0, 0, 262144}, {"automatic", 0, 1_000_000, 1_000_000}, {"previous explicit budget", 262144, 1_000_000, 262144}, {"override", 8192, 0, 8192}, {"smaller server", 8192, 4096, 4096}, {"smaller config", 8192, 32768, 8192}} {
+	}{{"default", 0, 0, 0}, {"automatic", 0, 1_000_000, 1_000_000}, {"previous explicit budget", 262144, 1_000_000, 262144}, {"override", 8192, 0, 8192}, {"smaller server", 8192, 4096, 4096}, {"smaller config", 8192, 32768, 8192}} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := mockClient(t, connection.Ollama, func(w http.ResponseWriter, r *http.Request) {
 				var body struct {

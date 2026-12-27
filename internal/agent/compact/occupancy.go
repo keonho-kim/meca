@@ -72,8 +72,8 @@ func (c *Controller) Estimate(messages []model.Message, size int64) int64 {
 	return 0
 }
 
-// Estimate influences compaction only. It never changes output allowances,
-// usage counters, prices or token counts reported as exact measurements.
+// Estimate guides compaction and automatic response headroom. It never
+// changes usage counters, prices or token counts reported as exact.
 func (o Occupancy) Estimate(messages []model.Message, size int64) int64 {
 	if o.bytes == 0 {
 		return 0

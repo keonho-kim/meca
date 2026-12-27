@@ -32,7 +32,7 @@ func TestCloudCatalogsAndSelectedMetadata(t *testing.T) {
 					if r.URL.Query().Get("after_id") == "" {
 						fmt.Fprint(w, `{"data":[{"id":"claude-sonnet-5-6"},{"id":"claude-sonnet-5"}],"has_more":true,"last_id":"claude-sonnet-5"}`)
 					} else {
-						fmt.Fprint(w, `{"data":[{"id":"claude-opus-5-6"}],"has_more":false}`)
+						fmt.Fprint(w, `{"data":[{"id":"claude-opus-5-6","max_input_tokens":1048576}],"has_more":false}`)
 					}
 				} else {
 					if r.Header.Get("x-goog-api-key") != "fixture-key" {
@@ -65,15 +65,25 @@ func TestCloudCatalogsAndSelectedMetadata(t *testing.T) {
 			if err != nil || len(models) != 2 || models[0].ID != first || models[1].ID != second {
 				t.Fatal(models, err)
 			}
+			if kind == connection.Claude && (models[0].ContextWindow != 1_000_000 || models[1].ContextWindow != 1_000_000) {
+				t.Fatal("Claude picker limits", models)
+			}
 			info, err := client.PrepareModel(t.Context(), "alias")
 			if err != nil || info.ID != "alias" || info.ContextWindow == 0 || info.MaxOutput == 0 {
 				t.Fatal(info, err)
 			}
-			if kind == connection.Claude && (!info.ImageInput.Supported() || info.Reasoning == nil || !info.Reasoning.On || !info.Reasoning.Off || len(info.Reasoning.Levels) != 2) {
-				t.Fatal("Claude declarations lost", info)
-			}
-			if kind == connection.Gemini && (info.ThoughtSummary == nil || *info.ThoughtSummary) {
-				t.Fatal("Gemini thinking capability lost")
+			switch kind {
+			case connection.Claude:
+				if info.ContextWindow != 200_000 || info.MaxOutput != 16_000 {
+					t.Fatal("Claude alias limits", info)
+				}
+				if !info.ImageInput.Supported() || info.Reasoning == nil || !info.Reasoning.On || !info.Reasoning.Off || len(info.Reasoning.Levels) != 2 {
+					t.Fatal("Claude declarations lost", info)
+				}
+			case connection.Gemini:
+				if info.ThoughtSummary == nil || *info.ThoughtSummary {
+					t.Fatal("Gemini thinking capability lost")
+				}
 			}
 		})
 	}
@@ -113,11 +123,13 @@ func TestOpenAIChatModels(t *testing.T) {
 		t.Fatalf("unexpected selection %v: %v", list, err)
 	}
 	terra, err := client.PrepareModel(t.Context(), list[0].ID)
-	if err != nil || terra.ContextWindow != 1_050_000 || terra.MaxOutput != 128_000 {
+	if err != nil || terra.ContextWindow != 1_000_000 || terra.MaxOutput != 128_000 {
 		t.Fatalf("lookup limits: %+v, %v", terra, err)
 	}
-	alias, err := client.PrepareModel(t.Context(), "unknown")
-	if err != nil || alias.ContextWindow != 0 || alias.MaxOutput != 0 {
-		t.Fatalf("manual model inherited unrelated limits: %+v, %v", alias, err)
+	for _, id := range []string{"unknown", "unlisted"} {
+		alias, err := client.PrepareModel(t.Context(), id)
+		if err != nil || alias.ContextWindow != 1_000_000 || alias.MaxOutput != 0 {
+			t.Fatalf("manual model limits: %+v, %v", alias, err)
+		}
 	}
 }

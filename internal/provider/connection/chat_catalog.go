@@ -64,21 +64,16 @@ func chatReasoning(kind ProviderKind, id string) Reasoning {
 	return Reasoning{}
 }
 
-// WithChatCapabilities preserves explicit provider declarations for the selected model.
+// WithChatCapabilities applies the context policy independently of model-specific defaults.
 func WithChatCapabilities(kind ProviderKind, info ModelInfo) ModelInfo {
+	info.ContextWindow = kind.ContextWindow(info.ContextWindow)
 	defaults := chatReasoning(kind, info.ID)
 	if !defaults.Enabled() {
 		return info
 	}
-	// The Models API lists IDs only. All OpenAI entries in this catalog
-	// share these published limits. Never infer them for arbitrary aliases.
-	if kind == OpenAI {
-		if info.ContextWindow == 0 {
-			info.ContextWindow = 1_050_000
-		}
-		if info.MaxOutput == 0 {
-			info.MaxOutput = 128_000
-		}
+	// Only known OpenAI profiles share the published output limit.
+	if kind == OpenAI && info.MaxOutput == 0 {
+		info.MaxOutput = 128_000
 	}
 	if !info.ImageInput.Known() {
 		info.ImageInput = DeclaredImageInput(true, "Provider model specification")

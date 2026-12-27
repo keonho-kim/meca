@@ -7,7 +7,6 @@ package httpclient
 import (
 	"context"
 	"encoding/json"
-
 	"maps"
 	"net/http"
 	"strings"
@@ -20,9 +19,12 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/transport"
 )
 
-func (c *Client) contextOutput(ctx context.Context, request modelapi.Request, messages []protocol.Message, controls protocol.Controls, encoder *protocol.Encoder) (modelapi.InputBudget, error) {
-	info := c.effectiveModel()
+func (c *Client) contextOutput(ctx context.Context, p *preparedRequest) (modelapi.InputBudget, error) {
+	request, messages, controls, encoder, info := p.request, p.messages, p.controls, p.encoder, p.info
 	budget := modelapi.InputBudget{Window: info.ContextWindow}
+	if window := request.AutoOutput.Window; window > 0 {
+		budget.Window = min(budget.Window, window)
+	}
 	resolve := func() (modelapi.InputBudget, error) {
 		value, err := request.OutputBudget(budget.Window, info.MaxOutput, budget.InputTokens)
 		budget.OutputTokens = value
@@ -73,6 +75,6 @@ func (c *Client) contextOutput(ctx context.Context, request modelapi.Request, me
 	if count.Count == nil || *count.Count < 0 || count.Limit <= 0 || count.Limit > 1<<40 {
 		return budget, faults.Errorf(diagcatalog.HttpclientInvalidTokenizerContextLimits)
 	}
-	budget.Window, budget.InputTokens = min(info.ContextWindow, count.Limit), *count.Count
+	budget.Window, budget.InputTokens = min(budget.Window, count.Limit), *count.Count
 	return resolve()
 }

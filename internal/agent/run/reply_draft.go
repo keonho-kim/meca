@@ -19,6 +19,7 @@ func (o replyOutput) visible(hideThinking bool) replyOutput {
 
 type replyDraft struct {
 	truncatedText bool
+	priorInput    int64
 	continuation  *textContinuation
 	presentation  string
 	output        replyOutput

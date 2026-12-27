@@ -7,6 +7,9 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -14,6 +17,8 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 type capacityGenerator struct {
@@ -91,5 +96,50 @@ func TestCapacityCompactionDoesNotReplayRead(t *testing.T) {
 	}
 	if err != nil || result.Status != runrecord.Answered || e.executed != 1 || g.summaries != 1 || recordedModelCalls(&store.journal) != 4 {
 		t.Fatalf("result=%+v executions=%d summaries=%d calls=%d err=%v", result, e.executed, g.summaries, recordedModelCalls(&store.journal), err)
+	}
+}
+
+func TestRefitBeforeCompaction(t *testing.T) {
+	const input, window = 5000, 8192
+	var limits []int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Output   int `json:"max_tokens"`
+			Messages []modelapi.Message
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		if !strings.Contains(body.Messages[len(body.Messages)-1].Content, "Give the result") {
+			t.Error("request changed during budget recovery")
+		}
+		limits = append(limits, body.Output)
+		if len(limits) == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, `{"error":{"message":"This model's maximum context length is %d tokens. You requested %d output tokens and your prompt contains %d input tokens, for a total of %d tokens."}}`, window, body.Output, input, input+body.Output)
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	defer server.Close()
+	conn, err := connection.New(connection.LiteLLM, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := httpclient.NewClient(conn, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	r := fixture(nil, &executor{}, &journal{})
+	r.Generator = client
+	for range 2 {
+		if result, err := r.Run(t.Context(), "Give the result", emit); err != nil || result.Text != "ok" {
+			t.Fatal(result, err)
+		}
+	}
+	if len(limits) != 3 || limits[0] <= window-input || limits[1] != window-input || limits[2] != limits[0] {
+		t.Fatal("expected only the rejected execution to refit", limits)
 	}
 }
