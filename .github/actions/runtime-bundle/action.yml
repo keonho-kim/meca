@@ -1,0 +1,40 @@
+# Purpose: Restore and verify the two independent release runtime groups.
+# Pattern: Exact content keys, with local regeneration on missing or unusable data.
+# Usage: Run after checkout and setup-go on a trusted release builder.
+# Related: devtools/cmd/tsbundle, .github/workflows/release.yml.
+name: Build embedded runtimes
+description: Assemble the three supported targets without caching generated Go source.
+outputs:
+  compiler:
+    description: Exact compiler cache hit
+    value: ${{ steps.compiler.outputs.cache-hit }}
+  native:
+    description: Exact native cache hit
+    value: ${{ steps.native.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: keys
+      shell: bash
+      run: go -C devtools run ./cmd/tsbundle -all -keys >> "$GITHUB_OUTPUT"
+    - id: compiler
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        key: meca-${{ steps.keys.outputs.compiler }}
+        path: |
+          .cache/tsbundle/compiler/*.sum
+          internal/tools/codemode/tscompiler/ts7_*.gz
+    - id: native
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        key: meca-${{ steps.keys.outputs.native }}
+        path: |
+          .cache/tsbundle/native/*.sum
+          internal/tools/codemode/workerd/worker_*.gz
+          internal/tools/rtk/rtk_*.gz
+          internal/tools/searchbin/rg_*.gz
+          internal/tools/searchbin/ast_*.gz
+    - shell: bash
+      run: go -C devtools run ./cmd/tsbundle -all | tee -a "$GITHUB_STEP_SUMMARY"

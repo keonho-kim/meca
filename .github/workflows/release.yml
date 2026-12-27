@@ -38,15 +38,14 @@ jobs:
           cache-dependency-path: |
             go.sum
             devtools/go.sum
-            devtools/cmd/tsbundle/*.go
-            internal/tools/codemode/tscompiler/wire/compiler.pb.go
+            .release-version
 
       - name: Prepare daily version
         id: version
         run: bash scripts/release/prepare.sh >> "$GITHUB_OUTPUT"
 
       - name: Bundle TypeScript, workerd and native search executables
-        run: go -C devtools run ./cmd/tsbundle -all
+        uses: ./.github/actions/runtime-bundle
 
       - name: Check embedded compiler dependencies
         run: |
@@ -82,7 +81,9 @@ jobs:
         env:
           MECA_RELEASE_PUBLIC_KEY: ${{ vars.MECA_RELEASE_PUBLIC_KEY }}
           MECA_RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: bash scripts/release/build.sh "$MECA_RELEASE_TAG"
+        run: |
+          export TAR_OPTIONS="--mtime=@$(git show -s --format=%ct HEAD) --owner=0 --group=0 --numeric-owner"
+          bash scripts/release/build.sh "$MECA_RELEASE_TAG"
 
       - name: Publish verified release
         run: bash scripts/release/publish.sh

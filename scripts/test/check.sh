@@ -14,21 +14,8 @@ print_check_usage() {
 profile=${1:-unit}
 if [ "$#" -gt 1 ] && [ "$profile" != browser ]; then print_check_usage; fi
 if [ "$profile" != scripts ]; then
-    worker="internal/tools/codemode/tscompiler/ts7_$(go env GOOS)_$(go env GOARCH)"
-    search="internal/tools/searchbin"
     target="$(go env GOOS)_$(go env GOARCH)"
-    filter="internal/tools/rtk/rtk_$target"
-    runtime="internal/tools/codemode/workerd/worker_$target"
-    if [ ! -f "$filter.go" ] || [ ! -f "$filter.gz" ] || [ devtools/cmd/tsbundle/rtk.go -nt "$filter.go" ] ||
-        [ ! -f "$runtime.go" ] || [ ! -f "$runtime.gz" ] || [ devtools/cmd/tsbundle/workerd.go -nt "$runtime.go" ] ||
-        [ ! -f "$search/assets_$target.go" ] || [ ! -f "$search/rg_$target.gz" ] || [ ! -f "$search/ast_$target.gz" ] ||
-        [ devtools/cmd/tsbundle/search.go -nt "$search/assets_$target.go" ] || [ ! -f "$worker.go" ] || [ ! -f "$worker.gz" ] || [ go.mod -nt "$worker.go" ] ||
-        [ devtools/go.mod -nt "$worker.go" ] || [ devtools/go.sum -nt "$worker.go" ] ||
-        [ internal/tools/codemode/tscompiler/wire/compiler.pb.go -nt "$worker.go" ] ||
-        [ devtools/cmd/tsbundle/worker.go -nt "$worker.go" ] || [ devtools/cmd/tsbundle/worker_diagnostics.go -nt "$worker.go" ] ||
-        [ devtools/cmd/tsbundle/main.go -nt "$worker.go" ]; then
-        go -C devtools run ./cmd/tsbundle
-    fi
+    (unset GOOS GOARCH; go -C devtools run ./cmd/tsbundle -target "$target")
 fi
 case "$profile" in
     unit) exec go test -short -tags=godbus_no_tcp,server ./... ;;
