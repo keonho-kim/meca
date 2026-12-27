@@ -23,6 +23,8 @@ Enter a base URL without a generation path. Choose a model by its serving ID. Fo
 
 Search **Model ID** with parts of the ID in any order, such as `deepseek flash 1214`. In the terminal, press Right on **Model ID**, clear an existing value with Ctrl+U, then use Up and Down to highlight a match and Enter to select it. In the WebUI, clear the current selection and type into the field.
 
+For a standalone llama.cpp Chat Completions endpoint, use the `vllm` adapter with its `/v1` base URL. MECA reads the loaded window from `meta.n_ctx` and input support from `architecture.input_modalities` when the server provides them. The training window is not a serving limit. A server that only reports `meta.n_ctx` does not need to implement vLLM's chat tokenizer. When connecting through the LM Studio app's own server, select **LM Studio** instead.
+
 ### Provider API keys
 
 Leave **API Key** blank to reuse the encrypted key for this connection or, if none is saved, the first nonempty variable below. A manually entered key takes priority. Automatic detection applies only to the provider’s default endpoint.

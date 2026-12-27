@@ -35,7 +35,7 @@ func (c *Client) contextOutput(ctx context.Context, request modelapi.Request, me
 			return resolve()
 		}
 	}
-	if c.connection.Kind != connection.VLLM || c.modelInfo == nil || c.modelInfo.ContextWindow == 0 {
+	if c.connection.Kind != connection.VLLM || c.modelInfo == nil || c.modelInfo.ContextWindow == 0 || c.modelInfo.SkipChatTokenizer {
 		return resolve()
 	}
 	kwargs := maps.Clone(controls.Template)

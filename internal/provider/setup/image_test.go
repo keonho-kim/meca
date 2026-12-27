@@ -31,6 +31,8 @@ func TestImagePreparationMetadataAndProbe(t *testing.T) {
 		{"ollama-text", connection.Ollama, `{"capabilities":["completion"]}`, "", "unsupported", 0},
 		{"sg-vision", connection.SGLang, `{"served_model_name":"opaque","has_image_understanding":true}`, "", "supported", 0},
 		{"litellm-vision", connection.LiteLLM, `{"data":[{"model_name":"opaque","model_info":{"supports_vision":true}}]}`, "", "supported", 0},
+		{"declared-text", connection.VLLM, `{"data":[{"id":"opaque","architecture":{"input_modalities":["text"]}}]}`, "", "unsupported", 0},
+		{"declared-image", connection.VLLM, `{"data":[{"id":"opaque","architecture":{"input_modalities":["text","image"]}}]}`, "", "supported", 0},
 		{"probe-accepted", connection.VLLM, `{"data":[{"id":"opaque"}]}`, `{"choices":[{"message":{"content":"anything"},"finish_reason":"stop"}]}`, "supported", 1},
 		{"probe-rejected", connection.VLLM, `{"data":[{"id":"opaque"}]}`, `{"error":{"code":"image_input_not_supported","message":"no images"}}`, "unsupported", 1},
 		{"probe-auth", connection.VLLM, `{"data":[{"id":"opaque"}]}`, "auth", "unknown", 1},

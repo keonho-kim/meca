@@ -83,3 +83,31 @@ func TestModelListRetriesMalformedLimit(t *testing.T) {
 		t.Fatalf("models=%+v calls=%d err=%v", models, calls, err)
 	}
 }
+
+func TestLoadedContextWithoutChatTokenizer(t *testing.T) {
+	c := mockClient(t, connection.VLLM, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"alias","meta":{"n_ctx":128000,"n_ctx_train":1048576},"architecture":"custom"}]}`)
+		case "/v1/chat/completions":
+			var body struct {
+				Limit int `json:"max_tokens"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Limit != 96000 {
+				t.Errorf("limit=%d err=%v", body.Limit, err)
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
+		default:
+			t.Errorf("unexpected endpoint %s", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	if _, err := prepareModel(c, t.Context(), "alias"); err != nil {
+		t.Fatal(err)
+	}
+	request := recoveryRequest()
+	request.MaxOutput = 0
+	if err := c.Generate(t.Context(), request, func(modelapi.Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}

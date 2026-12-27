@@ -22,15 +22,17 @@ type ModelListing struct {
 }
 
 type ModelInfo struct {
-	Listing        *ModelListing `json:"-"`
-	ThoughtSummary *bool         `json:"thought_summary,omitempty"`
-	ImageInput     ImageInput    `json:"image_input,omitempty"`
-	Notice         string        `json:"notice,omitempty"`
-	Reasoning      *Reasoning    `json:"reasoning,omitempty"`
-	ID             string        `json:"id"`
-	ContextWindow  int           `json:"context_window"`
-	MaxInput       int           `json:"max_input"`
-	MaxOutput      int           `json:"max_output"`
+	// A compatible endpoint can report a loaded slot size without vLLM chat tokenization.
+	SkipChatTokenizer bool          `json:"-"`
+	Listing           *ModelListing `json:"-"`
+	ThoughtSummary    *bool         `json:"thought_summary,omitempty"`
+	ImageInput        ImageInput    `json:"image_input,omitempty"`
+	Notice            string        `json:"notice,omitempty"`
+	Reasoning         *Reasoning    `json:"reasoning,omitempty"`
+	ID                string        `json:"id"`
+	ContextWindow     int           `json:"context_window"`
+	MaxInput          int           `json:"max_input"`
+	MaxOutput         int           `json:"max_output"`
 }
 
 type Selection struct {

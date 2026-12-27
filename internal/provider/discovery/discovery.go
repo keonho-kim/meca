@@ -7,6 +7,8 @@ package discovery
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,11 +47,13 @@ func (client *Client) ListModels(ctx context.Context) (models []modelconn.ModelI
 			Type string `json:"type"`
 		} `json:"models"`
 		Data []struct {
-			ID            string `json:"id"`
-			ContextWindow int    `json:"max_model_len"`
-			Runtime       int    `json:"context_length"`
-			Maximum       int    `json:"max_context_length"`
-			Native        int    `json:"native_context_length"`
+			ID            string          `json:"id"`
+			Meta          json.RawMessage `json:"meta"`
+			Architecture  json.RawMessage `json:"architecture"`
+			ContextWindow int             `json:"max_model_len"`
+			Runtime       int             `json:"context_length"`
+			Maximum       int             `json:"max_context_length"`
+			Native        int             `json:"native_context_length"`
 		} `json:"data"`
 	}
 	if err := readMetadata(ctx, client, endpoint, &listing); err != nil {
@@ -59,12 +63,13 @@ func (client *Client) ListModels(ctx context.Context) (models []modelconn.ModelI
 		return nil, faults.Errorf(diagcatalog.DiscoveryUnsupportedModelListFormatEnterModelID)
 	}
 	seen := make(map[string]bool)
-	appendModel := func(id string, contextWindow int) error {
+	appendModel := func(info modelconn.ModelInfo) error {
+		id := info.ID
 		if id == "" || len(id) > 512 || strings.ContainsAny(id, "\x00\r\n\x1b") {
 			return faults.Errorf(diagcatalog.DiscoveryInvalidModelID)
 		}
 		if !seen[id] {
-			models = append(models, modelconn.ModelInfo{ID: id, ContextWindow: contextWindow})
+			models = append(models, info)
 			seen[id] = true
 		}
 		if len(models) > 10000 {
@@ -80,22 +85,37 @@ func (client *Client) ListModels(ctx context.Context) (models []modelconn.ModelI
 		if model.Key != "" {
 			id = model.Key
 		}
-		if err := appendModel(id, 0); err != nil {
+		if err := appendModel(modelconn.ModelInfo{ID: id}); err != nil {
 			return nil, err
 		}
 	}
 	for _, model := range listing.Data {
-		window := model.ContextWindow
+		info := modelconn.ModelInfo{ID: model.ID, ContextWindow: model.ContextWindow}
+		// Optional fields vary across compatible servers. A loaded slot's
+		// capacity is distinct from the training window and tokenizer API.
+		var meta struct {
+			Context int `json:"n_ctx"`
+		}
+		if len(model.Meta) > 0 && json.Unmarshal(model.Meta, &meta) == nil && meta.Context > 0 {
+			info.ContextWindow = meta.Context
+			info.SkipChatTokenizer = client.Connection.Kind == modelconn.VLLM && model.ContextWindow == 0
+		}
+		var arch struct {
+			Input []string `json:"input_modalities"`
+		}
+		if len(model.Architecture) > 0 && json.Unmarshal(model.Architecture, &arch) == nil && len(arch.Input) > 0 {
+			info.ImageInput = modelconn.DeclaredImageInput(slices.Contains(arch.Input, "image"), "/v1/models.architecture.input_modalities")
+		}
 		if client.Connection.Kind == modelconn.UnslothStudio {
 			// A loaded model can have a smaller KV window than the advertised maximum.
 			for _, n := range []int{model.Runtime, model.Maximum, model.Native} {
 				if n > 0 {
-					window = n
+					info.ContextWindow = n
 					break
 				}
 			}
 		}
-		if err := appendModel(model.ID, window); err != nil {
+		if err := appendModel(info); err != nil {
 			return nil, err
 		}
 	}
