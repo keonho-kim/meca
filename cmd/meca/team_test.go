@@ -39,7 +39,7 @@ type teamModel struct {
 	sawPeer       bool
 }
 
-// Team peers get an identity in the system message, delegated Singles in their assignment.
+// Team peers get a private identity after the shared prefix, delegated Singles in their assignment.
 func scriptedPeerName(request modelapi.Request) (string, error) {
 	for _, m := range request.Messages {
 		_, tail, found := strings.Cut(m.Content, "Your name here is ")

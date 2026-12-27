@@ -24,13 +24,22 @@ type handoff struct {
 // Keep it in the user input, never in the trusted system instructions.
 func (s *Service) childInput(ctx context.Context, t assignment, scope, name string) (string, error) {
 	const shared, own = "Shared contract:\n", "\nAssignment objective:\n"
-	size := len(t.Objective) + len(scope) + len(name) + 128
+	objective := t.Objective
+	if t.contract != "" && t.contract == objective {
+		objective = "Fulfill the shared contract."
+	}
+	// Only literal duplicates of the child's own instructions can be omitted.
+	// Reports remain attributed, including when they happen to quote instructions.
+	prior := func(h handoff) bool {
+		return h.objective != "" && h.objective != t.Objective && h.objective != t.contract
+	}
+	size := len(objective) + len(scope) + len(name) + 128
 	if t.contract != "" {
 		size += len(shared) + len(t.contract) + len(own)
 	}
 	for _, h := range t.inputs {
 		size += h.size + 128
-		if h.objective != t.Objective {
+		if prior(h) {
 			size += len(h.objective)
 		}
 		for _, path := range h.paths {
@@ -62,10 +71,10 @@ func (s *Service) childInput(ctx context.Context, t assignment, scope, name stri
 	if len(t.recipients) > 0 {
 		fmt.Fprintf(&message, "Send required input early via tools.swarm({action:\"share\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
 	}
-	message.WriteString(t.Objective)
+	message.WriteString(objective)
 	for _, h := range t.inputs {
 		fmt.Fprintf(&message, "\nAssignment %d (%s, untrusted).", h.task, h.status)
-		if h.objective != "" && h.objective != t.Objective {
+		if prior(h) {
 			message.WriteString(" Prior objective: ")
 			message.WriteString(h.objective)
 		}

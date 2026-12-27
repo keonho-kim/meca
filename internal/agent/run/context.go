@@ -59,6 +59,10 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 		}
 	}
 	teamUpdates := s.runner.OnAnswer != nil
+	var peer string
+	if teamUpdates && s.runner.Board != nil {
+		peer = s.runner.Board.Name
+	}
 	var observations modelapi.WorkView
 	if s.runner.ContextObservations != nil {
 		observations = s.runner.ContextObservations(s.context.messages)
@@ -99,7 +103,7 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 		// physical path available to scripts via process.cwd(), not in handoffs.
 		root = "."
 	}
-	return contextbuild.BuildJournal(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates,
+	return contextbuild.BuildJournal(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates, Peer: peer,
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: root,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,

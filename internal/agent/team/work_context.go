@@ -139,7 +139,7 @@ func (r *Room) workSnapshot() decisionSnapshot {
 
 func (b *workBase) renderRoster() overviewPart {
 	var out overviewBuffer
-	out.WriteString("Working (including you, address by name): ")
+	out.WriteString("Working: ")
 	for i, member := range b.members {
 		if out.shortened {
 			break
@@ -161,20 +161,20 @@ func (b *workBase) renderRoster() overviewPart {
 	if len(b.members) == 1 {
 		out.WriteString("You are the remaining peer. Use shared command results and give the final answer once outstanding work is settled.\n")
 	}
-	if len(b.scopes) > 0 {
-		out.WriteString("Current work references:\n")
-	}
-	for _, scope := range b.scopes {
+	// The latest work references remain addressable even when the full
+	// declarations are already in the peer's conversation.
+	for i, scope := range b.scopes {
 		if out.shortened {
 			break
 		}
-		fmt.Fprintf(&out, "%s: current work #%d", scope.Member, scope.Sequence)
-		for _, domain := range scope.Domains {
-			if out.shortened {
-				break
-			}
-			fmt.Fprintf(&out, " · %s", domain)
+		if i == 0 {
+			out.WriteString("Current work: ")
+		} else {
+			out.WriteString(", ")
 		}
+		fmt.Fprintf(&out, "%s #%d", scope.Member, scope.Sequence)
+	}
+	if len(b.scopes) > 0 {
 		out.WriteByte('\n')
 	}
 	return out.part()

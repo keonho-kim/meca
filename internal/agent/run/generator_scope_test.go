@@ -7,8 +7,10 @@ package run
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/channel"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
 )
@@ -68,6 +70,7 @@ func TestGeneratorScopeSurvivesPublicAnswerBoundary(t *testing.T) {
 	r := fixture(g.base, &executor{}, &journal{})
 	r.Generator = g
 	answers := 0
+	r.Board = &channel.Client{Name: "Haruka"}
 	r.RedactionVersion = func() int { return 0 }
 	r.ContextObservations = func([]modelapi.Message) modelapi.WorkView {
 		if answers == 0 {
@@ -87,6 +90,9 @@ func TestGeneratorScopeSurvivesPublicAnswerBoundary(t *testing.T) {
 		t.Fatalf("result=%+v answers=%d scopes=%d/%d error=%v", result, answers, g.created, g.released, err)
 	}
 	first, next := g.base.requests[0].Messages, g.base.requests[1].Messages
+	if len(first) < 2 || strings.Contains(first[0].Content, "Haruka") || !strings.Contains(first[1].Content, "Haruka") {
+		t.Fatal("private identity must follow shared system instructions")
+	}
 	if len(next) <= len(first) || next[len(next)-1].Content != "Other peer completed the tests" {
 		t.Fatal("missing latest contribution on reconsideration")
 	}

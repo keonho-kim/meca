@@ -161,19 +161,18 @@ func touches(reads, writes []string) bool {
 	return false
 }
 
-// Delay a receipt for one decision when consecutive commands select distinct
-// results that fit beside the active files. Both calls retain their own values.
-// The receipt is already prepared, so it ages out with the next decision.
-func (p *Projection) compareCommands(consumed, room int) int {
+// Delay a receipt for one decision when distinct consecutive command
+// selections fit together. The next decision prices the older result.
+func (p *Projection) compareCommands(consumed int) (int, int) {
 	previous := consumed - 2
 	if previous < p.archived || !p.commandSelection(consumed) || !p.commandSelection(previous) {
-		return consumed
+		return consumed, 0
 	}
-	if p.sources[previous].Evidence.Checks[0].Key == p.sources[consumed].Evidence.Checks[0].Key ||
-		len(p.entries[previous].message.Content)+len(p.entries[consumed].message.Content) > room {
-		return consumed
+	size := len(p.entries[previous].message.Content) + len(p.entries[consumed].message.Content)
+	if p.sources[previous].Evidence.Checks[0].Key == p.sources[consumed].Evidence.Checks[0].Key {
+		return consumed, 0
 	}
-	return previous
+	return previous, size
 }
 
 func (p *Projection) commandSelection(i int) bool {
@@ -181,5 +180,5 @@ func (p *Projection) commandSelection(i int) bool {
 	m := &p.sources[i]
 	f := m.Evidence
 	return e.paired && m.ResultSequence > 0 && m.AcknowledgesInput && len(e.message.Content) > tool.InlineEvidenceBytes &&
-		f != nil && len(f.Checks) == 1 && f.Checks[0].Exit == 0 && len(f.Reads)+len(f.Writes)+len(f.Sources) == 0
+		f != nil && len(f.Checks) == 1 && f.Checks[0].Exit == 0 && len(f.Reads)+len(f.Writes) == 0 && len(f.Sources) <= 1
 }

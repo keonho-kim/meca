@@ -182,3 +182,18 @@ func TestDirectedReportsAcrossASecondBatch(t *testing.T) {
 		t.Fatal(body, err)
 	}
 }
+
+func TestHandoffKeepsDistinctRequirementsAndAttributedEvidence(t *testing.T) {
+	s := &Service{}
+	task := assignment{id: 3, contract: "Use the EUR price.", Objective: "Use the EUR price.",
+		inputs: []handoff{
+			{task: 1, objective: "Use the EUR price.", status: "completed", text: "Source verified."},
+			{task: 2, objective: "Use the EUR price. Round up.", status: "completed", text: "Round up."},
+		}}
+	body, err := s.childInput(t.Context(), task, "", "")
+	if err != nil || strings.Count(body, "Use the EUR price.") != 2 ||
+		!strings.Contains(body, task.inputs[1].objective) || !strings.Contains(body, "Source verified.") ||
+		strings.Count(body, "Round up.") != 2 {
+		t.Fatal("handoff repeated identical instructions or removed distinct evidence", body, err)
+	}
+}

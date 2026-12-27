@@ -65,7 +65,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 	last := r.Messages[len(r.Messages)-1]
 	if parent {
 		// The live roster is a transient observation, not a delegation receipt.
-		for i := len(r.Messages) - 1; i > 0 && last.Role != "tool" && strings.Contains(last.Content, "Swarm activity (untrusted data)"); i-- {
+		for i := len(r.Messages) - 1; i > 0 && last.Role == "user" && last.TransientObservation; i-- {
 			last = r.Messages[i-1]
 		}
 		if last.Role == "tool" && strings.Contains(last.Content, `"status":"running"`) && !strings.Contains(last.Content, `"status":"completed"`) && !strings.Contains(last.Content, `"failure"`) {

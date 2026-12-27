@@ -34,8 +34,15 @@ func WriteContext(out interface {
 	out.WriteString(": ")
 	out.WriteString(value.Summary)
 	out.WriteByte('\n')
-	if value.Sequence > 0 {
-		fmt.Fprintf(out, "  Work #%d\n", value.Sequence)
+	if len(value.Domains) > 0 {
+		out.WriteString("  Domains: ")
+		for i, domain := range value.Domains {
+			if i > 0 {
+				out.WriteString(", ")
+			}
+			out.WriteString(domain.String())
+		}
+		out.WriteByte('\n')
 	}
 	if value.Contract != "" {
 		out.WriteString("  Declared interface/behavior: ")
@@ -62,6 +69,9 @@ func WriteContext(out interface {
 // ContextSize estimates the space needed to format this scope without building it.
 func ContextSize(value Scope) int {
 	_, bytes := visiblePaths(value.Paths)
+	for _, domain := range value.Domains {
+		bytes += len(domain.Domain) + 2
+	}
 	return len(value.Summary) + len(value.Contract) + len(value.Member) + bytes + 192
 }
 

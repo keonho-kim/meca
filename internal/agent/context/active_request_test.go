@@ -203,6 +203,13 @@ func TestFileAndCommandComparisons(t *testing.T) {
 	if !strings.Contains(pair, first) || !strings.Contains(pair, second) {
 		t.Fatal("consecutive command selections never appeared together")
 	}
+	// The commands fit each other, but their combined bodies plus the two
+	// active reads would exceed the preview budget. Keep the files first.
+	near := command("large", strings.Repeat("x", tool.InlineOutputBytes-4096))
+	checkFiles(near)
+	if strings.Contains(near, second) {
+		t.Fatal("comparison displaced active file views")
+	}
 	log := strings.Repeat("ok", tool.InlineOutputBytes/2-32)
 	latest := command("check", log)
 	if !strings.Contains(latest, log) || strings.Contains(latest, first) || strings.Contains(latest, second) {
@@ -216,6 +223,18 @@ func TestFileAndCommandComparisons(t *testing.T) {
 	after := add("edit", "", &modelapi.Evidence{Writes: []string{"b"}})
 	if strings.Contains(after, left) || strings.Contains(after, right) || !strings.Contains(after, tool.HistoryCall(1)) {
 		t.Fatal("edit did not replace the comparison with recoverable receipts")
+	}
+}
+
+func TestConsecutiveCommandComparisonsProtectReusedPrefix(t *testing.T) {
+	add := toolDialogue(t, true)
+	command := func(name string) string {
+		return add(name, strings.Repeat(name, 800), &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: name}}})
+	}
+	command("first")
+	previous := command("second")
+	if !strings.HasPrefix(command("third"), previous) {
+		t.Fatal("discarding the first command would invalidate the more valuable cached comparison")
 	}
 }
 

@@ -112,14 +112,15 @@ func (p *Peer) ContextObservations(messages []model.Message) model.WorkView {
 			anyCovered = true
 		}
 	}
-	for i := len(messages) - 1; i >= 0 && len(view.sources) > 0; i-- {
-		sequence, _ := channel.Sequence(messages[i])
-
-		if sequence == 0 {
+	remaining := len(view.sources)
+	for i := len(messages) - 1; i >= 0 && remaining > 0; i-- {
+		sequence, ok := channel.Sequence(messages[i])
+		if !ok || messages[i].Source.Kind != "team_work" {
 			continue
 		}
-		if i, ok := view.sources[sequence]; ok {
-			covered[i] = true
+		if index, ok := view.sources[sequence]; ok && !covered[index] && messages[i].Source.Author == view.scopes[index].Member {
+			covered[index] = true
+			remaining--
 			anyCovered = true
 		}
 	}

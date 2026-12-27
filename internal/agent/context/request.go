@@ -20,6 +20,7 @@ type Input struct {
 	TeamUpdates               bool
 	Request                   modelapi.Request
 	System, Memory, Objective string
+	Peer                      string
 	ProjectRoot               string
 	Observations              modelapi.WorkView
 	CommandStatus             string
@@ -81,6 +82,9 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	if input.SkillCatalog != "" {
 		size++
 	}
+	if input.Peer != "" {
+		size++
+	}
 	if input.Memory != "" {
 		size++
 	}
@@ -106,6 +110,11 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 		messages = append(messages, modelapi.Message{Role: "user", Content: p.catalog.text})
 	} else {
 		p.catalog = summarySnapshot{}
+	}
+	// Keep the shared system and tool prefix byte-identical between peers.
+	// This private runtime fact is rebuilt even when history is compacted.
+	if input.Peer != "" {
+		messages = append(messages, modelapi.Message{Role: "user", Content: "Your name here is " + input.Redact(input.Peer) + "."})
 	}
 	if input.Memory != "" {
 		messages = append(messages, modelapi.Message{Role: "user", Content: p.summary(input)})

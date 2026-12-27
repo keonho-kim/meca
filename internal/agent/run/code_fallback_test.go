@@ -70,6 +70,55 @@ func savedResults(req model.Request) []string {
 	return refs
 }
 
+func TestConsumedLogsRemainRecoverable(t *testing.T) {
+	r, root, _, _ := historyRunner(t)
+	log := strings.Repeat("line-", 160)
+	if err := os.WriteFile(filepath.Join(root, "log"), []byte(log), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := &generator{replies: []string{
+		codeCall(`await tools.command({action:"run",command:"cat log"})`),
+		codeCall(`console.log("trace-".repeat(160)); return "decision"`),
+		codeCall(`return 1`), "done",
+	}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "review", emit); err != nil {
+		t.Fatal(err)
+	}
+	trace := strings.Repeat("trace-", 160)
+	if !strings.Contains(latestCodeOutput(g.requests[1]), log) || !strings.Contains(latestCodeOutput(g.requests[2]), trace) {
+		t.Fatal("lost first delivery")
+	}
+	var command struct {
+		Refs  []string `json:"saved_outputs"`
+		Exits []int    `json:"exit_codes"`
+	}
+	last := g.requests[3]
+	refs := savedResults(last)
+	for _, m := range last.Messages {
+		if m.Role == "tool" {
+			if err := json.Unmarshal([]byte(m.Content), &command); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if len(command.Refs) != 1 || len(command.Exits) != 1 || command.Exits[0] != 0 || len(refs) != 1 ||
+		containsPage(last.Messages, log) || containsPage(last.Messages, trace) || !containsPage(last.Messages, "decision") {
+		t.Fatal("lost a finding or repeated a consumed log")
+	}
+	if err := os.Remove(filepath.Join(root, "log")); err != nil {
+		t.Fatal(err)
+	}
+	g.replies = append(g.replies, codeCall("return [("+command.Refs[0]+").value.stdout, ("+refs[0]+").value.console]"), "done")
+	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
+		t.Fatal(err)
+	}
+	if body := latestCodeOutput(g.requests[5]); !strings.Contains(body, log) || !strings.Contains(body, trace) {
+		t.Fatal("lost original logs")
+	}
+}
+
 func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
 	r, root, _, _ := historyRunner(t)
 	line := strings.Repeat("조각", 300)

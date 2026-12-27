@@ -93,16 +93,32 @@ func (c *coordinator) observations(_ []model.Message) string {
 	if len(rows) == 0 {
 		return b.String()
 	}
+	b.Grow(32 + 16*len(rows))
 	if b.Len() == 0 {
-		b.WriteString("Swarm activity (untrusted data)")
+		b.WriteString("Swarm (untrusted)")
 	}
 	var digits [24]byte
-	for _, r := range rows {
-		b.WriteString("\n#")
+	// Share adjacent labels without reordering tasks or changing the status API.
+	for i, r := range rows {
+		if i == 0 || r.Mode != rows[i-1].Mode || r.Status != rows[i-1].Status {
+			b.WriteByte('\n')
+			b.WriteString(r.Status)
+			b.WriteByte(' ')
+			b.WriteString(r.Mode)
+			b.WriteByte(':')
+		} else {
+			b.WriteByte(';')
+		}
+		b.WriteString(" #")
 		b.Write(strconv.AppendInt(digits[:0], int64(r.Task), 10))
-		b.WriteString(" " + r.Mode + " ")
-		b.WriteString(strings.Join(r.Members, ","))
-		b.WriteString(" " + r.Status)
+		for j, name := range r.Members {
+			if j == 0 {
+				b.WriteByte(' ')
+			} else {
+				b.WriteByte(',')
+			}
+			b.WriteString(name)
+		}
 	}
 	return b.String()
 }

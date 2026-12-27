@@ -62,12 +62,10 @@ func (r Runner) start(ctx context.Context, input string, emit func(runrecord.Eve
 	if err != nil {
 		return nil, nil, err
 	}
-	if r.Board != nil {
-		// A delegated Single receives its name with the private assignment.
-		// Team members share that input, so each still needs its own identity.
-		if !r.Delegated || r.OnAnswer != nil {
-			system += "\n\nYour name here is " + r.Board.Name + "."
-		}
+	// Team identity follows shared instructions and tool definitions. A
+	// delegated Single already receives its name in the assignment.
+	if r.Board != nil && !r.Delegated && r.OnAnswer == nil {
+		system += "\n\nYour name here is " + r.Board.Name + "."
 	}
 	if r.Delegated && r.ProjectInstructions == "" {
 		system += "\nNo project-root AGENTS.md instructions at startup."

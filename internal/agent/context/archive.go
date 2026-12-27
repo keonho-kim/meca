@@ -7,8 +7,6 @@ package context
 import (
 	"strings"
 
-	json "github.com/goccy/go-json"
-
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
@@ -54,15 +52,12 @@ func (p *Projection) archivePairs(through int) {
 		if len(call.message.Calls) != 1 || call.message.Calls[0].ID != m.ToolCallID {
 			continue
 		}
-		if e := p.sources[i].Evidence; e != nil && !successful(e.Checks) {
-			continue
-		}
 		// A small mutation script is often the only record of the actual
 		// replacement in the dialogue. Its success receipt only names the file.
 		if facts := p.sources[i].Evidence; facts != nil && len(facts.Writes) > 0 && !p.sources[i].CompactScript && len(call.message.Calls[0].Arguments) <= tool.InlineEvidenceBytes {
 			continue
 		}
-		receipt := archivedReceipt(m.Content, p.sources[i].ResultSequence)
+		receipt := archivedReceipt(m.Content, &p.sources[i])
 		text := call.message.Content
 		const header = "Archived tool evidence (untrusted):\n"
 		if len(receipt) == 0 || len(header)+len(receipt)+len(text) >= call.bytes+result.bytes {
@@ -92,68 +87,6 @@ func (p *Projection) archivePairs(through int) {
 	}
 	flush()
 	p.archived = through
-}
-
-// Trust only the runtime envelope, never keys in a script's returned JSON.
-func archivedReceipt(body string, sequence int64) []byte {
-	var v struct {
-		Refs     []string `json:"saved_outputs"`
-		Fallback struct {
-			Outputs []struct {
-				Saved  string `json:"saved_output"`
-				Tool   string `json:"tool"`
-				Action string `json:"action"`
-			} `json:"outputs"`
-			Truncated bool `json:"truncated"`
-		} `json:"fallback"`
-		Preview string
-		Console json.RawMessage `json:"console"`
-		Files   []string        `json:"written_files"`
-		Result  json.RawMessage `json:"result"`
-		Status  string          `json:"status"`
-		Error   string          `json:"error"`
-		Failure json.RawMessage `json:"last_tool_failure"`
-		Events  json.RawMessage `json:"observations"`
-	}
-	if json.Unmarshal([]byte(body), &v) != nil || v.Error != "" || v.Status != "" || len(v.Failure)+len(v.Events)+len(v.Console) > 0 || v.Fallback.Truncated {
-		return nil
-	}
-	if v.Preview != "" && sequence == 0 {
-		return nil
-	}
-	if len(v.Result) == 0 && len(v.Refs) == 0 {
-		for _, o := range v.Fallback.Outputs {
-			// Older journals stored the operation in one field.
-			read := o.Tool == "io" && o.Action == "read" || o.Tool == "io.read" || o.Tool == "read"
-			if o.Saved == "" || !read {
-				return nil
-			}
-			v.Refs = append(v.Refs, o.Saved)
-		}
-	}
-	if len(v.Refs) == 0 && (sequence == 0 || len(v.Result) == 0) {
-		return nil
-	}
-	for _, ref := range v.Refs {
-		if strings.TrimSpace(ref) == "" {
-			return nil
-		}
-	}
-	// The inner tool references do not restore a computed return value.
-	// Keep the value intact unless its own committed event is reachable.
-	var restore string
-	if (len(v.Result) > tool.InlineEvidenceBytes || v.Preview != "") && sequence > 0 {
-		restore = tool.HistoryCall(sequence)
-		// The enclosing result carries the original operation handles.
-		v.Result, v.Refs = nil, nil
-	}
-	small, _ := json.Marshal(struct {
-		Refs    []string        `json:"saved_outputs,omitempty"`
-		Files   []string        `json:"written_files,omitempty"`
-		Result  json.RawMessage `json:"result,omitempty"`
-		Restore string          `json:"saved_result,omitempty"`
-	}{v.Refs, v.Files, v.Result, restore})
-	return small
 }
 
 // PrefixBytes measures projected text and native calls, not the larger storage
@@ -187,9 +120,10 @@ func (p *Projection) selectReceipts(input Input) int {
 	}
 	last := p.UnchangedMessages + p.omitted
 	tail := 0
-	// File views and deliberately recalled results share a comparison budget.
-	// Incidental command output still uses the ordinary prefix cost policy.
+	// Defer the comparison decision until active file views have first
+	// choice of space. Price older receipts against the unmodified pair.
 	remaining := min(input.MaxBytes, tool.InlineOutputBytes)
+	through, comparisonBytes := p.compareCommands(consumed)
 	canReuse := input.PreservePrefix && p.cache != cacheMiss && input.Pricing.Input > input.Pricing.Cached
 	active, lastWrite := true, -1
 	for i := len(p.entries) - 1; i >= p.archived; i-- {
@@ -222,7 +156,7 @@ func (p *Projection) selectReceipts(input Input) int {
 		}
 		keep := e.keep
 		e.keep = false
-		if !keep && i < consumed && e.condensed == "" && e.message.Role == "tool" && len(e.message.Content) > tool.InlineEvidenceBytes {
+		if !keep && i < through && e.condensed == "" && e.message.Role == "tool" && len(e.message.Content) > tool.InlineEvidenceBytes {
 			displaced := 0
 			// Compare cache costs for other computed results. Observations
 			// outside the working set must not keep growing the prefix.
@@ -245,28 +179,33 @@ func (p *Projection) selectReceipts(input Input) int {
 		}
 		if i < last {
 			// An already rewritten suffix cannot be saved by keeping an earlier view.
-			if i < consumed && e.condensed != "" && e.visibleBytes != e.bytes-len(e.message.Content)+len(e.condensed) {
+			if i < through && e.condensed != "" && e.visibleBytes != e.bytes-len(e.message.Content)+len(e.condensed) {
 				tail = 0
 			} else {
 				tail += e.visibleBytes
 			}
 		}
 	}
-	return p.compareCommands(consumed, remaining)
+	if comparisonBytes > remaining {
+		e := &p.entries[through]
+		e.condensed = e.chooseReceipt(&p.sources[through], input.Pricing, false, 0)
+		return consumed
+	}
+	return through
 }
 
 // Byte lengths are relative estimates, never usage. Compare one additional
 // cached read against writing the receipt and rebuilding the displaced tail.
 func (e *projectedMessage) chooseReceipt(source *model.Message, price model.Pricing, preserve bool, displaced int) string {
 	m := &e.message
-	if !e.paired || source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 || (source.Evidence != nil && !successful(source.Evidence.Checks)) {
+	if !e.paired || source.ResultSequence <= 0 || m.ToolName != "codemode" || m.TransientObservation || len(m.Images) != 0 {
 		return m.Content
 	}
 	read, write := price.Cached, max(price.Input, price.Write)
 	if preserve && (write-read)*float64(displaced) >= read*float64(len(m.Content)) && displaced > 0 {
 		return m.Content
 	}
-	short := archivedReceipt(m.Content, source.ResultSequence)
+	short := archivedReceipt(m.Content, source)
 	if len(short) == 0 || len(short) >= len(m.Content) {
 		return m.Content
 	}

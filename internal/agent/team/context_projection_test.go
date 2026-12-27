@@ -19,7 +19,9 @@ import (
 func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) {
 	r := testRoom(t)
 	a, b := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
-	work, err := a.SetWork("Authentication", []string{"/project/auth"}, "Locked accounts return 423", 0)
+	r.active[a.ID].invited = source.WorkDomain{Domain: "initial-domain"}
+	plan := WorkPlan{Domains: []source.WorkDomain{{Domain: "auth-api"}}}
+	work, err := a.SetWork("Authentication", []string{"/project/auth"}, "Locked accounts return 423", 0, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,10 +35,17 @@ func TestContextProjectionRestoresDetailsOnlyWhenHistoryLacksThem(t *testing.T) 
 	}
 	b.BeginDecision()
 	text := b.ContextObservations(batch.Messages).Text
+	if len(batch.Messages) == 0 || !strings.Contains(batch.Messages[0].Content, "auth-api") ||
+		strings.Contains(text, "auth-api") || strings.Contains(text, "initial-domain") {
+		t.Fatal("domain ownership missing, stale or repeated", text)
+	}
 	if strings.Contains(text, "Locked accounts return 423") || strings.Contains(text, "Preserve existing client behavior") || !strings.Contains(text, a.ID) {
 		t.Fatal("duplicate bodies in repeated context", text)
 	}
 	afterCompaction := b.ContextObservations(nil).Text
+	if !strings.Contains(afterCompaction, "auth-api") || strings.Contains(afterCompaction, "initial-domain") {
+		t.Fatal("compaction lost the effective domain", afterCompaction)
+	}
 	if !strings.Contains(afterCompaction, "Locked accounts return 423") || strings.Contains(afterCompaction, "Preserve existing client behavior") || !strings.Contains(afterCompaction, "unread") {
 		t.Fatal("compaction lost current collaboration details", afterCompaction)
 	}

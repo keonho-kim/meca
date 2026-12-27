@@ -57,6 +57,10 @@ func (r *Room) samePlanLocked(live *participant, plan WorkPlan) bool {
 func (r *Room) commitPlanLocked(scope contribution.Scope, seq int64, plan WorkPlan) {
 	member := scope.Member
 	live := r.active[member]
+	if scope.Domains != nil {
+		// A declaration (including an explicit release) replaces the invitation.
+		live.invited = source.WorkDomain{}
+	}
 	// A progress update publishes a new sequence but keeps earlier waiters
 	// attached to the same work while its ownership and inputs stay intact.
 	if current := r.tasks[live.workID]; current != nil && plan.Finish == "" &&
