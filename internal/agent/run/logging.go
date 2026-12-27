@@ -7,11 +7,13 @@ package run
 import (
 	"context"
 	"encoding/json"
-	"github.com/keonho-kim/meca/internal/tools/codemode"
 
+	"github.com/keonho-kim/meca/internal/agent/compact"
+	"github.com/keonho-kim/meca/internal/agent/inference"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func logEvent(ctx context.Context, e runrecord.Event, session string) {
@@ -25,8 +27,14 @@ func logEvent(ctx context.Context, e runrecord.Event, session string) {
 	}
 	if g := e.Generation; g != nil {
 		fields = append(fields, "generation", g.ID, "attempt", g.Attempt, "duration_ms", g.ElapsedMillis, "role", string(g.Role))
-		if g.Context != nil {
-			fields = append(fields, "input_tokens", g.Context.Input, "input_source", g.Context.Source, "context_window", g.Context.Window, "output_budget", g.Context.OutputBudget)
+		if c := g.Context; c != nil {
+			fields = append(fields, "input_tokens", c.Input, "input_source", c.Source, "context_window", c.Window, "output_budget", c.OutputBudget)
+			if c.OutputBudget > 0 {
+				fields = append(fields, "output_limit_omitted", c.OutputLimitOmitted)
+			}
+			if g.Role == inference.Agent && c.Window > 0 {
+				fields = append(fields, "compact_threshold", compact.Threshold(c.Window))
+			}
 		}
 		if g.BeforeCompaction != nil {
 			fields = append(fields, "before_compact_tokens", g.BeforeCompaction.Input, "before_compact_source", g.BeforeCompaction.Source)

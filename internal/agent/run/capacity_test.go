@@ -5,21 +5,51 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
+	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
+
+func TestRequestBudgetDiagnostics(t *testing.T) {
+	var output bytes.Buffer
+	sink, err := diagnostics.New(diagnostics.Options{Writer: &output, Level: slog.LevelDebug, Redact: func(s string) string { return s }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := diagnostics.WithSink(t.Context(), sink)
+	usage := &modelapi.TokenUsage{Input: 3200, CacheRead: 2800, Output: 70}
+	for _, omit := range []bool{true, false} {
+		b := modelapi.InputBudget{Window: 1 << 20, OutputTokens: 16384, OutputLimitOmitted: omit}
+		g := &runrecord.Generation{Role: inference.Agent, Context: measuredContext(modelapi.Request{}, b, 0, usage)}
+		logEvent(ctx, runrecord.Event{Kind: "usage", Generation: g, Usage: usage}, "session")
+	}
+	if err := sink.Close(); err != nil {
+		t.Fatal(err)
+	}
+	decoder := json.NewDecoder(&output)
+	for _, omit := range []bool{true, false} {
+		var row map[string]any
+		if err := decoder.Decode(&row); err != nil || row["input_tokens"] != 3200.0 || row["context_window"] != 1048576.0 ||
+			row["compact_threshold"] != 419431.0 || row["output_budget"] != 16384.0 || row["output_limit_omitted"] != omit || row["output_tokens"] != 70.0 {
+			t.Fatalf("inconsistent request accounting: %v %v", row, err)
+		}
+	}
+}
 
 type capacityGenerator struct {
 	base          *generator

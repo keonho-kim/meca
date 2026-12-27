@@ -101,8 +101,9 @@ func (client *Client) prepare(ctx context.Context, request modelapi.Request, pro
 			return modelapi.PreparedGeneration{}, err
 		}
 		prepared.info.ContextWindow = prepared.budget.Window
-		if !client.providerSizesOutput(request) {
-			b := &prepared.budget
+		b := &prepared.budget
+		b.OutputLimitOmitted = client.providerSizesOutput(request)
+		if !b.OutputLimitOmitted {
 			prepared.request.MaxOutput = b.OutputTokens
 			b.Expandable = request.MaxOutput == 0 && request.OutputContextPercent == 0 &&
 				(prepared.info.MaxOutput == 0 || b.OutputTokens < prepared.info.MaxOutput) &&

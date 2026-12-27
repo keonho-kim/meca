@@ -16,7 +16,7 @@ import (
 )
 
 func TestAutomaticOutput(t *testing.T) {
-	for _, kind := range []connection.ProviderKind{connection.Ollama, connection.LMStudio, connection.VLLM, connection.LiteLLM} {
+	for _, kind := range []connection.ProviderKind{connection.Ollama, connection.LMStudio, connection.VLLM, connection.SGLang, connection.LiteLLM} {
 		t.Run(string(kind), func(t *testing.T) {
 			c := mockClient(t, kind, func(w http.ResponseWriter, r *http.Request) {
 				var body struct {
@@ -49,8 +49,15 @@ func TestAutomaticOutput(t *testing.T) {
 					fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
 				}
 			})
-			if err := c.Generate(context.Background(), modelapi.Request{ModelID: "alias", Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}, func(modelapi.Event) error { return nil }); err != nil {
-				t.Fatal(err)
+			var budget modelapi.InputBudget
+			err := c.Generate(t.Context(), modelapi.Request{ModelID: "alias", Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}, func(e modelapi.Event) error {
+				if e.InputBudget != nil {
+					budget = *e.InputBudget
+				}
+				return nil
+			})
+			if err != nil || budget.OutputTokens != 16384 || budget.OutputLimitOmitted {
+				t.Fatalf("wire limit missing from usage metadata: %+v, %v", budget, err)
 			}
 		})
 	}
@@ -86,15 +93,15 @@ func TestOpenRouterOutputBudget(t *testing.T) {
 				t.Fatal(err)
 			}
 			req := modelapi.Request{ModelID: "alias", OutputContextPercent: tc.percent, Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}
-			var budget int
+			var budget modelapi.InputBudget
 			err := c.Generate(t.Context(), req, func(e modelapi.Event) error {
 				if e.InputBudget != nil {
-					budget = e.InputBudget.OutputTokens
+					budget = *e.InputBudget
 				}
 				return nil
 			})
-			if err != nil || budget != tc.budget {
-				t.Fatalf("local output budget=%d, want %d: %v", budget, tc.budget, err)
+			if err != nil || budget.OutputTokens != tc.budget || budget.OutputLimitOmitted != (tc.wireLimit == "") {
+				t.Fatalf("budget=%+v, want %d locally and %q on wire: %v", budget, tc.budget, tc.wireLimit, err)
 			}
 		})
 	}

@@ -8,15 +8,18 @@ package model
 // InputTokens is zero when the provider did not tokenize the request.
 type InputBudget struct {
 	Window, InputTokens, OutputTokens int
+	// OutputTokens is still reserved locally when no limit goes on the wire.
+	OutputLimitOmitted bool `json:"-"`
 	// Expandable means an automatic wire limit, below known serving limits.
 	Expandable bool
 }
 
 type ContextMeasurement struct {
-	Input        int64  `json:"input_tokens"`
-	Source       string `json:"input_source"`
-	Window       int    `json:"context_window,omitempty"`
-	OutputBudget int    `json:"output_budget,omitempty"`
+	Input              int64  `json:"input_tokens"`
+	Source             string `json:"input_source"`
+	Window             int    `json:"context_window,omitempty"`
+	OutputBudget       int    `json:"output_budget,omitempty"`
+	OutputLimitOmitted bool   `json:"output_limit_omitted,omitempty"`
 }
 
 func (m *ContextMeasurement) Valid() bool {

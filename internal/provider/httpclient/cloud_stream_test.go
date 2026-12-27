@@ -116,6 +116,9 @@ func TestCloudProviderStreamingAndSignedToolContinuation(t *testing.T) {
 			var final modelapi.Event
 			var received int
 			err := client.Generate(ctx, request, func(event modelapi.Event) error {
+				if b := event.InputBudget; b != nil && (b.OutputLimitOmitted || b.OutputTokens != 128) {
+					t.Errorf("explicit limit disagrees with the request: %+v", b)
+				}
 				received += event.ToolBytes
 				if event.Thinking == "internal" {
 					once.Do(func() { close(observed) })
@@ -138,8 +141,19 @@ func TestCloudProviderStreamingAndSignedToolContinuation(t *testing.T) {
 			request.MaxOutput = 0
 			request.Messages = append(request.Messages, modelapi.Message{Role: "assistant", Calls: final.Calls, ReasoningState: final.ReasoningState, ProviderID: client.connection.ID, ModelID: "alias"}, modelapi.Message{Role: "tool", ToolCallID: call.ID, ToolName: call.Name, Content: "file output"})
 			var answer strings.Builder
-			if err := client.Generate(ctx, request, func(event modelapi.Event) error { answer.WriteString(event.Delta); return nil }); err != nil || answer.String() != "answer" || requests.Load() != 2 {
+			var budget modelapi.InputBudget
+			err = client.Generate(ctx, request, func(event modelapi.Event) error {
+				if event.InputBudget != nil {
+					budget = *event.InputBudget
+				}
+				answer.WriteString(event.Delta)
+				return nil
+			})
+			if err != nil || answer.String() != "answer" || requests.Load() != 2 {
 				t.Fatal("tool continuation failed", answer.String(), requests.Load(), err)
+			}
+			if budget.OutputTokens <= 0 || budget.OutputLimitOmitted != (kind != connection.Claude) {
+				t.Fatalf("automatic budget disagrees with the request: %+v", budget)
 			}
 		})
 	}
