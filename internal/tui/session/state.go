@@ -61,7 +61,6 @@ type app struct {
 	memory                      memoryUsage
 	headerTitle                 string
 	language                    locale.Language
-	languageConfirm             bool
 	pasted                      pasteInput
 	scrollbar                   scrollbarState
 	inputRegion, selectionInput inputRegion

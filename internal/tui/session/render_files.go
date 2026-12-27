@@ -30,7 +30,7 @@ func (a *app) renderFiles(w, h int) {
 	if column := a.files.browser.Current(); column != nil {
 		display.Path = a.opts.Vault.Redact(column.Path)
 	}
-	a.headerTitle = display.Path
+	a.headerTitle = a.language.Text("Browse files")
 	if p := a.files.filePreview; p != nil {
 		x := 0
 		if !p.Full {
@@ -53,13 +53,14 @@ func (a *app) renderFiles(w, h int) {
 		display.Preview = &view.FilePreviewDisplay{Path: p.Path, Mode: mode, Rows: p.Window(max(1, w-x), offset, max(1, h-2), a.language), Full: p.Full, X: x}
 		display.ColumnWidth = min(display.ColumnWidth, max(1, display.BrowserWidth-1))
 		if p.Full {
+			a.headerTitle = display.Path
 			view.Files(a.screen, display, w, h)
 			return
 		}
 	}
 	display.Input = a.composerWindow(display.BrowserWidth, min(a.opts.Config.UI.InputMaxLines, max(1, h-4)))
 	display.References = a.selectedReferenceLines(display.BrowserWidth, h-len(display.Input.Rows)-4)
-	display.Layout = view.Composer(len(display.Input.Rows), h, view.Candidates{}, display.Status, len(display.References))
+	display.Layout = view.Composer(len(display.Input.Rows), h, view.Completions{}, display.Status, len(display.References))
 	display.InputFocused = a.files.browser.Input && !a.files.fileSendConfirm
 	entryRows := max(0, display.Layout.ReferenceY-4)
 	visible := max(1, display.BrowserWidth/(display.ColumnWidth+1))

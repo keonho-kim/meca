@@ -6,6 +6,7 @@ package sqlite
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
@@ -65,7 +66,39 @@ func TestBranchEarlierAnswer(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	titles, err := catalog.Conversations(ctx, project)
-	if err != nil || len(titles) != 2 || titles[0].Summary != "fork me" || !titles[0].Pinned {
+	if err != nil || len(titles) != 2 || titles[0].Summary != "fork me" || !titles[0].Pinned || titles[0].LastRequest != "later" || titles[1].LastRequest != "first" {
 		t.Fatal(titles, err)
+	}
+}
+
+func TestPickerSearchesLastRequestWithoutReplacingTitle(t *testing.T) {
+	ctx := t.Context()
+	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := t.TempDir()
+	store, err := catalog.Create(ctx, project, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for _, message := range []model.Message{
+		{Role: "user", Content: "initial title"},
+		{Role: "user", Content: "마지막\n질문 " + strings.Repeat("x", 1<<20)},
+		{Role: "assistant", Content: "reply"},
+	} {
+		if err := store.AppendMessage(ctx, store.Session().ID, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := catalog.Conversations(ctx, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := TitleSearch{Items: rows}
+	hits, err := filter.Find(ctx, "마지막 질문")
+	if err != nil || len(hits) != 1 || hits[0].Summary != "initial title" || len(hits[0].LastRequest) > 320 {
+		t.Fatalf("picker results %v, %v", hits, err)
 	}
 }

@@ -1,0 +1,8 @@
+{
+  "Model connection": {"other": "Conexión"},
+  "Model parameters": {"other": "Generación"},
+  "Save and test": {"other": "Guardar y probar"},
+  "Context budget": {"other": "Límite de contexto"},
+  "Image input": {"other": "Entrada de imágenes"},
+  "%d tokens": {"other": "%d tokens", "one": "%d token"}
+}

@@ -33,11 +33,8 @@ func (a *app) dispatchRequest(request requestinput.Request) bool {
 		return false
 	}
 	a.compose.rememberInput(request.Text)
-	if a.team.mode == work.Team {
-		a.chat.output.Append("> "+a.opts.Vault.Redact(request.Text)+"\n\n", false)
-	} else {
-		a.chat.output.Append((transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact}).User(a.opts.Vault.Redact(request.Text)), false)
-	}
+	f := transcript.Formatter{Language: a.language}
+	a.chat.output.AppendBlock(f.User(a.opts.Vault.Redact(request.Text), a.team.mode == work.Team))
 	if len(request.Images) > 0 {
 		a.chat.output.Append(a.language.Format("[Images attached: %d]\n\n", len(request.Images)), false)
 	}

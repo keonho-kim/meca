@@ -17,32 +17,8 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
-var usagePalette = [...]int32{0x22b8a5, 0x6297ed, 0xb087ed, 0xe4a443, 0xe07595}
-
-type usageCanvas struct {
-	screen              tcell.Screen
-	lang                locale.Language
-	left, width, height int
-}
-
-func usageColor(i int) tcell.Style {
-	return tcell.StyleDefault.Foreground(tcell.NewHexColor(usagePalette[i%len(usagePalette)]))
-}
-
-func (c usageCanvas) put(x, y, w int, s string, style tcell.Style) {
-	if y >= 0 && y < c.height && x >= 0 && x < c.width && w > 0 {
-		Text(c.screen, c.left+x, y, min(w, c.width-x), s, style)
-	}
-}
-
-func (c usageCanvas) right(end, y int, s string, style tcell.Style) {
-	w := uniseg.StringWidth(s)
-	c.put(end-w, y, w, s, style)
-}
-
 func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport, all, failed bool, offset, width, height int) (int, int) {
-	pad := min(3, width/36)
-	c := usageCanvas{screen, lang, pad, width - 2*pad, height}
+	c := panel(screen, lang, width, height)
 	normal := tcell.StyleDefault
 	muted := normal.Dim(true)
 	title := "◆ MECA  /  " + lang.Text("Tokens & cost")
@@ -50,7 +26,7 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 	if report != nil && all {
 		global += fmt.Sprintf("· %d ", report.Sessions)
 	}
-	active := usageColor(0).Reverse(true).Bold(true)
+	active := panelColor(0).Reverse(true).Bold(true)
 	position := c.width - uniseg.StringWidth(global) - 1
 	if position > uniseg.StringWidth(title+current)+1 {
 		left, right := active, muted
@@ -79,7 +55,7 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		return 0, 1
 	}
 	if c.width < 34 || height < 8 {
-		c.put(0, 2, c.width, lang.Charge(report.Total), usageColor(0))
+		c.put(0, 2, c.width, lang.Charge(report.Total), panelColor(0))
 		c.put(0, 3, c.width, lang.Text("Resize terminal"), muted)
 		return 0, 1
 	}
@@ -105,10 +81,7 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		if i+1 < cards {
 			w -= 2
 		}
-		style := usageColor(i)
-		c.put(x, 2, w, lang.Text(labels[i]), muted)
-		c.put(x, 3, w, values[i], style.Bold(true))
-		c.put(x, 4, w, strings.Repeat("━", w), style.Dim(true))
+		c.card(x, w, i, labels[i], values[i])
 	}
 	y := 5
 	if height >= 14 && c.width >= 50 {
@@ -147,7 +120,7 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		show("Including retry calls", d.RetryCalls, d.RetryUSD)
 	}
 	if report.Unavailable > 0 {
-		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), usageColor(3))
+		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), panelColor(3))
 		y++
 	}
 	if height-y >= 10 {
@@ -182,7 +155,7 @@ func usageCount(n int64) string {
 	}
 }
 
-func (c usageCanvas) trend(report *model.UsageReport, x, y, w, h int, cost bool) {
+func (c panelCanvas) trend(report *model.UsageReport, x, y, w, h int, cost bool) {
 	var values [14]float64
 	peak, sum := 0.0, 0.0
 	for i, d := range report.Days {
@@ -194,10 +167,10 @@ func (c usageCanvas) trend(report *model.UsageReport, x, y, w, h int, cost bool)
 		peak = max(peak, value)
 		sum += value
 	}
-	accent := usageColor(1)
+	accent := panelColor(1)
 	title, amount := c.lang.Text("Tokens"), usageCount(int64(sum))
 	if cost {
-		accent = usageColor(0)
+		accent = panelColor(0)
 		title, amount = "USD", c.lang.Amount(&sum, report.Total.Estimated())
 		if report.Total.Cost == nil {
 			amount = "—"
@@ -228,7 +201,7 @@ func (c usageCanvas) trend(report *model.UsageReport, x, y, w, h int, cost bool)
 	c.right(x+w, y+h+1, report.Through.Format("01/02")+" UTC", muted)
 }
 
-func (c usageCanvas) models(total model.TokenUsage, y, offset int) (int, int) {
+func (c panelCanvas) models(total model.TokenUsage, y, offset int) (int, int) {
 	rows := total.Costs
 	page := max(1, c.height-y-1)
 	offset = min(max(0, offset), max(0, len(rows)-page))
@@ -244,7 +217,7 @@ func (c usageCanvas) models(total model.TokenUsage, y, offset int) (int, int) {
 	for i := offset; i < min(offset+page, len(rows)); i++ {
 		row := rows[i]
 		line := y + 1 + i - offset
-		accent := usageColor(i)
+		accent := panelColor(i)
 		amount := c.lang.Amount(&row.USD, row.Estimated)
 		name := row.Provider + " · " + row.Model
 		c.put(0, line, 1, "●", accent)

@@ -13,7 +13,7 @@ import (
 
 func TestKeymapMatchesFocusedScreen(t *testing.T) {
 	for _, test := range []struct{ page, want string }{
-		{"chat", "전송"}, {"model", "다음 값"}, {"language", "다음 값"}, {"files", "입력"},
+		{"chat", "전송"}, {"model", "다음 값"}, {"files", "입력"},
 	} {
 		t.Run(test.page, func(t *testing.T) {
 			a := fixture(t)
@@ -74,7 +74,7 @@ func footerKeyText(a *app) string {
 
 func TestCommandCandidateEnterExecutesEveryCommand(t *testing.T) {
 	for _, test := range []struct{ name, page string }{
-		{"!model", "model"}, {"!language", "language"}, {"!dir", "files"}, {"!quit", "chat"}, {"!new", "chat"},
+		{"!model", "model"}, {"!dir", "files"}, {"!quit", "chat"}, {"!new", "chat"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := fixture(t)

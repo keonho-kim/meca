@@ -4,9 +4,7 @@
 // Related: internal/tui/session/render_header.go, internal/tui/view/tokens.go, internal/tui/session/text_selection.go.
 package session
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestMemoryHeaderPreservesInputSelectionAndScroll(t *testing.T) {
 	a := screenFixture(t)
@@ -35,20 +33,18 @@ func TestMemoryHeaderPreservesInputSelectionAndScroll(t *testing.T) {
 	}
 }
 
-func TestMemoryHeaderPreservesSmallTerminalPrompt(t *testing.T) {
+func TestMemoryHeaderPreservesSettingsAndResizePrompt(t *testing.T) {
 	a := screenFixture(t)
-	for _, size := range [][2]int{{8, 3}, {80, 4}, {80, 5}} {
+	a.openModel()
+	for _, size := range [][2]int{{8, 3}, {80, 5}, {98, 24}} {
 		a.screen.SetSize(size[0], size[1])
-		for _, page := range []string{"model", "language"} {
-			a.page = page
-			a.render()
-			want := screenLine(a.screen, 0, size[0])
-			a.memory.read = func() (uint64, error) { return 42 << 20, nil }
-			a.memory.sample(a.language)
-			a.renderHeader()
-			if got := screenLine(a.screen, 0, size[0]); got != want {
-				t.Fatalf("%s %v: memory refresh overwrote the resize prompt: %q -> %q", page, size, want, got)
-			}
+		a.render()
+		want := screenLine(a.screen, 0, size[0])
+		a.memory.read = func() (uint64, error) { return 42 << 20, nil }
+		a.memory.sample(a.language)
+		a.renderHeader()
+		if got := screenLine(a.screen, 0, size[0]); got != want {
+			t.Fatalf("%v: memory refresh replaced the active dashboard header: %q -> %q", size, want, got)
 		}
 	}
 }

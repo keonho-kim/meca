@@ -71,7 +71,7 @@ func (c *conversationMetadata) put(path, stamp string, result conversationResult
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	value := result.conversation
-	size := 256 + len(path) + len(stamp) + len(value.ID) + len(value.ProjectRoot) + len(value.DisplayRoot) + len(value.Summary) + len(value.Updated) + len(value.Unavailable)
+	size := 256 + len(path) + len(stamp) + len(value.ID) + len(value.ProjectRoot) + len(value.DisplayRoot) + len(value.Summary) + len(value.LastRequest) + len(value.Updated) + len(value.Unavailable)
 	if size > 4<<20 {
 		return
 	}

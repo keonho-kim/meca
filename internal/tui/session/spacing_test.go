@@ -14,7 +14,7 @@ import (
 
 func TestWhitespaceModelOutputDoesNotMoveScreen(t *testing.T) {
 	a := screenFixture(t)
-	a.chat.output.Append((transcript.Formatter{}).User("create file"), false)
+	a.chat.output.AppendBlock((transcript.Formatter{}).User("create file", false))
 	snapshot := func() string {
 		a.render()
 		var result strings.Builder

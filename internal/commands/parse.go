@@ -24,7 +24,6 @@ const (
 	Quit
 	Exit
 	NewSession
-	Language
 	Mode
 	Config
 	Skills

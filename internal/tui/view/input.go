@@ -13,7 +13,7 @@ import (
 func Input(screen tcell.Screen, window input.Window, y, width int) {
 	InputAt(screen, window, 0, y, width)
 	if len(window.Rows) > 0 && window.Rows[0].Start == 0 && window.PrefixBytes >= 2 {
-		Text(screen, 0, y, min(width, 2), window.Source[:2], usageColor(0).Bold(true))
+		Text(screen, 0, y, min(width, 2), window.Source[:2], panelColor(0).Bold(true))
 	}
 }
 

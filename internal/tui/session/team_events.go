@@ -16,7 +16,7 @@ func (a *app) receiveTeam(event *runrecord.Event) {
 			return
 		}
 		a.compose.acknowledgeSteering()
-		a.chat.output.Append("> "+event.Text+"\n\n", false)
+		a.chat.output.AppendBlock((transcript.Formatter{Language: a.language}).User(a.opts.Vault.Redact(event.Text), true))
 		a.compose.rememberInput(event.Text)
 		return
 	}

@@ -1,27 +1,33 @@
-// Purpose: Project remaining menus and execution-execution preview scroll positions.
-// Pattern: Presentation projection.
-// Usage: Session rendering supplies exit and completion choices to view.Menu.
-// Related: internal/tui/view/menu.go, internal/tui/view/preview.go.
+// Purpose: Project focused menus and keep header-only refreshes aligned.
+// Pattern: Windowed presentation adapter.
+// Usage: Session rendering delegates to skills, MCP or the exit confirmation.
+// Related: internal/tui/session/menu_keys.go, internal/tui/view/menu.go.
 package session
 
-import (
-	"github.com/keonho-kim/meca/internal/tui/view"
-)
+import "github.com/keonho-kim/meca/internal/tui/view"
+
+func (a *app) menuDisplay(title string) view.MenuDisplay {
+	a.headerTitle = title
+	return view.MenuDisplay{Activity: a.activity(), Usage: a.chat.displayTokens(), Title: title, Selected: a.choice, Total: len(a.choices), Status: a.status, Command: a.menuInput.String()}
+}
 
 func (a *app) renderMenu(w, h int) {
-	if a.page == "mcp" {
+	switch a.page {
+	case "mcp":
 		a.renderMCP(w, h)
-		return
-	}
-	if a.page == "skills" {
+	case "skills":
 		a.renderSkills(w, h)
-		return
+	default:
+		d := a.menuDisplay(a.language.Text(a.page))
+		d.Offset = max(0, a.choice-view.MenuRows(h)+1)
+		for _, label := range a.choices[d.Offset:min(len(a.choices), d.Offset+view.MenuRows(h))] {
+			d.Rows = append(d.Rows, view.MenuRow{Label: a.language.Text(label)})
+		}
+		view.Menu(a.screen, d, w, h)
 	}
-	display := view.MenuDisplay{Activity: a.activity(), Usage: a.chat.displayTokens(), Title: a.language.Text(a.page), Choices: append([]string(nil), a.choices...), Selected: a.choice, Status: a.status, Command: a.menuInput.String()}
-	for i, label := range display.Choices {
-		display.Choices[i] = a.language.Text(label)
-	}
+}
 
-	a.headerTitle = display.Title
-	view.Menu(a.screen, display, w, h)
+func (a *app) menuPageSize() int {
+	_, h := a.screen.Size()
+	return view.MenuRows(h - a.footerRows)
 }

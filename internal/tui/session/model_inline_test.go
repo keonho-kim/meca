@@ -73,7 +73,7 @@ func selectedSettingRow(t *testing.T, a *app) int {
 	w, h := a.screen.Size()
 	selected := -1
 	for y := 2; y < h-a.footerRows; y++ {
-		if strings.HasPrefix(screenLine(a.screen, y, w), "> ") {
+		if strings.HasPrefix(strings.TrimLeft(screenLine(a.screen, y, w), " "), "▸ ") {
 			if selected >= 0 {
 				t.Fatal("setting has a duplicate input row")
 			}
@@ -133,13 +133,16 @@ func TestModelInlineSelectionFillsWithoutConfirming(t *testing.T) {
 	a.openModel()
 	f := a.connection.modelForm
 	f.Row, f.Editing = modelsettings.Name, true
+	a.screen.SetSize(24, 10)
 	f.Name.Set("model")
-	f.Models = []string{"model-one", "model-two"}
+	f.Models = []string{"provider/long-model-name-one", "provider/long-model-name-two"}
 	f.RefreshHints()
-	a.render()
 	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+	if body := modelScreen(a); !strings.Contains(body, "-two") {
+		t.Fatalf("selected ID lost its distinguishing suffix: %s", body)
+	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	if f.Name.String() != "model-two" || f.Editing || f.Confirm {
+	if f.Name.String() != f.Models[1] || f.Editing || f.Confirm {
 		t.Fatal("inline candidate selection changed its fill-only behavior")
 	}
 }

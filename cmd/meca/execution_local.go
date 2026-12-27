@@ -35,10 +35,6 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	if mode.Server {
 		return runServer(ctx, mode, configuration, home, state, sessions, web)
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return err
-	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return faults.Errorf(diagcatalog.MecaNoninteractiveOutputRequired)
 	}
@@ -54,7 +50,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	}
 	defer screen.Fini()
 	diagnostics.Phase(ctx, "terminal_init", started)
-	store, selected, err := selectConversation(ctx, screen, sessions, mode, cwd, configuration.Language)
+	store, selected, err := selectConversation(ctx, screen, sessions, mode, configuration.Language)
 	if err != nil || !selected {
 		return err
 	}

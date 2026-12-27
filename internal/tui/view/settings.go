@@ -1,140 +1,247 @@
-// Purpose: Render settings with explicit selected values and save confirmation.
-// Pattern: Read-only terminal projection.
-// Usage: Model and language screens supply read-only setting snapshots.
-// Related: internal/tui/session/render_model.go, internal/tui/session/render_language.go, internal/tui/view/input.go.
+// Purpose: Lay out model settings, selection and confirmation as one responsive dashboard.
+// Pattern: Stateless terminal projection of a localized draft.
+// Usage: The model renderer uses the returned editor row for selection and mouse input.
+// Related: internal/tui/session/render_model.go, internal/tui/settings/model/display.go, internal/tui/view/panels.go.
 package view
 
 import (
+	"fmt"
+
 	"github.com/gdamore/tcell/v3"
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/rivo/uniseg"
+
 	"github.com/keonho-kim/meca/internal/tui/input"
 	"github.com/keonho-kim/meca/internal/tui/locale"
-	"github.com/rivo/uniseg"
 )
 
-// SettingsMinHeight reserves the header and the minimum editable settings rows.
-const SettingsMinHeight = 4
-
 type SettingRow struct {
-	Label, Value, Hint string
-	Values             []string
-	Selected           int
+	Section, Label, Value, Hint string
+	Values                      []string
+	Selected                    int
 }
 
 type SettingsDisplay struct {
-	Title, Subject, Annotation string
-	Language                   locale.Language
-	Activity                   Activity
-	Usage                      modelapi.TokenUsage
-	Rows                       []SettingRow
-	Selected                   int
-	Field                      *input.Window
-	Candidates                 Candidates
-	Details                    []string
-	Status, Command            string
-	Confirm                    bool
+	Language                                   locale.Language
+	Subject, Annotation, Budget, Vision, Price string
+	Rows                                       []SettingRow
+	Selected                                   int
+	Field                                      *input.Window
+	Candidates                                 Candidates
+	Details                                    []string
+	DetailsOffset                              int
+	Status, Command                            string
+	Confirm                                    bool
 }
 
-// SettingsValueColumn owns the shared origin of displayed and editable values.
-func SettingsValueColumn(width int) int {
-	return min(24, max(8, width/3)) + 1
+// SettingsField gives editing, painting and mouse selection the same coordinates.
+func SettingsField(w int) (x, width int) {
+	pad := panelInset(w)
+	x = pad + min(26, max(7, (w*2+4)/5))
+	return x, max(1, w-pad-x)
 }
 
-// Settings returns the inline editor row for clipboard source mapping.
+// SettingsDetails returns the visible detail window under the title and section.
+func SettingsDetails(w, h int) (width, rows int) {
+	return max(1, w-2*panelInset(w)), max(1, h-3)
+}
+
 func Settings(screen tcell.Screen, d SettingsDisplay, w, h int) int {
-	if h < SettingsMinHeight {
-		Text(screen, 0, 0, w, d.Language.Text("Resize terminal"), tcell.StyleDefault)
+	c := panel(screen, d.Language, w, h)
+	if h < 4 {
+		c.put(0, 0, c.width, c.lang.Text("Resize terminal"), tcell.StyleDefault)
 		return -1
 	}
-	Header(screen, d.Title, d.Usage, w, d.Activity)
-	Text(screen, 0, 1, w, d.Subject, usageColor(1).Bold(true))
-	x := uniseg.StringWidth(d.Subject) + 2
-	if x < w {
-		Text(screen, x, 1, w-x, d.Annotation, tcell.StyleDefault.Dim(true))
-	}
-	space := max(1, h-3)
-	reserved := 0
-	if d.Candidates.Open {
-		reserved = min(5, max(0, space-1))
-	} else if len(d.Details) > 0 {
-		reserved = min(4, max(0, space/2))
-	}
-	if d.Confirm {
-		reserved = max(reserved, 2)
-	}
-	visible := max(1, space-reserved)
-	first := max(0, d.Selected-visible+1)
-	y, fieldY := 2, -1
-	labelWidth := SettingsValueColumn(w) - 1
-	for index := first; index < min(len(d.Rows), first+visible); index++ {
-		row := d.Rows[index]
-		prefix := "  "
-		if index == d.Selected {
-			prefix = "> "
+	c.modelTitle(d)
+	if len(d.Details) > 0 && !d.Confirm {
+		c.heading(2, "◆ "+c.lang.Text("Model information"), 2)
+		_, page := SettingsDetails(w, h)
+		for i, s := range d.Details[:min(len(d.Details), page)] {
+			c.put(0, i+3, c.width, s, tcell.StyleDefault)
 		}
-		Text(screen, 0, y, labelWidth, prefix+row.Label, SelectionStyle(index == d.Selected))
-		x := labelWidth + 1
-		if d.Field != nil && index == d.Selected {
+		return -1
+	}
+
+	end := h - 1
+	if d.Confirm {
+		c.put(0, end, c.width, c.lang.Text("Save current settings?"), panelColor(3).Bold(true))
+	} else if d.Command != "" {
+		c.put(0, end, c.width, "> "+d.Command, tcell.StyleDefault)
+	} else if d.Status != "" {
+		c.put(0, end, c.width, d.Status, panelColor(3))
+	}
+	y := 2
+	if c.width >= 46 && h >= 20 {
+		c.modelMetrics(d)
+		y = 5
+	}
+	// On short screens collapse headings before hiding controls. Reserve at
+	// least one inline result whenever the selected field has suggestions.
+	room := end - y
+	headings := room >= len(d.Rows)+3
+	spaced := room >= len(d.Rows)+5
+	if d.Candidates.Open && room > 1 {
+		room--
+	}
+	first := max(0, d.Selected-max(room, 1)+1)
+	if d.Confirm {
+		first = max(0, len(d.Rows)-room)
+	}
+	col, width := SettingsField(w)
+	x := col - c.left
+	fieldY, section := -1, -1
+	for i, row := range d.Rows {
+		if row.Section != "" {
+			section++
+			if headings {
+				if spaced && section > 0 {
+					y++
+				}
+				c.heading(y, "◆ "+row.Section, section)
+				y++
+			}
+		}
+		if i < first {
+			continue
+		}
+		if y >= end {
+			break
+		}
+		active := i == d.Selected && !d.Confirm
+		style := tcell.StyleDefault.Dim(true)
+		if active {
+			style = panelColor(0).Bold(true)
+			c.put(0, y, 2, "▸", style)
+		}
+		c.put(2, y, x-3, row.Label, style)
+		if active && d.Field != nil {
 			fieldY = y
-			InputAt(screen, *d.Field, x, y, max(0, w-x))
-		} else if row.Values == nil {
-			Text(screen, x, y, max(0, w-x), row.Value, SelectionStyle(index == d.Selected))
+			InputAt(screen, *d.Field, col, y, width)
 		} else {
-			start := 0
-			for i := 0; i < row.Selected; i++ {
-				if uniseg.StringWidth(joinValues(row.Values[start:row.Selected+1])) > w-x {
-					start++
-				}
-			}
-			for i := start; i < len(row.Values) && x < w; i++ {
-				if i > start {
-					Text(screen, x, y, max(0, w-x), " / ", tcell.StyleDefault.Dim(true))
-					x += 3
-				}
-				style := tcell.StyleDefault.Dim(true)
-				if i == row.Selected {
-					style = usageColor(0).Bold(true).Underline(true)
-				}
-				Text(screen, x, y, max(0, w-x), row.Values[i], style)
-				x += uniseg.StringWidth(row.Values[i])
-			}
-			if row.Hint != "" {
-				Text(screen, x+1, y, max(0, w-x-1), row.Hint, tcell.StyleDefault.Dim(true))
-			}
+			c.settingValue(row, x, y, width, active, d.Confirm)
 		}
 		y++
-		if index == d.Selected && !d.Confirm && d.Candidates.Open {
-			y += candidatesAt(screen, d.Candidates, labelWidth+1, y, max(0, w-labelWidth-1), min(h-1, y+reserved))
+		if active && d.Candidates.Open {
+			y += c.modelChoices(d.Candidates, x, y, end)
 		}
-	}
-	if !d.Confirm && !d.Candidates.Open {
-		for _, line := range d.Details {
-			if y >= h-2 {
-				break
-			}
-			Text(screen, 0, y, w, line, tcell.StyleDefault.Dim(true))
-			y++
-		}
-	}
-	if d.Confirm {
-		Text(screen, 0, max(1, h-3), w, d.Language.Text("Save current settings?"), tcell.StyleDefault.Bold(true))
-		Text(screen, 0, max(2, h-2), w, "y "+d.Language.Text("Save")+"   n "+d.Language.Text("Discard")+"   Esc "+d.Language.Text("Keep editing"), tcell.StyleDefault)
-		screen.HideCursor()
-	}
-	Text(screen, 0, h-1, w, d.Status, tcell.StyleDefault)
-	if d.Command != "" {
-		Text(screen, 0, h-1, w, "> "+d.Command, tcell.StyleDefault)
 	}
 	return fieldY
 }
 
-func joinValues(values []string) string {
-	text := ""
-	for i, value := range values {
-		if i > 0 {
-			text += " / "
-		}
-		text += value
+func (c panelCanvas) modelTitle(d SettingsDisplay) {
+	title := c.lang.Text("Model settings")
+	if c.width >= 34 {
+		title = "◆ MECA  /  " + title
+	} else if !d.Confirm && d.Selected >= 0 && d.Selected < len(d.Rows) {
+		// A full label above the editor distinguishes controls whose names
+		// begin alike when the left column is only a few cells wide.
+		title = d.Rows[d.Selected].Label
 	}
-	return text
+	badge := fmt.Sprintf("%d / %d", d.Selected+1, len(d.Rows))
+	ink := panelColor(0)
+	switch {
+	case d.Confirm:
+		badge = " " + c.lang.Text("Review save") + " "
+		ink = panelColor(3).Reverse(true).Bold(true)
+	case len(d.Details) > 0:
+		total := d.DetailsOffset + len(d.Details)
+		badge = fmt.Sprintf("%d–%d / %d", d.DetailsOffset+1, min(total, d.DetailsOffset+c.height-3), total)
+	}
+	if uniseg.StringWidth(title+badge)+1 <= c.width {
+		c.right(c.width, 0, badge, ink)
+	}
+	c.put(0, 0, c.width, title, tcell.StyleDefault.Bold(true))
+	c.put(0, 1, c.width, modelLabel(d.Subject, c.width), panelColor(0).Bold(true))
+	if d.Annotation != "" {
+		x := uniseg.StringWidth(d.Subject) + 2
+		c.put(x, 1, c.width-x, d.Annotation, tcell.StyleDefault.Dim(true))
+	} else if d.Price != "" && (c.width < 72 || c.height < 20) && uniseg.StringWidth(d.Subject+d.Price)+2 <= c.width {
+		c.right(c.width, 1, d.Price, panelColor(3))
+	}
+}
+
+func (c panelCanvas) modelMetrics(d SettingsDisplay) {
+	width := c.width / 2
+	if d.Price != "" && c.width >= 72 {
+		c.card(width, c.width-width, 3, "Input / Output · USD per 1M tokens", d.Price)
+		width /= 2
+	}
+	c.card(0, width-2, 1, "Context budget", d.Budget)
+	c.card(width, width-2, 2, "Image input", d.Vision)
+}
+
+func (c panelCanvas) settingValue(row SettingRow, x, y, width int, active, confirm bool) {
+	style := tcell.StyleDefault
+	if active {
+		style = style.Bold(true)
+	}
+	if len(row.Values) == 0 {
+		value := row.Value
+		if value == "" {
+			value = "—"
+			style = style.Dim(true)
+		}
+		c.put(x, y, width, modelLabel(value, width), style)
+		return
+	}
+	if row.Selected < 0 || row.Selected >= len(row.Values) {
+		return
+	}
+	// Keep the chosen value whole. Long option sets become a single
+	// switcher, rather than a row of partially visible provider names.
+	span := -2
+	for _, v := range row.Values {
+		span += uniseg.StringWidth(v) + 2
+	}
+	if confirm || span > width {
+		value := row.Values[row.Selected]
+		if !confirm && width >= uniseg.StringWidth(value)+4 {
+			value = "‹ " + value + " ›"
+		}
+		c.put(x, y, width, value, panelColor(0).Bold(true))
+		if !confirm && active {
+			count := fmt.Sprintf("%d / %d", row.Selected+1, len(row.Values))
+			if uniseg.StringWidth(value+count)+1 <= width {
+				c.right(x+width, y, count, tcell.StyleDefault.Dim(true))
+			}
+		}
+		return
+	}
+	end := x + width
+	for i, v := range row.Values {
+		ink := tcell.StyleDefault.Dim(true)
+		if i == row.Selected {
+			ink = panelColor(0).Bold(true).Underline(true)
+		}
+		c.put(x, y, end-x, v, ink)
+		x += uniseg.StringWidth(v) + 2
+	}
+	c.put(x, y, end-x, row.Hint, tcell.StyleDefault.Dim(true))
+}
+
+func (c panelCanvas) modelChoices(list Candidates, x, y, end int) int {
+	start := y
+	if c.width-x < 44 {
+		x = 0
+	}
+	width := c.width - x
+	if end-y >= 3 {
+		position := fmt.Sprintf("%d / %d", list.Selected+1, len(list.Labels))
+		if len(list.Labels) == 0 {
+			position = ""
+		}
+		title := c.lang.Text("model")
+		if list.Detail != nil {
+			prices := c.lang.Text("Input / Output · USD per 1M tokens")
+			if width >= uniseg.StringWidth(prices+position)+1 {
+				title = prices
+			}
+		}
+		c.put(x, y, width-uniseg.StringWidth(position)-1, title, panelColor(1))
+		c.right(c.width, y, position, panelColor(1))
+		y++
+	}
+	if width < 36 {
+		list.Detail = nil
+	}
+	return y - start + candidatesAt(c.screen, list, c.left+x, y, width, end)
 }

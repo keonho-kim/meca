@@ -13,75 +13,105 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 )
 
-// Header replaces the top row, retaining unchanged cells and clearing only unused padding.
-func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width int, activity Activity) {
-	tokens := activity.Language.Format("%s %d · %s %d", activity.Language.Text("INPUT"), usage.Input, activity.Language.Text("OUTPUT"), usage.Output)
-	rate := activity.speedLabel()
-	label := activity.Label()
-	withMemory := tokens
-	if activity.MemoryUsage != "" {
-		withMemory = activity.MemoryUsage + " · " + tokens
+type counter struct {
+	text  string
+	width int
+	style tcell.Style
+}
+
+func metric(text string, color int) counter {
+	return counter{text, uniseg.StringWidth(text), panelColor(color)}
+}
+
+func counterWidth(stats ...counter) int {
+	n := 0
+	for _, stat := range stats {
+		if stat.width == 0 {
+			continue
+		}
+		if n > 0 {
+			n += 3
+		}
+		n += stat.width
 	}
-	if activity.Compressing && uniseg.StringWidth(label+withMemory)+1 > width {
-		label = activity.indicatorLabel()
-	}
-	if activity.Compressing && uniseg.StringWidth(label+tokens)+1 > width {
-		used := Text(screen, 0, 0, width, label, tcell.StyleDefault.Bold(true))
-		screen.FillArea(used, 0, width-used, 1, ' ', tcell.StyleDefault)
-		return
-	}
-	cost := ""
-	if usage.Cost != nil {
-		cost = " · " + activity.Language.Charge(usage)
-	}
-	fits := func(v string) bool { return uniseg.StringWidth(label+v)+1 <= width }
+	return n
+}
+
+// Header keeps each metric intact when the terminal narrows. Header-only
+// refreshes use the same projection and never touch the transcript.
+func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width int, a Activity) {
+	l := a.Language
+	label, style := a.Label(), panelColor(0).Bold(true)
 	switch {
-	case fits(withMemory + cost + rate):
-		tokens = withMemory + cost + rate
-	case fits(tokens + cost + rate):
-		tokens += cost + rate
-	case rate != "" || cost != "":
-		compact := fmt.Sprintf("↑%s ↓%s", compactTokens(usage.Input), compactTokens(usage.Output))
-		if fits(compact + cost + rate) {
-			tokens = compact + cost + rate
-		} else if rate != "" && fits(tokens+rate) {
-			tokens += rate
-		} else if rate != "" && fits(compact+rate) {
-			tokens = compact + rate
-		} else if fits(compact) {
-			tokens = compact
+	case a.Compressing:
+		style = panelColor(3).Bold(true)
+	case title != "" && !a.Running:
+		label = "◆ MECA  /  " + title
+		if uniseg.StringWidth(label) > width/2 {
+			label = "◆ " + title
 		}
-	case fits(withMemory):
-		tokens = withMemory
-	}
-	if title != "" && !activity.Compressing {
+	case title != "":
 		label += " · " + title
-	}
-	style := tcell.StyleDefault.Dim(true)
-	if activity.Running {
-		style = usageColor(0).Bold(true)
-	}
-	if activity.Compressing {
-		style = usageColor(3).Bold(true)
-	}
-	if activity.Swarm {
+	case a.Swarm:
 		style = swarmAccent
-		if uniseg.StringWidth(label+tokens)+1 > width {
-			tokens = ""
+	case !a.Running:
+		style = tcell.StyleDefault.Bold(true)
+	}
+
+	input := metric(l.Format("%s %d", l.Text("INPUT"), usage.Input), 1)
+	output := metric(l.Format("%s %d", l.Text("OUTPUT"), usage.Output), 2)
+	memory := metric(a.MemoryUsage, 0)
+	speed := metric(a.speedLabel(), 0)
+	var cost counter
+	if usage.Cost != nil {
+		cost = metric(l.Charge(usage), 3)
+	}
+
+	available := width - uniseg.StringWidth(label) - 1
+	if a.Compressing && counterWidth(memory, input, output) > available {
+		label = a.indicatorLabel()
+		available = width - uniseg.StringWidth(label) - 1
+	}
+	if counterWidth(memory, input, output, cost, speed) > available {
+		memory = counter{}
+	}
+	if counterWidth(input, output, cost, speed) > available && !a.Compressing {
+		smallIn := metric("↑"+compactTokens(usage.Input), 1)
+		smallOut := metric("↓"+compactTokens(usage.Output), 2)
+		if counterWidth(smallIn, smallOut, cost, speed) <= available || counterWidth(input, output, speed) > available {
+			input, output = smallIn, smallOut
 		}
 	}
-	x := width - uniseg.StringWidth(tokens)
-	if x < 0 {
-		used := Text(screen, 0, 0, width, label, tcell.StyleDefault)
-		screen.FillArea(used, 0, width-used, 1, ' ', tcell.StyleDefault)
+	if counterWidth(input, output, cost, speed) > available {
+		cost = counter{}
+	}
+	if counterWidth(input, output, speed) > available {
+		speed = counter{}
+	}
+	stats := [...]counter{memory, input, output, cost, speed}
+	space := counterWidth(stats[:]...)
+	if space > available {
+		space = 0
+	}
+	x := width - space
+	used := Text(screen, 0, 0, x, label, style)
+	subtle := tcell.StyleDefault.Dim(true)
+	screen.FillArea(used, 0, x-used, 1, ' ', tcell.StyleDefault)
+	if used+5 < x {
+		screen.FillArea(used+2, 0, x-used-4, 1, '─', subtle)
+	}
+	if space == 0 {
 		return
 	}
-	used := Text(screen, 0, 0, max(0, x-1), label, style)
-	screen.FillArea(used, 0, x-used, 1, ' ', tcell.StyleDefault)
-	if used+5 < x && !activity.Compressing {
-		screen.FillArea(used+2, 0, x-used-4, 1, '─', tcell.StyleDefault.Dim(true))
+	for _, stat := range stats {
+		if stat.width == 0 {
+			continue
+		}
+		if x > width-space {
+			x += Text(screen, x, 0, 3, " · ", subtle)
+		}
+		x += Text(screen, x, 0, stat.width, stat.text, stat.style)
 	}
-	Text(screen, x, 0, width-x, tokens, tcell.StyleDefault)
 }
 
 func compactTokens(n int64) string {

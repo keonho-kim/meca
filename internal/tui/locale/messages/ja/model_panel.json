@@ -1,0 +1,8 @@
+{
+  "Model connection": {"other": "接続"},
+  "Model parameters": {"other": "生成設定"},
+  "Save and test": {"other": "保存と確認"},
+  "Context budget": {"other": "コンテキスト上限"},
+  "Image input": {"other": "画像入力"},
+  "%d tokens": {"other": "%d トークン"}
+}

@@ -6,7 +6,6 @@ package session
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -20,7 +19,8 @@ type mcpPrompt struct {
 	Payload                   json.RawMessage
 	editor                    input.Editor
 	errorText                 string
-	scroll                    int
+	scroll, width, page       int
+	preview                   *view.Preview
 }
 
 func (a *app) refreshMCPInput() {
@@ -42,10 +42,10 @@ func (a *app) inputMCPKey(e *tcell.EventKey) {
 	q := a.question
 	switch e.Key() {
 	case tcell.KeyPgUp:
-		q.scroll = max(0, q.scroll-1)
+		q.scroll = max(0, q.scroll-max(1, q.page))
 		return
 	case tcell.KeyPgDn:
-		q.scroll++
+		q.scroll += max(1, q.page)
 		return
 	case tcell.KeyEscape, tcell.KeyEnter:
 	default:
@@ -76,23 +76,26 @@ func (a *app) inputMCPKey(e *tcell.EventKey) {
 
 func (a *app) renderMCPInput(w, h int) {
 	q := a.question
-	body := []rune(string(q.Payload))
-	var lines []string
-	for len(body) > 0 {
-		n := min(len(body), max(1, w/2))
-		lines = append(lines, string(body[:n]))
-		body = body[n:]
+	if q.preview == nil || q.width != w {
+		preview, err := view.BuildPreview(a.ctx, string(q.Payload), w, false)
+		if err != nil {
+			return
+		}
+		q.preview, q.width = preview, w
 	}
-	visible := max(1, h-6)
-	q.scroll = min(q.scroll, max(0, len(lines)-visible))
-	for i, line := range lines[q.scroll:min(len(lines), q.scroll+visible)] {
-		view.Text(a.screen, 0, 2+i, w, line, tcell.StyleDefault)
+	t := a.language.Text
+	keymap := view.LayoutKeymap([]view.Shortcut{{Key: "Enter", Label: t("Apply")}, {Key: "Esc", Label: t("Cancel")}, {Key: "PgUp/PgDn", Label: t("Page")}, {Key: "Ctrl+U", Label: t("Clear field")}}, w, min(2, h-3))
+	y := h - keymap.Rows() - 1
+	q.page = max(1, y-1)
+	if q.errorText != "" && q.page > 1 {
+		q.page--
+		view.Text(a.screen, 0, y-1, w, q.errorText, tcell.StyleDefault.Bold(true))
 	}
-	value := q.editor.String()
-	if q.Kind == "oauth" {
-		value = strings.Repeat("•", min(w/2, q.editor.Len()))
+	q.scroll = min(q.scroll, max(0, q.preview.Count()-q.page))
+	view.Text(a.screen, 0, 0, w, "◆ MCP  /  "+q.Server+"  ·  "+q.Kind+"  "+q.Session, view.SelectionStyle(true))
+	for i, line := range q.preview.Window(q.scroll, q.page) {
+		view.Text(a.screen, 0, 1+i, w, line.Text, tcell.StyleDefault)
 	}
-	view.Text(a.screen, 0, 0, w, "MCP · "+q.Server+" · "+q.Kind+" "+q.Session, tcell.StyleDefault)
-	view.Text(a.screen, 0, max(0, h-3), w, "> "+value, tcell.StyleDefault)
-	view.Text(a.screen, 0, max(0, h-2), w, "Enter  ·  Esc  ·  PgUp/PgDn   "+q.errorText, tcell.StyleDefault)
+	view.MenuInput(a.screen, &q.editor, q.Kind == "oauth", 0, y, w)
+	keymap.Draw(a.screen, y+1)
 }

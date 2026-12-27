@@ -27,7 +27,11 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 		return
 	}
 	if a.configPanel != nil {
-		a.configKey(e.Key())
+		if input.ExitKey(e) {
+			a.requestExit()
+		} else {
+			a.configKey(e.Key())
+		}
 		return
 	}
 	if a.pendingDeleteKey(e) || a.selectionKey(e) {
@@ -71,12 +75,8 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 	if a.exitCommandKey(e, focus) {
 		return
 	}
-	switch focus {
-	case focusModel:
+	if focus == focusModel {
 		a.modelSettingsKey(e)
-		return
-	case focusLanguage:
-		a.languageKey(e)
 		return
 	}
 	if input.ControlKey(e, tcell.KeyCtrlO) && focus.composer() {

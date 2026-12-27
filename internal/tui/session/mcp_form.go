@@ -9,47 +9,40 @@ import (
 	"fmt"
 
 	"github.com/keonho-kim/meca/internal/mcp"
+	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
 var mcpMethods = mcp.InspectorMethods()
 
-func (a *app) mcpRows() []string {
+func (a *app) mcpRows() []view.MenuRow {
 	m := &a.mcp
 	t := a.language.Text
 	s := m.server
 	switch m.level {
 	case "root":
-		return []string{t("Add MCP server") + " ›", fmt.Sprintf("%s (%d) ›", t("MCP servers"), len(m.servers))}
+		return []view.MenuRow{{Label: t("Add MCP server") + " ›"}, {Label: t("MCP servers") + " ›", Badge: fmt.Sprint(len(m.servers))}}
 	case "add":
-		return []string{"STDIO ›", "Streamable HTTP ›", t("Search registry") + " ›", t("Import JSON") + " ›"}
+		return []view.MenuRow{{Label: "STDIO ›"}, {Label: "Streamable HTTP ›"}, {Label: t("Search registry") + " ›"}, {Label: t("Import JSON") + " ›"}}
 	case "detail":
 		enable := t("Disable")
 		if s.Disabled {
 			enable = t("Enable")
 		}
-		rows := []string{t("Configuration") + " ›", enable, t("Remove") + " ›"}
+		rows := []view.MenuRow{{Label: t("Configuration") + " ›", Badge: s.Transport}, {Label: enable}, {Label: t("Remove") + " ›"}}
 		if !s.Disabled {
-			rows = append(rows, t("Test connection"), t("Reconnect"), t("Disconnect"), "Params JSON   "+m.params)
-			rows = append(rows, mcpMethods...)
+			for _, label := range []string{"Test connection", "Reconnect", "Disconnect"} {
+				rows = append(rows, view.MenuRow{Label: t(label)})
+			}
+			rows = append(rows, view.MenuRow{Label: t("Parameters") + " JSON", Value: m.params})
+			for _, method := range mcpMethods {
+				rows = append(rows, view.MenuRow{Label: method})
+			}
 		}
 		return rows
 	case "remove":
-		return []string{t("Back"), t("Remove") + " " + s.Name}
+		return []view.MenuRow{{Label: t("Back")}, {Label: t("Remove") + " " + s.Name}}
 	case "form":
-		secret := "—"
-		if s.HasSecret || m.secret != "" {
-			secret = "••••••"
-		}
-		labels := []string{t("Name") + "  " + s.Name, t("Scope") + "  " + s.Scope, "URL   " + s.Target, "—", "—", "Bearer / OAuth JSON   " + secret + "   (- clear)", t("Save")}
-		if s.Transport == "stdio" {
-			labels[2] = t("Command") + "   " + s.Target
-			labels[3] = "Args JSON   " + m.args
-			labels[4] = "Secret env   " + s.Env
-			labels[5] = "Secret   " + secret + "   (- clear)"
-		}
-		labels[6] = fmt.Sprintf("Sampling   %t", s.Sampling)
-		return append(labels, fmt.Sprintf("Roots   %t", s.Roots), t("Save only trusted servers. Enabled servers can run tools automatically and receive task data."), t("Save"))
-
+		return a.mcpFormRows()
 	}
 	return nil
 }
@@ -133,32 +126,28 @@ func (a *app) selectMCP(i int) {
 		if i < 2 && s.Revision != "" {
 			return
 		}
-		switch i {
-		case 0:
+		switch m.fields()[i] {
+		case fieldName:
 			m.edit(s.Name)
-		case 1:
+		case fieldScope:
 			if s.Scope == "project" {
 				s.Scope = "global"
 			} else {
 				s.Scope = "project"
 			}
-		case 2:
+		case fieldTarget:
 			m.edit(s.Target)
-		case 3:
-			if s.Transport == "stdio" {
-				m.edit(m.args)
-			}
-		case 4:
-			if s.Transport == "stdio" {
-				m.edit(s.Env)
-			}
-		case 5:
+		case fieldArgs:
+			m.edit(m.args)
+		case fieldEnv:
+			m.edit(s.Env)
+		case fieldSecret:
 			m.edit("")
-		case 6:
+		case fieldSampling:
 			s.Sampling = !s.Sampling
-		case 7:
+		case fieldRoots:
 			s.Roots = !s.Roots
-		case 9:
+		case fieldSave:
 			var args []string
 			if json.Unmarshal([]byte(m.args), &args) != nil {
 				m.message = "Invalid JSON array"
@@ -199,16 +188,16 @@ func (m *mcpScreen) commit() bool {
 		}
 		m.params = text
 	case "form":
-		switch m.rows["form"] {
-		case 0:
+		switch m.fields()[m.rows["form"]] {
+		case fieldName:
 			m.server.Name = text
-		case 2:
+		case fieldTarget:
 			m.server.Target = text
-		case 3:
+		case fieldArgs:
 			m.args = text
-		case 4:
+		case fieldEnv:
 			m.server.Env = text
-		case 5:
+		case fieldSecret:
 			m.secret = text
 		}
 	}

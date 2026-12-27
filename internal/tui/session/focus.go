@@ -16,7 +16,6 @@ const (
 	focusFilePreview
 	focusFileConfirmation
 	focusModel
-	focusLanguage
 )
 
 func (a *app) focus() focusKind {
@@ -42,8 +41,6 @@ func (a *app) focus() focusKind {
 		return focusFileNavigation
 	case "model":
 		return focusModel
-	case "language":
-		return focusLanguage
 	}
 	return focusMenu
 }
@@ -60,8 +57,6 @@ func (f focusKind) page() string {
 		return "files"
 	case focusModel:
 		return "model"
-	case focusLanguage:
-		return "language"
 	}
 	return "menu"
 }

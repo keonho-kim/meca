@@ -30,7 +30,7 @@ func TestMemoryCounterPlacementAcrossScreens(t *testing.T) {
 	a := screenFixture(t)
 	a.memory.read = func() (uint64, error) { return 42 << 20, nil }
 	a.memory.sample(a.language)
-	for _, page := range []string{"chat", "model", "language", "files"} {
+	for _, page := range []string{"chat", "files", "skills", "mcp"} {
 		a.page = page
 		a.render()
 		line := screenLine(a.screen, 0, 80)

@@ -1,0 +1,13 @@
+{
+  "This project": {"other": "This project"},
+  "All projects": {"other": "All projects"},
+  "Switch projects": {"other": "Switch scope"},
+  "Updated": {"other": "Updated"},
+  "Last request": {"other": "Last request"},
+  "Conversation title": {"other": "Title"},
+  "Rename": {"other": "Rename"},
+  "Pin": {"other": "Pin"},
+  "Branch": {"other": "Branch"},
+  "Branch depth": {"other": "Branch · Answers back  %d"},
+  "No conversations here": {"other": "No saved conversations yet"}
+}

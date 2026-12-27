@@ -30,3 +30,13 @@ func (a *app) closeModelForm() {
 	a.connection.modelForm = nil
 	a.menuInput.Set("")
 }
+
+// Diagnostics perform a live request against the saved selection.
+func (a *app) modelDiagnosticsReady() bool {
+	f := a.connection.modelForm
+	if a.connection.client == nil || f == nil || f.ControlsChanged || f.KeyChanged {
+		return false
+	}
+	current, next := a.connection.selection, f.Selection()
+	return current.Connection.ID == next.Connection.ID && current.Model == next.Model
+}

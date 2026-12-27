@@ -5,8 +5,9 @@
 package session
 
 import (
-	"github.com/keonho-kim/meca/internal/agent/work"
+	"path/filepath"
 
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/tui/view"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -51,6 +52,9 @@ func (a *app) renderChat(width, height int) {
 		lines = a.chat.selectedTranscript
 	}
 	display.Mode = a.team.mode.String()
+	if root := a.opts.Session.ProjectRoot; root != "" {
+		display.Project = a.opts.Vault.Redact(filepath.Base(root))
+	}
 	display.Swarm = &a.team.hud
 	display.Activity = a.activity()
 	display.Usage = a.chat.displayTokens()

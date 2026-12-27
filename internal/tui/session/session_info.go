@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -35,7 +36,7 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 	var hit float64
 	if tokens.Input > 0 && tokens.Breakdown.MeasuredInput == tokens.Input {
 		hit = float64(tokens.CacheRead) / float64(tokens.Input)
-		cached = fmt.Sprintf("%.1f%%  ↓ %d  ↑ %d", 100*hit, tokens.CacheRead, tokens.CacheWrite)
+		cached = a.language.Format("%.1f%%  ↓ %d  ↑ %d", 100*hit, tokens.CacheRead, tokens.CacheWrite)
 	}
 	used, limit := processmemory.Reservations()
 	browser := "—"
@@ -46,8 +47,13 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 	model := sel.Model
 	if model == "" {
 		model = "—"
-	} else if sel.Connection.ID != "" {
-		model += "  ·  " + sel.Connection.ID
+	} else {
+		for _, provider := range connection.Providers() {
+			if sel.Connection.Kind == provider.Kind {
+				model += "  ·  " + provider.Label
+				break
+			}
+		}
 	}
 	memory := a.memory.label
 	if memory == "" {
@@ -58,7 +64,7 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 		{Label: t("model"), Value: model},
 		{Label: t("Mode"), Value: a.team.mode.String()},
 		{Label: t("Tokens & cost")},
-		{Label: t("Tokens"), Value: fmt.Sprintf("%d in  ·  %d out", tokens.Input, tokens.Output)},
+		{Label: t("Tokens"), Value: a.language.Format("%s %d · %s %d", t("INPUT"), tokens.Input, t("OUTPUT"), tokens.Output)},
 		{Label: t("Cache hit"), Value: cached, Ratio: hit},
 		{Label: "USD", Value: a.language.Charge(tokens)},
 		{Label: t("Performance")},

@@ -65,7 +65,7 @@ func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 	if a.chat.output.Follow {
 		t.Fatal("history inspection did not pause following")
 	}
-	a.chat.output.Append((transcript.Formatter{}).User("hello"), false)
+	a.chat.output.AppendBlock((transcript.Formatter{}).User("hello", false))
 	a.startRequest(requestinput.Capture("hello", a.selectedPaths()))
 	if !a.chat.output.Follow {
 		t.Fatal("a new request did not resume following")

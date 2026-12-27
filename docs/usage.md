@@ -4,15 +4,17 @@ Run `meca [path]` for the terminal. For the browser, [start the WebUI](#web-inte
 
 ## Commands and keyboard
 
+The empty terminal conversation shows common commands. During work, the header shows activity and usage. When measured, the cache hit rate appears above the input as space allows.
+
 Type `!` for commands, `$` for [skills](skills.md) or `@` for a [project file or folder](#files-and-images). Move through suggestions with Up and Down. Enter inserts the selected skill or file without sending the draft. In the terminal, Enter runs a selected command and Tab fills it for editing. Esc dismisses suggestions.
 
 | Command | Action | WebUI location |
 | --- | --- | --- |
 | `!model` | Connect a model and configure reasoning | Settings → Model |
 | `!mode` | Choose Single, Team or Swarm and set the Swarm limit | Composer **+** for mode, Settings → Execution for the limit |
-| `!config` | Inspect session and runtime information | Settings → Execution |
+| `!config` | Inspect the session and change the interface language | Settings → Execution and the header language menu |
+| `!usage` | Compare tokens and costs | [Terminal dashboard](#usage-dashboard) |
 | `!mcp` | [Manage MCP servers](configuration.md#mcp-servers) | Settings → MCP servers |
-| `!language` | Choose the interface language | Header language menu |
 | `!dir [path]` | Browse files and choose references | Files tab |
 | `!skills` | Browse skill instructions and references | Skills tab or composer menu |
 | `!compact` | Summarize the active context of an idle conversation | Composer command |
@@ -93,7 +95,11 @@ A mixed group highlights up to three distinct outcomes and indicates how many mo
 
 ## Session information
 
-Open `!config` in the terminal for the current session, model and mode, token and cache counts, cost, response speed, memory, storage and connections. Scroll with the mouse wheel, arrows or Page Up and Page Down. Home and End jump to either end. Enter or Esc closes this read-only view. For costs by provider or model, use [`!usage`](#usage-dashboard).
+Open `!config` in the terminal for the current session, model and mode, token and cache counts, cost, response speed, memory, storage and connections. Scroll with the mouse wheel, arrows or Page Up and Page Down. Home and End jump to either end. Enter or Esc closes the panel.
+
+To change the terminal language, press **Tab** or **Right** in `!config`. Select a language or the system default with Up and Down, then press **Enter** to save. Esc or Left cancels the change. The check mark identifies the saved language. Wait for active work to finish before saving. In the WebUI, use the header language menu or `!language`.
+
+For costs by provider or model, use [`!usage`](#usage-dashboard).
 
 In the WebUI, `!config` opens execution settings. Select Swarm to enable the minus and plus buttons and numeric field. Select **Save** at the bottom right to apply the execution settings. In both interfaces, the [global limit](configuration.md#resource-limits) applies to new requests and leaves active sessions unchanged. The composer status line shows usage and current work. Cache counts describe provider-reported activity. [Resource limits](configuration.md#resource-limits) explains the separate memory budget.
 
@@ -143,7 +149,7 @@ In the terminal, press Enter to send or Shift+Enter for a new line. During execu
 - Ctrl+G toggles **Fold thinking** in Single and Swarm. When folding is off, the Swarm parent's reasoning appears as the provider streams it, including before the first assignment. Use `!model` for reasoning settings.
 - Ctrl+O toggles [visible and future tool output](#command-history). Page Up and Page Down scroll the conversation. Use Ctrl+Page Up and Ctrl+Page Down to page through expanded output.
 
-Use Up and Down to navigate lists. In `!model`, Enter fills the highlighted model ID and closes the list. Press Enter again to review before saving. Tab and Shift+Tab move between settings without accepting a suggestion. In `!skills`, Esc or Left returns from a document to its list. In `!mcp`, Enter or Right opens an item and Left or Esc returns one level.
+Use Up and Down to navigate lists. In `!model`, review connection details, generation settings and the save destination. The top of the panel shows the context budget, image support and pricing when available. Use Page Up and Page Down in Model information to inspect details. Enter fills the highlighted model ID and closes the list. Press Enter again to review before saving. Tab and Shift+Tab move between settings without accepting a suggestion. In `!skills`, Esc or Left returns from a document to its list. In `!mcp`, Enter or Right opens an item and Left or Esc returns one level.
 
 ## Files and images
 
@@ -175,11 +181,12 @@ CLI and API text remains literal. Use [`--image`](cli.md#non-interactive-executi
 
 ## Find and manage saved conversations
 
-Run `meca resume` to browse projects and conversations.
+Run `meca` in the project directory or `meca /path/to/project`. The opening table shows the local time of the last update and a preview of the latest user request. The preview is separate from the saved title. New conversation is selected initially. Use Up or Down to choose a saved conversation and Enter to open it. To open one directly, use `meca --session SESSION_ID` in its project.
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+F | Search by title, project or session ID. Esc clears the filter. |
+| Tab | Switch between this project and all projects. |
+| / or Ctrl+F | Search by title, last request, project or session ID. Esc clears the filter. |
 | Ctrl+R | Rename the selected conversation. |
 | Ctrl+P | Toggle its pin. Pinned conversations appear first on the next listing. |
 | Ctrl+B | Branch into a separate text conversation. Choose how many completed answers to step back with Up or Down, then press Enter. |

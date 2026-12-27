@@ -1,11 +1,10 @@
 // Purpose: Verify settings commands stage changes and file navigation closes without stopping active work.
 // Pattern: Virtual terminal command contract tests.
-// Usage: go test ./internal/tui/session -run 'TestLanguageScreen|TestFileScreen'.
+// Usage: go test ./internal/tui/session -run 'TestLanguagePicker|TestFileScreen'.
 // Related: internal/tui/session/language.go, internal/tui/session/files.go, internal/tui/session/keys.go.
 package session
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -16,38 +15,21 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/preview"
 )
 
-func TestLanguageScreenStagesAndConfirms(t *testing.T) {
+func TestLanguagePickerProtectsActiveWork(t *testing.T) {
 	a := screenFixture(t)
 	a.language = locale.English
-	a.openLanguage()
-	if labels := keymapLabels(t, a); labels["→"] != "Next value" || labels["←"] != "Previous value" || labels["↑/↓"] != "Select" {
-		t.Fatal(labels)
+	a.work.state = workerAgent
+	a.showConfig()
+	a.configKey(tcell.KeyTab)
+	a.configKey(tcell.KeyDown)
+	a.configKey(tcell.KeyEnter)
+	if a.work.state != workerAgent || a.configPanel.saving || a.configPanel.message == "" || a.opts.Config.Language != config.LanguageAuto {
+		t.Fatal("language save interfered with current work")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
-	if a.choice != len(languageChoices)-1 {
-		t.Fatal("left did not select the previous language")
-	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	if a.page != "language" || a.opts.Config.Language != config.LanguageAuto || !strings.Contains(modelScreen(a), "Save current settings?") {
-		t.Fatal("language changed before save confirmation")
-	}
-	if labels := keymapLabels(t, a); labels["Y"] != "Save" || labels["Shift+N"] != "Discard" || labels["Esc"] != "Keep editing" {
-		t.Fatal(labels)
-	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
-	if a.page != "language" || a.choice != 1 {
-		t.Fatal("confirmation Esc lost the language draft")
-	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "n", 0))
-	if a.page != "language" || !a.languageConfirm {
-		t.Fatal("lowercase n dismissed confirmation")
-	}
-	a.keyEvent(tcell.NewEventKeyEx(tcell.KeyRune, "n", tcell.ModShift, true, tcell.KeyN, 1))
-	if a.page != "chat" || a.opts.Config.Language != config.LanguageAuto || a.language != locale.English {
-		t.Fatal("N applied the language draft")
+	a.configKey(tcell.KeyLeft)
+	a.configKey(tcell.KeyEscape)
+	if a.configPanel != nil || a.work.state != workerAgent {
+		t.Fatal("closing settings cancelled the active task")
 	}
 }
 

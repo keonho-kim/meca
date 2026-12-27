@@ -6,7 +6,7 @@ Run `meca --help` to see the available commands and options. Put the project pat
 
 | Command or option | Purpose |
 | --- | --- |
-| `meca [path]`, `meca resume` | Start or resume a terminal conversation |
+| `meca [path]` | Start or resume a terminal conversation |
 | [`meca config`](#global-model) | Show or change the global model without opening a conversation |
 | `--mode single`, `--mode team`, `--mode swarm` | Select the conversation’s execution mode |
 | `-p`, `--print` | Run once and print the final answer |
@@ -24,12 +24,11 @@ Run `meca --help` to see the available commands and options. Put the project pat
 ```sh
 meca
 meca /path/to/project
-meca resume
 meca /path/to/project --session SESSION_ID
 meca --mode team
 ```
 
-With no path, MECA uses the current directory. Use [`resume`](usage.md#find-and-manage-saved-conversations) to search across projects or `--session` to continue a conversation in the selected project. Both terminal and one-shot requests use the saved [execution mode](usage.md#execution-modes). New conversations default to Single.
+With no path, MECA uses the current directory. Press Tab in the [conversation picker](usage.md#find-and-manage-saved-conversations) to search across projects or `--session` to continue a conversation in the selected project. Both terminal and one-shot requests use the saved [execution mode](usage.md#execution-modes). New conversations default to Single.
 
 Use `--mode` to set and save the mode for the selected conversation. On its own, `meca --mode team` opens the terminal. Add `-p` or `--format` to run without the terminal interface. The mode does not apply to a later `!new` conversation. Server, export and diagnostic commands do not accept `--mode`.
 

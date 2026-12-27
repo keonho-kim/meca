@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/gdamore/tcell/v3/vt"
 	"github.com/keonho-kim/meca/internal/config"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
+	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
 func TestSelectionNewAndPagedConversations(t *testing.T) {
@@ -42,7 +44,7 @@ func TestSelectionNewAndPagedConversations(t *testing.T) {
 				}
 				return rows[offset:min(offset+limit, len(rows))], nil
 			}
-			terminal := vt.NewMockTerm(vt.MockOptSize{X: 80, Y: 12})
+			terminal := vt.NewMockTerm(vt.MockOptSize{X: 36, Y: 12})
 			screen, err := tcell.NewTerminfoScreenFromTty(terminal)
 			if err != nil {
 				t.Fatal(err)
@@ -80,5 +82,79 @@ func TestSelectionNewAndPagedConversations(t *testing.T) {
 				t.Fatalf("selected=%+v ok=%t err=%v", selected, ok, err)
 			}
 		})
+	}
+}
+
+func TestSelectionSearchesAllProjectsOnDemand(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	screen, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm(vt.MockOptSize{X: 36, Y: 12}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	other, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sessionstate.Session{ID: "other", ProjectRoot: other, DisplayRoot: filepath.Join(other, "my-project")}
+	row := sessionstate.Conversation{Session: want, Updated: "2026-12-27T01:12:00Z", LastRequest: "Review latest draft"}
+	var finder sqlite.TitleSearch
+	catalog := Catalog{
+		Scope: func(_ context.Context, all bool) (Conversations, error) {
+			if !all {
+				t.Fatal("expected all projects")
+			}
+			finder = sqlite.TitleSearch{Items: []sessionstate.Conversation{
+				{Session: sessionstate.Session{ID: "skip", ProjectRoot: other}, Summary: "unrelated"},
+				{Session: sessionstate.Session{ID: "edit", ProjectRoot: other}, Summary: "old draft"},
+				row,
+			}}
+			return Pages(finder.Items), nil
+		},
+		Find: finder.Find,
+		Save: func(_ context.Context, row sessionstate.Conversation) error {
+			finder.Replace(row)
+			return nil
+		},
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, e := range []*tcell.EventKey{
+			tcell.NewEventKey(tcell.KeyRune, "/", 0),
+			tcell.NewEventKey(tcell.KeyRune, "draft", 0),
+			tcell.NewEventKey(tcell.KeyTab, "", 0),
+			tcell.NewEventKey(tcell.KeyCtrlR, "", tcell.ModCtrl),
+			tcell.NewEventKey(tcell.KeyRune, "final", 0),
+			tcell.NewEventKey(tcell.KeyEnter, "", 0),
+			tcell.NewEventKey(tcell.KeyEnter, "", 0),
+		} {
+			select {
+			case screen.EventQ() <- e:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	got, ok, err := Select(ctx, screen, Pages(nil), sessionstate.Session{}, config.LanguageEnglish, catalog)
+	<-done
+	if err != nil || !ok || got != want || finder.Items[1].Summary != "final" {
+		t.Fatal(got, ok, err)
+	}
+	var rendered strings.Builder
+	w, h := screen.Size()
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; {
+			cell, _, width := screen.Get(x, y)
+			rendered.WriteString(cell)
+			x += max(1, width)
+		}
+	}
+	if !strings.Contains(rendered.String(), "my-project") {
+		t.Fatal("selected project hidden in search", rendered.String())
 	}
 }

@@ -1,6 +1,6 @@
 # Configuration and recovery
 
-Use `!model` to connect a provider. Use [`!config`](usage.md#session-information) to check the active conversation. Choose automatic language detection or one of eight interface languages with `!language`.
+Use `!model` to connect a provider. Use [`!config`](usage.md#session-information) to check the active conversation. In `!config`, press Tab to choose automatic language detection or one of eight interface languages. Press Enter to save.
 
 ## Model connections
 

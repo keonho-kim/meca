@@ -204,7 +204,7 @@ func (a *app) receiveSkills(n *skillNotice) {
 	a.skills.page = *n.page
 	a.choices = nil
 	for _, m := range n.page.Items {
-		a.choices = append(a.choices, fmt.Sprintf("%s [%s] — %s", m.Name, m.Source, m.Description))
+		a.choices = append(a.choices, m.Name)
 	}
 	if n.page.NextCursor != "" {
 		a.choices = append(a.choices, a.language.Text("More skills"))

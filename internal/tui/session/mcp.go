@@ -152,9 +152,9 @@ func (a *app) mcpKey(e *tcell.EventKey) {
 	case tcell.KeyDown:
 		i = min(last, i+1)
 	case tcell.KeyPgUp:
-		i = max(0, i-10)
+		i = max(0, i-a.menuPageSize())
 	case tcell.KeyPgDn:
-		i = min(last, i+10)
+		i = min(last, i+a.menuPageSize())
 	case tcell.KeyHome:
 		i = 0
 	case tcell.KeyEnd:

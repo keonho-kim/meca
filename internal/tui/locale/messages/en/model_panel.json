@@ -1,0 +1,8 @@
+{
+  "Model connection": {"other": "Connection"},
+  "Model parameters": {"other": "Generation"},
+  "Save and test": {"other": "Save and test"},
+  "Context budget": {"other": "Context budget"},
+  "Image input": {"other": "Image input"},
+  "%d tokens": {"other": "%d tokens", "one": "%d token"}
+}

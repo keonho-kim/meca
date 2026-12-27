@@ -29,7 +29,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestParseRejectsUnknownOrAmbiguousCommands(t *testing.T) {
-	for _, input := range []string{"!unknown", "!compact more", "!mode extra", "!skills extra", "!model extra", "!language extra", "!new extra", "!quit extra", "!dir a b", `!dir "unterminated`, "!dir a\\", "!dir\x00secret"} {
+	for _, input := range []string{"!unknown", "!compact more", "!mode extra", "!skills extra", "!model extra", "!language", "!new extra", "!quit extra", "!dir a b", `!dir "unterminated`, "!dir a\\", "!dir\x00secret"} {
 		if _, err := Parse(input); err == nil {
 			t.Errorf("accepted invalid command %q", input)
 		}

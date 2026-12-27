@@ -13,10 +13,15 @@ import (
 )
 
 func TestExitKeyCancelsFromEveryScreen(t *testing.T) {
-	for _, page := range []string{"chat", "files", "model", "language"} {
+	for _, page := range []string{"chat", "files", "model", "config"} {
 		t.Run(page, func(t *testing.T) {
 			a := screenFixture(t)
 			a.page, a.work.state = page, workerSetup
+			if page == "config" {
+				a.page = "chat"
+				a.showConfig()
+				a.configKey(tcell.KeyTab)
+			}
 			taskCtx, cancel := context.WithCancel(a.ctx)
 			defer cancel()
 			a.work.cancel = cancel
@@ -29,7 +34,7 @@ func TestExitKeyCancelsFromEveryScreen(t *testing.T) {
 }
 
 func TestExitCommandWorksWhileBusyAndInMenus(t *testing.T) {
-	for _, page := range []string{"chat", "files", "model", "language"} {
+	for _, page := range []string{"chat", "files", "model"} {
 		t.Run(page, func(t *testing.T) {
 			a := screenFixture(t)
 			a.page, a.work.state = page, workerSetup

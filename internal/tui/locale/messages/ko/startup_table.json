@@ -1,0 +1,13 @@
+{
+  "This project": {"other": "현재 프로젝트"},
+  "All projects": {"other": "전체 프로젝트"},
+  "Switch projects": {"other": "범위 전환"},
+  "Updated": {"other": "최근 활동"},
+  "Last request": {"other": "마지막 요청"},
+  "Conversation title": {"other": "대화 제목"},
+  "Rename": {"other": "이름 변경"},
+  "Pin": {"other": "고정"},
+  "Branch": {"other": "분기"},
+  "Branch depth": {"other": "대화 분기 · 이전 답변 수  %d"},
+  "No conversations here": {"other": "저장된 대화가 없습니다"}
+}

@@ -28,7 +28,6 @@ type Mode struct {
 	Output, Prompt, Session string
 	Action                  Action
 	DevelopArgs             []string
-	Resume                  bool
 	Project, Display        string
 }
 
@@ -93,12 +92,6 @@ func Parse(args []string, cwd string) (Mode, error) {
 	}
 	if len(args) == 1 && args[0] == string(Uninstall) {
 		return Mode{Action: Action(args[0])}, nil
-	}
-	if len(args) == 1 && args[0] == "resume" {
-		if distribution.Name == distribution.Server {
-			return Mode{}, faults.Errorf(diagcatalog.DistributionServerOnly)
-		}
-		return Mode{Resume: true}, nil
 	}
 	var mode Mode
 	path := cwd

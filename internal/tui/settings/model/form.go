@@ -209,6 +209,7 @@ func (f *Form) ModelID() string {
 }
 
 func (f *Form) Move(delta int) {
+	f.Details = false
 	if f.Row == Name {
 		f.ReadRoute()
 	}

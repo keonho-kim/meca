@@ -1,0 +1,8 @@
+{
+  "Model connection": {"other": "연결"},
+  "Model parameters": {"other": "응답 설정"},
+  "Save and test": {"other": "저장 및 확인"},
+  "Context budget": {"other": "컨텍스트 한도"},
+  "Image input": {"other": "이미지 입력"},
+  "%d tokens": {"other": "%d 토큰"}
+}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v3"
+
 	"github.com/keonho-kim/meca/internal/mcp"
 )
 
@@ -33,8 +35,47 @@ func TestMCPRefreshAndInspect(t *testing.T) {
 	}
 	a.mcp.job = &mcpNotice{action: "tools/call", output: output}
 	a.receiveMCP(a.mcp.job)
-	rows, _ := a.mcpWindow(24)
-	if !strings.Contains(strings.Join(rows, ""), "9007199254740993") {
+	rows := a.mcp.output.Window(0, 24)
+	var reply strings.Builder
+	for _, row := range rows {
+		reply.WriteString(row.Text)
+	}
+	if !strings.Contains(reply.String(), "9007199254740993") {
 		t.Fatalf("reply changed: %q", rows)
+	}
+}
+
+func TestMCPFormMasksSecretsInBothTransports(t *testing.T) {
+	for _, transport := range []string{"http", "stdio"} {
+		a := screenFixture(t)
+		a.page = "mcp"
+		a.mcp.rows = make(map[string]int)
+		a.mcp.form(mcp.Server{Transport: transport, Scope: "project"})
+		// Reach the credential through visible fields. HTTP has no process arguments.
+		next := 3
+		if transport == "stdio" {
+			next += 2
+		}
+		for range next {
+			a.mcpKey(tcell.NewEventKey(tcell.KeyDown, "", 0))
+		}
+		a.mcpKey(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+		if !a.mcp.editing {
+			t.Fatal("secret field could not be opened", transport)
+		}
+		const secret = "sample-private-token"
+		typeInput(a, secret)
+		for _, width := range []int{26, 96} {
+			a.screen.SetSize(width, 14)
+			a.render()
+			frame := strings.Join(screenRows(a, 14), " ")
+			if strings.Contains(frame, "sample") || !strings.Contains(frame, "•") {
+				t.Fatal("credential not masked", transport, width)
+			}
+		}
+		a.mcpKey(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+		if a.mcp.secret != secret || a.mcp.server.Env != "" {
+			t.Fatal("edited wrong field", transport)
+		}
 	}
 }

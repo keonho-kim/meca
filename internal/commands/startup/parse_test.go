@@ -12,7 +12,7 @@ import (
 func TestMaintenanceDoesNotRequireProjectDirectory(t *testing.T) {
 	for _, command := range []Action{Install, Uninstall, Upgrade} {
 		mode, err := Parse([]string{string(command)}, "/missing/project")
-		if err != nil || mode.Action != command || mode.Resume || mode.Project != "" {
+		if err != nil || mode.Action != command || mode.Project != "" {
 			t.Fatalf("%s: %+v %v", command, mode, err)
 		}
 	}

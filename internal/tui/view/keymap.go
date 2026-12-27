@@ -45,7 +45,7 @@ func (l KeymapLayout) Draw(screen tcell.Screen, y int) {
 
 func drawShortcuts(screen tcell.Screen, shortcuts []keymapHint, x, y, end int) {
 	for _, shortcut := range shortcuts {
-		Text(screen, x, y, end-x, shortcut.Key, usageColor(1).Bold(true))
+		Text(screen, x, y, end-x, shortcut.Key, panelColor(1).Bold(true))
 		labelX := x + shortcut.keyWidth + 1
 		if labelX < end {
 			Text(screen, labelX, y, end-labelX, shortcut.Label, tcell.StyleDefault.Dim(true))

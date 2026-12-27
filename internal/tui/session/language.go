@@ -1,88 +1,54 @@
-// Purpose: Stage and confirm the terminal language preference before persisting and applying it.
-// Pattern: Event-loop settings presentation with owned background persistence.
-// Usage: !language opens settings; arrow keys select and y confirms saving after Enter.
-// Related: internal/tui/session/language_save.go, internal/tui/session/render_language.go.
+// Purpose: Edit the interface language inside the session information panel.
+// Pattern: Panel-local draft with explicit commit and cancellation.
+// Usage: Tab expands the native names. Enter saves, Esc discards the draft.
+// Related: internal/tui/session/config_view.go, internal/tui/session/language_save.go.
 package session
 
 import (
-	"strings"
-
 	"github.com/gdamore/tcell/v3"
 
-	"github.com/keonho-kim/meca/internal/commands"
-	"github.com/keonho-kim/meca/internal/tui/input"
+	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/tui/locale"
-	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
 var languageChoices = locale.Choices()
 
-func (a *app) openLanguage() {
-	a.files.cancelDirectory()
-	a.stopNotice, a.status = "", ""
-	a.page, a.choice = "language", 0
-	a.languageConfirm = false
+func languageIndex(value config.Language) int {
 	for i, choice := range languageChoices {
-		if choice.Value == a.opts.Config.Language {
-			a.choice = i
-			break
+		if choice.Value == value {
+			return i
 		}
 	}
-	a.menuInput.Set("")
+	return 0
 }
 
-func (a *app) languageKey(e *tcell.EventKey) {
-	if a.languageConfirm {
-		switch confirmationKey(e) {
-		case confirmEdit:
-			a.languageConfirm = false
-		case confirmAccept:
-			a.languageConfirm = false
-			a.saveLanguage()
-		case confirmReject:
-			a.languageConfirm = false
-			a.page, a.status = "chat", ""
-		}
-		return
-	}
-	if a.menuInput.String() != "" || e.Key() == tcell.KeyRune && (strings.HasPrefix(e.Str(), ":") || strings.HasPrefix(e.Str(), "!")) {
-		switch e.Key() {
-		case tcell.KeyEscape:
-			a.menuInput.Set("")
-		case tcell.KeyEnter:
-			if a.menuInput.String() == ":q" {
-				a.page = "chat"
-				a.menuInput.Set("")
-			}
-		default:
-			input.EditKey(&a.menuInput, e)
-		}
-		return
-	}
-	switch e.Key() {
-	case tcell.KeyRight, tcell.KeyLeft, tcell.KeyUp, tcell.KeyDown:
-		delta := 1
-		if e.Key() == tcell.KeyLeft || e.Key() == tcell.KeyUp {
-			delta = -1
-		}
-		a.choice = (a.choice + delta + len(languageChoices)) % len(languageChoices)
+func (a *app) languageKey(key tcell.Key) {
+	panel := a.configPanel
+	info := panel.details
+	panel.message = ""
+	switch key {
+	case tcell.KeyEscape, tcell.KeyLeft, tcell.KeyBacktab, tcell.KeyTab:
+		info.language = -1
+	case tcell.KeyUp:
+		info.language = (info.language + len(languageChoices) - 1) % len(languageChoices)
+	case tcell.KeyDown:
+		info.language = (info.language + 1) % len(languageChoices)
+	case tcell.KeyHome:
+		info.language = 0
+	case tcell.KeyEnd:
+		info.language = len(languageChoices) - 1
 	case tcell.KeyEnter:
-		a.languageConfirm = true
-	case tcell.KeyEscape:
-		a.page, a.status = "chat", ""
-	}
-}
-
-func (a *app) languageShortcuts() []view.Shortcut {
-	if a.languageConfirm {
-		return settingsConfirmationShortcuts()
-	}
-	keys := []view.Shortcut{{Key: "Ctrl+C", Label: "Exit"}}
-	if a.menuInput.String() != "" {
-		if command, err := commands.Parse(a.menuInput.String()); err == nil && (command.Kind == commands.Quit || command.Kind == commands.Exit || command.Kind == commands.NewSession) {
-			keys = append(keys, view.Shortcut{Key: "Enter", Label: a.commandEnterLabel(command.Kind)})
+		value := languageChoices[info.language].Value
+		if value == a.opts.Config.Language {
+			info.language = -1
+			return
 		}
-		return append(keys, view.Shortcut{Key: "Esc", Label: "Cancel"}, view.Shortcut{Key: "Ctrl+U", Label: "Clear field"})
+		if a.work.state.active() {
+			panel.message = a.language.Text("Stop the current task before changing settings")
+			return
+		}
+		panel.saving = true
+		panel.message = a.language.Text("Saving settings")
+		a.saveLanguage(value)
 	}
-	return append(keys, view.Shortcut{Key: "→", Label: "Next value"}, view.Shortcut{Key: "↑/↓", Label: "Select"}, view.Shortcut{Key: "←", Label: "Previous value"}, view.Shortcut{Key: "Enter", Label: "Review save"}, view.Shortcut{Key: "Esc", Label: "Close"})
 }

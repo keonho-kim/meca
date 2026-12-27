@@ -32,7 +32,7 @@ func (a *app) receiveRuntime(e *runrecord.Event) {
 		return
 	case "user_message":
 		a.compose.acknowledgeSteering()
-		a.chat.output.Append((transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact}).User(e.Text), false)
+		a.chat.output.AppendBlock((transcript.Formatter{Language: a.language}).User(a.opts.Vault.Redact(e.Text), false))
 		a.compose.rememberInput(e.Text)
 		return
 

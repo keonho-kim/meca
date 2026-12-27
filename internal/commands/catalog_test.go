@@ -13,7 +13,7 @@ func describeCommand(description string) string { return description }
 
 func TestCommandCatalog(t *testing.T) {
 	supported := map[string]Kind{
-		"!mcp": MCP, "!model": Model, "!language": Language, "!dir": Directory, "!new": NewSession,
+		"!mcp": MCP, "!model": Model, "!dir": Directory, "!new": NewSession,
 		"!quit": Exit, "!mode": Mode, "!config": Config, "!usage": Usage, "!skills": Skills, "!compact": Compact,
 	}
 	terminal := Suggestions("!", describeCommand)
@@ -42,6 +42,11 @@ func TestCommandCatalog(t *testing.T) {
 	if len(supported) != 0 {
 		t.Errorf("missing commands: %v", supported)
 	}
+	action, _, err := BrowserInput("!language")
+	if err != nil || action != "language" {
+		t.Fatal("browser language menu unavailable", err)
+	}
+	visible = append(visible, Suggestion{"!language", "Interface language"})
 	if !slices.Equal(browser, visible) {
 		t.Errorf("browser catalog: %v, want %v", browser, visible)
 	}
@@ -49,7 +54,7 @@ func TestCommandCatalog(t *testing.T) {
 
 func TestCommandSearch(t *testing.T) {
 	for query, want := range map[string]string{
-		"!d": "!dir", "!odel": "!model", "!interface": "!language", "!mdl": "!model",
+		"!d": "!dir", "!odel": "!model", "!runtime": "!config", "!mdl": "!model",
 	} {
 		if got := Suggestions(query, describeCommand); len(got) == 0 || got[0].Name != want {
 			t.Errorf("first suggestion for %q should be %q, got %v", query, want, got)

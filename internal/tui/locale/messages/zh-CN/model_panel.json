@@ -1,0 +1,8 @@
+{
+  "Model connection": {"other": "连接"},
+  "Model parameters": {"other": "生成设置"},
+  "Save and test": {"other": "保存与测试"},
+  "Context budget": {"other": "上下文预算"},
+  "Image input": {"other": "图片输入"},
+  "%d tokens": {"other": "%d 令牌"}
+}

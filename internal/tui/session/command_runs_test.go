@@ -5,12 +5,14 @@
 package session
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/keonho-kim/meca/internal/tui/transcript"
-	"strings"
-	"testing"
+	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
 func TestCommandRuns(t *testing.T) {
@@ -94,7 +96,7 @@ func TestCommandRunsOnlyExpandVisibleAndFuture(t *testing.T) {
 	a.render()
 	click := func() {
 		for j, l := range a.chat.chatVisible {
-			if l.Command {
+			if l.Role == viewport.CommandLine {
 				drag(a, 4, a.scrollbar.y+j, 4, a.scrollbar.y+j)
 				a.render()
 				return

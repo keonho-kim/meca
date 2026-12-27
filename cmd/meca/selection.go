@@ -21,36 +21,36 @@ import (
 	tuistartup "github.com/keonho-kim/meca/internal/tui/startup"
 )
 
-func selectConversation(ctx context.Context, screen tcell.Screen, sessions *sqlite.Sessions, mode startup.Mode, cwd string, language config.Language) (*sqlite.Store, bool, error) {
+func selectConversation(ctx context.Context, screen tcell.Screen, sessions *sqlite.Sessions, mode startup.Mode, language config.Language) (*sqlite.Store, bool, error) {
 	if mode.Session != "" {
 		store, err := sessions.Open(ctx, mode.Project, mode.Session)
 		return store, err == nil, err
 	}
-	all := mode.Resume
-	if all {
-		var err error
-		mode, err = startup.Parse(nil, cwd)
-		if err != nil {
-			return nil, false, err
+	var filter sqlite.TitleSearch
+	scope := func(ctx context.Context, all bool) (tuistartup.Conversations, error) {
+		project := mode.Project
+		if all {
+			project = ""
 		}
+		snapshot, err := sessions.Conversations(ctx, project)
+		if err != nil {
+			return nil, err
+		}
+		filter = sqlite.TitleSearch{Items: snapshot}
+		return tuistartup.Pages(snapshot), nil
 	}
-	project := ""
-	if !all {
-		project = mode.Project
-	}
-	snapshot, err := sessions.Conversations(ctx, project)
+	load, err := scope(ctx, false)
 	if err != nil {
 		return nil, false, err
 	}
-	filter := sqlite.TitleSearch{Items: snapshot}
-	load := tuistartup.Pages(snapshot)
-	selected, ok, err := tuistartup.Select(ctx, screen, load, sessionstate.Session{ProjectRoot: mode.Project, DisplayRoot: mode.Display}, language, tuistartup.Catalog{Branch: sessions.Branch, Find: filter.Find, Save: func(ctx context.Context, row sessionstate.Conversation) error {
+	actions := tuistartup.Catalog{Branch: sessions.Branch, Scope: scope, Find: filter.Find, Save: func(ctx context.Context, row sessionstate.Conversation) error {
 		if err := sessions.SaveTitle(ctx, row); err != nil {
 			return err
 		}
 		filter.Replace(row)
 		return nil
-	}})
+	}}
+	selected, ok, err := tuistartup.Select(ctx, screen, load, sessionstate.Session{ProjectRoot: mode.Project, DisplayRoot: mode.Display}, language, actions)
 	if err != nil || !ok {
 		return nil, false, err
 	}

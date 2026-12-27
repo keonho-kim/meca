@@ -14,12 +14,14 @@ func (a *app) renderModel(w, h int) {
 		a.initializeModelForm()
 	}
 	f := a.connection.modelForm
-	display := f.Display(w, a.opts.Config.ContextLength, a.language, a.opts.Vault.Redact)
-	a.headerTitle = display.Title
-	display.Activity, display.Usage, display.Status, display.Command = a.activity(), a.chat.displayTokens(), a.status, a.menuInput.String()
-	fieldX := view.SettingsValueColumn(w)
+	display := f.Display(w, h, a.opts.Config.ContextLength, a.language, a.opts.Vault.Redact, a.modelDiagnosticsReady())
+	display.Status, display.Command = a.status, a.menuInput.String()
+	if display.Status == "" && a.work.state.active() {
+		display.Status = a.language.Text("Loading…")
+	}
+	fieldX, fieldWidth := view.SettingsField(w)
 	y := view.Settings(a.screen, display, w, h)
 	if display.Field != nil && f.Row != modelsettings.Credential && y >= 0 {
-		a.inputRegion = inputRegion{editor: f.Editor(), window: *display.Field, x: fieldX, y: y, width: w - fieldX, revision: f.Editor().Revision()}
+		a.inputRegion = inputRegion{editor: f.Editor(), window: *display.Field, x: fieldX, y: y, width: fieldWidth, revision: f.Editor().Revision()}
 	}
 }

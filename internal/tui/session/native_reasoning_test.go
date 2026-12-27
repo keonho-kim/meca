@@ -24,7 +24,7 @@ func TestNativeReasoningMenu(t *testing.T) {
 	a.openModel()
 	f := a.connection.modelForm
 	line := thinkingLine(t, a)
-	if strings.Contains(line, "DEFAULT") || !strings.Contains(line, "ON") || !strings.Contains(line, "끄기 불가") {
+	if strings.Contains(line, a.language.Text("DEFAULT")) || !strings.Contains(line, a.language.Text("ON")) || !strings.Contains(line, a.language.Text("OFF unavailable")) {
 		t.Fatal(line)
 	}
 	f.Row = modelsettings.Thinking

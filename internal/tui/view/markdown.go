@@ -1,4 +1,4 @@
-// Purpose: Apply native monochrome attributes to already wrapped Markdown spans.
+// Purpose: Apply terminal attributes to already wrapped Markdown spans.
 // Pattern: Terminal rendering adapter.
 // Usage: Chat and split/full file viewers draw styled lines without ANSI or HTML.
 // Related: internal/tui/markdown/layout.go, internal/tui/view/chat.go, internal/tui/view/file_preview.go.
@@ -21,7 +21,7 @@ func styledText(screen tcell.Screen, x, y, width int, spans []markdown.Span, bas
 			style = style.Italic(true)
 		}
 		if span.Style&markdown.Underline != 0 {
-			style = style.Underline(true)
+			style = style.Underline(true).Foreground(panelColor(1).GetForeground())
 		}
 		if span.Style&markdown.Dim != 0 {
 			style = style.Dim(true)

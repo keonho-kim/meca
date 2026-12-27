@@ -12,14 +12,17 @@ import (
 
 const conversationReaders = 2
 
-type conversationFile struct{ path, id, group string }
+type conversationFile struct {
+	path, id, group string
+	preview         bool
+}
 type conversationScanResult struct {
 	conversationResult
 	err  error
 	done bool
 }
 
-func (s *Sessions) scanConversations(ctx context.Context, project string, accept func(conversationResult)) (err error) {
+func (s *Sessions) scanConversations(ctx context.Context, project string, preview bool, accept func(conversationResult)) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -28,7 +31,7 @@ func (s *Sessions) scanConversations(ctx context.Context, project string, accept
 	n := 0
 	var scan *conversationScan
 	err = s.walkDatabases(ctx, project, func(path, id, group string) error {
-		job := conversationFile{path, id, group}
+		job := conversationFile{path, id, group, preview}
 		if scan != nil {
 			hints.seed(job)
 			return scan.enqueue(job)

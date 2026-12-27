@@ -38,7 +38,7 @@ func TestConversationReaderResources(t *testing.T) {
 	}
 	for range 40 {
 		ctx, cancel := context.WithCancel(context.Background())
-		err := catalog.scanConversations(ctx, "", func(conversationResult) { cancel() })
+		err := catalog.scanConversations(ctx, "", true, func(conversationResult) { cancel() })
 		cancel()
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("mid-scan cancellation: %v", err)

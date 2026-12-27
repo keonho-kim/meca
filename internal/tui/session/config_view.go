@@ -1,4 +1,4 @@
-// Purpose: Show read-only session information or edit the execution mode and Swarm limit.
+// Purpose: Present session information and edit language, mode and Swarm limit.
 // Pattern: Event-loop draft with a joined settings writer.
 // Usage: The command dispatcher opens this information with !config or !mode.
 // Related: internal/tui/session/commands.go, internal/tui/session/render.go.
@@ -28,13 +28,14 @@ func (a *app) showConfig() {
 			storage = fmt.Sprintf("%.1f / %d MiB", float64(size)/(1<<20), capacity>>20)
 		}
 	}
-	a.configPanel = &configPanel{details: &configDetails{storage: storage, servers: servers, browser: runtime.Available(a.opts.State)}}
+	a.configPanel = &configPanel{details: &configDetails{language: -1, storage: storage, servers: servers, browser: runtime.Available(a.opts.State)}}
 }
 
 type configDetails struct {
 	storage, servers    string
 	browser             bool
 	offset, page, total int
+	language            int // -1 while the picker is collapsed
 }
 
 type configPanel struct {
@@ -62,9 +63,11 @@ func (a *app) renderConfig(width, height int) {
 	if info := panel.details; info != nil {
 		rows := a.sessionRows(info)
 		info.total = len(rows)
-		info.page = max(1, height-1)
-		info.offset = max(0, min(info.offset, info.total-info.page))
-		view.SessionPanel(a.screen, a.language, rows, info.offset, width, height)
+		selection := view.LanguagePicker{
+			Choices: languageChoices, Current: languageIndex(a.opts.Config.Language),
+			Draft: info.language, Message: panel.message,
+		}
+		info.offset, info.page = view.SessionPanel(a.screen, a.language, rows, selection, info.offset, width, height)
 		return
 	}
 	title := lang("Mode")
@@ -84,7 +87,13 @@ func (p *configPanel) shortcuts() []view.Shortcut {
 		return usageShortcuts()
 	}
 	if p.details != nil {
-		return []view.Shortcut{{Key: "Esc/Enter", Label: "Close"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Home/End", Label: "Start/end"}}
+		if p.saving {
+			return []view.Shortcut{{Key: "Ctrl+C", Label: "Exit"}}
+		}
+		if p.details.language >= 0 {
+			return []view.Shortcut{{Key: "↑/↓", Label: "Select"}, {Key: "Enter", Label: "Save"}, {Key: "Esc/←", Label: "Cancel"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Ctrl+C", Label: "Exit"}}
+		}
+		return []view.Shortcut{{Key: "Tab/→", Label: "language"}, {Key: "Esc/Enter", Label: "Close"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Ctrl+C", Label: "Exit"}}
 	}
 	if p.saving {
 		return nil
@@ -111,7 +120,14 @@ func (a *app) configKey(key tcell.Key) {
 		return
 	}
 	if info := panel.details; info != nil {
+		if info.language >= 0 {
+			a.languageKey(key)
+			return
+		}
 		switch key {
+		case tcell.KeyTab, tcell.KeyRight:
+			info.language = languageIndex(a.opts.Config.Language)
+			panel.message = ""
 		case tcell.KeyEscape, tcell.KeyEnter:
 			a.configPanel = nil
 		case tcell.KeyUp:

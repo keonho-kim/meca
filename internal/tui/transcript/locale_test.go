@@ -28,7 +28,7 @@ func TestLanguagePreservesLiteralOutput(t *testing.T) {
 		if !bytes.Equal(content, original) || event.Call.Name != "execute_command" {
 			t.Fatal("runtime record translated")
 		}
-		if user := f.User("Thinking Output 추론"); !strings.HasPrefix(user, "> Thinking Output 추론\n\n") {
+		if user := f.User("Thinking Output 추론", false).Text; !strings.HasPrefix(user, "> Thinking Output 추론\n\n") {
 			t.Fatal(user)
 		}
 	}

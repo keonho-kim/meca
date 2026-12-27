@@ -1,6 +1,6 @@
 // Purpose: Save the terminal language and prepare localized history outside the input loop.
 // Pattern: Joined worker with event-loop-only adoption.
-// Usage: The language menu starts the save and the session event loop applies its result.
+// Usage: The session panel starts the save and the session event loop applies its result.
 // Related: internal/tui/session/events.go, internal/tui/session/language.go, internal/commands/settings/language.go.
 package session
 
@@ -20,16 +20,12 @@ type languageSaveResult struct {
 	err      error
 }
 
-func (a *app) saveLanguage() {
-	if a.work.state.active() {
-		a.status = a.language.Text("Stop the current task before changing settings")
-		return
-	}
+func (a *app) saveLanguage(value config.Language) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.work.cancel, a.work.state = cancel, workerSetup
 	a.status = ""
 	a.startElapsed()
-	current, value, update := a.opts.Config, languageChoices[a.choice].Value, a.opts.UpdateConfig
+	current, update := a.opts.Config, a.opts.UpdateConfig
 	store, id, redact := a.opts.Store, a.opts.Session.ID, a.opts.Vault.Redact
 	a.workers.Add(1)
 	go func() {
@@ -62,13 +58,15 @@ func (a *app) receiveLanguageSave(result *languageSaveResult) {
 		if result.history != nil {
 			a.applyHistory(result.history)
 		}
-		if a.page == "language" || a.page == "chat" {
-			a.page = "chat"
-			a.menuInput.Set("")
-			a.stopNotice, a.status = "", ""
-		}
+		a.stopNotice, a.status = "", ""
 	}
 	if result.err != nil && !errors.Is(result.err, context.Canceled) {
 		a.fail(result.err)
+	}
+	if p := a.configPanel; p != nil && p.details != nil && p.saving {
+		p.saving, p.message = false, a.status
+		if result.config != nil {
+			p.details.language = -1
+		}
 	}
 }

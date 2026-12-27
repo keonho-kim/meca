@@ -32,14 +32,25 @@ type Block struct {
 	Streaming               bool
 	Centered                bool
 	ID                      int
+	RequestEnd              int // Byte boundary before the optional agent heading in a user turn.
 	Text                    string
 	Thinking                bool
 	Reasoning               bool  // Model reasoning, distinct from dimmed status and completion statistics.
 	KeepWithNext            bool  // Retain an attribution header together with its following body.
 	SpaceAfter              uint8 // Exact trailing blank rows when positive, capped by the chat boundary budget.
 }
+type LineRole uint8
+
+const (
+	BodyLine LineRole = iota
+	RequestLine
+	SpeakerLine
+	CommandLine
+	SummaryLine
+)
+
 type Line struct {
-	Command  bool
+	Role     LineRole
 	Copy     textlayout.Fragment
 	Spans    []markdown.Span
 	ID, Row  int

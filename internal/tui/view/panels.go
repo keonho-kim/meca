@@ -6,7 +6,6 @@ package view
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/agent/work"
@@ -20,44 +19,75 @@ type Metric struct {
 	Ratio        float64
 }
 
-func panel(screen tcell.Screen, l locale.Language, w, h int) usageCanvas {
-	pad := min(3, w/36)
-	return usageCanvas{screen, l, pad, w - 2*pad, h}
+type LanguagePicker struct {
+	Choices        []locale.Choice
+	Current, Draft int
+	Message        string
 }
 
-func (c usageCanvas) heading(y int, title string, color int) {
-	style := usageColor(color)
-	c.put(0, y, c.width, title, style.Bold(true))
-	x := uniseg.StringWidth(title) + 2
-	if x < c.width {
-		c.put(x, y, c.width-x, strings.Repeat("─", c.width-x), style.Dim(true))
+// Reserve the language row above the scrollable metrics. Opening the picker
+// leaves both the session and its manual scroll offset intact.
+func (p LanguagePicker) draw(c panelCanvas, column int) int {
+	title := c.lang.Text("language")
+	saved := c.lang.Text(p.Choices[p.Current].Label)
+	if p.Message != "" {
+		c.put(0, 1, c.width, p.Message, panelColor(3).Bold(true))
+	} else if p.Draft >= 0 {
+		c.heading(1, "◆ "+title, 0)
+	} else {
+		cue := "Tab ›"
+		if uniseg.StringWidth(title)+2 > column || column+uniseg.StringWidth(saved)+7 > c.width {
+			column = 0
+		} else {
+			c.put(1, 1, column-2, title, tcell.StyleDefault.Bold(true))
+		}
+		c.put(column, 1, c.width-column-6, saved, panelColor(0).Bold(true))
+		c.right(c.width, 1, cue, panelColor(1).Bold(true))
 	}
-}
-func (c usageCanvas) meter(x, y, n int, fraction float64, color int) {
-	if n < 4 {
-		return
+	if p.Draft < 0 {
+		return 2
 	}
-	fill := min(n, max(0, int(float64(n)*fraction+0.5)))
-	c.put(x, y, n, strings.Repeat("━", fill), usageColor(color))
-	c.put(x+fill, y, n-fill, strings.Repeat("─", n-fill), tcell.StyleDefault.Dim(true))
+	count := min(len(p.Choices), max(1, c.height-2))
+	first := min(max(0, p.Draft-count/2), len(p.Choices)-count)
+	for i := first; i < first+count; i++ {
+		entry := p.Choices[i]
+		y := 2 + i - first
+		text := c.lang.Text(entry.Label)
+		style := tcell.StyleDefault
+		if i == p.Draft {
+			c.put(0, y, 2, "›", panelColor(0).Bold(true))
+			style = panelColor(0).Bold(true).Reverse(true)
+		}
+		if i == p.Current {
+			c.put(2, y, 2, "✓", panelColor(0))
+		}
+		c.put(4, y, c.width-4, text, style)
+		if entry.Value != config.LanguageAuto && c.width > uniseg.StringWidth(text)+13 {
+			c.right(c.width, y, string(entry.Value), tcell.StyleDefault.Dim(true))
+		}
+	}
+	return min(c.height, 3+count)
 }
 
-func SessionPanel(screen tcell.Screen, l locale.Language, rows []Metric, offset, w, h int) {
+func SessionPanel(screen tcell.Screen, l locale.Language, rows []Metric, selection LanguagePicker, offset, w, h int) (int, int) {
 	c := panel(screen, l, w, h)
+	col := min(23, max(6, c.width/3))
+	first := selection.draw(c, col)
+	page := max(1, h-first)
+	offset = min(max(0, offset), max(0, len(rows)-page))
 	title := "◆ MECA  /  " + l.Text("Session")
 	c.put(0, 0, c.width, title, tcell.StyleDefault.Bold(true))
-	if len(rows) > h-1 && c.width > uniseg.StringWidth(title)+10 {
-		c.right(c.width, 0, fmt.Sprintf("%d–%d / %d", offset+1, min(offset+h-1, len(rows)), len(rows)), usageColor(0))
+	if len(rows) > page && first < h && c.width > uniseg.StringWidth(title)+10 {
+		c.right(c.width, 0, fmt.Sprintf("%d–%d / %d", offset+1, min(offset+page, len(rows)), len(rows)), panelColor(0))
 	}
 	color := 0
-	col := min(23, max(6, c.width/3))
 	for i, row := range rows {
 		section := row.Value == ""
 		if section {
 			color++
 		}
-		y := 1 + i - offset
-		if y < 1 || y >= h {
+		y := first + i - offset
+		if y < first || y >= h {
 			continue
 		}
 		if section {
@@ -65,12 +95,13 @@ func SessionPanel(screen tcell.Screen, l locale.Language, rows []Metric, offset,
 			continue
 		}
 		c.put(1, y, col-2, row.Label, tcell.StyleDefault.Dim(true))
-		c.put(col, y, c.width-col, row.Value, usageColor(color).Bold(true))
+		c.put(col, y, c.width-col, row.Value, panelColor(color).Bold(true))
 		if row.Ratio > 0 {
 			start := col + uniseg.StringWidth(row.Value) + 2
 			c.meter(start, y, min(24, c.width-start), row.Ratio, color)
 		}
 	}
+	return offset, page
 }
 
 func ModePanel(screen tcell.Screen, l locale.Language, title string, current, selected work.Mode, limit bool, value, width, height int) {
@@ -91,7 +122,7 @@ func ModePanel(screen tcell.Screen, l locale.Language, title string, current, se
 			y += int(mode)
 		}
 		active := selected == mode
-		style := usageColor(int(mode)).Bold(true)
+		style := panelColor(int(mode)).Bold(true)
 		marker := "  "
 		if active {
 			marker = "› "
@@ -99,7 +130,7 @@ func ModePanel(screen tcell.Screen, l locale.Language, title string, current, se
 		c.put(0, y, 2, marker, style)
 		c.put(2, y, 6, mode.String(), style.Reverse(active && !limit))
 		if current == mode && width >= 18 {
-			c.put(9, y, 2, "✓", usageColor(0))
+			c.put(9, y, 2, "✓", panelColor(0))
 		}
 		if width >= 40 {
 			c.put(12, y, c.width-12, l.Text(descriptions[mode]), tcell.StyleDefault.Dim(!active))
@@ -123,7 +154,7 @@ func ModePanel(screen tcell.Screen, l locale.Language, title string, current, se
 		c.put(x, y, c.width-x, label, tcell.StyleDefault.Bold(limit))
 		x += uniseg.StringWidth(label) + 2
 	}
-	c.put(x, y, c.width-x, number, usageColor(2).Bold(true).Reverse(limit))
+	c.put(x, y, c.width-x, number, panelColor(2).Bold(true).Reverse(limit))
 	if spaced {
 		c.meter(x+6, y, min(config.MaxSwarmConcurrency, c.width-x-6), float64(value)/config.MaxSwarmConcurrency, 2)
 	}

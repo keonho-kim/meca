@@ -17,7 +17,6 @@ func printHelp() {
 		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpAPI))
 	} else {
 		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpCommon))
-		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpResume))
 		fmt.Fprintln(os.Stdout, "       "+catalog.Text(catalog.ModelConfigUsage))
 	}
 	if distribution.Name == distribution.Full {

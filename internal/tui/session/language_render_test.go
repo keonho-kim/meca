@@ -1,12 +1,14 @@
 // Purpose: Verify native language choices remain visible and preview originals stay literal.
 // Pattern: Simulated terminal presentation contracts.
 // Usage: go test ./internal/tui/session -run 'TestLanguageChoicesVisible|TestLocalizedFilePreview'.
-// Related: internal/tui/session/render_language.go, internal/tui/preview/state.go.
+// Related: internal/tui/view/panels.go, internal/tui/preview/state.go.
 package session
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/tui/locale"
@@ -23,10 +25,11 @@ func TestLanguageChoicesVisible(t *testing.T) {
 			}
 			a.opts.Config.Language = choice.Value
 			a.language = locale.Resolve(a.ctx, choice.Value)
-			a.openLanguage()
+			a.showConfig()
+			a.configKey(tcell.KeyTab)
 			a.render()
-			if languageChoices[a.choice].Value != choice.Value || !strings.Contains(screenLine(a.screen, 2, width), choice.Label) {
-				t.Errorf("%s at %d columns: selected native label is hidden: %q", choice.Value, width, screenLine(a.screen, 2, width))
+			if languageChoices[a.configPanel.details.language].Value != choice.Value || !strings.Contains(strings.Join(screenRows(a, 18), " "), choice.Label) {
+				t.Errorf("%s at %d columns: selected native label is hidden: %q", choice.Value, width, screenRows(a, 18))
 			}
 		}
 	}

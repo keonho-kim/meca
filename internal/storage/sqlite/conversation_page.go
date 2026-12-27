@@ -76,7 +76,7 @@ func (s *Sessions) ConversationPage(ctx context.Context, project, cursor string,
 	defer cancel()
 	bytes := 0
 	full := false
-	err = s.scanConversations(scan, canonical, func(value conversationResult) {
+	err = s.scanConversations(scan, canonical, false, func(value conversationResult) {
 		if full {
 			return
 		}

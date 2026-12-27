@@ -30,10 +30,10 @@ func (a *app) menuKey(e *tcell.EventKey) {
 			}
 			return
 		case tcell.KeyPgDn:
-			a.previewOffset += 8
+			a.previewOffset += a.menuPageSize()
 			return
 		case tcell.KeyPgUp:
-			a.previewOffset = max(0, a.previewOffset-8)
+			a.previewOffset = max(0, a.previewOffset-a.menuPageSize())
 			return
 		}
 	}
@@ -44,6 +44,10 @@ func (a *app) menuKey(e *tcell.EventKey) {
 		return
 	}
 	switch e.Key() {
+	case tcell.KeyPgUp:
+		a.choice = max(0, a.choice-a.menuPageSize())
+	case tcell.KeyPgDn:
+		a.choice = min(max(0, len(a.choices)-1), a.choice+a.menuPageSize())
 	case tcell.KeyHome:
 		a.choice = 0
 	case tcell.KeyEnd:

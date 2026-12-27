@@ -17,7 +17,6 @@ var catalog = []struct {
 	kind              Kind
 }{
 	{"!model", "Select model · Thinking settings", Model},
-	{"!language", "Interface language", Language},
 	{"!dir", "Browse files", Directory},
 	{"!new", "New session", NewSession},
 	{"!quit", "Exit application", Exit},

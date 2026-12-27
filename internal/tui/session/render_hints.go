@@ -8,16 +8,6 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
-func (a *app) candidates() view.Candidates {
-	if !a.compose.commandOpen {
-		return view.Candidates{}
-	}
-	if a.skills.hintBusy {
-		return view.Candidates{Language: a.language, Open: true, Labels: []string{a.language.Text("Loading…")}}
-	}
-	labels := make([]string, len(a.compose.commandHints))
-	for i, suggestion := range a.compose.commandHints {
-		labels[i] = suggestion.Name + "  " + suggestion.Description
-	}
-	return view.Candidates{Language: a.language, Open: true, Labels: labels, Selected: a.compose.commandIndex}
+func (a *app) candidates() view.Completions {
+	return view.Completions{Language: a.language, Open: a.compose.commandOpen, Busy: a.skills.hintBusy, Items: a.compose.commandHints, Selected: a.compose.commandIndex}
 }

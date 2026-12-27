@@ -14,7 +14,7 @@ import (
 
 func (s *Sessions) Conversations(ctx context.Context, project string) ([]sessionstate.Conversation, error) {
 	order := conversationOrder{}
-	err := s.scanConversations(ctx, project, func(result conversationResult) {
+	err := s.scanConversations(ctx, project, true, func(result conversationResult) {
 		order.values = append(order.values, result.conversation)
 		order.updated = append(order.updated, result.updated)
 	})

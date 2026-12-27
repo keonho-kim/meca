@@ -69,9 +69,18 @@ func (t *Transcript) Window(start, count int) []Line {
 		offset := max(0, start-part.start)
 		first := len(rows)
 		rows = part.block.appendWindow(rows, t.width, part.skip+offset, min(count-len(rows), part.count-offset))
-		if len(part.block.Commands) > 0 && (part.block.Thinking || part.block.live) {
-			for i := first; i < len(rows); i++ {
-				rows[i].Command = true
+		// Attach roles only to visible rows, independently of wrapping and cached text.
+		b := part.block
+		for i := first; i < len(rows); i++ {
+			switch {
+			case b.RequestEnd > 0 && rows[i].Copy.Row.Start < b.RequestEnd:
+				rows[i].Role = RequestLine
+			case b.RequestEnd > 0 || b.KeepWithNext:
+				rows[i].Role = SpeakerLine
+			case b.Centered:
+				rows[i].Role = SummaryLine
+			case len(b.Commands) > 0 && (b.Thinking || b.live):
+				rows[i].Role = CommandLine
 			}
 		}
 		if part.block.layout.pending && part.block.layout.failure == "" && t.view.Loading != "" && len(rows) > first {

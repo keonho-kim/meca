@@ -79,8 +79,7 @@ func (a *app) modelSettingsShortcuts() []view.Shortcut {
 			label = "Close"
 		}
 	case modelsettings.Diagnostic:
-		next := f.Selection()
-		if a.connection.client != nil && next.Connection.ID == a.connection.selection.Connection.ID && next.Model == a.connection.selection.Model && !f.ControlsChanged && !f.KeyChanged {
+		if a.modelDiagnosticsReady() {
 			label = "Run"
 		}
 	}

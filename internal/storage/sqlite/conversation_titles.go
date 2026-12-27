@@ -50,7 +50,7 @@ func (s *Sessions) ConversationSummaries(ctx context.Context, project string, id
 			continue
 		}
 		seen[id] = struct{}{}
-		value, err := readCatalogTitle(ctx, reader, conversationFile{filepath.Join(directory, id+".db"), id, filepath.Base(directory)})
+		value, err := readCatalogTitle(ctx, reader, conversationFile{path: filepath.Join(directory, id+".db"), id: id, group: filepath.Base(directory)})
 		if err != nil {
 			return nil, err
 		}

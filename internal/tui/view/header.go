@@ -1,4 +1,4 @@
-// Purpose: Render the selected model inside the fixed footer.
+// Purpose: Render the active model or project in the fixed footer.
 // Pattern: Presentation renderer.
 // Usage: The session renderer supplies current values without sharing mutable task state.
 // Related: internal/tui/session/render.go, internal/tui/locale/messages/en/menus.json, internal/tui/view/cells.go.
@@ -11,13 +11,22 @@ import (
 
 type Status struct {
 	Language locale.Language
-	Model    string
+	Value    string
+	Label    string
 }
 
 func statusLine(screen tcell.Screen, status Status, y, w int) {
-	model := status.Model
-	if model == "" {
-		model = status.Language.Text("no-model")
+	label := status.Value
+	if label == "" {
+		label = status.Language.Text("no-model")
 	}
-	Text(screen, 0, y, w, model, usageColor(2).Bold(true))
+	x := 0
+	if w >= 30 && status.Value != "" {
+		key := status.Label
+		if key == "" {
+			key = "model"
+		}
+		x = Text(screen, 0, y, w, status.Language.Text(key)+"  ", tcell.StyleDefault.Dim(true))
+	}
+	Text(screen, x, y, w-x, modelLabel(label, w-x), panelColor(2).Bold(true))
 }

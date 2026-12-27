@@ -32,13 +32,12 @@ func TestLanguageSavePreservesCommitWhenHistoryFails(t *testing.T) {
 	a := screenFixture(t)
 	a.opts.Store = &unreadableSettingsHistory{}
 	a.chat.output.Append("preserved conversation", false)
-	a.choice = 2
 	next := a.opts.Config
 	a.opts.UpdateConfig = func(_ context.Context, apply func(*config.Config)) (config.Config, error) {
 		apply(&next)
 		return next, nil
 	}
-	a.saveLanguage()
+	a.saveLanguage(config.LanguageEnglish)
 	a.receive(<-a.events)
 	if a.opts.Config.Language != config.LanguageEnglish || a.work.state.active() || a.chat.output.Blocks[0].Text != "preserved conversation" || a.status == "" {
 		t.Fatal("history failure lost an already committed preference or conversation")
@@ -62,8 +61,6 @@ func TestLanguageSaveDoesNotBlockInput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := screenFixture(t)
 		a.opts.Store = &settingsHistoryStore{}
-		a.page = "language"
-		a.choice = 1
 		release := make(chan struct{})
 		finish := sync.OnceFunc(func() { close(release) })
 		defer finish()
@@ -80,7 +77,7 @@ func TestLanguageSaveDoesNotBlockInput(t *testing.T) {
 		}
 		returned := make(chan struct{})
 		go func() {
-			a.saveLanguage()
+			a.saveLanguage(config.LanguageKorean)
 			close(returned)
 		}()
 		synctest.Wait()

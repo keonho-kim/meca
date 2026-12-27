@@ -48,7 +48,7 @@ func (t *TitleSearch) Find(ctx context.Context, query string) ([]session.Convers
 			return nil, ctx.Err()
 		}
 		if t.labels[i] == "" {
-			t.labels[i] = strings.ToLower(c.Summary + "\n" + c.DisplayRoot + "\n" + c.ID)
+			t.labels[i] = strings.ToLower(c.Summary + "\n" + c.LastRequest + "\n" + c.DisplayRoot + "\n" + c.ID)
 		}
 		if strings.Contains(t.labels[i], query) {
 			hits = append(hits, c)

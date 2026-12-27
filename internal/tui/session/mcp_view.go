@@ -59,60 +59,83 @@ func (a *app) mcpCount() int {
 		return len(a.mcp.results)
 	case "output":
 		return a.mcp.output.Count()
+	case "form":
+		return len(a.mcp.fields())
 	}
 	return len(a.mcpRows())
 }
 
-func (a *app) mcpWindow(h int) ([]string, int) {
-	m := &a.mcp
-	if m.level != "servers" && m.level != "registry" && m.level != "output" {
-		rows := a.mcpRows()
-		return rows, min(len(rows)-1, m.rows[m.level])
-	}
-	count := a.mcpCount()
-	if count == 0 {
-		return []string{"—"}, 0
-	}
-	i := min(count-1, m.rows[m.level])
-	m.rows[m.level] = i
-	visible := max(1, h-4)
-	start := max(0, i-visible+1)
-	end := min(count, start+visible)
-	rows := make([]string, 0, end-start)
-	if m.level == "output" {
-		for _, line := range m.output.Window(start, end-start) {
-			rows = append(rows, line.Text)
-		}
-	} else {
-		for j := start; j < end; j++ {
-			switch {
-			case m.level == "registry":
-				s := m.results[j]
-				rows = append(rows, s.Name+"  "+s.Target)
-			case j == 0:
-				rows = append(rows, a.language.Text("Search")+"  "+m.query)
-			default:
-				s := m.serverAt(j - 1)
-				rows = append(rows, s.Name+"   "+s.Scope+"   "+s.Transport+"   "+s.Status+" ›")
-			}
-		}
-	}
-	return rows, i - start
-}
-
 func (a *app) renderMCP(w, h int) {
 	m := &a.mcp
-	rows, i := a.mcpWindow(h)
-	if m.editing {
-		value := m.editor.String()
-		if m.level == "form" && i == 5 {
-			value = strings.Repeat("•", min(m.editor.Len(), 32))
+	t := a.language.Text
+	title := "MCP"
+	switch m.level {
+	case "add":
+		title = t("Add MCP server")
+	case "servers":
+		title = t("MCP servers")
+	case "registry":
+		title = t("Search registry")
+	case "form":
+		title += " / " + t("Configuration")
+	case "remove":
+		title += " / " + t("Remove")
+	case "detail", "output":
+		title += " / " + m.server.Name
+	}
+	d := a.menuDisplay(title)
+	d.Status = m.message
+	if m.level == "form" && !m.editing && m.message == "" {
+		d.Note = t("Save only trusted servers. Enabled servers can run tools automatically and receive task data.")
+	}
+	visible := d.Visible(w, h)
+	var rows []view.MenuRow
+	switch m.level {
+	case "servers", "registry", "output":
+		d.Total = a.mcpCount()
+	default:
+		rows = a.mcpRows()
+		d.Total = len(rows)
+	}
+	d.Selected = min(max(0, d.Total-1), m.rows[m.level])
+	if m.rows != nil {
+		m.rows[m.level] = d.Selected
+	}
+	d.Offset = max(0, d.Selected-visible+1)
+	end := min(d.Total, d.Offset+visible)
+	switch m.level {
+	case "output":
+		d.Offset = min(d.Selected, max(0, d.Total-visible))
+		d.Selected = d.Offset
+		m.rows[m.level] = d.Offset
+		d.Preview = m.output.Window(d.Offset, visible)
+	case "registry", "servers":
+		for i := d.Offset; i < end; i++ {
+			var row view.MenuRow
+			switch {
+			case m.level == "registry":
+				s := m.results[i]
+				row = view.MenuRow{Label: s.Name, Value: s.Target}
+			case i == 0:
+				row = view.MenuRow{Label: t("Search"), Value: m.query}
+			default:
+				s := m.serverAt(i - 1)
+				row = view.MenuRow{Label: s.Name, Value: s.Scope + " · " + s.Transport, Badge: s.Status}
+			}
+			d.Rows = append(d.Rows, row)
 		}
-		rows[i] = "› " + value
+	default:
+		d.Rows = rows[d.Offset:end]
 	}
-	a.headerTitle = "MCP / " + m.level
-	if m.level == "detail" || m.level == "output" {
-		a.headerTitle += " / " + m.server.Name
+	if d.Total == 0 && d.Status == "" {
+		d.Status = t("No matches")
 	}
-	view.Menu(a.screen, view.MenuDisplay{Title: a.headerTitle, Selected: i, Choices: rows, Status: m.message, Usage: a.chat.displayTokens(), Activity: a.activity()}, w, h)
+	if m.editing {
+		d.Editor = &m.editor
+		d.Secret = m.level == "form" && m.fields()[d.Selected] == fieldSecret
+		if d.Secret && d.Status == "" {
+			d.Status = "-  " + t("Clear credential")
+		}
+	}
+	view.Menu(a.screen, d, w, h)
 }

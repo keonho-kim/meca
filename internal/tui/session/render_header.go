@@ -18,11 +18,9 @@ func (a *app) renderHeader() {
 		}
 		return
 	}
-	switch a.focus() {
-	case focusModel, focusLanguage:
-		if h-a.footerRows < view.SettingsMinHeight {
-			return
-		}
+	// Model settings own their full dashboard, including the first row.
+	if a.focus() == focusModel {
+		return
 	}
 	view.Header(a.screen, a.headerTitle, a.chat.displayTokens(), w, a.activity())
 	a.screen.Show()

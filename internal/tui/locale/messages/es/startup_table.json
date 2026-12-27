@@ -1,0 +1,13 @@
+{
+  "This project": {"other": "Este proyecto"},
+  "All projects": {"other": "Todos los proyectos"},
+  "Switch projects": {"other": "Cambiar ámbito"},
+  "Updated": {"other": "Actualizado"},
+  "Last request": {"other": "Última solicitud"},
+  "Conversation title": {"other": "Título"},
+  "Rename": {"other": "Renombrar"},
+  "Pin": {"other": "Fijar"},
+  "Branch": {"other": "Ramificar"},
+  "Branch depth": {"other": "Ramificar · Retroceder %d respuestas"},
+  "No conversations here": {"other": "No hay conversaciones guardadas"}
+}

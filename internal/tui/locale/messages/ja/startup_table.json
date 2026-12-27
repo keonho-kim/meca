@@ -1,0 +1,13 @@
+{
+  "This project": {"other": "現在のプロジェクト"},
+  "All projects": {"other": "全プロジェクト"},
+  "Switch projects": {"other": "範囲切替"},
+  "Updated": {"other": "更新日時"},
+  "Last request": {"other": "最後の依頼"},
+  "Conversation title": {"other": "タイトル"},
+  "Rename": {"other": "名前変更"},
+  "Pin": {"other": "固定"},
+  "Branch": {"other": "分岐"},
+  "Branch depth": {"other": "会話を分岐 · %d 件前の回答"},
+  "No conversations here": {"other": "保存された会話はありません"}
+}

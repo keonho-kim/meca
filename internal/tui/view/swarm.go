@@ -17,10 +17,10 @@ import (
 // Preserve the user's terminal background and foreground. Glyphs carry the
 // same state as the color even when the terminal reduces the palette.
 var (
-	swarmAccent  = tcell.StyleDefault.Foreground(tcell.NewHexColor(0x588ab4)).Bold(true)
-	swarmSuccess = tcell.StyleDefault.Foreground(tcell.NewHexColor(0x31947d))
-	swarmWarning = tcell.StyleDefault.Foreground(tcell.NewHexColor(0xb58236))
-	swarmError   = tcell.StyleDefault.Foreground(tcell.NewHexColor(0xd36262))
+	swarmAccent  = panelColor(1).Bold(true)
+	swarmSuccess = panelColor(0)
+	swarmWarning = panelColor(3)
+	swarmError   = panelColor(4)
 	swarmMuted   = tcell.StyleDefault.Dim(true)
 )
 
@@ -202,7 +202,7 @@ func (h SwarmHUD) drawSummary(screen tcell.Screen, a Activity, width int) {
 		x += 2
 		// Keep both rendering cost and space for labels independent of task count.
 		n := min(18, width/6)
-		meter := usageCanvas{screen: screen, width: width, height: 2}
+		meter := panelCanvas{screen: screen, width: width, height: 2}
 		meter.meter(x, 1, n, float64(done)/float64(total), 0)
 		x += n
 	}

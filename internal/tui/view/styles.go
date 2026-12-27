@@ -8,7 +8,7 @@ import "github.com/gdamore/tcell/v3"
 
 func SelectionStyle(selected bool) tcell.Style {
 	if selected {
-		return usageColor(0).Bold(true)
+		return panelColor(0).Bold(true)
 	}
 	return tcell.StyleDefault
 }

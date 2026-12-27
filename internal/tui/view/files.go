@@ -67,17 +67,17 @@ func Files(screen tcell.Screen, display FilesDisplay, w, h int) {
 	}
 	if bw := uniseg.StringWidth(badge); left > bw+10 {
 		left -= bw
-		Text(screen, left, 1, bw, badge, usageColor(0).Reverse(display.Selected > 0))
+		Text(screen, left, 1, bw, badge, panelColor(0).Reverse(display.Selected > 0))
 	}
 	if h > 4 {
-		Text(screen, 0, 1, left, "◆ "+label, usageColor(0).Bold(true))
+		Text(screen, 0, 1, left, "◆ "+label, panelColor(0).Bold(true))
 	}
 	for _, column := range display.Columns {
 		x := column.X
 		focused := column.Active && !display.InputFocused && display.Preview == nil
 		style := subtle
 		if focused {
-			style = usageColor(1).Bold(true)
+			style = panelColor(1).Bold(true)
 		}
 		room := width
 		if n := len(column.Position); n > 0 && width >= n+7 {
@@ -102,16 +102,16 @@ func Files(screen tcell.Screen, display FilesDisplay, w, h int) {
 			row := tcell.StyleDefault
 			if entry.Directory {
 				name += "/"
-				row = usageColor(1)
+				row = panelColor(1)
 			}
 			if entry.Marked {
-				row = usageColor(0)
+				row = panelColor(0)
 			}
 			if !column.Active {
 				row = row.Dim(true)
 			}
 			if active {
-				row = usageColor(0).Bold(true).Reverse(true)
+				row = panelColor(0).Bold(true).Reverse(true)
 			}
 			Text(screen, x, 3+i, width, prefix+mark+name, row)
 		}
@@ -124,7 +124,7 @@ func Files(screen tcell.Screen, display FilesDisplay, w, h int) {
 	if display.Layout.ReferenceY > 3 {
 		style := subtle
 		if display.InputFocused {
-			style = usageColor(0).Bold(true)
+			style = panelColor(0).Bold(true)
 		}
 		Text(screen, 0, display.Layout.ReferenceY-1, display.BrowserWidth, "─ "+t("Input")+" "+strings.Repeat("─", display.BrowserWidth), style)
 	}

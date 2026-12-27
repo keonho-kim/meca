@@ -93,7 +93,7 @@ func (c *titleCache) seed(job conversationFile) {
 		return
 	}
 	// Reader.Read still validates the live file and stamp before using this hint.
-	catalogMetadata.put(job.path, row.Stamp, conversationResult{value, updated}, time.Now())
+	catalogMetadata.put(job.path, row.Stamp, conversationResult{conversation: value, updated: updated}, time.Now())
 }
 
 func (c *titleCache) save(ctx context.Context) {
@@ -109,6 +109,8 @@ func (c *titleCache) save(ctx context.Context) {
 		entry := element.Value.(*metadataEntry)
 		v := entry.result.conversation
 		if v.Unavailable == "" {
+			// Compare only fields that survive the on-disk round trip.
+			v.LastRequest, v.RequestImage = "", false
 			row := titleHint{entry.stamp, v}
 			rows[v.ID] = row
 			if c.rows[v.ID] != row {

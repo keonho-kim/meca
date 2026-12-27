@@ -24,7 +24,7 @@ func TestCostHeaderSnapshotsAndProviderSwitch(t *testing.T) {
 		t.Fatal(line)
 	}
 	a.chat.tokenTotal = modelapi.TokenUsage{Input: 40, Output: 10, Cost: new(0.005)}
-	for _, page := range []string{"chat", "model", "language", "files"} {
+	for _, page := range []string{"chat", "files"} {
 		a.page = page
 		a.render()
 		if line := screenLine(a.screen, 0, 140); !strings.Contains(line, "INPUT 40 · OUTPUT 10 · TOTAL COST $0.005") {
@@ -62,5 +62,20 @@ func TestCostFreeCallAndNarrowCompression(t *testing.T) {
 	a.render()
 	if line := screenLine(a.screen, 0, 32); !strings.Contains(line, "Compress Memory") {
 		t.Fatal("cost hid the compression indicator: " + line)
+	}
+}
+
+func TestChatCacheShareRequiresMeasuredInput(t *testing.T) {
+	a := screenFixture(t)
+	a.language = locale.English
+	a.screen.SetSize(100, 16)
+	a.chat.tokenTotal = modelapi.TokenUsage{Input: 400, Output: 20, CacheRead: 200}
+	for _, measured := range []int64{0, 200, 400} {
+		a.chat.tokenTotal.Breakdown.MeasuredInput = measured
+		a.render()
+		line := screenLine(a.screen, a.inputRegion.y-1, 100)
+		if strings.Contains(line, "Cache hit") != (measured == 400) || measured == 400 && !strings.Contains(line, "50.0%") {
+			t.Fatalf("cache share for %d measured tokens: %s", measured, line)
+		}
 	}
 }

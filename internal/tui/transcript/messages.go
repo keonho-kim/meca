@@ -22,11 +22,8 @@ func (f Formatter) Message(m modelapi.Message) []viewport.Block {
 	if m.ID == "team-report" {
 		return nil
 	}
-	if m.ID == "team-user" {
-		return []viewport.Block{{Text: "> " + f.Redact(m.Content) + "\n\n"}}
-	}
-	if m.Role == "user" {
-		return []viewport.Block{{Text: f.User(f.Redact(m.Content))}}
+	if m.ID == "team-user" || m.Role == "user" {
+		return []viewport.Block{f.User(f.Redact(m.Content), m.ID == "team-user")}
 	}
 	if m.Role == "assistant" && m.Content != "" {
 		return []viewport.Block{Answer(f.Redact(m.Content))}
@@ -34,7 +31,15 @@ func (f Formatter) Message(m modelapi.Message) []viewport.Block {
 	return nil
 }
 
-func (f Formatter) User(text string) string { return "> " + text + "\n\n" + f.Language.Text("Agent") }
+func (f Formatter) User(text string, team bool) viewport.Block {
+	heading := ""
+	if !team {
+		heading = f.Language.Text("Agent")
+	}
+	body := "> " + text + "\n\n" + heading
+	return viewport.Block{Text: body, RequestEnd: len(body) - len(heading)}
+}
+
 func Answer(text string) viewport.Block {
 	return viewport.Block{Text: text, Markdown: true, SpaceAfter: 2}
 }

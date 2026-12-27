@@ -33,6 +33,7 @@ func (v *View) Update(id int, value Block) bool {
 		block.Streaming = value.Streaming
 		block.Reasoning = value.Reasoning
 		block.KeepWithNext = value.KeepWithNext
+		block.RequestEnd = value.RequestEnd
 		block.SpaceAfter = value.SpaceAfter
 		block.DetailRef = value.DetailRef
 		block.DetailPage, block.DetailPages = value.DetailPage, value.DetailPages
@@ -55,7 +56,7 @@ func (b *Block) samePresentation(value *Block) bool {
 		b.Changes == value.Changes && b.DetailRef == value.DetailRef &&
 		b.DetailPage == value.DetailPage && b.DetailPages == value.DetailPages &&
 		b.Markdown == value.Markdown && b.Thinking == value.Thinking && b.Centered == value.Centered &&
-		b.Streaming == value.Streaming && b.Reasoning == value.Reasoning && b.KeepWithNext == value.KeepWithNext && b.SpaceAfter == value.SpaceAfter
+		b.RequestEnd == value.RequestEnd && b.Streaming == value.Streaming && b.Reasoning == value.Reasoning && b.KeepWithNext == value.KeepWithNext && b.SpaceAfter == value.SpaceAfter
 }
 
 func (t *Transcript) updateSuffix(view *View) {

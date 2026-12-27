@@ -37,26 +37,30 @@ func TestLanguageMenuAppliesAndPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.chat.output.Collapsed = true
-	typeInput(a, "!language")
+	typeInput(a, "!config")
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	a.render()
-	if a.page != "language" {
-		t.Fatal("language command did not open the menu")
+	if a.configPanel == nil || a.configPanel.details == nil {
+		t.Fatal("!config did not open the session settings")
 	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
 	a.compose.editor.Set("preserved draft")
 	for range languageChoices {
-		if languageChoices[a.choice].Value == config.LanguageFrench {
+		if languageChoices[a.configPanel.details.language].Value == config.LanguageFrench {
 			break
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
 	a.receive(<-a.events)
 	if a.page != "chat" || a.language != locale.French || a.opts.Config.Language != config.LanguageFrench || a.compose.editor.String() != "preserved draft" || !a.chat.output.Collapsed {
 		t.Fatal("language did not apply without changing unrelated state")
 	}
 	a.render()
+	if a.configPanel == nil || !strings.Contains(strings.Join(screenRows(a, 3), " "), "Français") {
+		t.Fatal("saved language not displayed in settings")
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
 	after, err := a.opts.Store.ContextMessages(a.ctx, id, 0, 16*1024*1024, true, nil)
 	if err != nil || !reflect.DeepEqual(before, after) || !strings.Contains(a.chat.output.Blocks[0].Text, before[0].Content) || !strings.Contains(a.chat.output.Blocks[1].Text, before[1].Content) {
 		t.Fatal("language change modified conversation literals")
@@ -71,12 +75,14 @@ func TestLanguageMenuPreservesPreferenceOnCancel(t *testing.T) {
 	a := fixture(t)
 	a.opts.Config.Language = config.LanguageFrench
 	a.language = locale.French
-	a.openLanguage()
-	if languageChoices[a.choice].Value != config.LanguageFrench {
+	a.showConfig()
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	if languageChoices[a.configPanel.details.language].Value != config.LanguageFrench {
 		t.Fatal("saved French preference was not selected")
 	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
-	if a.opts.Config.Language != config.LanguageFrench || a.page != "chat" {
+	if a.opts.Config.Language != config.LanguageFrench || a.configPanel == nil || a.configPanel.details.language != -1 {
 		t.Fatal("cancelling the menu changed the saved web preference")
 	}
 }
@@ -119,12 +125,12 @@ func TestLanguageFailureAndCancelPreserveSelection(t *testing.T) {
 	a.opts.UpdateConfig = func(context.Context, func(*config.Config)) (config.Config, error) {
 		return config.Config{}, errors.New("config write failed")
 	}
-	a.openLanguage()
+	a.showConfig()
 	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
 	a.receive(<-a.events)
-	if a.page != "language" || a.language != locale.English || a.opts.Config.Language != config.LanguageAuto || !strings.Contains(a.status, "config write failed") || a.chat.output.Blocks[0].Text != "preserved output" {
+	if a.configPanel == nil || a.language != locale.English || a.opts.Config.Language != config.LanguageAuto || !strings.Contains(modelScreen(a), "config write failed") || a.chat.output.Blocks[0].Text != "preserved output" {
 		t.Fatal("failed save changed the active language or history")
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))

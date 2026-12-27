@@ -57,8 +57,8 @@ func (a *app) render() {
 		return
 	}
 	if a.configPanel != nil {
-		// Always leave three rows for the mode choices, even at 12x4.
-		if a.configPanel.details == nil && h == 4 {
+		// Keep three body rows and a keyboard hint even at 12×4.
+		if h == 4 {
 			a.renderConfig(w, 3)
 			view.LayoutKeymap(a.shortcuts(), w, 1).Draw(a.screen, 3)
 			a.footerRows = 1
@@ -66,7 +66,7 @@ func (a *app) render() {
 			footer := view.LayoutFooter(a.shortcuts(), w, h-1)
 			a.footerRows = footer.Rows()
 			a.renderConfig(w, h-a.footerRows)
-			footer.Draw(a.screen, view.Status{Language: a.language, Model: a.footerModel()}, h-a.footerRows)
+			footer.Draw(a.screen, a.footerStatus(), h-a.footerRows)
 		}
 		a.screen.Show()
 		return
@@ -80,15 +80,13 @@ func (a *app) render() {
 		a.renderChat(w, body)
 	case "model":
 		a.renderModel(w, body)
-	case "language":
-		a.renderLanguage(w, body)
 	default:
 		a.renderMenu(w, body)
 	}
 	a.captureInputSources()
 	a.reanchorInputSelection(body)
 	a.textSelection.Draw(a.screen)
-	footer.Draw(a.screen, view.Status{Language: a.language, Model: a.footerModel()}, body)
+	footer.Draw(a.screen, a.footerStatus(), body)
 	a.screen.Show()
 	if page == "chat" && a.requestClock != nil {
 		if a.inputPaint {
@@ -102,4 +100,16 @@ func (a *app) render() {
 			a.requestClock = nil
 		}
 	}
+}
+
+func (a *app) footerStatus() view.Status {
+	status := view.Status{Language: a.language, Value: a.footerModel()}
+	switch {
+	case a.configPanel != nil && a.configPanel.details != nil && a.opts.Session.DisplayRoot != "":
+		status.Label = "Project"
+		status.Value = a.opts.Vault.Redact(a.opts.Session.DisplayRoot)
+	case a.page == "model":
+		status.Label = "Current session"
+	}
+	return status
 }

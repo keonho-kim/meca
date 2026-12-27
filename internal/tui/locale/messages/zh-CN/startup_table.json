@@ -1,0 +1,13 @@
+{
+  "This project": {"other": "当前项目"},
+  "All projects": {"other": "所有项目"},
+  "Switch projects": {"other": "切换范围"},
+  "Updated": {"other": "更新时间"},
+  "Last request": {"other": "最后一次请求"},
+  "Conversation title": {"other": "会话标题"},
+  "Rename": {"other": "重命名"},
+  "Pin": {"other": "置顶"},
+  "Branch": {"other": "分支"},
+  "Branch depth": {"other": "创建分支 · 回退 %d 条回复"},
+  "No conversations here": {"other": "暂无已保存的会话"}
+}

@@ -21,11 +21,11 @@ import (
 type conversationResult struct {
 	conversation sessionstate.Conversation
 	updated      time.Time
+	previewed    bool
 }
 
 type conversationReader struct {
-	db         *sql.DB
-	connection *sql.Conn
+	db *sql.DB
 }
 
 func openConversationReader(ctx context.Context) (*conversationReader, error) {
@@ -43,13 +43,11 @@ func (r *conversationReader) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// This reader is private to one scan worker. Keep one connection for
+	// ATTACH, including any bounded payload reads against the attached file.
 	db.SetMaxOpenConns(1)
-	connection, err := db.Conn(ctx)
-	if err != nil {
-		return errors.Join(err, db.Close())
-	}
-	r.db, r.connection = db, connection
-	if _, err := connection.ExecContext(ctx, "PRAGMA busy_timeout=5000"); err != nil {
+	r.db = db
+	if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout=5000"); err != nil {
 		return errors.Join(err, r.Close())
 	}
 	return nil
@@ -59,8 +57,8 @@ func (r *conversationReader) Close() error {
 	if r.db == nil {
 		return nil
 	}
-	err := errors.Join(r.connection.Close(), r.db.Close())
-	r.db, r.connection = nil, nil
+	err := r.db.Close()
+	r.db = nil
 	return err
 }
 
@@ -83,8 +81,13 @@ func (r *conversationReader) Read(ctx context.Context, file conversationFile) (c
 	if err != nil {
 		return value, err
 	}
-	if cached, ok := catalogMetadata.get(file.path, stamp, time.Now()); ok {
-		return cached, nil
+	value, cached := catalogMetadata.get(file.path, stamp, time.Now())
+	if cached && !file.preview {
+		value.conversation.LastRequest, value.conversation.RequestImage = "", false
+		return value, nil
+	}
+	if cached && (value.previewed || value.conversation.Unavailable != "") {
+		return value, nil
 	}
 	if err := r.open(ctx); err != nil {
 		return value, err
@@ -93,16 +96,21 @@ func (r *conversationReader) Read(ctx context.Context, file conversationFile) (c
 	query := endpoint.Query()
 	query.Set("mode", "ro")
 	endpoint.RawQuery = query.Encode()
-	if _, err := r.connection.ExecContext(ctx, "ATTACH DATABASE ? AS candidate", endpoint.String()); err != nil {
+	if _, err := r.db.ExecContext(ctx, "ATTACH DATABASE ? AS candidate", endpoint.String()); err != nil {
 		return value, faults.Errorf(diagcatalog.SqliteRead, file.path, err)
 	}
-	value, err = r.readAttached(ctx, file.id, file.group)
-	if err != nil {
-		return value, faults.Errorf(diagcatalog.SqliteRead, file.path, err)
+	if !cached {
+		value, err = r.readAttached(ctx, file.id, file.group)
+		if err != nil {
+			return value, faults.Errorf(diagcatalog.SqliteRead, file.path, err)
+		}
+	}
+	if file.preview && value.conversation.Unavailable == "" {
+		value.previewed = r.previewRequest(ctx, &value.conversation)
 	}
 	// Detach releases the file even after cancellation. SQLite's busy timeout
 	// bounds cleanup; the worker closes its connection on any detach failure.
-	if _, err := r.connection.ExecContext(context.WithoutCancel(ctx), "DETACH DATABASE candidate"); err != nil {
+	if _, err := r.db.ExecContext(context.WithoutCancel(ctx), "DETACH DATABASE candidate"); err != nil {
 		return value, err
 	}
 	if after, err := os.Lstat(file.path); err == nil {
@@ -115,7 +123,7 @@ func (r *conversationReader) Read(ctx context.Context, file conversationFile) (c
 
 func (r *conversationReader) readAttached(ctx context.Context, id, group string) (conversationResult, error) {
 	var version int
-	if err := r.connection.QueryRowContext(ctx, "PRAGMA candidate.user_version").Scan(&version); err != nil {
+	if err := r.db.QueryRowContext(ctx, "PRAGMA candidate.user_version").Scan(&version); err != nil {
 		return conversationResult{}, err
 	}
 	if version != schemaVersion {
@@ -125,16 +133,16 @@ func (r *conversationReader) readAttached(ctx context.Context, id, group string)
 		at := time.Time{}
 		return conversationResult{conversation: sessionstate.Conversation{Session: sessionstate.Session{ID: id, DisplayRoot: group}, Summary: "Unavailable saved conversation", Updated: at.Format(time.RFC3339Nano), Unavailable: fmt.Sprintf("unsupported saved schema %d; required %d; original preserved", version, schemaVersion)}, updated: at}, nil
 	}
-	if err := checkSchemaRevisions(ctx, r.connection, "candidate."); err != nil {
+	if err := checkSchemaRevisions(ctx, r.db, "candidate."); err != nil {
 		at := time.Time{}
 		return conversationResult{conversation: sessionstate.Conversation{Session: sessionstate.Session{ID: id, DisplayRoot: group}, Summary: "Unavailable saved conversation", Updated: at.Format(time.RFC3339Nano), Unavailable: "saved session migration required; original preserved"}, updated: at}, nil
 	}
 
-	c, err := parseConversation(r.connection.QueryRowContext(ctx, `SELECT id,project_root,display_root,updated_at,COALESCE(NULLIF(o.title,''),s.summary,'') FROM candidate.sessions s JOIN candidate.session_options o USING(singleton) WHERE singleton=1`), id)
+	c, err := parseConversation(r.db.QueryRowContext(ctx, `SELECT id,project_root,display_root,updated_at,COALESCE(NULLIF(o.title,''),s.summary,'') FROM candidate.sessions s JOIN candidate.session_options o USING(singleton) WHERE singleton=1`), id)
 	if err != nil {
 		return conversationResult{}, err
 	}
-	if err := r.connection.QueryRowContext(ctx, "SELECT pinned FROM candidate.session_options WHERE singleton=1").Scan(&c.Pinned); err != nil {
+	if err := r.db.QueryRowContext(ctx, "SELECT pinned FROM candidate.session_options WHERE singleton=1").Scan(&c.Pinned); err != nil {
 		return conversationResult{}, err
 	}
 	key, err := sessionstate.ProjectKey(c.ProjectRoot)
@@ -145,5 +153,5 @@ func (r *conversationReader) readAttached(ctx context.Context, id, group string)
 		return conversationResult{}, faults.Errorf(diagcatalog.SqliteSessionProjectDoesNotMatchDirectory)
 	}
 	updated, err := time.Parse(time.RFC3339Nano, c.Updated)
-	return conversationResult{c, updated}, err
+	return conversationResult{conversation: c, updated: updated}, err
 }

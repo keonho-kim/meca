@@ -77,7 +77,7 @@ func TestInputSurvivesResizeAndModelMenu(t *testing.T) {
 	a.compose.editor.Set("draft")
 	a.render()
 	line := screenLine(a.screen, 24-a.footerRows, 80)
-	if strings.TrimSpace(line) != "chosen" {
+	if !strings.HasSuffix(strings.TrimSpace(line), "chosen") {
 		t.Fatal(line)
 	}
 	off := false

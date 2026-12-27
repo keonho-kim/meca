@@ -49,9 +49,6 @@ func (a *app) screenShortcuts() []view.Shortcut {
 	if focus == focusModel {
 		return a.modelSettingsShortcuts()
 	}
-	if focus == focusLanguage {
-		return a.languageShortcuts()
-	}
 	if focus == focusQueue {
 		return a.pendingEditShortcuts()
 	}
@@ -141,7 +138,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 	default:
 		controls = []view.Shortcut{{Key: "↑/↓", Label: "Select"}, {Key: "Enter", Label: "Confirm"}, {Key: "Esc", Label: "Close"}}
 		if a.page == "skills" && a.skills.document == nil && len(a.choices) > 1 {
-			controls = append(controls, view.Shortcut{Key: "Home/End", Label: "Start/end"})
+			controls = append(controls, view.Shortcut{Key: "PgUp/PgDn", Label: "Page"}, view.Shortcut{Key: "Home/End", Label: "Start/end"})
 		}
 		if a.page == "skills" && a.skills.document != nil {
 			controls = []view.Shortcut{{Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Enter", Label: "Back"}, {Key: "Esc/←", Label: "Back"}}

@@ -1,4 +1,4 @@
-// Purpose: Apply BIOS-style row navigation, inline editing and Y/Shift+N/Esc save decisions.
+// Purpose: Apply model row navigation, inline editing and Y/Shift+N/Esc save decisions.
 // Pattern: Event-loop input transitions.
 // Usage: The model settings page routes normalized keys here before generic menu handling.
 // Related: internal/tui/session/model_form.go, internal/tui/session/model_form_setup.go, internal/tui/input/keys.go.
@@ -11,6 +11,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/tui/input"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
+	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
 func (a *app) modelSettingsKey(e *tcell.EventKey) {
@@ -84,10 +85,12 @@ func (a *app) modelSettingsKey(e *tcell.EventKey) {
 	switch e.Key() {
 	case tcell.KeyPgUp, tcell.KeyPgDn:
 		if f.Details {
+			width, height := a.screen.Size()
+			_, page := view.SettingsDetails(width, a.bodyHeight(height))
 			if e.Key() == tcell.KeyPgUp {
-				f.DetailsOffset = max(0, f.DetailsOffset-8)
+				f.DetailsOffset = max(0, f.DetailsOffset-page)
 			} else {
-				f.DetailsOffset += 8
+				f.DetailsOffset += page
 			}
 		}
 	case tcell.KeyUp, tcell.KeyDown, tcell.KeyTab, tcell.KeyBacktab:
@@ -142,8 +145,7 @@ func (a *app) changeModelRow(direction int) {
 	case modelsettings.InspectModel:
 		a.queryModelForm(f.ModelID())
 	case modelsettings.DiagnoseConnection:
-		selected := f.Selection()
-		if selected.Connection.ID != a.connection.selection.Connection.ID || selected.Model != a.connection.selection.Model || f.ControlsChanged || f.KeyChanged {
+		if !a.modelDiagnosticsReady() {
 			a.status = a.language.Text("Save these settings before running diagnostics")
 			return
 		}

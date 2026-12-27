@@ -36,7 +36,7 @@ func TestThroughputAcrossNestedAssignments(t *testing.T) {
 	a.showConfig()
 	a.render()
 	text := strings.Join(screenRows(a, 24), " ")
-	for _, part := range []string{"123656 in", "12405 out", "30.0", "$0.002"} {
+	for _, part := range []string{a.language.Format("%s %d", a.language.Text("INPUT"), 123656), a.language.Format("%s %d", a.language.Text("OUTPUT"), 12405), "30.0", "$0.002"} {
 		if !strings.Contains(text, part) {
 			t.Fatal(part, text)
 		}

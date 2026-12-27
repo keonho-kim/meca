@@ -5,11 +5,14 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/agent/model"
 )
 
 func TestConversationParallelScanOrderingAndFailure(t *testing.T) {
@@ -19,20 +22,36 @@ func TestConversationParallelScanOrderingAndFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const private = "latest input stays in the journal"
 	var paths []string
-	for range 36 {
+	for i := range 36 {
 		store, err := catalog.Create(ctx, root, root)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if i == 35 {
+			for _, input := range []string{"title", private} {
+				if err := store.AppendMessage(ctx, store.Session().ID, model.Message{Role: "user", Content: input}); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 		paths = append(paths, store.path)
 		if err := store.Close(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	first, err := catalog.Conversations(ctx, "")
-	if err != nil || len(first) != len(paths) {
+	first, err := catalog.Conversations(ctx, root)
+	if err != nil || len(first) != len(paths) || first[0].LastRequest != private {
 		t.Fatalf("scan: %d %v", len(first), err)
+	}
+	hint, err := os.ReadFile(filepath.Join(filepath.Dir(paths[0]), hintFile))
+	if err != nil || bytes.Contains(hint, []byte(private)) {
+		t.Fatal("unsafe or missing title hint", err)
+	}
+	page, _, err := catalog.ConversationPage(ctx, root, "", 1)
+	if err != nil || len(page) != 1 || page[0].LastRequest != "" {
+		t.Fatal("picker preview leaked into the shared catalog", err)
 	}
 	for range 3 {
 		again, err := catalog.Conversations(ctx, "")
@@ -47,7 +66,7 @@ func TestConversationParallelScanOrderingAndFailure(t *testing.T) {
 	}
 	for range 3 {
 		ctx, cancel := context.WithCancel(ctx)
-		err := catalog.scanConversations(ctx, "", func(conversationResult) { cancel() })
+		err := catalog.scanConversations(ctx, "", true, func(conversationResult) { cancel() })
 		cancel()
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled scan: %v", err)
@@ -79,7 +98,7 @@ func TestConversationReaderRechecksEachAttachedDatabase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files = append(files, conversationFile{store.path, store.Session().ID, filepath.Base(filepath.Dir(store.path))})
+		files = append(files, conversationFile{path: store.path, id: store.Session().ID, group: filepath.Base(filepath.Dir(store.path))})
 		if err := store.Close(); err != nil {
 			t.Fatal(err)
 		}
