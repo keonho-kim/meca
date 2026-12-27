@@ -5,6 +5,7 @@
 import type { StatisticsJson } from '@/shared/api';
 import { languages, type useLocale } from '@/shared/i18n';
 
+type Trends = NonNullable<NonNullable<StatisticsJson['usage']>['trends']>;
 type Translate = ReturnType<typeof useLocale>;
 
 const formatters = new Map<string, ReturnType<typeof createMeasurementFormatters>>();
@@ -120,6 +121,13 @@ function createMeasurementFormatters(locale: string) {
     tokenSummary,
     usageDetails,
     costAmount,
+    // An empty day has no charge. Unpriced work cannot be reported as free.
+    dayAmount(day: NonNullable<Trends['days']>[number], unavailable = false) {
+      const partial = day.partial || unavailable;
+      if (typeof day.cost !== 'number')
+        return partial || Number(day.tokens) > 0 ? '—' : costAmount(0);
+      return costAmount(day.cost, day.estimated) + (partial ? '+' : '');
+    },
     throughput,
     memory: (bytes: number) =>
       bytes >= 1073741824

@@ -412,6 +412,8 @@
   "effect_waitBlocked": "Attente indisponible",
   "usage": "Jetons et coût",
   "usageDailyTokens": "Jetons par jour",
+  "usageTotalCost": "Coût total",
+  "usageToday": "Aujourd’hui (UTC)",
   "usageDailyCost": "Coût par jour",
   "usageByModel": "Coût par modèle",
   "usageOtherProviders": "Autres fournisseurs",

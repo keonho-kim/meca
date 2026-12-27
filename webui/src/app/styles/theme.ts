@@ -81,7 +81,7 @@ export const mecaTheme = defineTheme({
     stack: {
       base: {
         ...layoutComponents.stack.base,
-        ':is([data-surface="startup"])': {
+        ':is([data-slot="startup"])': {
           backgroundColor: 'var(--meca-glass-surface)',
           WebkitBackdropFilter: 'var(--meca-glass-filter)',
           backdropFilter: 'var(--meca-glass-filter)',

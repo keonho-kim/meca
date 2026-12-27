@@ -115,6 +115,7 @@ func (s *Store) addReport(ctx context.Context, report *model.UsageReport) error 
 		days[i].Tokens += value.Tokens
 		days[i].Priced = days[i].Priced || value.Priced
 		days[i].Partial = days[i].Partial || value.Partial
+		days[i].Estimated = days[i].Estimated || estimated
 		if provider != "" {
 			t := trendFor(&charges, provider)
 			t.USD[i] += usd

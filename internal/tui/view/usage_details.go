@@ -14,13 +14,13 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/textlayout"
 )
 
-func (c panelCanvas) usageDetails(report *model.UsageReport, y, offset int, hit string) (int, int) {
+func (c panelCanvas) usageDetails(report *model.UsageReport, y, offset int, hit, today string) (int, int) {
 	t := report.Total
 	d := t.Breakdown
 	l := c.lang
 	rows := make([]Metric, 0, 22)
 	add := func(label, value string) {
-		if value != "" && uniseg.StringWidth(value)+4 > c.width {
+		if value != "" && uniseg.StringWidth(label+value)+2 > c.width {
 			rows = append(rows, Metric{Label: label})
 			for line := range textlayout.Rows(value, c.width) {
 				rows = append(rows, Metric{Value: line.Text})
@@ -31,6 +31,9 @@ func (c panelCanvas) usageDetails(report *model.UsageReport, y, offset int, hit 
 	}
 	estimated := t.Estimated()
 	amount := func(n float64) string { return l.Amount(&n, estimated) }
+	if today != "" {
+		add(l.Text("Today (UTC)"), today)
+	}
 	add(l.Text("INPUT"), l.Format("%d", t.Input))
 	add(l.Text("OUTPUT"), l.Format("%d", t.Output))
 	add(l.Text("Cache hit"), hit)

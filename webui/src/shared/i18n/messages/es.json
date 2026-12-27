@@ -408,6 +408,8 @@
   "effect_waitBlocked": "Espera no disponible",
   "usage": "Tokens y coste",
   "usageDailyTokens": "Tokens diarios",
+  "usageTotalCost": "Coste total",
+  "usageToday": "Hoy (UTC)",
   "usageDailyCost": "Coste diario",
   "usageByModel": "Coste por modelo",
   "usageOtherProviders": "Otros proveedores",

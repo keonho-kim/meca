@@ -223,6 +223,7 @@ message UsageDay {
   int64 tokens = 2;
   optional double cost = 3;
   bool partial = 4;
+  bool estimated = 5;
 }
 message ProviderTrend {
   string provider = 1;

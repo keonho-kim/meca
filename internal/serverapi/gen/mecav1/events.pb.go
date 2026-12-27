@@ -2038,6 +2038,7 @@ type UsageDay struct {
 	Tokens        int64                  `protobuf:"varint,2,opt,name=tokens,proto3" json:"tokens,omitempty"`
 	Cost          *float64               `protobuf:"fixed64,3,opt,name=cost,proto3,oneof" json:"cost,omitempty"`
 	Partial       bool                   `protobuf:"varint,4,opt,name=partial,proto3" json:"partial,omitempty"`
+	Estimated     bool                   `protobuf:"varint,5,opt,name=estimated,proto3" json:"estimated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2096,6 +2097,13 @@ func (x *UsageDay) GetCost() float64 {
 func (x *UsageDay) GetPartial() bool {
 	if x != nil {
 		return x.Partial
+	}
+	return false
+}
+
+func (x *UsageDay) GetEstimated() bool {
+	if x != nil {
+		return x.Estimated
 	}
 	return false
 }
@@ -2398,12 +2406,13 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\x06target\x18\x03 \x01(\tR\x06target\"j\n" +
 	"\vUsageTrends\x12%\n" +
 	"\x04days\x18\x01 \x03(\v2\x11.meca.v1.UsageDayR\x04days\x124\n" +
-	"\tproviders\x18\x02 \x03(\v2\x16.meca.v1.ProviderTrendR\tproviders\"r\n" +
+	"\tproviders\x18\x02 \x03(\v2\x16.meca.v1.ProviderTrendR\tproviders\"\x90\x01\n" +
 	"\bUsageDay\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12\x16\n" +
 	"\x06tokens\x18\x02 \x01(\x03R\x06tokens\x12\x17\n" +
 	"\x04cost\x18\x03 \x01(\x01H\x00R\x04cost\x88\x01\x01\x12\x18\n" +
-	"\apartial\x18\x04 \x01(\bR\apartialB\a\n" +
+	"\apartial\x18\x04 \x01(\bR\apartial\x12\x1c\n" +
+	"\testimated\x18\x05 \x01(\bR\testimatedB\a\n" +
 	"\x05_cost\"q\n" +
 	"\rProviderTrend\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +

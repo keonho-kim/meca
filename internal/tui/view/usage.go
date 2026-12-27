@@ -72,30 +72,49 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 	if measuredCache {
 		hit = fmt.Sprintf("%.1f%%", 100*float64(total.CacheRead)/float64(total.Input))
 	}
-	values := [...]string{price, usageCount(total.Input), usageCount(total.Output), hit}
-	labels := [...]string{"TOTAL COST", "INPUT", "OUTPUT", "Cache hit"}
+	// Daily amounts follow completed requests through the snapshot's UTC date.
+	today := c.dayCost(report.Days[model.UsageDays-1], report.Unavailable > 0)
+	todayDetail := ""
+	input, output := usageCount(total.Input), usageCount(total.Output)
 	y := 1
-	if c.width >= 44 && height >= 11 && uniseg.StringWidth(price) <= c.width/4-2 {
-		for i := range values {
-			x, limit := i*c.width/4, (i+1)*c.width/4
-			if i < 3 {
+	if c.width >= 70 && height >= 11 && max(uniseg.StringWidth(price), uniseg.StringWidth(today)) <= c.width/5-2 {
+		labels := [...]string{"Usage total cost", "Today (UTC)", "INPUT", "OUTPUT", "Cache hit"}
+		values := [...]string{price, today, input, output, hit}
+		for i, label := range labels {
+			x, limit := i*c.width/len(labels), (i+1)*c.width/len(labels)
+			if i < len(labels)-1 {
 				limit -= 2
 			}
-			c.card(x, limit-x, i, labels[i], values[i])
+			c.card(x, limit-x, max(0, i-1), label, values[i])
 		}
 		y = 5
 	} else {
-		// Compact terminals keep the charge and both token directions.
-		c.put(0, y, c.width, price, panelColor(0))
-		summary := "↑" + values[1] + "  ↓" + values[2]
-		if uniseg.StringWidth(summary) > c.width {
+		// Keep the two amounts labelled even when the card row does not fit.
+		label := lang.Text("Usage total cost")
+		if uniseg.StringWidth(label+price)+1 <= c.width {
+			price = label + " " + price
+		}
+		summary := "↑" + input + "  ↓" + output
+		if uniseg.StringWidth(price+summary)+1 > c.width {
 			summary = "↑" + shortTokens(total.Input) + " ↓" + shortTokens(total.Output)
 		}
+		c.put(0, y, c.width, price, panelColor(0))
 		if uniseg.StringWidth(price+summary)+1 > c.width {
 			y++
 		}
 		c.right(c.width, y, summary, panelColor(1))
 		y++
+		daily := lang.Text("Today (UTC)") + " " + today
+		if height-y >= 3 && uniseg.StringWidth(daily) <= c.width {
+			c.put(0, y, c.width, daily, panelColor(0))
+			cache := lang.Text("Cache hit") + " " + hit
+			if uniseg.StringWidth(daily+cache)+1 <= c.width {
+				c.right(c.width, y, cache, panelColor(3))
+			}
+			y++
+		} else {
+			todayDetail = today
+		}
 	}
 	if report.Unavailable > 0 {
 		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), panelColor(3))
@@ -108,15 +127,28 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		return 0, 0
 	}
 	if details {
-		return c.usageDetails(report, y, offset, hit)
+		return c.usageDetails(report, y, offset, hit, todayDetail)
 	}
-	if c.width >= 28 && height-y >= 8 {
+	if c.width >= 28 && height-y >= 7 {
 		y += c.trends(report, y, height-y)
 	}
 	if height-y > 4 {
 		y++
 	}
 	return c.models(report, y, offset)
+}
+
+// A day without requests is free. Missing prices have no numeric amount.
+func (c panelCanvas) dayCost(day model.UsageDay, unavailable bool) string {
+	partial := day.Partial || unavailable
+	if !day.Priced && (partial || day.Tokens > 0) {
+		return "—"
+	}
+	amount := c.lang.Amount(&day.Cost, day.Estimated)
+	if partial {
+		amount += "+"
+	}
+	return amount
 }
 
 // Two arrow-prefixed counts fit side by side at the minimum 12 columns.

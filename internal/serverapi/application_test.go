@@ -104,7 +104,7 @@ func TestApplicationUsageTrends(t *testing.T) {
 		report := model.UsageReport{Through: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC), Sessions: 2}
 		report.Days[0] = model.UsageDay{Priced: true}
 		report.Days[1] = model.UsageDay{Tokens: 7, Partial: true}
-		report.Days[2] = model.UsageDay{Priced: true, Cost: 1.5}
+		report.Days[2] = model.UsageDay{Priced: true, Cost: 1.5, Estimated: true}
 		report.Providers = []model.ProviderTrend{{Provider: "sample", USD: [model.UsageDays]float64{2: 1.5}}}
 		return report, nil
 	}}
@@ -113,7 +113,7 @@ func TestApplicationUsageTrends(t *testing.T) {
 	if err != nil || reply.GetUsage().GetSessions() != 2 || len(trend.GetDays()) != model.UsageDays || len(trend.GetProviders()) != 1 {
 		t.Fatal(reply, err)
 	}
-	if trend.Days[0].Date != "2026-12-14" || trend.Days[0].Cost == nil || trend.Days[1].Cost != nil || !trend.Days[1].Partial || trend.Days[1].Tokens != 7 || trend.Providers[0].Usd[2] != 1.5 {
+	if trend.Days[0].Date != "2026-12-14" || trend.Days[0].Cost == nil || trend.Days[1].Cost != nil || !trend.Days[1].Partial || trend.Days[1].Tokens != 7 || !trend.Days[2].Estimated || trend.Providers[0].Usd[2] != 1.5 {
 		t.Fatal(trend)
 	}
 }

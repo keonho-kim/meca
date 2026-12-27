@@ -178,11 +178,11 @@ func TestUsageTrendsPreserveMixedRequestsAndPriceCoverage(t *testing.T) {
 	}
 	finishReport(&report)
 	today := report.Days[len(report.Days)-1]
-	if today.Tokens != 55 || today.Cost != 23 || !today.Priced || !today.Partial {
+	if today.Tokens != 55 || today.Cost != 23 || !today.Priced || !today.Partial || !today.Estimated {
 		t.Fatal(today)
 	}
 	free, unknown := report.Days[len(report.Days)-2], report.Days[len(report.Days)-3]
-	if !free.Priced || free.Cost != 0 || free.Partial || unknown.Priced || !unknown.Partial {
+	if !free.Priced || free.Estimated || free.Cost != 0 || free.Partial || unknown.Priced || !unknown.Partial {
 		t.Fatal(free, unknown)
 	}
 	p := report.Providers

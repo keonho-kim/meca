@@ -407,6 +407,8 @@
   "effect_waitBlocked": "Espera indisponível",
   "usage": "Tokens e custo",
   "usageDailyTokens": "Tokens por dia",
+  "usageTotalCost": "Custo total",
+  "usageToday": "Hoje (UTC)",
   "usageDailyCost": "Custo por dia",
   "usageByModel": "Custo por modelo",
   "usageOtherProviders": "Outros provedores",

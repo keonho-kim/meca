@@ -1,4 +1,6 @@
 {
+  "Usage total cost": {"other": "COSTE TOTAL"},
+  "Today (UTC)": {"other": "HOY (UTC)"},
   "Usage calls": {"other": "Llamadas al modelo"},
   "Peak": {"other": "Máximo"},
   "Usage details": {"other": "Detalles"},

@@ -86,7 +86,7 @@ export default function UsageDashboard({ target }: { target: Target }) {
 function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
   const t = useLocale();
   const locale = useAstryxLocale();
-  const { costAmount, usageDetails, throughput } = measurementFormatters(locale);
+  const { costAmount, dayAmount, usageDetails, throughput } = measurementFormatters(locale);
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const counts = new Intl.NumberFormat(locale);
   const cost =
@@ -100,8 +100,10 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
     u.input && u.input !== '0' && u.measuredInput === u.input
       ? percent.format(Number(u.cacheRead ?? 0) / Number(u.input))
       : '—';
+  const today = u.trends?.days?.at(-1);
   const metrics = [
-    ['cost', cost],
+    ['usageTotalCost', cost],
+    ['usageToday', today ? dayAmount(today, !!u.unavailableSessions) : '—'],
     ['inputTokens', counts.format(BigInt(u.input ?? 0))],
     ['outputTokens', counts.format(BigInt(u.output ?? 0))],
     ['cacheHitRate', hit],
@@ -111,9 +113,9 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
     details.push(`${t('sessionTPS')} ${throughput({ tps: u.sessionTps })}`);
   return (
     <>
-      <Grid columns={{ minWidth: 236, max: 2 }} gap={3}>
+      <Grid columns={{ minWidth: 320, max: 2 }} gap={4}>
         {[metrics.slice(0, 2), metrics.slice(2)].map((pair) => (
-          <Grid key={pair[0]?.[0]} columns={2} gap={3}>
+          <Grid key={pair[0]?.[0]} columns={pair.length} gap={2}>
             {pair.map(([label, value]) => (
               <VStack key={label} gap={1}>
                 <Text color="secondary" type="supporting">
@@ -121,7 +123,7 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
                 </Text>
                 <Text
                   data-slot="usage-value"
-                  color={label === 'cost' && u.cost !== undefined ? 'accent' : 'primary'}
+                  color={label === 'usageTotalCost' && u.cost !== undefined ? 'accent' : 'primary'}
                   size="lg"
                   weight="bold"
                   hasTabularNumbers
@@ -133,7 +135,7 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
           </Grid>
         ))}
       </Grid>
-      {!!u.costPartial && (
+      {!!u.costPartial && u.cost !== undefined && (
         <Text type="supporting" color="secondary">
           {t('usagePartial')}
         </Text>
@@ -143,7 +145,13 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
           {t('usageUnavailable')} · {u.unavailableSessions}
         </Text>
       )}
-      {u.trends && <UsageTrends trends={u.trends} alreadyPartial={u.costPartial} />}
+      {u.trends && (
+        <UsageTrends
+          trends={u.trends}
+          alreadyPartial={u.costPartial}
+          unavailable={!!u.unavailableSessions}
+        />
+      )}
       {!!u.costs?.length && (
         <VStack gap={3}>
           <PanelHeading title={t('usageByModel')} />
@@ -172,10 +180,13 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
                   </HStack>
                 </HStack>
                 {ratio !== undefined && (
-                  <svg width="100%" height="4" aria-hidden="true">
-                    <rect width="100%" height="4" rx="2" fill="var(--color-background-muted)" />
-                    <rect width={`${Math.min(100, ratio * 100)}%`} height="4" rx="2" fill={color} />
-                  </svg>
+                  <HStack data-slot="usage-share" aria-hidden="true">
+                    <HStack
+                      width={`${Math.min(100, ratio * 100)}%`}
+                      data-slot="usage-fill"
+                      data-series={color}
+                    />
+                  </HStack>
                 )}
               </VStack>
             );

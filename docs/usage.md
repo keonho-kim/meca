@@ -129,7 +129,7 @@ Type `!usage` in either composer or select the **Usage** tab beside **Skills** i
 | Inspect details | Space switches between charts and details. Scroll with Up/Down, Page Up/Page Down or the mouse wheel. Home and End jump to either end. | Open **View details** for daily figures and provider charges or **Execution details** for the usage breakdown. |
 | Return to chat | Esc | Select **Chat**. |
 
-The top figures cover the full selected history. The charts cover **completed requests over the last 14 UTC dates**. A settled call can appear in the total before its request reaches the chart.
+**Total cost** covers the full selected history. **Today (UTC)** counts requests completed since midnight UTC in the same scope. It uses the last day of the 14-day charts. A settled call can appear in the total before its request finishes. Refresh the dashboard to update the snapshot. An empty day shows zero. A dash means no usable price is available. An estimate is marked `≈` only on the days it affects.
 
 - The line tracks daily input plus output tokens. Compare it with the bar on the same date to see whether a cost spike coincided with more tokens.
 - Each bar shows a daily USD total, split by provider. The four highest-spending providers over the period have separate colors. The remaining providers share one **Other** segment. **Unattributed** keeps known charges that lack a recorded provider separate.

@@ -13,7 +13,7 @@ export function ConnectionLoading({ checking }: { checking: boolean }) {
   const t = useLocale();
   return (
     <Center minHeight="100dvh" width="100%" padding={6} role="status" data-surface="startup">
-      <VStack width="100%" maxWidth={440} padding={8} gap={6} data-surface="startup">
+      <VStack width="100%" maxWidth={440} padding={8} gap={6} data-slot="startup">
         <HStack gap={4} align="center" justify="between">
           <Wordmark />
           <Spinner size="xl" shade="subtle" aria-hidden />

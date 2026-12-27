@@ -411,6 +411,8 @@
   "effect_waitBlocked": "Warten nicht möglich",
   "usage": "Token und Kosten",
   "usageDailyTokens": "Token pro Tag",
+  "usageTotalCost": "Gesamtkosten",
+  "usageToday": "Heute (UTC)",
   "usageDailyCost": "Kosten pro Tag",
   "usageByModel": "Kosten je Modell",
   "usageOtherProviders": "Andere Anbieter",

@@ -1,4 +1,6 @@
 {
+  "Usage total cost": {"other": "累計費用"},
+  "Today (UTC)": {"other": "本日 (UTC)"},
   "Usage calls": {"other": "モデル呼び出し"},
   "Peak": {"other": "最大"},
   "Usage details": {"other": "詳細"},

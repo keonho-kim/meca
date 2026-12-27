@@ -73,3 +73,12 @@ test('inference and compaction split the total while child retries remain subset
   expect(amountFor('usageRetries')).toContain('$0.1');
   expect(tokenSummary(usage, (key) => key).join(' ')).toContain('$1.25');
 });
+
+test('daily charges distinguish inactivity, missing prices and partial estimates', () => {
+  const { dayAmount } = measurementFormatters('en');
+  expect(dayAmount({})).toBe('$0');
+  expect(dayAmount({ tokens: '10', cost: 0 })).toBe('$0');
+  expect(dayAmount({ partial: true })).toBe('—');
+  expect(dayAmount({ cost: 0.25, estimated: true, partial: true })).toBe('≈$0.25+');
+  expect(dayAmount({ cost: 0.25 }, true)).toBe('$0.25+');
+});

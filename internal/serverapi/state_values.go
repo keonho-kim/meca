@@ -52,7 +52,7 @@ func wireUsageReport(report *model.UsageReport) *v1.Usage {
 	trends := &v1.UsageTrends{Days: make([]*v1.UsageDay, len(report.Days)), Providers: make([]*v1.ProviderTrend, len(report.Providers))}
 	for i, day := range report.Days {
 		date := report.Through.UTC().AddDate(0, 0, i+1-len(report.Days)).Format(time.DateOnly)
-		value := &v1.UsageDay{Date: date, Tokens: day.Tokens, Partial: day.Partial}
+		value := &v1.UsageDay{Date: date, Tokens: day.Tokens, Partial: day.Partial, Estimated: day.Estimated}
 		if day.Priced {
 			value.Cost = &report.Days[i].Cost
 		}

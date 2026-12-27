@@ -71,7 +71,7 @@ function trends(value: unknown) {
   if (!Array.isArray(value.days) || value.days.length !== 14) throw failure('invalid_response');
   for (const day of value.days) {
     object(day);
-    only(day, ['date', 'tokens', 'cost', 'partial']);
+    only(day, ['date', 'tokens', 'cost', 'partial', 'estimated']);
     if (
       typeof day.date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(day.date) ||
@@ -81,6 +81,7 @@ function trends(value: unknown) {
     integer(day.tokens);
     nonnegative(day.cost);
     boolean(day.partial);
+    boolean(day.estimated);
   }
   if (value.providers === undefined) return;
   if (!Array.isArray(value.providers) || value.providers.length > 6)

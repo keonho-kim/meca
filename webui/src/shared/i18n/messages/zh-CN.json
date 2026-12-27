@@ -422,6 +422,8 @@
   "effect_waitBlocked": "无法等待",
   "usage": "令牌与费用",
   "usageDailyTokens": "每日令牌",
+  "usageTotalCost": "累计费用",
+  "usageToday": "今日费用 (UTC)",
   "usageDailyCost": "每日费用",
   "usageByModel": "各模型费用",
   "usageOtherProviders": "其他提供商",

@@ -1,4 +1,6 @@
 {
+  "Usage total cost": {"other": "CUSTO TOTAL"},
+  "Today (UTC)": {"other": "HOJE (UTC)"},
   "Usage calls": {"other": "Chamadas do modelo"},
   "Peak": {"other": "Pico"},
   "Usage details": {"other": "Detalhes"},

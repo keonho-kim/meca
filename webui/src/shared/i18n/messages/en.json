@@ -402,6 +402,8 @@
   "effect_waitBlocked": "Wait unavailable",
   "usage": "Tokens & cost",
   "usageDailyTokens": "Daily tokens",
+  "usageTotalCost": "Total cost",
+  "usageToday": "Today (UTC)",
   "usageDailyCost": "Daily cost",
   "usageByModel": "Cost by model",
   "usageOtherProviders": "Other providers",

@@ -60,8 +60,10 @@ func TestUsageDashboardScopes(t *testing.T) {
 			Total:     model.TokenUsage{Cost: new(1.5), Costs: []model.ModelCost{{Provider: "openai", Model: name, USD: 1.5, Estimated: true}}},
 			Providers: []model.ProviderTrend{{Provider: "openai", Total: 1.5, Estimated: true}},
 		}
-		report.Days[13] = model.UsageDay{Tokens: 125, Cost: 1.5, Priced: true}
-		report.Providers[0].USD[13] = 1.5
+		report.Days[12] = model.UsageDay{Tokens: 100, Cost: 1.25, Priced: true}
+		report.Days[13] = model.UsageDay{Tokens: 25, Cost: 0.25, Priced: true, Estimated: true}
+		report.Providers[0].USD[12] = 1.25
+		report.Providers[0].USD[13] = 0.25
 		return report, nil
 	}
 	press := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
@@ -78,6 +80,10 @@ func TestUsageDashboardScopes(t *testing.T) {
 			t.Fatal("usage report did not arrive")
 		}
 		a.render()
+		totals := strings.Join(screenRows(a, 5), " ")
+		if !strings.Contains(totals, a.language.Amount(new(1.5), true)) || !strings.Contains(totals, a.language.Amount(new(0.25), true)) {
+			t.Fatal("missing cumulative or daily charge", totals)
+		}
 		if !strings.Contains(strings.Join(screenRows(a, 24), " "), want) {
 			t.Fatal("wrong scope", want)
 		}

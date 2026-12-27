@@ -1,5 +1,5 @@
 // Purpose: Align daily token totals and absolute provider costs on the same 14 UTC dates.
-// Pattern: Fixed-size SVG projections with equivalent daily values available as text.
+// Pattern: Aligned daily columns with equivalent daily values available as text.
 // Usage: The usage panel passes the validated, server-aggregated series.
 // Related: internal/serverapi/state_values.go, webui/src/pages/workspace/ui/usage/usage-dashboard.tsx.
 import { Collapsible } from '@astryxdesign/core/Collapsible';
@@ -7,26 +7,28 @@ import { useLocale as useAstryxLocale } from '@astryxdesign/core/i18n';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { measurementFormatters } from '@/pages/workspace/ui/chat/format-statistics';
-import { Chart } from '@/pages/workspace/ui/usage/usage-chart';
+import { Chart, DayColumn, LinePoint } from '@/pages/workspace/ui/usage/usage-chart';
 import type { StatisticsJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 
 type Trends = NonNullable<NonNullable<StatisticsJson['usage']>['trends']>;
-const series = ['var(--meca-teal)', 'var(--meca-violet)', 'var(--meca-amber)', 'var(--meca-rose)'];
+const series = ['teal', 'violet', 'amber', 'rose'];
 export function providerColor(index: number) {
-  return series[index] ?? 'var(--color-text-secondary)';
+  return series[index] ?? 'neutral';
 }
 
 export function UsageTrends({
   trends,
   alreadyPartial,
+  unavailable,
 }: {
   trends: Trends;
   alreadyPartial?: boolean;
+  unavailable: boolean;
 }) {
   const t = useLocale();
   const locale = useAstryxLocale();
-  const { costAmount } = measurementFormatters(locale);
+  const { costAmount, dayAmount } = measurementFormatters(locale);
   const counts = new Intl.NumberFormat(locale);
   const dates = new Intl.DateTimeFormat(locale, {
     month: 'short',
@@ -50,7 +52,7 @@ export function UsageTrends({
     notation: 'compact',
     maximumSignificantDigits: 3,
   });
-  const estimated = providers.some((p) => p.estimated);
+  const estimated = trends.days?.some((d) => d.estimated);
   const days = (trends.days ?? []).map((day, i) => {
     const price = typeof day.cost === 'number' ? day.cost : undefined;
     return {
@@ -59,17 +61,17 @@ export function UsageTrends({
       tokens: Number(day.tokens ?? 0),
       cost: price,
       partial: day.partial,
-      amount: price === undefined ? '—' : costAmount(price, estimated) + (day.partial ? '+' : ''),
+      amount: dayAmount(day, unavailable),
       charges: providers
         .filter((p) => p.amounts[i])
-        .map((p) => `${p.name} ${costAmount(p.amounts[i] ?? 0, p.estimated)}`)
+        .map((p) => `${p.name} ${costAmount(p.amounts[i] ?? 0, day.estimated && p.estimated)}`)
         .join(' · '),
     };
   });
   const peak = Math.max(...days.map((d) => d.tokens));
   const peakCost = Math.max(...days.map((d) => d.cost ?? 0));
   const priced = days.some((d) => d.cost !== undefined);
-  const partial = days.some((d) => d.partial);
+  const partial = unavailable || days.some((d) => d.partial);
   const sum = days.reduce((n, d) => n + d.tokens, 0);
   const cost = days.reduce((n, d) => n + (d.cost ?? 0), 0);
   const timeline = (
@@ -84,8 +86,7 @@ export function UsageTrends({
       </HStack>
     </HStack>
   );
-  const x = (i: number) => ((i + 0.5) * 100) / days.length;
-  const y = (v: number) => 96 - (v / Math.max(1, peak)) * 92;
+  const levels = days.map((d) => 4 + (92 * d.tokens) / Math.max(1, peak));
   if (!priced && !partial && !sum)
     return (
       <Text type="supporting" color="secondary">
@@ -103,30 +104,13 @@ export function UsageTrends({
         </Text>
       </HStack>
       <Chart label={t('usageDailyTokens')} max={compact.format(peak)} total={counts.format(sum)}>
-        <polyline
-          points={days.map((d, i) => `${x(i)},${y(d.tokens)}`).join(' ')}
-          stroke="var(--meca-blue)"
-          strokeWidth={2}
-          vectorEffect="non-scaling-stroke"
-          fill="none"
-          strokeLinejoin="round"
-        />
-        {days.map((d, i) => (
-          <line
-            key={d.id}
-            x1={x(i)}
-            x2={x(i)}
-            y1={y(d.tokens)}
-            y2={y(d.tokens) + 0.01}
-            strokeWidth={5}
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-            stroke="var(--meca-blue)"
-          >
-            <title>
-              {d.label} · {counts.format(d.tokens)}
-            </title>
-          </line>
+        {days.map((day, i) => (
+          <LinePoint
+            key={day.id}
+            level={levels[i] ?? 0}
+            next={levels[i + 1]}
+            title={`${day.label} · ${counts.format(day.tokens)}`}
+          />
         ))}
       </Chart>
       {priced ? (
@@ -140,38 +124,29 @@ export function UsageTrends({
             }
             total={costAmount(cost, estimated) + (partial ? '+' : '')}
           >
-            {days.map((d, i) => {
-              let base = 96;
-              return (
-                <g key={d.id}>
-                  <title>
-                    {d.label} · {d.amount} {d.charges}
-                  </title>
+            {days.map((d, i) => (
+              <DayColumn key={d.id} title={`${d.label} · ${d.amount} ${d.charges}`}>
+                <VStack data-slot="usage-bar" gap={0}>
                   {providers.map((p) => {
-                    const height = peakCost > 0 ? ((p.amounts[i] ?? 0) * 92) / peakCost : 0;
-                    base -= height;
-                    return height > 0 ? (
-                      <rect
+                    const usd = p.amounts[i] ?? 0;
+                    return usd && peakCost ? (
+                      <HStack
                         key={p.name}
-                        x={x(i) - 2}
-                        y={base}
-                        width={4}
-                        height={height}
-                        fill={p.color}
+                        height={`${(100 * usd) / peakCost}%`}
+                        data-slot="usage-fill"
+                        data-series={p.color}
                       />
                     ) : null;
                   })}
-                </g>
-              );
-            })}
+                </VStack>
+              </DayColumn>
+            ))}
           </Chart>
           {timeline}
           <HStack wrap="wrap" gap={3}>
             {providers.map((p) => (
               <HStack key={p.name} gap={1} align="center">
-                <svg aria-hidden="true" width="10" height="10">
-                  <rect width="10" height="10" rx="2" fill={p.color} />
-                </svg>
+                <HStack aria-hidden="true" data-slot="usage-swatch" data-series={p.color} />
                 <Text type="supporting" data-content="value">
                   {p.name}
                 </Text>
@@ -190,7 +165,7 @@ export function UsageTrends({
           </Text>
         </>
       )}
-      {partial && !alreadyPartial && (
+      {priced && partial && !alreadyPartial && (
         <Text type="supporting" color="secondary">
           {t('usagePartial')}
         </Text>

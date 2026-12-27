@@ -84,29 +84,21 @@ func (c panelCanvas) legend(series []model.ProviderTrend, y, limit int) int {
 }
 
 func (c panelCanvas) trends(report *model.UsageReport, top, space int) int {
-	var peakCost, sum float64
-	var peakTokens, tokens int64
-	var priced, partial, estimated bool
+	var peakDay, period model.UsageDay
+	var peakTokens int64
 	for _, d := range report.Days {
-		tokens += max(0, d.Tokens)
+		period.Tokens += max(0, d.Tokens)
 		peakTokens = max(peakTokens, d.Tokens)
-		sum += d.Cost
-		peakCost = max(peakCost, d.Cost)
-		priced = priced || d.Priced
-		partial = partial || d.Partial
-	}
-	for _, p := range report.Providers {
-		estimated = estimated || p.Estimated
-	}
-	if tokens == 0 && !priced && !partial {
-		return 0
-	}
-	cost := "—"
-	if priced {
-		cost = c.lang.Amount(&sum, estimated)
-		if partial || report.Unavailable > 0 {
-			cost += "+"
+		if d.Priced && (!peakDay.Priced || d.Cost > peakDay.Cost) {
+			peakDay = d
 		}
+		period.Cost += d.Cost
+		period.Priced = period.Priced || d.Priced
+		period.Partial = period.Partial || d.Partial
+		period.Estimated = period.Estimated || d.Estimated
+	}
+	if period.Tokens == 0 && !period.Priced && !period.Partial {
+		return 0
 	}
 	// Reserve model rows and the shared dates before allocating the plots.
 	height := min(19, space-min(4, max(2, space/4)))
@@ -134,15 +126,15 @@ func (c panelCanvas) trends(report *model.UsageReport, top, space int) int {
 		c.right(c.width, y, value, tcell.StyleDefault.Bold(true))
 		y++
 	}
-	title(c.lang.Text("Tokens"), usageCount(tokens), usageCount(peakTokens), 1)
+	title(c.lang.Text("Tokens"), usageCount(period.Tokens), usageCount(peakTokens), 1)
 	c.tokenLine(report, y, line, peakTokens)
 	y += line
 	peak := ""
-	if priced {
-		peak = c.lang.Amount(&peakCost, estimated)
+	if peakDay.Priced {
+		peak = c.dayCost(peakDay, report.Unavailable > 0)
 	}
-	title("USD", cost, peak, 0)
-	c.costBars(report, y, bars, peakCost)
+	title("USD", c.dayCost(period, report.Unavailable > 0), peak, 0)
+	c.costBars(report, y, bars, peakDay.Cost)
 	y += bars
 	muted := tcell.StyleDefault.Dim(true)
 	c.put(0, y, 5, report.Through.AddDate(0, 0, 1-model.UsageDays).Format("01/02"), muted)

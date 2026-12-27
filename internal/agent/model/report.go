@@ -11,9 +11,9 @@ const UsageDays = 14
 // Priced distinguishes a reported zero from no price. Partial signals
 // requests missing a charge, even when others on the same day were priced.
 type UsageDay struct {
-	Tokens          int64
-	Cost            float64
-	Priced, Partial bool
+	Tokens                     int64
+	Cost                       float64
+	Priced, Partial, Estimated bool
 }
 
 // ProviderTrend uses the same oldest-first UTC dates as UsageReport.Days.

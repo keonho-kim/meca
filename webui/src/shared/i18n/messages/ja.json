@@ -416,6 +416,8 @@
   "effect_waitBlocked": "待機できません",
   "usage": "トークンと費用",
   "usageDailyTokens": "日別トークン",
+  "usageTotalCost": "累計費用",
+  "usageToday": "今日の費用 (UTC)",
   "usageDailyCost": "日別費用",
   "usageByModel": "モデル別費用",
   "usageOtherProviders": "その他のプロバイダー",

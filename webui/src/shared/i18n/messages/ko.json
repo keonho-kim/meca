@@ -422,6 +422,8 @@
   "effect_waitBlocked": "대기 조건을 확인할 수 없습니다",
   "usage": "토큰과 비용",
   "usageDailyTokens": "일별 토큰",
+  "usageTotalCost": "누적 비용",
+  "usageToday": "오늘 비용 (UTC)",
   "usageDailyCost": "일별 비용",
   "usageByModel": "모델별 비용",
   "usageOtherProviders": "기타 공급자",
