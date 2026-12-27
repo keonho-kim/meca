@@ -8,6 +8,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -61,13 +62,17 @@ func diagnostics(items []*ast.Diagnostic, c *checker.Checker) *wire.Result {
 			fmt.Fprintf(&text, "%d:%d ", line, col)
 		}
 		fmt.Fprintf(&text, "TS%d: ", d.Code())
-		diagnosticwriter.WriteFlattenedASTDiagnosticMessage(&text, d, "\n", locale.Default)
-		if c == nil || d.File() == nil || d.File().FileName() != source {
-			continue
+		var h hint
+		if c != nil && d.File() != nil && d.File().FileName() == source {
+			h = diagnosticContext(c, d)
 		}
-		h := diagnosticContext(c, d)
 		if i == 0 {
 			r.Tool, r.Missing = h.tool, h.missing
+		}
+		if h.problem == "" {
+			diagnosticwriter.WriteFlattenedASTDiagnosticMessage(&text, d, "\n", locale.Default)
+		} else {
+			text.WriteString(h.problem)
 		}
 		if h.text != "" && !seen[h.text] && text.Len()+len(h.text)+1 <= maxBytes {
 			text.WriteByte('\n')
@@ -100,7 +105,7 @@ func location(d *ast.Diagnostic) (int, int) {
 }
 
 type hint struct {
-	tool, missing, text string
+	tool, missing, problem, text string
 }
 
 // Derive hints from the actual receiver and symbols in this script.
@@ -141,21 +146,91 @@ func diagnosticContext(c *checker.Checker, d *ast.Diagnostic) hint {
 			continue
 		}
 		expected := c.GetContextualTypeForArgumentAtIndex(call, i)
-		if expected == nil || c.IsTypeAssignableTo(c.GetTypeAtLocation(arg), expected) {
+		if expected == nil {
 			return hint{}
 		}
-		// Excess-property errors already include the complete input. For a
-		// field mismatch TS only prints the type of that individual field.
-		if d.Code() == tsdiag.Type_0_is_not_assignable_to_type_1.Code() &&
-			ast.IsObjectLiteralExpression(arg) && token.Parent.Parent == arg {
-			// The resolved argument can still be a union of intersections.
-			// Ask the checker whether it selected a particular action.
-			if action := c.GetTypeOfPropertyOfType(expected, "action"); action != nil && action.IsStringLiteral() {
-				h.text = "tools." + name + " expects " + c.TypeToString(expected)
+		// Fresh literal excess checks are stricter than structural assignability.
+		// Only describe a top-level input, never an expression nested inside it.
+		if ast.IsObjectLiteralExpression(arg) && (token.Parent == arg ||
+			token.Parent.Parent == arg && token.Parent.Name() == token) {
+			switch d.Code() {
+			case tsdiag.Object_literal_may_only_specify_known_properties_and_0_does_not_exist_in_type_1.Code(),
+				tsdiag.Object_literal_may_only_specify_known_properties_but_0_does_not_exist_in_type_1_Did_you_mean_to_write_2.Code():
+				h.problem = "Remove the unsupported field"
+				if key := ast.GetTextOfPropertyName(token); safeField(key) {
+					h.problem += " " + key
+				}
+			case tsdiag.Argument_of_type_0_is_not_assignable_to_parameter_of_type_1.Code():
+				h.problem = "Invalid arguments"
+			case tsdiag.Type_0_is_not_assignable_to_type_1.Code():
+				// Keep TS7's field-level type mismatch.
+			default:
+				return h
 			}
+			h.text = argumentFields(c, name, arg, c.GetReducedType(expected))
+			if h.text == "" {
+				h.problem = ""
+			}
+			return h
+		}
+		if c.IsTypeAssignableTo(c.GetTypeAtLocation(arg), expected) {
+			return hint{}
 		}
 	}
 	return h
+}
+
+func safeField(name string) bool {
+	return name != "" && len(name) <= 64 && scanner.IsIdentifierText(name, core.LanguageVariantStandard)
+}
+
+// Use the selected signature, never user-supplied values. For ambiguous
+// actions report only common fields and their declared alternatives.
+func argumentFields(c *checker.Checker, name string, arg *ast.Node, expected *checker.Type) string {
+	if expected.IsUnion() {
+		var variants []*checker.Type
+		for _, t := range expected.Distributed() {
+			if c.IsTypeInvalidDueToUnionDiscriminant(t, arg) {
+				continue
+			}
+			variants = append(variants, t)
+		}
+		if len(variants) == 0 {
+			return ""
+		}
+		expected = c.GetReducedType(c.GetUnionType(variants))
+	}
+	var required, optional []string
+	for _, p := range c.GetPropertiesOfType(expected) {
+		key := p.Name()
+		if !safeField(key) {
+			return ""
+		}
+		t := c.GetTypeOfPropertyOfType(expected, key)
+		if p.Flags()&ast.SymbolFlagsOptional != 0 {
+			if t != c.GetUndefinedType() {
+				optional = append(optional, key)
+			}
+			continue
+		}
+		if t != nil {
+			options := t.Distributed()
+			if len(options) > 0 && len(options) <= 12 && !slices.ContainsFunc(options, func(v *checker.Type) bool {
+				return !v.IsStringLiteral() || !safeField(v.AsLiteralType().Value().(string))
+			}) {
+				key += ":" + c.TypeToString(t)
+			}
+		}
+		required = append(required, key)
+	}
+	if len(required) == 0 {
+		return ""
+	}
+	text := "tools." + name + " requires " + strings.Join(required, ", ")
+	if len(optional) != 0 {
+		text += ". Optional fields: " + strings.Join(optional, ", ")
+	}
+	return text
 }
 
 // A local object named tools must not receive hints for the host parameter.
@@ -198,7 +273,7 @@ func propertyHint(c *checker.Checker, receiver *checker.Type, name string) strin
 	var nested []string
 	for _, symbol := range c.GetPropertiesOfType(receiver) {
 		field := symbol.Name()
-		if len(field) > 64 || !scanner.IsIdentifierText(field, core.LanguageVariantStandard) {
+		if !safeField(field) {
 			continue
 		}
 		if len(fields) == 12 {

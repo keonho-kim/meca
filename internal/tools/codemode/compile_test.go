@@ -64,20 +64,38 @@ func TestActionHintRequiresAnActiveHostAction(t *testing.T) {
 func TestToolDiagnosticsUseTheSelectedActionAndResult(t *testing.T) {
 	defs := catalogtest.Only("read_file", "write_file", "execute_command", "wait_command")
 	program := Program{Code: `await tools.io({action:"write",path:"a",content:"first"});
-const r=await tools.command({action:"run",command:"pwd",extra:"sensitive"});
+const r=await tools.command({action:"run",command:"pwd",workdir:"sensitive"});
 return [r.stdout, r.stderr, r.stdout];`}
 	result, err := program.Run(t.Context(), defs, nil)
 	if err == nil || result.Calls != 0 || result.Problem == nil || result.Problem.Line != 2 || result.Problem.Kind != "invalid_argument" {
 		t.Fatalf("expected the invalid input to block all calls: %+v %v", result, err)
 	}
 	message := err.Error()
-	for _, field := range []string{"extra", ".value.stdout", ".value.stderr"} {
+	for _, field := range []string{"workdir", `action:"run"`, "command", "stdin", "mode", ".value.stdout", ".value.stderr"} {
 		if !strings.Contains(message, field) {
 			t.Fatalf("missing %q in %s", field, message)
 		}
 	}
-	if strings.Contains(message, "sensitive") || strings.Contains(message, "id: string") || strings.Count(message, ".value.stdout") != 1 {
+	if strings.Contains(message, "sensitive") || strings.Contains(message, "pwd") || strings.Contains(message, "id: string") || strings.Count(message, ".value.stdout") != 1 {
 		t.Fatalf("unrelated or repeated detail in %s", message)
+	}
+}
+
+func TestActionInputDiagnosticsStayScoped(t *testing.T) {
+	defs := catalogtest.Only("execute_command", "wait_command", "cancel_command", "list_command_runs")
+	for _, tc := range []struct {
+		code, want, avoid string
+	}{
+		{`await tools.command({command:"sensitive"})`, `"run"`, "sensitive"},
+		{`await tools.command({id:"sensitive"})`, `"stop"`, "sensitive"},
+		{`await tools.command({action:"run",stdin:"sensitive"})`, "command", "sensitive"},
+		{`await tools.command({action:"run",command:( {x:1,extra:"sensitive"} satisfies {x:number} ).x.toString()})`, "extra", "tools.command"},
+		{`{const tools={command:(a:{message:string})=>a}; tools.command({message:"x",extra:1})}`, "extra", "tools.command"},
+	} {
+		result, err := (Program{Code: tc.code}).Run(t.Context(), defs, nil)
+		if err == nil || result.Calls != 0 || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), tc.avoid) {
+			t.Fatalf("unexpected argument diagnostic: %+v %v", result, err)
+		}
 	}
 }
 
