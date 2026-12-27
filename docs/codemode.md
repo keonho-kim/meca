@@ -6,7 +6,7 @@ MECA exposes one model tool, `codemode`. Send one async TypeScript body in `code
 
 Tools run without interactive approval. The prompt asks for a Preflight Summary before code changes. This is guidance for the model. Shell commands run with the host account’s permissions, starting in the assigned directory. Treat project files and external content as untrusted. Send only necessary data to providers and services.
 
-- **Before execution** — TypeScript 7 checks the complete ES2023 script against the active tool signatures. A compiler error prevents every call in the script. Use the reported location and inferred properties to correct it.
+- **Before execution** — TypeScript 7 checks the complete ES2023 script against the active tool signatures. A compiler error prevents every call in the script. For a direct tool call, the checker can identify unsupported fields and show required and optional keys for the selected action. When the action is ambiguous, it can list available choices. A misplaced result property can produce a suggested path such as `.value.stdout`. Correct the script before submitting it again. MECA never edits the submitted code to guess your intent.
 - **During execution** — MECA validates each submitted operation or group, checks ownership and rechecks the target. A rejected group has no effects. Field positions in feedback start at one. An unexecuted sibling appears as `skipped`.
 - **After interruption** — Earlier calls may have completed. Inspect `completed_calls`, the last receipt in `advice` and the actual target before retrying. A rejected host call can expose `error.output` in a catch block or `last_tool_failure.response` in the model result.
 
@@ -54,7 +54,9 @@ const { value: help } = await tools.catalog({action:"describe", path});
 return help.text;
 ```
 
-The index shows callable paths such as `tools.io`. The type after the arrow describes the result after `await`. For local Swarm work, MECA can send just the active inputs. TypeScript still checks the complete declarations. Request the exact argument and return types with `tools.catalog({action:"describe", path:"tools.io"})`, substituting the relevant group. Use `await tools.catalog({action:"describe", path:"runtime"})` for script APIs. For [skill search, activation and reference reads](skills.md#using-a-skill), use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
+The index pairs callable paths such as `tools.io` with their inputs. An arrow shows common access paths after `await` or the full result type. For example, `value.text` is the text inside a read result. A compact Swarm index can omit some output details. TypeScript still checks the full declarations.
+
+Use the visible signature directly when it answers your question. To inspect a group's full types, pass its path to `tools.catalog({action:"describe", path:"tools.io"})`. Use `await tools.catalog({action:"describe", path:"runtime"})` for script APIs. For [skill search, activation and reference reads](skills.md#using-a-skill), use `tools.skill`. Loading activates instructions for the next decision. Reading a reference returns text to the current script.
 
 ## Script environment
 
@@ -99,7 +101,7 @@ MECA detects literal `rg` and `ast-grep` names in the submitted command or stdin
 
 ### Running commands
 
-Use `tools.command({action:"run", command})` for a POSIX shell. To pass text without shell quoting or an extra newline, supply `stdin`.
+Each `tools.command({action:"run", command})` starts a new POSIX shell in `project_root`. To run in a subdirectory, put `cd` and the operation in the same command, for example `cd src && pwd`. The next command starts back at the root. Use `stdin` to pass text without shell quoting or an extra newline.
 
 ```typescript
 const { status, value } = await tools.command({action:"run", command:"python3 -", stdin: 'print("hello")\n'});
@@ -303,7 +305,7 @@ The overview shows active commands and recent passive results. It can omit a com
 
 ## Swarm delegation
 
-A [Swarm parent](usage.md#swarm-mode) answers from context, assigns work and combines the final answers. Its tool catalog contains `tools.swarm` and `tools.catalog`. Workers own investigation, implementation and verification throughout the request. Delegate independent outcomes together with `tools.swarm({action:"delegate", tasks})`. Keep coupled edits and checks together. The concurrency setting limits outstanding assignments (default four, maximum 16). One assignment can cover the whole request.
+A [Swarm parent](usage.md#swarm-mode) answers from context, assigns work and combines the final answers. Its active catalog covers coordination and discovery. Only workers have access to workspace tools. Delegate file inspection, commands, browsing, implementation and verification to workers. Delegate independent outcomes together with `tools.swarm({action:"delegate", tasks})`. Keep coupled edits and checks together. The concurrency setting limits outstanding assignments (default four, maximum 16). One assignment can cover the whole request.
 
 Put shared requirements in `contract` once. Each child receives the contract and its own nonblank `objective` on its first decision and on resume. Include exact requirements and relative paths in the objective. Children inherit skills selected by the user. The runtime resolves explicit `$` mentions in user messages. Assignment text and handoff reports never trigger skill lookups.
 

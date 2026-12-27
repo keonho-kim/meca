@@ -21,14 +21,13 @@ func canIndexActions(defs []tool.Definition) bool {
 }
 
 func (c Catalog) writeWorkerIndex(out catalogWriter) {
-	out.WriteString(`TS7 inputs below. Normal success has status "ok". Lists give value.entries. Text reads give value.text. File results include value.path. Pages support for await. Identity: agent.name.
-Full types: const {value}=await tools.catalog({action:"describe",path:"tools.swarm"}); return value.text
-Paths resolve from your assigned directory (process.cwd()). Status gives members by task. Share only granted refs. `)
+	out.WriteString(`TS7. Use for await on pages. More types via tools.catalog. Identity: agent.name.
+Share only granted refs. `)
 	out.WriteString(askAction.help + " " + shareAction.help + "\n")
 	for _, d := range c.Tools {
 		writeInputTypes(out, d)
 	}
-	writeLookups(out, c.Shared, "", workerInput)
-	c.Shared.writeChannel(out, workerInput)
 	writeFunctions(out, c.Tools, "", true)
+	c.Shared.writeChannel(out, workerInput)
+	writeLookups(out, c.Shared, "", workerInput)
 }

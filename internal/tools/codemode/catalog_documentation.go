@@ -10,6 +10,23 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
+// Native examples use the same public names and required fields as TS7.
+// Shorthand arguments refer to variables supplied by the caller.
+func writeExample(out catalogWriter, d *toolapi.Definition) {
+	action := route(d)
+	out.WriteString(resultBinding + "tools.")
+	out.WriteString(action.Group)
+	out.WriteString("({action:")
+	writeLiteral(out, action.Verb)
+	for _, p := range d.Parameters {
+		if p.Required {
+			out.WriteByte(',')
+			out.WriteString(action.field(p.Name))
+		}
+	}
+	out.WriteString("}); ")
+}
+
 func writeCommentLine(out catalogWriter, indent, text string) {
 	for line := range strings.SplitSeq(text, "\n") {
 		out.WriteString(" * ")

@@ -52,6 +52,7 @@ type Definition struct {
 	// Native type annotations never cross an external registration boundary.
 	ArgumentType      string `json:"-"`
 	ResultType        string `json:"-"`
+	ResultAccess      string `json:"-"`
 	ResultDeclaration string `json:"-"`
 	Name, Description string
 	Effect            policy.Effect

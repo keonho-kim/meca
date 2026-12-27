@@ -7,6 +7,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -93,6 +94,33 @@ func TestPendingLimitIncludesAlreadyDispatchedCalls(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("dispatched calls escaped the pending limit")
+	}
+}
+
+func TestAdvertisedCommandRunsWithResolvedFields(t *testing.T) {
+	defs := catalogtest.Only("execute_command")
+	var example strings.Builder
+	writeExample(&example, &defs[0])
+	for _, role := range []Role{0, Child} {
+		c := Catalog{Shared: role, Tools: defs}
+		index := c.SizedDefinition(c.DefinitionBytes()).Description
+		for _, fact := range []string{example.String(), "project_root", "value.stdout", "value.exitCode"} {
+			if !strings.Contains(index, fact) {
+				t.Fatalf("role %d missing command contract %q", role, fact)
+			}
+		}
+	}
+	code := `const command = "pwd";` + example.String() + `
+	const {value: help} = await tools.catalog({action:"describe", path:"tools.command"});
+	return [status,value.stdout,value.exitCode,help.text.includes("project_root")];`
+	got, err := (Program{Code: code}).Run(t.Context(), defs, nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+		if len(calls) != 1 || calls[0].Name != "execute_command" {
+			t.Fatal("invalid dispatch", calls)
+		}
+		return []Reply{{Value: json.RawMessage(`{"status":"exited","exit_code":0,"stdout":"ok","stderr":""}`)}}, nil
+	}))
+	if err != nil || string(got.Value) != `["ok","ok",0,true]` {
+		t.Fatal(string(got.Value), err)
 	}
 }
 

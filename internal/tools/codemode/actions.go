@@ -5,7 +5,6 @@
 package codemode
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
@@ -107,18 +106,29 @@ func (a Action) arguments(out catalogWriter, d tool.Definition) {
 			writeFields(out, d.Parameters, false)
 		}
 		out.WriteByte('}')
-	case d.Name == "execute_command":
-		out.WriteString(`{action:"run";command:string;stdin?:string;mode?:"background"|"service"}`)
-	case d.Name == "wait_command":
-		out.WriteString(`{action:"wait"|"status";id:string}`)
 	case a.Verb == "":
 		out.WriteString(d.ArgumentType)
 	case d.ArgumentType != "":
 		out.WriteString(`{action:"` + a.Verb + `"}&(` + d.ArgumentType + ")")
 	default:
-		out.WriteString(`{action:"` + a.Verb + `"`)
+		out.WriteString(`{action:`)
+		for i, option := range a.options(&d) {
+			if i != 0 {
+				out.WriteByte('|')
+			}
+			writeLiteral(out, option)
+		}
 		for _, p := range d.Parameters {
-			out.WriteByte(';')
+			// The command bridge translates the public mode to service and
+			// wait_seconds. Neither private switch is part of the script API.
+			if p.Name == "wait_seconds" && a.Group == "command" {
+				continue
+			}
+			if p.Name == "service" && d.Name == "execute_command" {
+				out.WriteString(`,mode?:"background"|"service"`)
+				continue
+			}
+			out.WriteByte(',')
 			out.WriteString(a.field(p.Name))
 			if !p.Required {
 				out.WriteByte('?')
@@ -135,51 +145,46 @@ func (a Action) arguments(out catalogWriter, d tool.Definition) {
 }
 
 func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
-	has := func(operation string) bool {
-		return slices.ContainsFunc(tools, func(d tool.Definition) bool { return d.Native && d.Name == operation })
+	if name == "swarm" {
+		// The scheduler describes actions as their availability changes.
+		return
 	}
+	find := func(operation string) *tool.Definition {
+		for i := range tools {
+			if tools[i].Native && tools[i].Name == operation {
+				return &tools[i]
+			}
+		}
+		return nil
+	}
+	has := func(operation string) bool { return find(operation) != nil }
 	out.WriteString("/** ")
 	switch name {
 	case "app":
 		out.WriteString("Use the registered tool name as action. Pass its original fields inside args.")
 	case "io":
-		if has("list_directory") {
-			out.WriteString(`const {value}=await tools.io({action:"list"}); return value.entries; `)
-		}
 		if has("read_file") {
-			out.WriteString("Read returns value.path and value.text. Lines are 1-based or startLine:-N for the tail. ")
+			out.WriteString("Read UTF-8 lines from 1, startLine:-N for the tail. ")
+		}
+		if has("list_directory") {
+			out.WriteString("Directory entries have name and directory. ")
 		}
 		if has("patch_file") {
-			out.WriteString(`Prefer full lines with diff:"@@\n context\n-old\n+new" (space keeps, - removes, + adds). Use "@@ text\n-old\n+new" for one unique phrase or @@ EOF with +lines to append. Write creates parents. Write/patch give value.characters and value.lineCount.`)
+			out.WriteString(`Patch diff:"@@\n context\n-old\n+new" for lines, "@@ text\n-old\n+new" for one phrase, @@ EOF to append. Write creates parents.`)
 		}
 	case "command":
-		if has("execute_command") {
-			out.WriteString(`Run a program with action:"run" and command. Check value.exitCode, value.stdout and value.stderr. Use background for overlap and service for temporary servers without workspace writes. Keep only on request.`)
+		if d := find("execute_command"); d != nil {
+			writeExample(out, d)
+			out.WriteString(d.Description)
 		}
 	case "skill":
-		out.WriteString("Omit query to list. Load by id or ./path for the next decision. Read references by relative path.")
+		out.WriteString("Search without query to list. Load by id or ./path for the next decision.")
 	case "web":
 		if has(tool.WebFetch) {
-			out.WriteString("Fetch documents directly. ")
+			out.WriteString("Fetch documents directly.")
 		}
 		if has(tool.BrowserAction) {
-			out.WriteString("Open interactive pages and inspect before interacting.")
-		}
-	case "swarm":
-		if has("delegate") {
-			out.WriteString(`Group independent tasks in one batch. Omit team for Single or choose 2+ peers. Completion reports and blockers arrive automatically. `)
-			if hasReportDependency(tools) {
-				out.WriteString("One prerequisite per task. Use after:1 for task 1 to finish or afterReport:1 for its early evidence. ")
-			}
-		}
-		if has("resume_task") {
-			out.WriteString("Resume by task number to continue in the same session. ")
-		}
-		if has("swarm_wait") {
-			out.WriteString("wait ends the script for an early result.")
-		}
-		if has("stop") {
-			out.WriteString(" stop ends the script.")
+			out.WriteString(" Inspect interactive pages before acting.")
 		}
 	case "team":
 		out.WriteString(`messages: unread by default, sequence or thread to open, index for older IDs. Public discuss: to mentions, forward by number. Edits reserve paths. Wait by name for a dependency. A running command can block suspension.`)

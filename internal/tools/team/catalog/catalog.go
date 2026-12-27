@@ -88,10 +88,13 @@ func Definitions() []toolapi.Definition {
 	out := slices.Clone(catalog)
 	for i := range out {
 		out[i].Native = true
-		out[i].ResultType = resultType(out[i].Name)
 		switch out[i].Name {
-		case "list_team_members", "read_team_messages":
-			out[i].ResultDeclaration = teamTypes
+		case "list_team_members":
+			out[i].ResultType, out[i].ResultAccess, out[i].ResultDeclaration = members.Type, members.Access, teamTypes
+		case "read_team_messages":
+			out[i].ResultType, out[i].ResultAccess, out[i].ResultDeclaration = messages.Type, messages.Access, teamTypes
+		default:
+			out[i].ResultType = resultType(out[i].Name)
 		}
 		out[i].Parameters = slices.Clone(out[i].Parameters)
 		for j := range out[i].Parameters {

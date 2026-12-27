@@ -5,11 +5,8 @@
 package catalog
 
 import (
-	"fmt"
-
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
 type Specification struct {
@@ -26,10 +23,7 @@ func textField(name, description string, empty bool) toolapi.Parameter {
 }
 
 // The private catalog is immutable after package initialization.
-var (
-	commandCapacityDescription = fmt.Sprintf("Each agent may own up to %d active commands, including path waits, execution and output finalization. ", process.MaxActive)
-	catalog                    = buildSpecifications()
-)
+var catalog = buildSpecifications()
 
 func buildSpecifications() []Specification {
 	specs := []Specification{
@@ -38,7 +32,7 @@ func buildSpecifications() []Specification {
 		{"create_directory", "Creating", "Create one directory and missing parents. An existing directory succeeds without changes.", []toolapi.Parameter{filePath()}, policy.Change},
 		{"write_file", "Writing", "Write one UTF-8 file exactly as supplied, creating missing parents. Read before replacing an existing file. If the file changed, read it again and reconcile the changes.", []toolapi.Parameter{filePath(), textField("content", "Complete UTF-8 text, including any final newline.", true)}, policy.Change},
 		{"patch_file", "Patching", "Modify one file atomically. Replace unique text or lines, or append at EOF.", []toolapi.Parameter{filePath(), textField("diff", "Exact fragment or line hunks.", false)}, policy.Change},
-		{"execute_command", "Running", commandDescription(), []toolapi.Parameter{textField("command", "Complete POSIX shell command. Quote literal paths. This call starts in project_root; a previous call's cd has no effect.", false), {Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."}, {Name: "service", Kind: toolapi.Boolean, Description: "Temporary service with no workspace writes. Stop by id."}, commandWait("Initial observation only. Zero returns immediately. Omit for the default window.")}, policy.Command},
+		{"execute_command", "Running", commandDescription, []toolapi.Parameter{textField("command", "Complete POSIX shell command. Quote literal paths.", false), {Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."}, {Name: "service", Kind: toolapi.Boolean, Description: "Temporary service with no workspace writes. Stop by id."}, commandWait("Initial observation only. Zero returns immediately. Omit for the default window.")}, policy.Command},
 	}
 	specs = append(skillSpecifications(), specs...)
 	specs = append(specs, inspectionSpecifications()...)
@@ -61,7 +55,8 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 		if !webFetch && spec.Name == toolapi.WebFetch {
 			continue
 		}
-		d := toolapi.Definition{Native: true, Name: spec.Name, Description: spec.description, Parameters: spec.fields, Effect: spec.Effect, ResultType: resultType(spec.Name)}
+		shape := resultShape(spec.Name)
+		d := toolapi.Definition{Native: true, Name: spec.Name, Description: spec.description, Parameters: spec.fields, Effect: spec.Effect, ResultType: shape.Type, ResultAccess: shape.Access}
 		switch spec.Name {
 		case "search_skills":
 			d.ResultDeclaration = "type SkillMatch={id:string;path:string;title:string;excerpt:string;manualOnly?:boolean};\n"
@@ -77,18 +72,10 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 
 			d.Description = "Enabled MCP servers: " + servers + ". Use supplied names. Search only for missing details.\n" + d.Description
 		}
-		if d.ResultType == commandResult {
+		if d.ResultType == command.Type {
 			d.ResultDeclaration = commandDeclaration
 		}
 		out = append(out, d.Clone())
 	}
 	return out
-}
-
-func commandDescription() string {
-	return "Run programs, builds, tests and services in the project shell. " +
-		"Keep work in project_root unless the user requests another destination. Use $MECA_SCRATCH for temporary files and stdin for scripts. " +
-		"Group independent commands only. The default observation is 30 seconds. Use mode=background to return immediately. " +
-		"Pending commands continue running. Use their id with tools.command. " + commandCapacityDescription + commandResultDescription +
-		"Inspect partial effects before retrying."
 }

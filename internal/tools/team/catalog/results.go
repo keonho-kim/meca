@@ -4,15 +4,16 @@
 // Related: internal/tools/team/catalog/catalog.go, internal/tools/codemode/catalog.go.
 package catalog
 
+import "github.com/keonho-kim/meca/internal/agent/tool"
+
+var members = tool.EntriesPage("Member")
+var messages = tool.EntriesPage("TeamMessage")
+
 // Pending dependencies end the script. Only immediate results are accessible here.
 func resultType(name string) string {
 	switch name {
 	case "add_team_member":
 		return "ToolResult<{name?:string;domain?:string;workRef?:number;working?:number;reason?:string;invitedBy?:string},string>"
-	case "list_team_members":
-		return "Page<Entries<Member>,Member>"
-	case "read_team_messages":
-		return "Page<Entries<TeamMessage>,TeamMessage>"
 	case "set_work":
 		return `ToolResult<{name:string;paths:string[]|null;sequence:number;domains?:WorkDomain[]},"acquired">|ToolResult<{next:string;owner:string;owned:string[]|null;paths:string[]|null;sequence:number},"conflict">|ToolResult<{sequence:number},"failed">`
 	case "finish_work":

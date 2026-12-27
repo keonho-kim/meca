@@ -23,7 +23,7 @@ func (c *coordinator) definition() tool.Definition {
 	fields := []tool.Parameter{
 		{Name: "directory", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Optional child working directory under root. Created automatically. For files in the shared directory omit this and name them in objective."},
 		{Name: "objective", Description: "Use the user's language. Include the deliverable, exact user-specified names and values, constraints and observable outcome. The child does not see the parent chat.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
-		{Name: "team", Description: "Initial equal peers (2 or more). Omit for Single.", Kind: tool.Integer, Min: 2, Max: 200},
+		{Name: "team", Description: "Initial equal peers. Omit for Single.", Kind: tool.Integer, Min: 2, Max: 200},
 		{Name: "share", Description: "Swarm shell or report references to grant this child.", Kind: tool.TextList, Max: 32, MaxBytes: 32},
 	}
 	if len(c.jobs) > len(c.activeIDs) {
@@ -33,7 +33,10 @@ func (c *coordinator) definition() tool.Definition {
 		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
-	description := "Assign complete outcomes including execution and checks. Workers see contract and their own objective, not the chat. State shared requirements once in contract. Use relative paths. Reserve a directory for a dedicated subtree. Set root only for a new project."
+	description := "Delegate workspace work such as reading files or running commands. Omit team for Single. Workers receive only contract and objective. Use a relative directory for a dedicated subtree and root only for a new project."
+	if free > 1 {
+		description += " For one prerequisite use after:1 for completion or afterReport:1 for early evidence."
+	}
 	if n := len(c.base.Images); n > 0 {
 		description += fmt.Sprintf(" Forward selected attachments with share:[\"image:1\"] using image numbers 1–%d. Children receive only selected images.", n)
 	}

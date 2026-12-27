@@ -120,6 +120,10 @@ Commands acquire the workspace in the process registry after receiving an ID. A 
 
 The owning catalog defines arguments and execution limits. Code Mode exposes these contracts to the model. Use the same bounds for schemas and runtime checks. Report rejected fields together without quoting their values. Test invalid inputs before effects and preserve exact JSON values across display and transport.
 
+For native actions, derive the initial index, `tools.catalog` detail and compiler inputs from the same public action and parameter names. Keep execution semantics such as the shell’s initial directory with the owning definition. Runtime checks still enforce numeric bounds and live conditions such as whether a completed task needs a new direction.
+
+For common records, [ResultShape](../internal/agent/tool/result_shape.go) generates TypeScript and the short `value` access paths from the same fields. Preserve precise discriminated unions for state-dependent results. Use the [TS7 checker](../devtools/cmd/tsbundle/worker_diagnostics.go) to explain invalid input and misplaced properties. Keep hints scoped to the actual host binding. Verify that a rejected script dispatches no operations and that the corrected version reaches the host.
+
 Keep the [Code Mode result contract](codemode.md#calling-tools) consistent in the catalog, TypeScript declarations and runtime. Project native results at the script boundary and reuse that projection for History. Keep provider payloads and stored originals intact. Commit skill loads before activating their instructions. Keep reference pages on the ordinary result path. Never inspect a returned JSON object to infer whether guidance was delivered. Use ordered entries when position or duplicates matter, and key a record by ID only when the ID uniquely identifies each entry.
 
 ### MCP discovery and inspection

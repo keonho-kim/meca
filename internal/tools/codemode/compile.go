@@ -61,7 +61,7 @@ func declarations(defs []tool.Definition, shared Role) string {
 	out.WriteString(hostTypes)
 	out.WriteString(shared.resultTypes() + "declare const agent: {readonly name:string};\n")
 	out.WriteString(shared.declarations())
-	writeDeclarations(&out, defs, "")
+	writeDeclarations(&out, defs, "", false)
 	groups := actionTypes(&out, defs, shared)
 	out.WriteString(`type ActionResult<C,A> = C extends [{action:infer V},infer R] ? A extends V ? R : never : never;
 type ActionGroup<C extends [{action:string},unknown]> = <A extends C[0]["action"]>(args:C[0]&{action:A}) => Promise<ActionResult<C,A>>;

@@ -6,6 +6,7 @@ package codemode
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -68,6 +69,15 @@ func writeFields(out catalogWriter, parameters []toolapi.Parameter, native bool)
 		}
 		out.WriteByte(':')
 		writeParameterType(out, p)
+		// An object list's numeric bounds cannot be expressed with a TS
+		// number. Keep them next to the field and validate at dispatch.
+		if native && p.Kind == toolapi.Integer {
+			out.WriteString(" /*")
+			out.WriteString(strconv.Itoa(p.Min))
+			out.WriteString("..")
+			out.WriteString(strconv.Itoa(p.Max))
+			out.WriteString("*/")
+		}
 	}
 	out.WriteByte('}')
 }

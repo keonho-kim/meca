@@ -6,10 +6,33 @@ package catalog
 
 import toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 
-const commandResult = "ToolResult<CommandValue>"
+// The catalog owns the field names. Neither the prompt nor the compiler
+// reconstructs them by parsing the other's display text.
+func field(name, typ string) toolapi.ValueField { return toolapi.ValueField{Name: name, Type: typ} }
 
-const commandDeclaration = `type CommandValue={id:string;stdout:string;stderr:string;started?:boolean;blocking?:boolean;truncated?:boolean;outputUnavailable?:boolean;outputPending?:boolean;stdoutPath?:string;stderrPath?:string} & ({state:"running"|"waiting";exitCode?:never}|{state:"exited"|"interrupted"|"timeout"|"execution_failed";exitCode:number});
-`
+var (
+	path      = field("path", "string")
+	changed   = field("changed", "boolean")
+	read      = toolapi.RecordShape(field("text", "string"), path).Page("string", `"ok"|"missing"|"binary"|"changed"|"not_file"`)
+	list      = toolapi.RecordShape(field("entries", "DirectoryEntry[]"), path).Page("DirectoryEntry", `"ok"|"missing"|"changed"`)
+	write     = toolapi.RecordShape(path, changed, field("lineCount", "number"), field("characters", "number")).Result()
+	mkdir     = toolapi.RecordShape(path, changed).Result()
+	skills    = toolapi.EntriesPage("SkillMatch")
+	loaded    = toolapi.RecordShape(field("id", "string"), field("name", "string")).Result()
+	reference = toolapi.RecordShape(field("text", "string"), field("mediaType", "string")).With(`{binary?:boolean;width?:number;height?:number}`).Page("string", "")
+	fetch     = toolapi.RecordShape(field("text", "string"), field("untrusted", "boolean")).With(`{url?:string;title?:string}`).Page("string", "")
+	kept      = toolapi.RecordShape(field("id", "string"), field("state", `"running"`), field("kept", "true")).Result()
+)
+
+var command, commandDeclaration = commandShape()
+
+func commandShape() (toolapi.ResultShape, string) {
+	streams := toolapi.RecordShape(field("id", "string"), field("stdout", "string"), field("stderr", "string"))
+	done := toolapi.RecordShape(field("state", `"exited"|"interrupted"|"timeout"|"execution_failed"`), field("exitCode", "number"))
+	const details = `{started?:boolean;blocking?:boolean;truncated?:boolean;outputUnavailable?:boolean;outputPending?:boolean;stdoutPath?:string;stderrPath?:string}`
+	const active = `{state:"running"|"waiting";exitCode?:never}`
+	return toolapi.ResultShape{Type: "ToolResult<CommandValue>", Access: streams.Access + " " + done.Access + " (on exit)"}, "type CommandValue=" + streams.Type + "&" + details + "&(" + active + "|" + done.Type + ");\n"
+}
 
 // MCP responses retain the SDK protocol fields. Server-specific content
 // remains unknown until the script has checked the server's schema.
@@ -24,38 +47,38 @@ type McpResult<A>=A extends "list"?Entries<McpServer>:
  A extends "prompts/get"?{messages:unknown[]}:Record<string,unknown>;
 `
 
-func resultType(name string) string {
+func resultShape(name string) toolapi.ResultShape {
 	switch name {
 	case "read_file":
-		return `Page<TextValue & {path:string},string,"ok"|"missing"|"binary"|"changed"|"not_file">`
+		return read
 	case "list_directory":
-		return `Page<Entries<DirectoryEntry> & {path:string},DirectoryEntry,"ok"|"missing"|"changed">`
+		return list
 	case "mcp":
-		return `ToolResult<McpResult<A["action"]>>`
+		return toolapi.ResultShape{Type: `ToolResult<McpResult<A["action"]>>`}
 	case "search_skills":
-		return "Page<Entries<SkillMatch>,SkillMatch>"
+		return skills
 	case "load_skill":
-		return `ToolResult<{id:string;name:string}>`
+		return loaded
 	case "read_skill_file":
-		return `Page<TextValue & {mediaType:string;binary?:boolean;width?:number;height?:number},string>`
+		return reference
 	case "execute_command", "wait_command", "cancel_command":
-		return commandResult
+		return command
 	case "keep_command":
-		return `ToolResult<{id:string;state:"running";kept:true}>`
+		return kept
 	case "list_command_runs":
-		return "ToolResult<Record<string,{command:string;state:string;kept?:boolean;exitCode?:number}>>"
+		return toolapi.ResultShape{Type: "ToolResult<Record<string,{command:string;state:string;kept?:boolean;exitCode?:number}>>"}
 	case "view_image":
-		return "never"
+		return toolapi.ResultShape{Type: "never"}
 	case "write_file", "patch_file":
-		return "ToolResult<{path:string;changed:boolean;lineCount:number;characters:number}>"
+		return write
 	case "create_directory":
-		return "ToolResult<{path:string;changed:boolean}>"
+		return mkdir
 	case toolapi.BrowserAction:
-		return "ToolResult<{url?:string;text?:string;reused?:boolean;untrusted?:boolean}>"
+		return toolapi.ResultShape{Type: "ToolResult<{url?:string;text?:string;reused?:boolean;untrusted?:boolean}>"}
 	case toolapi.BrowserInspect:
-		return "Page<{url?:string;text?:string;untrusted?:boolean;unchanged?:boolean},string>"
+		return toolapi.ResultShape{Type: "Page<{url?:string;text?:string;untrusted?:boolean;unchanged?:boolean},string>"}
 	case toolapi.WebFetch:
-		return "Page<TextValue & {untrusted:boolean;url?:string;title?:string},string>"
+		return fetch
 	}
-	return "ToolResult<Record<string,unknown>>"
+	return toolapi.ResultShape{Type: "ToolResult<Record<string,unknown>>"}
 }

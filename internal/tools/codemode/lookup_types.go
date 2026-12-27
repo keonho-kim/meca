@@ -4,11 +4,16 @@
 // Related: internal/tools/codemode/compile.go, internal/tools/codemode/catalog.go.
 package codemode
 
-var lookups = [...]struct{ name, input, result string }{
-	{"catalog", `{action:"search";query?:string}`, "ToolResult<Entries<SearchKey>>"},
-	{"catalog", `{action:"describe";path:string}`, "ToolResult<TextValue>"},
-	{"history", `{action:"list";query?:string;author?:string;cursor?:string}`, "Page<Entries<HistoryEntry>,HistoryEntry>"},
-	{"history", `{action:"read";ref:string;cursor?:string}`, "Page<SavedValue,string|DirectoryEntry,string>"},
+import "github.com/keonho-kim/meca/internal/agent/tool"
+
+var lookups = [...]struct {
+	name, input string
+	result      tool.ResultShape
+}{
+	{"catalog", `{action:"search";query?:string}`, tool.RecordShape(tool.ValueField{Name: "entries", Type: "SearchKey[]"}).Result()},
+	{"catalog", `{action:"describe";path:string}`, tool.RecordShape(tool.ValueField{Name: "text", Type: "string"}).Result()},
+	{"history", `{action:"list";query?:string;author?:string;cursor?:string}`, tool.EntriesPage("HistoryEntry")},
+	{"history", `{action:"read";ref:string;cursor?:string}`, tool.ResultShape{Type: "Page<SavedValue,string|DirectoryEntry,string>", Access: "value (saved output)"}},
 }
 
 type signatureFormat uint8
@@ -29,10 +34,14 @@ func writeLookups(out catalogWriter, role Role, only string, form signatureForma
 			out.WriteString("(args:")
 			out.WriteString(op.input)
 			out.WriteString("):Promise<")
-			out.WriteString(op.result)
+			out.WriteString(op.result.Type)
 			out.WriteString(">;\n")
 		} else {
-			writeCall(out, op.name, op.input, op.result, form)
+			result := op.result.Type
+			if only == "" {
+				result = op.result.Access
+			}
+			writeCall(out, op.name, op.input, result, qualifiedCall)
 		}
 	}
 }

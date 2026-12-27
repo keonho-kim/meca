@@ -56,6 +56,7 @@ func (e *Executor) Definitions() []toolapi.Definition {
 	// Only Team can convert a missing file into a pending peer handoff.
 	for i := range defs {
 		if defs[i].Native && defs[i].Name == "read_file" {
+			defs[i].ResultAccess += `|"pending" (value.owner, value.workRef)`
 			defs[i].ResultType += ` | Page<TextValue & {path:string;owner:string;workRef:number},string,"pending">`
 			break
 		}
