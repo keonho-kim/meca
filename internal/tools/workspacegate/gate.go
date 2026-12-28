@@ -31,6 +31,7 @@ type holder struct {
 	command *admission.Contention
 }
 type lease struct {
+	cohort  string
 	id      uint64
 	gate    *Gate
 	closed  bool
@@ -39,9 +40,10 @@ type lease struct {
 	changed chan struct{}
 }
 type waiter struct {
-	owner *lease
-	actor *admission.Actor
-	done  chan struct{}
+	cohort string
+	owner  *lease
+	actor  *admission.Actor
+	done   chan struct{}
 }
 
 func Bind(ctx context.Context, gate *Gate) (context.Context, func()) {
@@ -83,6 +85,12 @@ func (l *lease) wake() {
 func Bound(ctx context.Context) bool { return ctx.Value(key{}) != nil }
 
 func Acquire(ctx context.Context) (func(), error) {
+	return AcquireShared(ctx, "")
+}
+
+// AcquireShared allows independent observations of one external resource to
+// hold the same broad workspace exclusion. Empty keys are always exclusive.
+func AcquireShared(ctx context.Context, group string) (func(), error) {
 	l, ok := ctx.Value(key{}).(*lease)
 	if !ok {
 		return func() {}, nil
@@ -105,10 +113,13 @@ func Acquire(ctx context.Context) (func(), error) {
 		if l.closed {
 			return nil, context.Canceled
 		}
-		active, prior := g.blocker(l, ticket)
+		active, prior := g.blocker(l, ticket, group)
 		if active == nil && prior == nil {
 			if ticket != nil {
 				diagnostics.Phase(ctx, "workspace_wait", waiting)
+			}
+			if len(l.holders) == 0 {
+				l.cohort = group
 			}
 			return l.acquire(holder{actor, admission.Owner(ctx)}), nil
 		}
@@ -116,7 +127,7 @@ func Acquire(ctx context.Context) (func(), error) {
 		fresh := ticket == nil
 		if fresh {
 			waiting = time.Now()
-			ticket = &waiter{owner: l, actor: actor, done: make(chan struct{})}
+			ticket = &waiter{cohort: group, owner: l, actor: actor, done: make(chan struct{})}
 			g.waiting = append(g.waiting, ticket)
 			defer func() {
 				i := slices.Index(g.waiting, ticket)
@@ -206,8 +217,13 @@ func (l *lease) acquire(h holder) func() {
 	})
 }
 
-func (g *Gate) blocker(owner *lease, ticket *waiter) (*lease, *waiter) {
+func (g *Gate) blocker(owner *lease, ticket *waiter, group string) (*lease, *waiter) {
 	if len(owner.holders) > 0 {
+		// Another peer in this task may still be using shared access.
+		// It must finish before the task can switch to an exclusive effect.
+		if owner.cohort != "" && owner.cohort != group {
+			return owner, nil
+		}
 		return nil, nil
 	}
 	n := len(g.waiting)
@@ -216,12 +232,12 @@ func (g *Gate) blocker(owner *lease, ticket *waiter) (*lease, *waiter) {
 	}
 	for i := n - 1; i >= 0; i-- {
 		prior := g.waiting[i]
-		if overlaps(owner.paths, prior.owner.paths) {
+		if (group == "" || group != prior.cohort) && overlaps(owner.paths, prior.owner.paths) {
 			return nil, prior
 		}
 	}
 	for active := range g.owners {
-		if overlaps(owner.paths, active.paths) {
+		if (group == "" || group != active.cohort) && overlaps(owner.paths, active.paths) {
 			return active, nil
 		}
 	}

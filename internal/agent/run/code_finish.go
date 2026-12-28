@@ -5,6 +5,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,7 +28,12 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		return errors.Join(errRuntimeRecord, err)
 	}
 	if len(state.console) > 0 {
-		state.console, err = redaction.RedactJSON(state.console, s.runner.Redact)
+		original := state.console
+		state.console, err = redaction.RedactJSON(original, s.runner.Redact)
+		if !bytes.Equal(original, state.console) {
+			// Byte offsets refer to the unmasked stream only.
+			state.stdoutSegments = nil
+		}
 		if err != nil {
 			return errors.Join(errRuntimeRecord, err)
 		}
@@ -46,10 +52,10 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		state.observations = append(state.observations, state.commandAlerts...)
 		state.fallback = codeFallback{}
 	} else if state.returnStatus == "undefined" || status == "needs_model" {
-		if cause == nil && status == "completed" {
-			state.fallback.previewCommands(ctx, s.runner.Redact)
-		}
 		failed := cause != nil || state.lastFailure != nil || len(state.commandAlerts) > 0
+		if err := state.previewFallback(ctx, s.runner.Redact, !failed && status == "completed"); err != nil {
+			return errors.Join(errRuntimeRecord, err)
+		}
 		if !failed && status == "completed" && len(state.observations) == 0 {
 			if err := state.fallback.previewBatch(); err != nil {
 				return errors.Join(errRuntimeRecord, err)
@@ -80,6 +86,16 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		// receipt without restoring raw files or command output.
 		advice = "Last completed operation: " + excerpt(s.checkpoint.Observation, 512)
 	}
+	// Fallback observations are paired with their own refs in completion order.
+	// The separate list for an explicit return follows invocation order.
+	if (state.returnStatus == "value" || len(state.console) > 0) && len(state.invocationRefs) > 1 {
+		state.sources = state.sources[:0]
+		for _, seq := range state.invocationRefs {
+			if seq > 0 {
+				state.sources = append(state.sources, toolapi.HistoryCall(seq))
+			}
+		}
+	}
 	refs := state.sources
 	if fallback != nil && !fallback.Truncated {
 		refs = nil
@@ -92,7 +108,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	if state.returnStatus == "undefined" && (len(state.console) > 0 || fallback != nil) {
 		value = nil
 	}
-	body, err := json.Marshal(struct {
+	envelope := struct {
 		Refs      []string          `json:"saved_outputs,omitempty"`
 		Console   json.RawMessage   `json:"console,omitempty"`
 		Written   []string          `json:"written_files,omitempty"`
@@ -101,14 +117,16 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		Advice    string            `json:"advice,omitempty"`
 		Status    string            `json:"status,omitempty"`
 
-		Result json.RawMessage `json:"result,omitempty"`
-		Error  string          `json:"error,omitempty"`
+		Result  json.RawMessage `json:"result,omitempty"`
+		Sources []string        `json:"sources,omitempty"`
+		Error   string          `json:"error,omitempty"`
 
 		NotExecuted     []operationLabel  `json:"not_executed,omitempty"`
 		Observations    []codeObservation `json:"observations,omitempty"`
 		LastToolFailure *codeObservation  `json:"last_tool_failure,omitempty"`
 		Fallback        *codeFallback     `json:"fallback,omitempty"`
-	}{refs, state.console, state.written, completed, state.problem, advice, visibleStatus, value, failure, state.notExecuted, state.observations, state.lastFailure, fallback})
+	}{refs, state.console, state.written, completed, state.problem, advice, visibleStatus, value, nil, failure, state.notExecuted, state.observations, state.lastFailure, fallback}
+	body, err := json.Marshal(envelope)
 	if err != nil {
 		return errors.Join(errRuntimeRecord, err)
 	}
@@ -132,7 +150,39 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	}
 	message := modelapi.Message{ID: state.messageID, Role: "tool", ToolCallID: state.call.ID, ToolName: codemode.Name, Images: state.images}
 	state.projectResult(&message, body, status, cause)
-	if message.Content != "" || state.fallback.Truncated || state.returnStatus == "undefined" && state.observedBytes > inlineOutputBytes {
+	omitted := message.Content != ""
+	// Preserve the journal and explicit History recovery. A preview must also
+	// improve on any smaller receipt already chosen for an oversized result.
+	if status == "completed" && cause == nil && state.lastFailure == nil && !state.toolRejected &&
+		len(state.commandAlerts) == 0 && len(state.images) == 0 && len(state.observations) == 0 {
+		short := state.verbatim.project(ctx, value, s.runner.Redact)
+		log := state.verbatim.projectConsole(ctx, state.console, state.stdoutSegments, s.runner.Redact)
+		if short != nil {
+			envelope.Result = short
+		}
+		if log != nil {
+			envelope.Console = log
+		}
+		// Source IDs describe provenance without proposing the next action.
+		// Truncated displays keep their direct recovery expressions.
+		passive := len(refs) > 0 && fallback == nil && len(state.written) == 0 && (short == nil && log == nil || state.verbatim.complete())
+		if short != nil || log != nil || passive {
+			if passive {
+				envelope.Refs = nil
+				for _, seq := range state.invocationRefs {
+					if seq > 0 {
+						envelope.Sources = append(envelope.Sources, toolapi.HistoryRef(seq))
+					}
+				}
+			}
+			if projected, err := json.Marshal(envelope); err == nil && len(projected) < len(body) &&
+				(message.Content == "" || len(projected) < len(message.Content)) {
+				message.Content = string(projected)
+				omitted = !passive
+			}
+		}
+	}
+	if omitted || state.fallback.Truncated || state.returnStatus == "undefined" && state.observedBytes > inlineOutputBytes {
 		state.evidence.ReadKey = nil
 	}
 	hasSources := len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0)

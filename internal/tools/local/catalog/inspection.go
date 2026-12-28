@@ -28,6 +28,11 @@ func inspectionSpecifications() []Specification {
 		return tool.Parameter{Name: name, Kind: tool.Integer, Min: min, Max: max}
 	}
 	return []Specification{
+		{"search_project", "Searching", "Search project text with ripgrep or syntax with ast-grep. Results are matching locations and masked excerpts. Narrow the query or path when truncated.", []tool.Parameter{
+			{Name: "query", Kind: tool.Text, Required: true, MaxBytes: 32 << 10, Description: "Case-sensitive literal text, or an ast-grep pattern with language."},
+			{Name: "path", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "One project file or directory. Defaults to the project root."},
+			{Name: "language", Kind: tool.Text, MaxBytes: 64, Description: "An ast-grep language for syntax matching."},
+		}, policy.Read},
 		{"read_file", "Reading", "Read one UTF-8 file. A missing path returns status=missing without throwing. Line ranges are one-based and inclusive. Use startLine:-N alone to read the last N lines. Iterate the result for lines within the range.", []tool.Parameter{
 			filePath(), number("start_line", -(1<<31 - 1), 1<<31-1), number("end_line", 1, 1<<31-1), cursor,
 		}, policy.Read},

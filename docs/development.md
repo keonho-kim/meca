@@ -128,7 +128,7 @@ Keep the [Code Mode result contract](codemode.md#calling-tools) consistent in th
 
 ### MCP discovery and inspection
 
-[Method definitions](../internal/mcp/methods.go) supply the model actions, inspector choices and metadata classification. The [workspace index](../internal/mcp/index.go) checks current registrations before execution. Verify that shared discovery avoids duplicate reads, stale registrations fail and refreshed settings replace omitted fields.
+[Method definitions](../internal/mcp/methods.go) supply the model actions, inspector choices and metadata classification. The [workspace index](../internal/mcp/index.go) checks current registrations before execution. Verify that shared discovery avoids duplicate reads, independent calls overlap, cancellation stays local, stale registrations fail and refreshed settings replace omitted fields. The request shares compact previews within a 32 KiB target. Team has a separate 32 KiB target for [eligible masked reads](configuration.md#concurrent-access). Test separate Team scopes, fresh reads, invalidation and concurrent cancellation. Check the original server's call count independently of logical tool calls. Each caller still binds its own recovery reference.
 
 ```sh
 go test -race -tags=godbus_no_tcp,server ./internal/mcp ./internal/tools/local ./internal/agent/run
@@ -174,7 +174,7 @@ Use `BuildJournal` only for an append-only execution journal. Invalidate an in-p
 
 For multi-agent comparisons, keep the deliverables and acceptance checks identical. Report assignment count, Team size and actual overlap. Compare total cost per verified outcome and compare runtime changes at similar parallelism. Dividing a total by the assignment count includes a share of parent costs and can hide changes in the work per agent. Keep model trials and timing thresholds out of the regression suite.
 
-For preview changes, compare model-visible output with the recorded result. Measure filter startup separately from token savings and check exact retrieval after truncation. Include tracked subprocesses in RSS measurements.
+For [preview changes](codemode.md#automatic-previews), compare the next model request with the original journal data across automatic output, explicit returns, console arguments and History. Use the same data and tokenizer. Check a mixture of original rows, calculated values, reordered rows and error output. Verify that History provides the saved data for calculations without rerunning the operation and that returning the unchanged result still uses a preview. Record lossless reductions, RTK process starts, adopted RTK previews and reuse separately. Measure total model input and output in live trials independently of tool-message tokens. Include tracked subprocesses in RSS measurements.
 
 For storage changes, verify round trips and recovery with `go test ./internal/storage/...`. For UI changes, check interaction latency, scroll position and retained views during streaming. Distinguish local work from model and network latency.
 

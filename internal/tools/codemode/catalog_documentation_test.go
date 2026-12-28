@@ -41,6 +41,7 @@ func TestCatalogDeclarationsAreUsable(t *testing.T) {
  const paths = toolsPage.entries;
  if (!paths.includes("tools.catalog") || Reflect.has(globalThis, "catalog")) throw Error("ambiguous catalog");
  if (past !== "tools.history" || !paths.includes(past)) throw Error("Cannot discover previous outputs");
+ if (await first("sources") !== past || await first("saved output") !== past) throw Error("Cannot resolve evidence");
  const {value: empty}=await tools.catalog({action:"search",query:"noMatchedToolForThisTask"});
  if (empty.entries.length) throw Error("expected empty search");
  if (new Set(paths).size!==paths.length) throw Error("repeated function");
@@ -128,8 +129,17 @@ func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
  const {value: result}=await tools.mcp({action:"tools/search",server:server.name,params:{query:"read"}});
  const first=result.tools[0];
  const {value: answer}=await tools.mcp({action:"tools/call",server:server.name,params:{name:first.name}});
- return answer.structuredContent;`}
-	replies := []string{`[{"name":"sample"}]`, `{"tools":[{"name":"read"}]}`, `{"structuredContent":{"value":7}}`}
+ const {value: resource}=await tools.mcp({action:"resources/read",server:server.name,params:{uri:"docs://a"}});
+ const {value: mixed}=await tools.mcp({action:"tools/call",server:server.name,params:{name:"mixed"}});
+ const texts=mixed.content.filter(c=>c.type==="text").map(c=>c.text.trim());
+ if (mixed.text!==undefined || Object.keys(answer).includes("text")) throw Error("ambiguous or duplicated text");
+ return [answer.structuredContent,answer.text?.trim(),resource.text,resource.contents[0].text,texts];`}
+	replies := []string{
+		`[{"name":"sample"}]`, `{"tools":[{"name":"read"}]}`,
+		`{"content":[{"type":"text","text":" answer "}],"structuredContent":{"value":7}}`,
+		`{"contents":[{"uri":"docs://a","text":"docs"}]}`,
+		`{"content":[{"type":"image","data":"AA==","mimeType":"image/png"},{"type":"text","text":" label "}]}`,
+	}
 	got, err := program.Run(t.Context(), defs, func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
 		for _, raw := range replies {
 			if len(calls) != 1 || calls[0].Name != "mcp" {
@@ -143,7 +153,7 @@ func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || string(got.Value) != `{"value":7}` {
+	if err != nil || string(got.Value) != `[{"value":7},"answer","docs","docs",["label"]]` {
 		t.Fatal(string(got.Value), err)
 	}
 }

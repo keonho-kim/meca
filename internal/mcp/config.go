@@ -42,6 +42,7 @@ type entry struct {
 }
 
 type Request struct {
+	Fresh       bool            `json:"-"`
 	Action      string          `json:"action"`
 	Server      Server          `json:"server"`
 	Secret      string          `json:"secret,omitempty"`

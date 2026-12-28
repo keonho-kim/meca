@@ -18,7 +18,8 @@ func TestPassiveCommandFactsReachPeersWithoutRequestingInference(t *testing.T) {
 	r := testRoom(t)
 	p, other := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}
 	op := &toolapi.Operation{Name: "execute_command", Status: "tool_succeeded", Command: "cat README.md", Process: &toolapi.ProcessOutcome{CommandID: "one", Status: "exited"}}
-	if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {
+	ref := &runrecord.EventReference{Session: "session_private", Sequence: 1, Shared: "b42"}
+	if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op, Reference: ref}); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.active[other.ID].wake) != 0 {
@@ -28,8 +29,12 @@ func TestPassiveCommandFactsReachPeersWithoutRequestingInference(t *testing.T) {
 		t.Fatal("passive status requested another model call")
 	}
 	batch, err := other.Inbox(r.ctx)
-	if err != nil || len(batch.Messages) != 0 || batch.Cursor == 0 || !strings.Contains(other.ContextObservations(nil).Text, "cat README.md") {
+	facts := other.ContextObservations(nil).Text
+	if err != nil || len(batch.Messages) != 0 || batch.Cursor == 0 || !strings.Contains(facts, op.Command) {
 		t.Fatal("the next decision lost the passive observation", batch, err)
+	}
+	if !strings.Contains(facts, ref.Shared) || strings.Contains(facts, ref.Session) {
+		t.Fatal("expected only the shared reference in peer context")
 	}
 	op = &toolapi.Operation{Name: "write_file", Status: "tool_succeeded", Changes: []toolapi.FileChange{{Path: "/project/api.go", Action: "modified"}}}
 	if err := p.Emit(runrecord.Event{Kind: "tool_succeeded", Operation: op}); err != nil {

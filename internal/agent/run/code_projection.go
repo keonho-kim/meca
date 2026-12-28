@@ -29,10 +29,15 @@ func (c *codeExecution) projectResult(m *model.Message, body []byte, status stri
 	// An explicit return or console output is the script's selected evidence.
 	// Raw automatic observations and images last until the next completed decision.
 	explicit := c.returnStatus == "value" || len(c.console) > 0
-	if !explicit && (len(c.written) == 0 || c.paged && len(c.sources) > 0) {
+	if explicit {
+		// Only known original spans may be replaced inside a selected result.
+		// A large input alone says nothing about the value computed from it.
+		return
+	}
+	if len(c.written) == 0 || c.paged && len(c.sources) > 0 {
 		c.retireAfterDecision(m)
 	}
-	if len(body) <= inlineOutputBytes || c.observedBytes <= inlineOutputBytes || explicit && len(c.written) > 0 {
+	if len(body) <= inlineOutputBytes || c.observedBytes <= inlineOutputBytes {
 		return
 	}
 	short, err := c.receipt(false, resultPreview(body))

@@ -1,11 +1,12 @@
 // Purpose: Expose pinned project search executables only to MECA-owned processes.
 // Pattern: Lazy runtime descriptors shared by all execution modes.
-// Usage: Shell prepares a private PATH and skill searches call Files directly.
+// Usage: Shell prepares a private PATH. Project and skill searches share the stream runner.
 // Related: internal/nativeruntime/install.go, devtools/cmd/tsbundle/search.go.
 package searchbin
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -31,7 +32,8 @@ func command(b *nativeruntime.Binary) executable {
 }
 
 var ripgrep = command(&nativeruntime.Binary{Name: "ripgrep", File: "rg", Digest: rgDigest, Compressed: rgData})
-var commands = []executable{ripgrep, command(&nativeruntime.Binary{Name: "ast-grep", File: "ast-grep", Digest: astDigest, Compressed: astData})}
+var astGrep = command(&nativeruntime.Binary{Name: "ast-grep", File: "ast-grep", Digest: astDigest, Compressed: astData})
+var commands = []executable{ripgrep, astGrep}
 
 func IsSearch(name string) bool {
 	for _, cmd := range commands {
@@ -90,10 +92,24 @@ func Files(ctx context.Context, home string, roots, terms []string, maxBytes int
 	}
 	args = append(args, "--")
 	args = append(args, roots...)
+	return stream(ctx, path, args, splitName, func(b []byte) error { return visit(string(b)) })
+}
+
+func splitName(b []byte, _ bool) (int, []byte, error) {
+	if i := bytes.IndexByte(b, 0); i >= 0 {
+		return i + 1, b[:i], nil
+	}
+	return 0, nil, nil
+}
+
+// Keep config discovery out of the workspace. Only absolute roots are supplied.
+// Stop the producer when a caller has enough results, and always reap it.
+func stream(ctx context.Context, path string, args []string, split bufio.SplitFunc, visit func([]byte) error) error {
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(child, path, args...)
 	cmd.Env = []string{}
+	cmd.Dir = string(filepath.Separator)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -105,16 +121,10 @@ func Files(ctx context.Context, home string, roots, terms []string, maxBytes int
 	release := processmemory.Track(cmd.Process)
 	defer release()
 	scan := bufio.NewScanner(pipe)
-	scan.Split(func(b []byte, eof bool) (int, []byte, error) {
-		for n, c := range b {
-			if c == 0 {
-				return n + 1, b[:n], nil
-			}
-		}
-		return 0, nil, nil
-	})
+	scan.Buffer(nil, 1<<20)
+	scan.Split(split)
 	for scan.Scan() {
-		if err = visit(scan.Text()); err != nil {
+		if err = visit(scan.Bytes()); err != nil {
 			break
 		}
 	}

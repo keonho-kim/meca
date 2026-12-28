@@ -16,7 +16,7 @@ import (
 
 type History func(context.Context, string, string, int, board.Query) ([]byte, error)
 
-const historyHelp = `Recover originals by supplied ref or value.entries[].ref.`
+const historyHelp = `Reuse complete evidence. For missing details, read a source ref and return the needed fields. List by metadata if the ref is unknown.`
 const historySource = `
  attach(globalThis,"agent",{value:Object.freeze({name:agentName})});
  const historyCall=async (input, continuation=false)=>{
@@ -28,7 +28,7 @@ const historySource = `
    return continuation ? page : iterable(page,next=>historyCall({action,query,author,cursor:next},true));
   }
   if(action!=="read" || !ref || typeof ref!=="string" || query!==undefined || author!==undefined) throw new ToolError("Use list or read with a returned ref");
-  const page=await past(continuation,ref,cursor,"");
+  const page=textView(await past(continuation,ref,cursor,""));
   return continuation ? page : iterable(page, next=>historyCall({action,ref,cursor:next},true));
  };
 `

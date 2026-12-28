@@ -142,3 +142,31 @@ func TestCancelledQueueHeadTransfersContentionUntilLastWaiterLeaves(t *testing.T
 		}
 	})
 }
+
+func TestSharedObservationsExcludeOtherEffects(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var gate Gate
+		open := func() context.Context { ctx, closeLease := Bind(t.Context(), &gate); t.Cleanup(closeLease); return ctx }
+		read := func() func() {
+			release, err := AcquireShared(open(), "same registration")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return release
+		}
+		first, second := read(), read()
+		writer := open()
+		entered := make(chan struct{})
+		go func() { release, _ := Acquire(writer); defer release(); close(entered) }()
+		synctest.Wait()
+		first()
+		synctest.Wait()
+		select {
+		case <-entered:
+			t.Fatal("a command overlapped another participant's observation")
+		default:
+		}
+		second()
+		<-entered
+	})
+}

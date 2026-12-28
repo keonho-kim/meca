@@ -125,7 +125,7 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 		}
 		query.Consider("catalog", "catalog", "discover tools and signatures", "search describe query path runtime")
 		if shared.hasHistory() {
-			query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref saved_outputs")
+			query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref sources saved_outputs")
 		}
 		if shared != 0 {
 			query.Consider("swarm", "swarm", channelText, "")

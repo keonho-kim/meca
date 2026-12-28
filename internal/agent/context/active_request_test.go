@@ -70,7 +70,7 @@ func TestArchiveOnlyCompletedBackedNativePairs(t *testing.T) {
 		history = append(history, modelapi.Message{Role: "assistant", ReasoningState: []byte("signed:" + id), Calls: []tool.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"` + strings.Repeat(id, 200) + `"}`)}}}, modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: id, Content: receipt, Evidence: &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: id, Exit: exit}}, Sources: []string{id}}})
 	}
 	add("a", `{"saved_outputs":["r1"],"written_files":["notes"],"result":"created"}`, 0)
-	add("b", `{"saved_outputs":["r2"],"result":"checked"}`, 0)
+	add("b", `{"result":"checked","sources":["r2"]}`, 0)
 	add("c", `{"saved_outputs":["r3"],"result":"broken"}`, 1)
 	add("d", `{"result":"irrecoverable"}`, 0)
 	history = append(history, modelapi.Message{Role: "assistant", Content: "Review complete."})

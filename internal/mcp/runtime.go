@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/keonho-kim/meca/internal/config/credentials"
 )
@@ -33,12 +33,14 @@ type Runtime struct {
 }
 
 type connection struct {
-	toolsVersion   atomic.Uint64
-	sampling       context.Context
-	active         *inputClock
+	oauth          bool
+	active         map[*inputClock]struct{}
+	exclusive      *inputClock
+	discovery      discovery
+	opening        chan struct{}
 	http           *http.Transport
 	events         []notification
-	gate           chan struct{}
+	gate           *semaphore.Weighted
 	session        *sdk.ClientSession
 	users          int
 	ready, retired bool
@@ -60,7 +62,7 @@ func (r *Runtime) acquire(rev string) (*connection, error) {
 		if len(r.live) >= 8 {
 			return nil, budget()
 		}
-		c = &connection{gate: make(chan struct{}, 1)}
+		c = &connection{gate: semaphore.NewWeighted(MaxParallel), active: make(map[*inputClock]struct{})}
 		r.live[rev] = c
 		r.workers.Add(1)
 	}
@@ -78,6 +80,10 @@ func (r *Runtime) release(rev string, c *connection) {
 	if c.users != 0 {
 		r.mu.Unlock()
 		return
+	}
+	if !c.ready && r.live[rev] == c {
+		delete(r.live, rev)
+		c.retired = true
 	}
 	if c.retired {
 		r.mu.Unlock()
@@ -119,6 +125,9 @@ func (r *Runtime) retire(rev string) {
 	}
 	delete(r.live, rev)
 	c.retired = true
+	for clock := range c.active {
+		clock.stop(context.Canceled)
+	}
 	if c.timer != nil {
 		c.timer.Stop()
 	}

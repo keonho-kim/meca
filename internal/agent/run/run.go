@@ -19,6 +19,7 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/runtime/admission"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
 type execution struct {
@@ -40,6 +41,7 @@ type execution struct {
 	emit                func(runrecord.Event) error
 	statistics          *usage.Request
 	commandRevision     uint64
+	commandPreviewFrom  int
 	joinBatch           bool
 	commandReview       string
 	userSequence        int64
@@ -47,7 +49,7 @@ type execution struct {
 }
 
 func (r Runner) Run(ctx context.Context, input string, emit func(runrecord.Event) error) (result Result, err error) {
-	ctx, _ = presentation.Scope(ctx)
+	ctx, _ = presentation.Scope(rtk.WithSummaries(ctx, tool.InlineOutputBytes))
 	started := time.Now()
 	ctx = modelapi.TraceRequests(admission.Participant(ctx))
 	ctx = tool.WithSession(diagnostics.WithRedactor(ctx, r.Redact), r.Session)

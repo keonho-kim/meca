@@ -248,3 +248,27 @@ func TestIndependentFileWritesOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestParallelProjectSearch(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	r, _, project, _, _ := realBatchRunner(t, nil)
+	if err := os.WriteFile(filepath.Join(project, "main.ts"), []byte("// run(1)\nrun(2)\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := &generator{replies: []string{codeCall(`
+ const [{value:literal},{value:syntax}] = await Promise.all([
+   tools.io({action:"search",query:"run("}),
+   tools.io({action:"search",query:"run($X)",language:"ts"})
+ ])
+ const hit=syntax.entries[0]
+ const {value}=await tools.io({action:"read",path:hit.path,startLine:hit.line,endLine:hit.line})
+ return [literal.entries.length, syntax.entries.length, syntax.truncated, value.text.trim()]
+ `), "done"}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "find the actual call", emit); err != nil {
+		t.Fatal(err)
+	}
+	if got := latestCodeOutput(g.requests[1]); !strings.Contains(got, `[2,1,false,"run(2)"]`) {
+		t.Fatalf("parallel search and read: %.500s", got)
+	}
+}

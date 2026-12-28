@@ -9,7 +9,7 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-const commandDescription = "Each POSIX command starts in project_root. Use cd within that command. Background returns immediately. Use service for temporary servers without workspace writes. Keep only on request."
+const commandDescription = "POSIX commands start in project_root. Check value.exitCode on exit. Background returns immediately. Use service for temporary servers without workspace writes. Keep only on request."
 
 func commandWait(description string) toolapi.Parameter {
 	return toolapi.Parameter{Name: "wait_seconds", Description: description, Kind: toolapi.Integer, Max: 86400}

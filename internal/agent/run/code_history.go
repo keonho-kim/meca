@@ -30,6 +30,8 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 		version = s.runner.RedactionVersion()
 	}
 	var body []byte
+	var origin string
+	var page historyWindow
 	if ref == "" {
 		var before int64
 		if cursor != "" {
@@ -87,12 +89,16 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 		if err != nil || seq <= 0 {
 			return nil, fault.Errorf(diag.HistoryCursor)
 		}
+		origin = tool.HistoryCall(seq)
+		if shared {
+			origin = "await tools.history({action:'read',ref:'" + board.RefPrefix + strconv.FormatInt(seq, 10) + "'})"
+		}
 		prefix := ref + ":" + strconv.Itoa(version) + ":"
 		space := min(budget, maxTextPage) - len(pagePrefix) - len(pageCursor) - len(pageEnd) - len(prefix) - len(strconv.Itoa(math.MaxInt))
 		if space < 6 {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 		}
-		page := historyWindow{budget: budget, capacity: space, redact: s.runner.Redact}
+		page = historyWindow{budget: budget, capacity: space, redact: s.runner.Redact}
 		if cursor != "" {
 			raw, ok := strings.CutPrefix(cursor, prefix)
 			offset, err := strconv.Atoi(raw)
@@ -131,6 +137,11 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 	}
 	// Record only validated pages, in the order the script read them.
 	if c := s.code; c != nil && ref != "" {
+		// Project only after scope, integrity and current redaction have been checked.
+		// A partial window cannot stand in for a complete observation.
+		if !page.text && page.name != "" && cursor == "" {
+			c.remember(body, origin, nil)
+		}
 		if c.recall == nil {
 			c.recall = new([32]byte)
 		}

@@ -59,11 +59,12 @@ type Deliver func(int, Reply) ([]Call, error)
 type Dispatch func(context.Context, []Call, Deliver) error
 
 type Result struct {
-	History      tool.HistoryUsage
-	Console      json.RawMessage
-	Problem      *Problem
-	Value        json.RawMessage
-	Calls        int
-	ToolRejected bool // A host rejection escaped the script without being handled.
-	Defined      bool // The fulfilled value was not JavaScript undefined; null is defined.
+	History        tool.HistoryUsage
+	Console        json.RawMessage
+	StdoutSegments []StdoutSegment
+	Problem        *Problem
+	Value          json.RawMessage
+	Calls          int
+	ToolRejected   bool // A host rejection escaped the script without being handled.
+	Defined        bool // The fulfilled value was not JavaScript undefined; null is defined.
 }

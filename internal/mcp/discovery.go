@@ -10,53 +10,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/keonho-kim/meca/internal/searchmatch"
 )
-
-type discoveryKey struct{}
-
-type toolPage struct {
-	version uint64
-	cursor  string
-	result  *sdk.ListToolsResult
-}
-type discoveryGroup struct {
-	mu    sync.Mutex
-	pages map[*connection]toolPage
-}
-
-// WithToolDiscovery scopes a page per active connection to one group of
-// simultaneous reads. Only the SDK can reuse responses across groups.
-func WithToolDiscovery(ctx context.Context) context.Context {
-	return context.WithValue(ctx, discoveryKey{}, &discoveryGroup{pages: make(map[*connection]toolPage)})
-}
-
-func (c *connection) listTools(ctx context.Context, params *sdk.ListToolsParams) (*sdk.ListToolsResult, error) {
-	shared, _ := ctx.Value(discoveryKey{}).(*discoveryGroup)
-	if shared == nil || len(params.Meta) != 0 {
-		return c.session.ListTools(ctx, params)
-	}
-	// The connection gate serializes one server. Never hold the group
-	// lock across a network call to an independent server.
-	version, cursor := c.toolsVersion.Load(), params.Cursor
-	shared.mu.Lock()
-	p, ok := shared.pages[c]
-	shared.mu.Unlock()
-	if ok && p.cursor == cursor && p.version == version {
-		return p.result, nil
-	}
-	page, err := c.session.ListTools(ctx, params)
-	if err == nil {
-		shared.mu.Lock()
-		shared.pages[c] = toolPage{version, cursor, page}
-		shared.mu.Unlock()
-	}
-	return page, err
-}
 
 // Search one provider page at a time. A cursor belongs to its issuing server.
 func searchTools(ctx context.Context, c *connection, data json.RawMessage) (any, error) {

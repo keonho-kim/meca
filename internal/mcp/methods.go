@@ -5,10 +5,18 @@
 package mcp
 
 type Method struct {
-	Name     string
-	Metadata bool
-	Input    string
+	Name   string
+	access access
+	Input  string
 }
+
+type access uint8
+
+const (
+	exclusive access = iota
+	metadata
+	read
+)
 
 const (
 	GenericInput = "params?:Record<string,unknown>"
@@ -18,31 +26,31 @@ const (
 // Input describes the model-facing contract. An empty input hides the
 // operation from the model. STDIO metadata can still start local programs.
 var methodsCatalog = []Method{
-	{"tools/search", true, "params:{query:string;cursor?:string}"},
-	{"tools/call", false, "params:{name:string;arguments?:Record<string,unknown>}"},
-	{"tools/list", true, GenericInput},
-	{"list", true, "server?:never"},
-	{"skills/list", true, GenericInput},
-	{"skills/get", false, GenericInput},
-	{"skills/read", false, GenericInput},
-	{"resources/list", true, GenericInput},
-	{"resources/read", false, GenericInput},
-	{"resources/templates/list", true, GenericInput},
-	{"prompts/list", true, GenericInput},
-	{"prompts/get", false, GenericInput},
-	{"completion/complete", false, GenericInput},
-	{"events/list", false, GenericInput},
-	{"events/poll", false, GenericInput},
-	{"tasks/get", false, GenericInput},
-	{"tasks/update", false, GenericInput},
-	{"tasks/cancel", false, GenericInput},
-	{"tasks/list", false, GenericInput},
-	{"resources/subscribe", false, inspectOnly},
-	{"resources/unsubscribe", false, inspectOnly},
-	{"notifications", false, inspectOnly},
-	{"server-card", false, inspectOnly},
-	{"events/subscribe", false, inspectOnly},
-	{"events/unsubscribe", false, inspectOnly},
+	{"tools/call", exclusive, "params:{name:string;arguments?:Record<string,unknown>};fresh?:boolean"},
+	{"tools/search", metadata, "params:{query:string;cursor?:string}"},
+	{"tools/list", metadata, GenericInput},
+	{"list", metadata, "server?:never"},
+	{"skills/list", metadata, GenericInput},
+	{"skills/get", read, GenericInput},
+	{"skills/read", read, GenericInput},
+	{"resources/list", metadata, GenericInput},
+	{"resources/read", read, GenericInput},
+	{"resources/templates/list", metadata, GenericInput},
+	{"prompts/list", metadata, GenericInput},
+	{"prompts/get", read, GenericInput},
+	{"completion/complete", read, GenericInput},
+	{"events/list", exclusive, GenericInput},
+	{"events/poll", exclusive, GenericInput},
+	{"tasks/get", read, GenericInput},
+	{"tasks/update", exclusive, GenericInput},
+	{"tasks/cancel", exclusive, GenericInput},
+	{"tasks/list", read, GenericInput},
+	{"resources/subscribe", exclusive, inspectOnly},
+	{"resources/unsubscribe", exclusive, inspectOnly},
+	{"notifications", exclusive, inspectOnly},
+	{"server-card", exclusive, inspectOnly},
+	{"events/subscribe", exclusive, inspectOnly},
+	{"events/unsubscribe", exclusive, inspectOnly},
 }
 
 func ModelMethods() []Method {
@@ -55,14 +63,16 @@ func ModelMethods() []Method {
 	return out
 }
 
-func IsMetadata(action string) bool {
+func accessFor(action string) access {
 	for _, m := range methodsCatalog {
 		if m.Name == action {
-			return m.Metadata
+			return m.access
 		}
 	}
-	return false
+	return exclusive
 }
+
+func IsRead(action string) bool { return accessFor(action) != exclusive }
 
 func InspectorMethods() []string {
 	out := []string{"tools/list"}

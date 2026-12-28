@@ -34,27 +34,31 @@ func commandShape() (toolapi.ResultShape, string) {
 	return toolapi.ResultShape{Type: "ToolResult<CommandValue>", Access: streams.Access + " " + done.Access + " (on exit)"}, "type CommandValue=" + streams.Type + "&" + details + "&(" + active + "|" + done.Type + ");\n"
 }
 
-// MCP responses retain the SDK protocol fields. Server-specific content
-// remains unknown until the script has checked the server's schema.
+// The SDK decodes the content discriminator. Each server still owns the
+// structured payload. The optional text view preserves the original blocks.
 const mcpDeclaration = `type McpServer={id:string;name:string;scope:string};
 type McpTool={name:string;description?:string;inputSchema:unknown;outputSchema?:unknown};
+type McpContent=({type:"text";text:string}|{type:"image"|"audio"|"resource"|"resource_link"|"tool_use"|"tool_result";text?:never})&Record<string,unknown>;
+type McpResource={uri:string;mimeType?:string}&({text:string;blob?:never}|{blob:string;text?:never});
 type McpResult<A>=A extends "list"?Entries<McpServer>:
  A extends "tools/list"|"tools/search"?{tools:McpTool[];alternatives?:McpTool[];narrowQuery?:boolean;partialMatch?:boolean;nextCursor?:string}:
- A extends "tools/call"?{content:unknown[];structuredContent?:unknown;isError?:boolean}:
+ A extends "tools/call"?{reused?:true;resultType?:string;text?:string;content:McpContent[];structuredContent?:unknown;isError?:boolean}:
  A extends "resources/list"?{resources:unknown[];nextCursor?:string}:
  A extends "prompts/list"?{prompts:unknown[];nextCursor?:string}:
- A extends "resources/read"?{contents:unknown[]}:
+ A extends "resources/read"?{text?:string;contents:McpResource[]}:
  A extends "prompts/get"?{messages:unknown[]}:Record<string,unknown>;
 `
 
 func resultShape(name string) toolapi.ResultShape {
 	switch name {
+	case "search_project":
+		return toolapi.RecordShape(field("entries", "{path:string;line:number;text:string}[]"), field("truncated", "boolean")).Result()
 	case "read_file":
 		return read
 	case "list_directory":
 		return list
 	case "mcp":
-		return toolapi.ResultShape{Type: `ToolResult<McpResult<A["action"]>>`}
+		return toolapi.ResultShape{Type: `ToolResult<McpResult<A["action"]>>`, Access: "value.text? (one text block), value.content[] (tools/call), value.contents[] (resources/read), value.tools[] (tools/search, tools/list), value.entries[] (list)"}
 	case "search_skills":
 		return skills
 	case "load_skill":

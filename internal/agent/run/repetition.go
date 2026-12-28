@@ -6,7 +6,6 @@ package run
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -20,7 +19,7 @@ type repetition struct {
 	revision uint64
 }
 
-func (s *execution) observeRepetition(v validatedCall, content []byte, failure *fault.Failure) {
+func (s *execution) observeRepetition(v validatedCall, action string, content []byte, failure *fault.Failure) {
 	state := s.code
 	if state == nil {
 		return
@@ -30,11 +29,7 @@ func (s *execution) observeRepetition(v validatedCall, content []byte, failure *
 	// Polling, team coordination and arbitrary side effects may legitimately have identical replies.
 	switch name {
 	case "mcp":
-		var op struct{ Action string }
-		if json.Unmarshal(v.call.Arguments, &op) != nil {
-			return
-		}
-		switch op.Action {
+		switch action {
 		case "list", "tools/list", "tools/search", "resources/list", "prompts/list":
 		default:
 			return

@@ -1,6 +1,6 @@
-// Purpose: Summarize masked shell text with the bundled RTK OSS stdin filter.
+// Purpose: Summarize masked observation text with the bundled RTK OSS stdin filter.
 // Pattern: Optional, non-queued subprocess with no command execution or persistent state.
-// Usage: Code Mode offers only automatic previews whose originals are recoverable.
+// Usage: Code Mode offers masked previews with recoverable originals.
 // Related: internal/agent/run/code_preview.go, devtools/cmd/tsbundle/rtk.go.
 package rtk
 
@@ -23,24 +23,28 @@ import (
 var license []byte
 
 var binary = nativeruntime.Binary{Name: "rtk-oss", File: "rtk", Digest: digest, Compressed: compressed, Notices: map[string][]byte{"LICENSE": license}}
-var busy = make(chan struct{}, 1)
+
+// Bound burst work across peers. There is no resident subprocess or queue.
+var busy = make(chan struct{}, 4)
 
 func Prune(root *os.Root) { binary.Prune(root) }
 
 // MinBytes keeps small outputs off the subprocess path.
-const MinBytes = 4096
+const MinBytes = 2048
 
-// Preview returns an empty string when the caller should use the original.
+// pipe returns an empty string when the caller should use the original.
 // Never queue a model decision behind another session's optional filter.
-func Preview(ctx context.Context, text string) string {
-	if ctx.Err() != nil || len(text) < MinBytes || !strings.Contains(text, "\n") {
-		return ""
-	}
+func pipe(ctx context.Context, text string) string {
 	select {
 	case busy <- struct{}{}:
 		defer func() { <-busy }()
 	default:
 		return ""
+	}
+	if len(busy) > 1 {
+		if pressured, _ := processmemory.Pressure(); pressured || processmemory.CodePressure() {
+			return ""
+		}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -50,7 +54,7 @@ func Preview(ctx context.Context, text string) string {
 	if err != nil {
 		return ""
 	}
-	// This deadline applies only to a disposable preview, after the command exited.
+	// This deadline applies only to a disposable preview, after the operation finished.
 	child, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(child, path, "pipe")

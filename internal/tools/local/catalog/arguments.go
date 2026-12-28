@@ -15,6 +15,7 @@ import (
 )
 
 type Arguments struct {
+	Fresh              bool `json:"fresh,omitempty"`
 	Service            bool `json:"service,omitempty"`
 	StartLine, EndLine int
 	Server             string          `json:"server"`
@@ -32,6 +33,7 @@ type Arguments struct {
 	Depth              int             `json:"depth"`
 	SkillID            string          `json:"id"`
 	Query              string          `json:"query"`
+	Language           string          `json:"language"`
 	Cursor             string          `json:"cursor"`
 	Limit              *int            `json:"limit,omitempty"`
 	CommandID          string          `json:"command_id"`
@@ -79,6 +81,8 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.StartLine = value.(int)
 		case "end_line":
 			input.EndLine = value.(int)
+		case "fresh":
+			input.Fresh = value.(bool)
 		case "server":
 			input.Server = value.(string)
 		case "params":
@@ -114,6 +118,8 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			}
 		case "id":
 			input.SkillID = value.(string)
+		case "language":
+			input.Language = value.(string)
 		case "query":
 			input.Query = value.(string)
 		case "cursor":
@@ -185,6 +191,9 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 			issues.Add("end_line", "at or after startLine", "before startLine")
 		}
 	case "mcp":
+		if v["action"] != "tools/call" {
+			omit("fresh", "only for tools/call")
+		}
 		if v["action"] == "list" {
 			omit("server", "omit for list")
 			omit("params", "omit for list")

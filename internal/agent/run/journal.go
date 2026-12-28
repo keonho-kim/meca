@@ -25,6 +25,9 @@ func (s *execution) save(ctx context.Context, m modelapi.Message, events ...runr
 	for i := range events {
 		records[eventIndex+i] = runrecord.Entry{Event: &events[i]}
 	}
+	if m.ToolName == "execute_command" && len(events) > 0 && s.canPreviewCommand(m.Content, &events[0]) {
+		records[eventIndex].Receipt = new(runrecord.EventReference)
+	}
 	if m.ToolName == "codemode" && len(events) > 0 {
 		e := &events[0]
 		if e.Kind == "tool_succeeded" && len(e.Output) > 0 && e.Call != nil && e.Call.Name == m.ToolName && e.Call.ID == m.ToolCallID {

@@ -6,10 +6,14 @@ package codemode
 
 import "github.com/keonho-kim/meca/internal/agent/tool"
 
-// Composite inputs, external schemas and Team aliases require their complete definitions.
+// MCP's compact entry carries its complete action inputs and output paths.
+// External schemas and Team aliases still require their full declarations.
 func canIndexActions(defs []tool.Definition) bool {
 	for i := range defs {
 		d := &defs[i]
+		if d.Native && d.Name == "mcp" && d.ResultAccess != "" {
+			continue
+		}
 		if !d.Native || d.ArgumentType != "" && d.Name != tool.WebFetch {
 			return false
 		}
@@ -21,7 +25,7 @@ func canIndexActions(defs []tool.Definition) bool {
 }
 
 func (c Catalog) writeWorkerIndex(out catalogWriter) {
-	out.WriteString(`TS7. Use for await on pages. More types via tools.catalog. Identity: agent.name.
+	out.WriteString(`TS7. Use for await on pages. Types via tools.catalog. Identity: agent.name.
 Share only granted refs. `)
 	out.WriteString(askAction.help + " " + shareAction.help + "\n")
 	for _, d := range c.Tools {

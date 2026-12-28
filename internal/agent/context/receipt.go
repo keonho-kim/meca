@@ -21,9 +21,11 @@ func archivedReceipt(body string, source *model.Message) []byte {
 	}
 	var v struct {
 		Refs     []string `json:"saved_outputs"`
+		Sources  []string `json:"sources"`
 		Fallback struct {
 			Outputs []struct {
 				Saved  string `json:"saved_output"`
+				Ref    string `json:"ref"`
 				Tool   string `json:"tool"`
 				Action string `json:"action"`
 			} `json:"outputs"`
@@ -46,7 +48,7 @@ func archivedReceipt(body string, source *model.Message) []byte {
 		return nil
 	}
 	var exits []int
-	if len(v.Result)+len(v.Console)+len(v.Refs) == 0 {
+	if len(v.Result)+len(v.Console)+len(v.Refs)+len(v.Sources) == 0 {
 		// Only a complete batch of successful, journaled commands can
 		// stand on its exit codes. Pending processes have no check.
 		if e != nil && len(e.Checks) > 0 {
@@ -56,6 +58,9 @@ func archivedReceipt(body string, source *model.Message) []byte {
 			exits = make([]int, len(e.Checks)) // All exits verified zero above.
 		}
 		for i, o := range v.Fallback.Outputs {
+			if o.Ref != "" {
+				o.Saved = tool.RestoreCall(o.Ref)
+			}
 			// Older journals stored the operation in one field.
 			read := o.Tool == "io" && o.Action == "read" || o.Tool == "io.read" || o.Tool == "read"
 			if !read && (len(exits) == 0 || o.Saved != e.Sources[i]) {
@@ -64,7 +69,7 @@ func archivedReceipt(body string, source *model.Message) []byte {
 			v.Refs = append(v.Refs, o.Saved)
 		}
 	}
-	if len(v.Refs) == 0 && (sequence == 0 || len(v.Result)+len(v.Console) == 0) {
+	if len(v.Refs)+len(v.Sources) == 0 && (sequence == 0 || len(v.Result)+len(v.Console) == 0) {
 		return nil
 	}
 	for _, ref := range v.Refs {
@@ -79,7 +84,7 @@ func archivedReceipt(body string, source *model.Message) []byte {
 		restore = tool.HistoryCall(sequence)
 		// The enclosing event restores both channels. Preserve small
 		// selected findings even alongside a verbose console log.
-		v.Refs = nil
+		v.Refs, v.Sources = nil, nil
 		if len(v.Result) > tool.InlineEvidenceBytes {
 			v.Result = nil
 		}
@@ -94,6 +99,7 @@ func archivedReceipt(body string, source *model.Message) []byte {
 		Result  json.RawMessage `json:"result,omitempty"`
 		Console json.RawMessage `json:"console,omitempty"`
 		Restore string          `json:"saved_result,omitempty"`
-	}{v.Refs, exits, v.Files, v.Result, v.Console, restore})
+		Sources []string        `json:"sources,omitempty"`
+	}{v.Refs, exits, v.Files, v.Result, v.Console, restore, v.Sources})
 	return small
 }

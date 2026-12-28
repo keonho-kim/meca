@@ -5,6 +5,7 @@
 package run
 
 import (
+	"encoding/json"
 	"errors"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -14,6 +15,7 @@ import (
 )
 
 type validatedCall struct {
+	sourceSlot   int
 	continuation bool
 	call         toolapi.Call
 	definition   toolapi.Definition
@@ -24,6 +26,12 @@ func (v *validatedCall) operation() operationLabel {
 		return operationLabel{Tool: v.call.Name}
 	}
 	name, action := codemode.Operation(&v.definition)
+	if name == "mcp" {
+		var request struct{ Action string }
+		if json.Unmarshal(v.call.Arguments, &request) == nil {
+			action = request.Action
+		}
+	}
 	return operationLabel{Tool: name, Action: action}
 }
 

@@ -221,14 +221,7 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 	if more {
 		page.Next = observation.FileCursor{Revision: revision, Offset: base + int64(hi), Remaining: remaining}.Encode()
 	}
-	text := string(data)
-	if e.redactRange != nil {
-		page.Content, err = e.redactRange(text, lo, hi)
-	} else if e.redact(text) != text && (lo != 0 || hi != len(text)) {
-		page.Content = "[redacted]"
-	} else {
-		page.Content = e.redact(text[lo:hi])
-	}
+	page.Content, err = e.maskInterval(string(data), lo, hi)
 	if err == nil {
 		if reuse && !more && mask == e.redactionVersion() {
 			if len(page.Content)*2 < len(data) {
@@ -257,4 +250,14 @@ func (op *inspection) confirm(path string, target target, info os.FileInfo, revi
 		return false, nil
 	}
 	return true, nil
+}
+
+func (e *Executor) maskInterval(text string, lo, hi int) (string, error) {
+	if e.redactRange != nil {
+		return e.redactRange(text, lo, hi)
+	}
+	if (lo != 0 || hi != len(text)) && e.redact(text) != text {
+		return "[redacted]", nil
+	}
+	return e.redact(text[lo:hi]), nil
 }

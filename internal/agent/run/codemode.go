@@ -30,18 +30,21 @@ type operationLabel struct {
 }
 
 type codeObservation struct {
+	sequence int64
+	Ref      string `json:"ref,omitempty"`
 	operationLabel
-	readPath     string
-	readKey      [32]byte
-	shellPreview bool
-	Saved        string          `json:"saved_output,omitempty"`
-	Value        json.RawMessage `json:"response"`
-	Source       *source.Public  `json:"source,omitempty"`
+	readPath string
+	readKey  [32]byte
+	Saved    string          `json:"saved_output,omitempty"`
+	Value    json.RawMessage `json:"response"`
+	Source   *source.Public  `json:"source,omitempty"`
 }
 
 type codeExecution struct {
+	verbatim            originals
 	delivery            *toolapi.Effect
 	console             json.RawMessage
+	stdoutSegments      []codemode.StdoutSegment
 	written             []string
 	completed           int
 	problem             *codemode.Problem
@@ -65,6 +68,7 @@ type codeExecution struct {
 	instructionRevision uint64
 	paged               bool
 	sources             []string
+	invocationRefs      []int64
 	observedBytes       int
 	history             *toolapi.HistoryUsage
 	recall              *[32]byte
@@ -162,6 +166,7 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	}
 	state.calls = result.Calls
 	state.console = result.Console
+	state.stdoutSegments = result.StdoutSegments
 	state.problem = result.Problem
 	state.toolRejected = result.ToolRejected
 	if state.observed == 0 && err != nil && !errors.Is(err, errCodeBoundary) && state.terminal == nil {

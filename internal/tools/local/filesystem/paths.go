@@ -64,12 +64,20 @@ func (b *Boundary) ReadTarget(path string) (string, error) {
 	return absolute, nil
 }
 
-// CheckEntryMutation also protects state nested inside an entry that would be moved or removed.
-func (b *Boundary) CheckEntryMutation(path string) error {
+// OverlapsProtected checks a canonical tree, including protected descendants.
+func (b *Boundary) OverlapsProtected(path string) bool {
 	for _, secret := range b.protected {
 		if Within(path, secret) || Within(secret, path) {
-			return faults.Errorf(diagcatalog.FilesystemProtectedPath, path)
+			return true
 		}
+	}
+	return false
+}
+
+// CheckEntryMutation also protects state nested inside an entry that would be moved or removed.
+func (b *Boundary) CheckEntryMutation(path string) error {
+	if b.OverlapsProtected(path) {
+		return faults.Errorf(diagcatalog.FilesystemProtectedPath, path)
 	}
 	return nil
 }

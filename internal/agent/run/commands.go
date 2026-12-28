@@ -95,6 +95,9 @@ func (s *execution) commitCommand(ctx context.Context, commands toolapi.CommandE
 		}
 		return nil, err
 	}
+	if s.commandPreviewFrom == 0 && s.context.messages[len(s.context.messages)-1].ResultSequence > 0 {
+		s.commandPreviewFrom = len(s.context.messages)
+	}
 	if err := commands.AcknowledgeCommand(finished.ID); err != nil {
 		return nil, errors.Join(errRuntimeRecord, err)
 	}

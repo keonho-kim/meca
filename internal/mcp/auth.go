@@ -29,7 +29,7 @@ func credentialsFor(id, secret, issuer string) *oauthex.ClientCredentials {
 	return c
 }
 
-func (r *Runtime) authorization(e entry, secret string) (auth.OAuthHandler, error) {
+func (r *Runtime) authorization(e entry, c *connection, secret string) (auth.OAuthHandler, error) {
 	var p profile
 	if json.Unmarshal([]byte(secret), &p) != nil {
 		return nil, invalid("OAuth settings")
@@ -54,7 +54,7 @@ func (r *Runtime) authorization(e entry, secret string) (auth.OAuthHandler, erro
 	if !strings.HasPrefix(p.Redirect, "http://127.0.0.1:") || strings.ContainsAny(p.Redirect, "@?#") {
 		return nil, invalid("loopback redirect")
 	}
-	fetch := r.codeFetcher(e, p.Redirect)
+	fetch := r.codeFetcher(e, c, p.Redirect)
 	switch p.Auth {
 	case "oauth":
 		config := &auth.AuthorizationCodeHandlerConfig{RedirectURL: p.Redirect, AuthorizationCodeFetcher: fetch}

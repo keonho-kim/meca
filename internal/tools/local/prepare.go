@@ -44,18 +44,20 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 	}
 	var remote *mcpOperation
 	if spec.Name == "mcp" {
-		server, metadata, err := mcptool.Bind(executor.mcp, input.Action, input.Server)
+		server, workspaceFree, err := mcptool.Bind(executor.mcp, input.Action, input.Server)
 		if err != nil {
 			return nil, err
 		}
 		remote = &mcpOperation{server: server}
-		if metadata {
+		if workspaceFree {
 			spec.Effect = policy.Read
 		}
 	}
 	// Commands reserve the workspace once in the process registry. Preparing
 	// a pending job must not block the dispatcher before it has a command ID.
-	if spec.Effect == policy.Change {
+	// MCP takes its lease at execution. A remote catalog can change between
+	// two preparations and a wave must never wait on its own unsent calls.
+	if spec.Effect == policy.Change && remote == nil {
 		acquire := workspacegate.Acquire
 		if executor.scoped && (toolapi.FileMutation(spec.Name) || spec.Name == "create_directory") {
 			if executor.ActiveCommand() != "" {
@@ -75,7 +77,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			}
 		}()
 	}
-	for _, text := range []string{input.Content, input.Command, input.Stdin, input.Query, input.URL, input.Value, input.Target, input.Selector, string(input.Params)} {
+	for _, text := range []string{input.Content, input.Command, input.Stdin, input.Query, input.Language, input.URL, input.Value, input.Target, input.Selector, string(input.Params)} {
 		if textformat.RedactSource(text, executor.redact) != text {
 			return nil, faults.Errorf(diagcatalog.LocalToolArgumentsContainAProtectedCredential)
 		}
@@ -110,6 +112,11 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		if err := op.prepareBrowser(); err != nil {
 			return nil, err
 		}
+		return op, nil
+	case "search_project":
+		op := &projectSearch{}
+		initialize(&op.operation)
+		op.preparation.Target = input.Path
 		return op, nil
 	case "read_file", "list_directory":
 		op := &inspection{}

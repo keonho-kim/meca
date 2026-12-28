@@ -1,6 +1,6 @@
 // Purpose: Connect the official Go SDK to registered MCP servers without ambient credentials.
 // Pattern: Transport adapter.
-// Usage: Workspace leases call connect and invoke under the server gate.
+// Usage: Workspace leases call connect and invoke with a per-request clock.
 // Related: internal/mcp/runtime.go, internal/mcp/config.go.
 package mcp
 
@@ -21,7 +21,8 @@ func newHTTPTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConnsPerHost = 2
 	t.MaxIdleConns = 4
-	t.MaxConnsPerHost = 4
+	// Leave headroom for the notification stream and control replies.
+	t.MaxConnsPerHost = MaxParallel + 2
 	t.IdleConnTimeout = 30 * time.Second
 	t.MaxResponseHeaderBytes = 64 << 10
 	return t
@@ -70,20 +71,26 @@ func (r *Runtime) connect(ctx context.Context, e entry, c *connection) (*sdk.Cli
 	} else {
 		c.http = newHTTPTransport()
 		httpTransport := &sdk.StreamableClientTransport{Endpoint: e.Target, MaxRetries: -1, HTTPClient: &http.Client{Transport: authenticated{token, c.http}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-		if strings.HasPrefix(token, "{") {
+		c.oauth = strings.HasPrefix(token, "{")
+		if c.oauth {
 			httpTransport.HTTPClient.Transport = authenticated{base: c.http}
-			httpTransport.OAuthHandler, err = r.authorization(e, token)
+			httpTransport.OAuthHandler, err = r.authorization(e, c, token)
 			if err != nil {
 				return nil, err
 			}
 		}
 		transport = httpTransport
 	}
-	client, err := r.newClient(e)
+	client, err := r.newClient(e, c)
 	if err != nil {
 		return nil, err
 	}
-	return client.Connect(ctx, transport, nil)
+	// The SDK retains connection context values. Do not pin the first agent.
+	opening, cancel := context.WithCancel(context.Background())
+	unlink := context.AfterFunc(ctx, cancel)
+	defer unlink()
+	defer cancel()
+	return client.Connect(opening, transport, nil)
 }
 
 func request[P, R any](ctx context.Context, raw json.RawMessage, fn func(context.Context, *P) (*R, error)) (any, error) {
@@ -99,6 +106,9 @@ func invoke(ctx context.Context, conn *connection, q Request, token string) (any
 	switch q.Action {
 	case "connect", "reconnect":
 		return c.InitializeResult(), nil
+	case "tasks/update", "tasks/cancel":
+		conn.discovery.advance()
+		return extension(ctx, c, q)
 	case "tools/search":
 		return searchTools(ctx, conn, q.Params)
 	case "skills/read":
@@ -118,7 +128,9 @@ func invoke(ctx context.Context, conn *connection, q Request, token string) (any
 		}
 		call := &sdk.CallToolParams{Name: params.Name, Arguments: params.Arguments}
 		call.SetProgressToken(token)
-		conn.toolsVersion.Add(1)
+		if !conn.discovery.readOnly(params.Name) {
+			conn.invalidateTools()
+		}
 		return c.CallTool(ctx, call)
 	case "prompts/list":
 		return request(ctx, q.Params, c.ListPrompts)

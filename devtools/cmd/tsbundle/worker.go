@@ -85,6 +85,8 @@ func compile(code, types string) *wire.Result {
 		defer release()
 		return diagnostics(errs, c)
 	}
+	body := task.Statements.Nodes[0].Body()
+	returnFinalValue(ctx, p, task, body.Statements())
 	var js string
 	result := p.Emit(ctx, compiler.EmitOptions{WriteFile: func(name tspath.RootedFilePath, text string, _ *compiler.WriteFileData) error {
 		if name == "/task.js" {
@@ -98,12 +100,52 @@ func compile(code, types string) *wire.Result {
 	if result.EmitSkipped || js == "" {
 		return &wire.Result{Message: "No JavaScript was emitted."}
 	}
-	body := task.Statements.Nodes[0].Body()
 	out := &wire.Result{Js: js}
 	if observationsOnly(body) {
 		out.TerminalBatch = uint32(len(body.Statements()))
 	}
 	return out
+}
+
+// Only lift a final data expression. Bare calls, awaits and mutations keep
+// observation semantics. The checked tree belongs to this one emit.
+func returnFinalValue(ctx context.Context, p *compiler.Program, task *ast.SourceFile, statements []*ast.Node) {
+	if len(statements) == 0 {
+		return
+	}
+	last := statements[len(statements)-1]
+	if !ast.IsExpressionStatement(last) {
+		return
+	}
+	expr := last.Expression()
+	value := ast.SkipOuterExpressions(expr, ast.OEKAll)
+	switch value.Kind {
+	case ast.KindIdentifier, ast.KindPropertyAccessExpression, ast.KindElementAccessExpression,
+		ast.KindObjectLiteralExpression, ast.KindArrayLiteralExpression, ast.KindConditionalExpression,
+		ast.KindTemplateExpression, ast.KindNoSubstitutionTemplateLiteral, ast.KindStringLiteral,
+		ast.KindNumericLiteral, ast.KindTrueKeyword, ast.KindFalseKeyword, ast.KindNullKeyword:
+	case ast.KindBinaryExpression:
+		if ast.IsAssignmentOperator(value.AsBinaryExpression().OperatorToken.Kind) {
+			return
+		}
+	case ast.KindPrefixUnaryExpression:
+		if !ast.IsSignedNumericLiteral(value) {
+			return
+		}
+	default:
+		return
+	}
+	// Returning a promise would implicitly await a previously unawaited tool.
+	c, release := p.GetTypeCheckerForFile(ctx, task)
+	defer release()
+	t := c.GetTypeAtLocation(expr)
+	if c.GetAwaitedType(t) != t {
+		return
+	}
+	ret := new(ast.NodeFactory).NewReturnStatement(expr)
+	ret.Loc, ret.Parent = last.Loc, last.Parent
+	expr.Parent = ret
+	statements[len(statements)-1] = ret
 }
 
 // Only complete scripts made of discarded direct awaits can skip reply data.

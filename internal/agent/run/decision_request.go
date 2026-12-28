@@ -30,6 +30,7 @@ type decisionRequest struct {
 }
 
 func (s *execution) prepareAgentRequest(ctx context.Context, tail *textContinuation, d *decisionRequest) error {
+	s.previewCompletions(ctx)
 	if err := s.restoreHistory(ctx); err != nil {
 		return err
 	}

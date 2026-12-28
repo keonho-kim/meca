@@ -5,9 +5,13 @@
 package run
 
 import (
+	"context"
 	"encoding/json"
 
+	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/codemode"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
 type commandReceipt struct {
@@ -45,5 +49,48 @@ func (s *execution) acknowledgeCompletions(receipts []commandReceipt) {
 		s.context.historyBytes += int64(len(r.content) - len(m.Content))
 		m.Content = r.content
 		s.context.projection.ForgetMessage(r.position)
+	}
+}
+
+func (s *execution) canPreviewCommand(body string, event *record.Event) bool {
+	if event.Kind != "command_finished" || event.Operation == nil || event.Operation.Status != "tool_succeeded" || len(body) < rtk.MinBytes || len(body) > codemode.MaxFallbackBytes {
+		return false
+	}
+	p := event.Operation.Process
+	_, readable := s.runner.Journal.(tool.HistoryReader)
+	return readable && s.runner.NewChunkMask != nil && p != nil && p.Status == "exited" && p.ExitCode == 0 && !p.Truncated
+}
+
+// Let an explicit wait consume a racing completion first. Only the in-memory
+// request gets a preview, and only after the output has a durable address.
+func (s *execution) previewCompletions(ctx context.Context) {
+	from := s.commandPreviewFrom
+	if from == 0 {
+		return
+	}
+	s.commandPreviewFrom = 0
+	for i := from - 1; i < len(s.context.messages); i++ {
+		m := &s.context.messages[i]
+		if m.Role != "system" || m.ToolName != "execute_command" || m.ResultSequence <= 0 || len(m.Content) < rtk.MinBytes {
+			continue
+		}
+		var projection codeExecution
+		raw := []byte(m.Content)
+		projection.remember(raw, tool.HistoryCall(m.ResultSequence), nil)
+		filtered := projection.verbatim.project(ctx, raw, s.runner.Redact)
+		if len(filtered) == 0 || len(filtered) >= len(raw) {
+			continue
+		}
+		if projection.verbatim.complete() {
+			display, err := json.Marshal(struct {
+				Response json.RawMessage `json:"response"`
+				Ref      string          `json:"ref"`
+			}{filtered, tool.HistoryRef(m.ResultSequence)})
+			if err != nil || len(display) >= len(raw) {
+				continue
+			}
+			filtered = display
+		}
+		s.acknowledgeCompletions([]commandReceipt{{i, string(filtered)}})
 	}
 }

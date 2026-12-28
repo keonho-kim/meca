@@ -9,7 +9,9 @@ import (
 
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/mcp"
+	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/mcptool"
+	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
 type mcpOperation struct {
@@ -21,33 +23,47 @@ func (op *mcpOperation) Execute(ctx context.Context) (tool.Result, error) {
 	if err := op.claim(ctx); err != nil {
 		return tool.Result{}, err
 	}
-	return mcptool.Execute(ctx, op.executor.mcp, op.input.Action, op.server, op.input.Params)
+	if op.spec.Effect == policy.Change {
+		var group string
+		if op.executor.mcp.Parallel(op.server, op.input.Action, op.input.Params) {
+			group = op.server.Revision
+		}
+		release, err := workspacegate.AcquireShared(ctx, group)
+		if err != nil {
+			return tool.Result{}, err
+		}
+		defer release()
+		if err := op.mutable(); err != nil {
+			return tool.Result{}, err
+		}
+	}
+	return mcptool.Execute(ctx, op.executor.mcp, op.input.Action, op.server, op.input.Params, op.input.Fresh)
 }
 
-// A discovery wave can hold four bounded catalog results. Keep one request
-// per connection so the scheduler never fills worker slots waiting on its gate.
+// Admit independent reads together. Calls that require broad workspace
+// protection may share that reservation only for the same registration.
 func (e *Executor) planMCP(active, calls []tool.Call, maximum int) tool.BatchPlan {
 	plan := tool.BatchPlan{PreparationConcurrency: 1}
-	var used [4]string
+	var cohort string
 	n := 0
 	admit := func(call tool.Call) bool {
-		if call.Name != "mcp" || n >= min(len(used), maximum) {
+		if call.Name != "mcp" || n >= min(mcp.MaxParallel, maximum) {
 			return false
 		}
 		_, input, err := e.parsedCall(call)
 		if err != nil {
 			return false
 		}
-		server, metadata, err := mcptool.Bind(e.mcp, input.Action, input.Server)
-		if err != nil || !metadata {
+		server, workspaceFree, err := mcptool.Bind(e.mcp, input.Action, input.Server)
+		if err != nil {
 			return false
 		}
-		for _, id := range used[:n] {
-			if id == server.Revision {
+		if !workspaceFree {
+			if !e.mcp.Parallel(server, input.Action, input.Params) || cohort != "" && cohort != server.Revision {
 				return false
 			}
+			cohort = server.Revision
 		}
-		used[n] = server.Revision
 		n++
 		return true
 	}

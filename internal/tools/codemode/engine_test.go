@@ -77,6 +77,12 @@ func TestReturnValueDistinguishesUndefinedFromJSONValues(t *testing.T) {
 		defined     bool
 	}{
 		{`const value = 5;`, "null", false},
+		{`const value = 5; value`, "5", true},
+		{`const r = {value: {text: "ready"}}; r.value.text; // selected`, `"ready"`, true},
+		{`const rows: number[] = [2, 4]; ({count: rows.length, last: rows.at(-1)})`, `{"count":2,"last":4}`, true},
+		{`let count = 0; count += 1;`, "null", false},
+		{`const rows: number[] = []; rows.push(1)`, "null", false},
+		{`if (true) return 0; 42`, "0", true},
 		{`return null;`, "null", true},
 		{`return false;`, "false", true},
 		{`return {};`, "{}", true},
@@ -140,6 +146,7 @@ func TestInvalidOrUnawaitedProgramsDoNotExecuteTools(t *testing.T) {
 	for _, code := range []string{
 		`await tools.read({}); const = ;`,
 		`tools.read({}); return 1;`,
+		`const pending = tools.read({}); pending`,
 		`await new Promise(() => {});`,
 		`await tools.read({value: 1n});`,
 	} {

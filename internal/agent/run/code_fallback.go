@@ -32,13 +32,13 @@ func (f *codeFallback) collect(output codeObservation) error {
 				continue
 			}
 			if last.readKey == output.readKey && last.Saved != "" {
-				last.Saved = output.Saved
+				last.Saved, last.sequence = output.Saved, output.sequence
 				return nil
 			}
 			break
 		}
 	}
-	if output.Saved != "" && len(output.Value) > inlineOutputBytes {
+	if output.Saved != "" && len(output.Value) > inlineOutputBytes && f.held+cap(output.Value) > codemode.MaxFallbackBytes {
 		if err := output.preview(inlineOutputBytes / 8); err != nil {
 			return err
 		}
@@ -52,7 +52,6 @@ func (f *codeFallback) collect(output codeObservation) error {
 				return nil
 			}
 			output.Value = json.RawMessage(`{"truncated":true}`)
-			output.shellPreview = false
 		} else {
 			remaining := codemode.MaxFallbackBytes - f.held
 			if remaining < 128 {
@@ -78,7 +77,8 @@ func (o *codeObservation) preview(edge int) error {
 		Truncated bool   `json:"truncated"`
 	}{codemode.PreviewEdges(o.Value, o.Value, edge), true})
 	if err == nil && len(value) < len(o.Value) {
-		o.Value, o.shellPreview = value, false
+		o.Value = value
+		o.Ref = ""
 	}
 	return err
 }
@@ -126,6 +126,9 @@ func (f *codeFallback) previewBatch() error {
 
 func (f *codeFallback) flush() error {
 	for _, o := range f.pending {
+		if o.Ref != "" {
+			o.Saved = ""
+		}
 		if f.bytes+3 >= codemode.MaxFallbackBytes {
 			f.Truncated = true
 			break

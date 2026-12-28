@@ -33,7 +33,23 @@ const hostSource = `
   ? write(err,slice(text,0,consoleLimit/2),slice(text,-consoleLimit/2))
   : write(err,text);
  const log = err => (...values) => {
-  if (writable) emit(err, values.map(format).join(" ") + "\n");
+  if (!writable) return;
+  const parts = values.map(format), text = parts.join(" ") + "\n";
+  // Keep large stdout arguments intact for matching, without changing the stream.
+  if (err || text.length > consoleLimit || text.length * 3 < o.Preview) {
+   emit(err, text);
+   return;
+  }
+  let start = 0, pos = 0;
+  for (const part of parts) {
+   if (part.length * 3 >= o.Preview) {
+    if (start < pos && !emit(false, slice(text,start,pos))) return;
+    if (!emit(false, part)) return;
+    start = pos + part.length;
+   }
+   pos += part.length + 1;
+  }
+  emit(false, slice(text,start));
  };
  const stream = err => Object.freeze({write: text => writable && emit(err, String(text))});
  const timers = new Map(), now = Date.now;

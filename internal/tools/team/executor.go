@@ -55,10 +55,12 @@ func (e *Executor) Definitions() []toolapi.Definition {
 	defs := e.Local.Definitions()
 	// Only Team can convert a missing file into a pending peer handoff.
 	for i := range defs {
+		if defs[i].Native && defs[i].Name == "mcp" {
+			defs[i].ResultAccess += ", value.reused? (Team snapshot unless fresh:true)"
+		}
 		if defs[i].Native && defs[i].Name == "read_file" {
 			defs[i].ResultAccess += `|"pending" (value.owner, value.workRef)`
 			defs[i].ResultType += ` | Page<TextValue & {path:string;owner:string;workRef:number},string,"pending">`
-			break
 		}
 	}
 	return append(defs, catalog.Definitions()...)
@@ -86,7 +88,10 @@ func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call toolapi
 	if routed, ok := e.Local.(interface{ ExternalTool(string) bool }); ok && routed.ExternalTool(call.Name) {
 		return e.prepareExternal(ctx, scope, call)
 	}
-	if call.Name == "read_file" || call.Name == "list_directory" {
+	if call.Name == "search_project" || call.Name == "list_directory" {
+		return e.Local.Prepare(ctx, scope, call)
+	}
+	if call.Name == "read_file" {
 		read, err := e.Local.Prepare(ctx, scope, call)
 		if err != nil {
 			return nil, err

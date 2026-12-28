@@ -31,7 +31,7 @@ Resolved calls share `{ status, value }`. Check `status` before using the data. 
 | Process or Swarm snapshot | `value[id]` or `value[task]`, then the record’s `state` |
 | MCP or app response | Original keys in `value`, `value.entries` for an array or `value.data` for a scalar |
 
-Alias bindings to keep different results distinct. Destructure mixed tuples in input order to preserve each type.
+Use `read` for a known file and `list` for a directory. Alias bindings to keep different results distinct. Destructure mixed tuples in input order to preserve each type.
 
 ```typescript
 const [{ status: readStatus, value: file }, { status: listStatus, value: files }] =
@@ -66,11 +66,20 @@ OpenAI Responses accepts the script as raw TypeScript when supported. If the pro
 
 An output limit can interrupt a raw script before execution. With automatic output sizing, MECA can request a continuation when the provider confirms the draft and a unique line boundary is available. The overlap must match exactly. MECA rechecks the joined body and compiles it before any effect. If a provider instead stops on an unfinished tool call or reasoning alone, MECA can request a fresh response once when its own automatic limit can grow and no text or effects need to be replayed. Partial JSON, unmatched drafts and incomplete network streams never execute. A draft lives only within its decision. A resumed task uses committed outcomes.
 
-Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. A computed finding needs an explicit `return` or `console.log`. A bare expression does not return a value. A later script must define its own variables and refresh inputs that may have changed.
+Each script starts in a fresh scope. Keep dependent reads, calculations and writes together. Use `return` to send the next decision just the facts it needs. For example, a search can provide a count and a sample in one call.
 
-The journal preserves original tool results. Recent file reads and selections explicitly returned from History reads share one preview budget for comparison. Repeated identical reads can share one visible copy. Consecutive selections from distinct successful commands can be compared at the next decision if they fit beside the active files. A large log cannot displace those files. With discounted prompt caching, a write to a different file can leave a still-useful view in the cached prefix. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
+```typescript
+const { value } = await tools.io({ action: "search", query: "render($$$ARGS)", language: "ts" })
+return { matches: value.entries.length, first: value.entries[0], truncated: value.truncated }
+```
 
-Once a decision has seen a large successful command or console log, later decisions can receive exit codes and recovery references. MECA weighs the cost of replacing cached input and rebuilding the following prefix. Short selected findings remain visible. Use the supplied `saved_result` expression to recover the script’s return value in `value.result`, the console in `value.console` or a paged text view. Use `saved_outputs` to recover the individual operations. Both use `tools.history({action:"read",ref})`.
+Code Mode also accepts a final top-level data expression such as `value.text`, `value.entries.length` or `({ count: rows.length })`. TS7 checks the original script and emits the return without evaluating the expression twice. Enclose an object in parentheses to distinguish it from a block. For a function call, use an explicit `return`, as in `return rows.map(row => row.name)`.
+
+Bare calls, assignments and standalone `await` statements keep their [automatic preview](#automatic-previews) behavior. Await tool calls before using their results. A later script must define its own variables and refresh inputs that may have changed.
+
+The journal preserves original tool results. Recent file reads and selections returned from History reads share one preview budget for comparison. Repeated identical reads can share one visible copy. Consecutive selections from distinct successful commands can be compared at the next decision if they fit beside the active files. A large log cannot displace those files. With discounted prompt caching, a write to a different file can leave a still-useful view in the cached prefix. Peer messages leave the comparison intact. Editing a file can retire earlier reads and invalidate successful checks. Unresolved failures remain available.
+
+Once a decision has seen a large successful command or console log, later decisions can receive exit codes and recovery references. MECA weighs the cost of replacing cached input and rebuilding the following prefix. Short selected findings remain visible. Use the supplied `saved_result` expression to recover the script’s return value in `value.result`, the console in `value.console` or a paged text view. For individual operations, `sources` lists History IDs. Recovery receipts can instead include `saved_outputs` expressions. Both lists follow the invocation order of saved calls for explicit results and console output, even when parallel calls finish in a different order. Unsaved operations and page continuations have no slot in the displayed list. Attach labels when reordering or filtering results. Automatic observations keep their own references in completion order. Both forms use `tools.history({action:"read",ref})`.
 
 On a successful write MECA records the changed paths. When an earlier read of the same file has a durable reference, its automatic result becomes a receipt with that reference. Unrelated reads, later reads, command failures and explicit returns remain available. Use History to inspect an earlier version.
 
@@ -87,7 +96,7 @@ On a successful write MECA records the changed paths. When an earlier read of th
 | [Discover tools](#discovery) | `catalog` (search, describe) |
 | [Call an app tool](#app-provided-tools) | `app` (registered tool names) |
 | Run and monitor commands | `command` (run, list, status, wait, stop, keep) |
-| Inspect and change files | `io` (list, read, image with a vision model, mkdir, write, patch) |
+| [Search](#searching-a-project), inspect and change files | `io` (search, list, read, image with a vision model, mkdir, write, patch) |
 | Read instructions | `skill` (search, load, read) |
 | Use enabled servers | `mcp` (list and supported protocol actions) |
 | Read and interact with pages | `web` (fetch, open, snapshot, click and other browser actions when available) |
@@ -95,7 +104,30 @@ On a successful write MECA records the changed paths. When an earlier read of th
 | [Recover evidence](#reusing-tool-results) | `history` (list, read) |
 | [Coordinate agents](#sharing-a-result) | `swarm` (delegate, resume, instruct, ask, share, status, wait, stop according to role) |
 
-For project text and file names, use `tools.command({action:"run", command:"rg -n -i 'session' src"})` or `tools.command({action:"run", command:"rg --files src"})`. For syntax, use `tools.command({action:"run", command:"ast-grep run -l typescript -p 'fetch($$$ARGS)' src"})`. Quote patterns to keep the shell from expanding dollar signs. A ripgrep exit code of 1 means no matches.
+### Searching a project
+
+Use `tools.io` with `action: "search"` for read-only project searches. Omit `language` for case-sensitive literal text with ripgrep. Supply a language only with a complete ast-grep pattern. A partial name such as `fetch(` is a literal search even in TypeScript files. In the example below, a comment containing `fetch(` counts as a text hit. The syntax pattern matches calls even when there is a space before the opening parenthesis.
+
+```typescript
+const [{ value: mentions }, { value: calls }] = await Promise.all([
+  tools.io({ action: "search", query: "fetch(", path: "src" }),
+  tools.io({ action: "search", query: "fetch($$$ARGS)", language: "ts", path: "src" })
+])
+return {
+  matchingLines: mentions.entries.length,
+  callSites: calls.entries.length,
+  examples: calls.entries.slice(0, 3),
+  truncated: mentions.truncated || calls.truncated
+}
+```
+
+Omit `path` for the project root or pass one project file or directory. Both searches run directly without shell expansion. Recursive searches follow the engines’ ignore rules and skip hidden entries and symlinks. No matches gives an empty `value.entries` array.
+
+Each entry has a project-relative `path`, a one-based starting `line` and a masked `text` excerpt. Searches return up to 100 entries. If `value.truncated` is true, narrow the query or path, or [read the relevant lines](#reading-files) for more context. Read the file before replacing it. A search excerpt is insufficient to establish its current contents.
+
+If a syntax search misses a known call, include its surrounding statement or check the literal name. For example, ast-grep can parse a standalone Go pattern such as `pkg.Open($ARG)` as a type conversion. The pattern `$$$LEFT = pkg.Open($ARG)` supplies the context for an assignment.
+
+For file names, regular expressions or custom flags, use [a shell command](#running-commands) such as `rg --files src` or `rg -n -i 'session' src`. Quote shell patterns containing dollar signs. A ripgrep exit code of 1 means no matches.
 
 MECA detects literal `rg` and `ast-grep` names in the submitted command or stdin and adds the corresponding private directories to that shell's PATH. Scripts that construct a name dynamically or invoke it only in another file should not assume a bundled executable is on PATH. Shell commands run with the user's permissions.
 
@@ -128,20 +160,37 @@ An early final answer with outstanding finite commands sends their status back t
 
 ## Automatic previews
 
-Use `return` for an exact selection. An explicit `return null` is a result. If a completed script returns no value, MECA uses its console output and any pending or unsuccessful command receipts. With neither a value nor console output, it can show a bounded preview of committed results.
+Use `return` to select what the next decision needs. An explicit `return null` is a result. If a completed script returns no value, MECA uses its console output and any pending or unsuccessful command receipts. With neither a value nor console output, it can show a bounded preview of committed results.
 
-Two optimizations apply at different points.
+MECA runs the script with full tool responses and journals the original result. A preview changes only what the model receives. It always has a recovery path.
 
-- **JSON in model context** — MECA can remove redundant whitespace from completed tool messages for any model while preserving key order, number spellings and decoded values. Ordinary requests require no tokenizer call.
-- **Shell previews** — The bundled RTK OSS filter can shorten masked, multiline stdout of at least 4 KiB from a successful command with empty stderr and a recoverable original. It reads stdin locally and never repeats the command. A busy filter, failure or insufficient reduction leaves the ordinary preview in place.
+For a successful, recoverable tool result, the runtime checks the shape of the masked data. The same rules apply to project search, commands, files, web observations, MCP and other tools.
 
-A background command can finish while the model is preparing a wait for its ID. When that wait receives the same complete, successful output, the script keeps its full result. After the script commits, the automatic notification can use a recovery reference in the current context. Failed or truncated results stay visible. The journal preserves both events.
+1. **Remove repetition without losing data.** A `sequence` describes every line in the returned text. MECA verifies each literal and number before showing the pattern. In `part-{007..013..2}.txt`, the four numbers are `007`, `009`, `011` and `013`. Multiple ranges advance together, once per line. A backslash escapes literal braces and backslashes. The separator and final line ending are recorded separately.
+2. **Keep row order.** Large arrays of records with the same fields in the same order can appear as `rowCount` and `columns`. The values at the same position belong to the same row. A column may have a `constant`, an inclusive numeric range with `step`, or a common `prefix` and `suffix` around each item in `values`. The row count describes the returned array, which may itself be one page.
+3. **Filter remaining text when useful.** The bundled RTK OSS filter can shorten multiline text of at least 2 KiB. For a table, MECA offers at most the largest remaining eligible text column. RTK reads masked text locally. MECA requires at least 25% savings against the best existing view. A busy filter, memory pressure or insufficient savings leaves the previous representation in place.
 
-An RTK summary uses `response.value.preview` and marks `response.value.truncated`. It can omit details. The script receives the normal shell result. For results already reduced to a bounded excerpt, MECA skips the filter. Use the supplied `saved_output` expression to [read the recorded result](#reusing-tool-results).
+A `preview` marked `truncated: true` can omit details. Only use complete columns for positional comparisons. If a needed detail was omitted, [recover it from the saved result](#reusing-tool-results) without rerunning the tool.
+
+If an MCP server sends identical JSON as both structured data and a single plain text block, the automatic preview can keep just the structured copy. Annotations, distinct values and separate explanations stay visible. A background command that completes during a successful wait can also use a recovery reference after the script commits. Failures and command diagnostics remain visible.
+
+Within one request, agents can reuse a compact representation after independently obtaining the same masked text. Each recipient keeps its own History reference. The request releases all shared representations at the end. This summary is independent of [Team read sharing](#mcp-tools). It never grants access to other results.
+
+### Explicit returns
+
+MECA compares complete arrays and large strings against the recoverable results of the current script. An unchanged value can become a compact view even inside an object, a console argument or one layer of `JSON.stringify`. Calculations, filtered or reordered rows and edited text keep their values within the [result budget](#reading-large-results). An exact copy is indistinguishable from the original.
+
+```typescript
+const { value } = await tools.io({ action: "search", query: "TODO", path: "src" })
+const files = [...new Set(value.entries.map(hit => hit.path))]
+return { files, hits: value.entries, truncated: value.truncated }
+```
+
+Here `files` is computed from the original entries. Only `hits` can become a table. If the task only needs the affected files, return `files` directly. The same matching applies to complete arguments of `console.log`, `console.info` and `process.stdout.write`. The journal retains the script’s masked return value and captured console within their limits.
 
 ## Reading large results
 
-Use `value.text` or `value.entries` and check `value.truncated` for another page. For a full scan, keep the original page and destructure its fields separately. The page owns the async iterator. Iteration starts with the first line or item, including the preview. Stop as soon as you have the answer.
+For paged results, read `value.text` or `value.entries`. A nonempty `value.nextCursor` means another page is available. A truncated [project search](#searching-a-project) instead needs a narrower query or path. For a full scan, keep the original page and destructure its fields separately. The page owns the async iterator. Iteration starts with the first line or item, including the preview. Stop as soon as you have the answer.
 
 ```typescript
 const page = await tools.io({action:"read", path:"build.log"});
@@ -171,21 +220,32 @@ For manual continuation in a later script, save the current preview's `value.nex
 
 ## Reusing tool results
 
-Use current context first. Use only references supplied by MECA or listed in `value.entries`. Place the supplied `saved_outputs` expression after `const { status, value } =` to recover an exact earlier result. A reference identifies a record. Extract the requested value from its content. Check the live source for current state.
+A complete sequence or table can answer a question directly. A `sources` ID or a Team observation’s `ref` identifies the evidence. For a missing detail or a new calculation, pass that ID to `tools.history` with `action:"read"`. A recovery receipt may also include a ready-to-use expression in `saved_outputs`. Use a live tool when you need current state.
+
+Without a reference, search saved metadata. For example, if the latest command was a Go test run, extract its first failure from the saved page.
 
 ```typescript
-const { value: history } = await tools.history({action:"list", query:"go test"});
+const { value: history } = await tools.history({action:"list", query:"command.run"});
 const check = history.entries.find(item => item.tool === "command" && item.action === "run");
 if (!check) return "No match on this page";
 const { status, value } = await tools.history({action:"read", ref:check.ref});
-return { status, output: value.stdout, error: value.stderr, diagnostic: value.text };
+const failure = value.stdout?.split("\n").find(line => line.includes("--- FAIL:"));
+return { status, exitCode: value.exitCode, failure, truncated: value.truncated };
 ```
 
-History entries and Code Mode observations identify grouped operations with separate fields. For example, `tools.io({action:"read", path})` has `tool: "io"` and `action: "read"`. The newest records appear first. Filter by `query` or `author`. A query can match a title, author, function name or action. Earlier queries such as `"command.run"` still work.
+History entries and Code Mode observations identify grouped operations with separate fields. For example, `tools.io({action:"read", path})` has `tool: "io"` and `action: "read"`. The newest records appear first. Search by tool or action, such as `command.run`. Private records also support target paths. Shared records support titles and authors, including an exact `author` filter. Queries do not scan command output or file contents.
 
 Lists contain metadata for saved file reads, completed commands, fetched documents and authorized messages or reports. Single can also list MCP calls and resource reads. File reads remain private even if the file later changes. A saved reference can only resolve within its original access scope.
 
 Complete tool results use the same `{status, value}` contract as live calls. A saved page can indicate truncation, but its original live cursor is not reusable. For an oversized saved output, MECA returns a bounded text window in `value.text`. A diagnostic also uses `value.text`. Use `for await` to stream a large saved result or list. A saved file read covers only its original range. Subsequent native reads retain their own history records. Restart after a credential mask change.
+
+The script receives the saved page with current credential masking, even if the file has changed. Returning or logging it unchanged can produce the same compact preview. To quote lines 21–23 from a saved file page with reference `r21`, extract just those lines.
+
+```typescript
+const { value } = await tools.history({ action: "read", ref: "r21" })
+const lines = value.text?.split("\n")
+return { excerpt: lines?.slice(20, 23), truncated: value.truncated }
+```
 
 ### Sharing a result
 
@@ -390,16 +450,20 @@ Delegation returns a record keyed by task number. Each `value[task]` contains `m
 
 Use the supplied server name directly. When the name is missing or ambiguous, call `tools.mcp({action:"list"})` and select the appropriate scope. Use its `@`-prefixed ID to resolve a collision. [Server setup](configuration.md#mcp-servers)
 
-Call a known tool directly. If its name or inputs are unclear, search with a capability keyword.
+Call a known tool directly. If its name or inputs are unclear, search with a capability keyword. Group independent reads in `Promise.all`. Await dependent operations in order. MECA uses the server’s `readOnlyHint` to decide which calls can [run concurrently or share a result](configuration.md#concurrent-access). The hint grants no extra access. No tool names need to be configured.
 
 ```typescript
 const { status, value } = await tools.mcp({action: "tools/search", server: "learn", params: {query: "search"}});
 return { status, tools: value.tools, next: value.nextCursor };
 ```
 
+In Team, the first identical read from each peer can use one [shared observation](configuration.md#concurrent-access). A reused response has `value.reused === true`. Each participant can inspect the complete result and has a separate local History reference. For a separate measurement or a live value, use `fresh: true` on `tools/call`. It applies to the current call and is never sent to the remote tool. An ordinary repeat by the same peer also requests a new observation.
+
 Search returns up to eight matches per page. Check `value.partialMatch` and `value.alternatives` against the tool description and input schema. Use `value.nextCursor` to continue or narrow the query if `value.narrowQuery` is true.
 
-For example, after checking the schema of `microsoft_docs_search` on the registered Learn server, call it with a search query.
+For a single text block, `tools/call` and `resources/read` also expose `value.text`. It uses the same string in the script and stays out of serialized responses. This view is available when reading the complete result from History. For multiple blocks, inspect `value.content` or `value.contents` and narrow the block type before reading its fields. Check the server schema for `structuredContent`.
+
+After checking the schema of `microsoft_docs_search` on the registered Learn server, call it with a search query.
 
 ```typescript
 const { status, value } = await tools.mcp({
@@ -407,7 +471,7 @@ const { status, value } = await tools.mcp({
   server: "learn",
   params: {name: "microsoft_docs_search", arguments: {query: "Azure Functions"}}
 });
-return { status, error: value.isError, content: value.content };
+return { status, error: value.isError, content: value.text ?? value.content };
 ```
 
 ## Browser tools

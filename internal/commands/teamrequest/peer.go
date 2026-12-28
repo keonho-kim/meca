@@ -25,6 +25,7 @@ import (
 func (r *request) execute(ctx context.Context, member identity.Member, input string, peer *team.Peer) (result run.Result, resultErr error) {
 	ctx = diagnostics.WithFields(ctx, "agent", member.ID)
 	ctx = host.PeerScope(ctx, member.Session, member.ID)
+	ctx = r.reads.WithPeer(ctx, peer.UserChanges)
 	child, err := r.service.Open(ctx, member.Session)
 	if err != nil {
 		return result, err

@@ -18,6 +18,7 @@ MECA works in your project from the terminal, a browser or a script. Connect a l
 ## Key features
 
 - **Choose how to collaborate.** Use a single agent, solve one problem with equal Team peers or run independent assignments in a Swarm.
+- **Search by text or syntax.** [Project search](codemode.md#searching-a-project) can find mentions of a function or match calls whose arguments span several lines.
 - **Catch tool mistakes before execution.** [Code Mode](codemode.md) checks a TypeScript script against the available tools before running it locally. Independent operations can run in parallel.
 - **Reuse evidence.** Agents can retrieve an earlier file read or command result from [History](codemode.md#reusing-tool-results). Large outputs stay on disk until needed.
 - **Stay in control.** Steer a running task, resume a suspended assignment or [branch a saved conversation](usage.md#find-and-manage-saved-conversations).
@@ -98,12 +99,23 @@ Open the printed URL and sign in with the server token. Choose **Settings → Mo
 
 Start self-hosted endpoints before connecting. Hosted providers can use [environment API keys](configuration.md#provider-api-keys). [OpenRouter](configuration.md#openrouter-suggestions) shows the weekly top 30 compatible models with token prices. Search by name or ID across the full catalog. Image input, reasoning controls and usage or cost reporting depend on the provider and model. [Connection settings and diagnostics](configuration.md#model-connections)
 
-## Built-in tools and extensions
+## Bundled runtimes and tools
 
-MECA bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RTK OSS. Search runs locally. RTK can shorten [automatic command previews](codemode.md#automatic-previews) while preserving the recorded output.
+Every [release archive](releases.md#release-archives) includes these components. They run locally and need no separate installation.
+
+| Component | Role in MECA |
+| --- | --- |
+| [Microsoft TypeScript 7](https://github.com/microsoft/TypeScript) | The official native compiler checks [Code Mode](codemode.md#calling-tools) scripts against the available tools and compiles them to JavaScript. |
+| [Cloudflare workerd](https://github.com/cloudflare/workerd) | Runs the compiled JavaScript in V8 with access to MECA’s [host functions](codemode.md#available-host-functions). |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Finds literal text in project files and locates relevant Markdown references for skills. |
+| [ast-grep](https://github.com/ast-grep/ast-grep) | Matches syntax patterns in source files, such as `fetch($$$ARGS)` in TypeScript. |
+| [RTK OSS](https://github.com/rtk-ai/rtk) | Shortens [large text outputs](codemode.md#automatic-previews) when repeated rows and sequences still leave too much text. [History](codemode.md#reusing-tool-results) keeps the original. |
+| [SQLite](https://pkg.go.dev/modernc.org/sqlite) and [Zstandard](https://pkg.go.dev/github.com/klauspost/compress/zstd) | SQLite stores conversations and tool records. Zstandard compresses saved content. |
+
+## Extensions
 
 - **[Skills](skills.md)** — Browse with `!skills` or type `$` to select a skill. Put project-wide instructions in `AGENTS.md`.
-- **[MCP](configuration.md#mcp-servers)** — Use `!mcp` to add and manage servers that expose tools and resources.
+- **[MCP](configuration.md#mcp-servers)** — Use `!mcp` to connect tools and resources. Team peers can [reuse identical read-only results](configuration.md#concurrent-access) or request a fresh check.
 - **[Browser](codemode.md#browser-tools)** — Stop MECA and run `meca install --ext browser` to prepare Chrome or Chromium for page inspection and interaction.
 
 ## Automation and API

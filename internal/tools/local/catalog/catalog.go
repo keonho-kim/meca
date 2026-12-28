@@ -70,7 +70,7 @@ func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Defi
 			d.ArgumentType = modelArguments
 			d.ResultDeclaration = mcpDeclaration
 
-			d.Description = "Enabled MCP servers: " + servers + ". Use supplied names. Search only for missing details.\n" + d.Description
+			d.Description = "MCP servers: " + servers + ". Use tools/call directly with known name and inputs. Use tools/search for missing details. Compute on full results before returning findings.\n" + d.Description
 		}
 		if d.ResultType == command.Type {
 			d.ResultDeclaration = commandDeclaration

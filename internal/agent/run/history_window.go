@@ -27,6 +27,7 @@ const (
 )
 
 type historyWindow struct {
+	name              string
 	position          tool.HistoryPosition
 	redact            func(string) string
 	next              string
@@ -67,6 +68,7 @@ func (w *historyWindow) WriteJSON(name string, b []byte) error {
 	if len(data) > w.budget {
 		return io.ErrShortBuffer
 	}
+	w.name = name
 	w.data = *bytes.NewBuffer(data)
 	return nil
 }

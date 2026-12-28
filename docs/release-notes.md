@@ -1,38 +1,30 @@
 # MECA — The Coding Agent
 
-Find a conversation by its last request, compare today’s costs with previous days and resume a Swarm with the same workers.
+MECA can now search code directly, run independent MCP reads in parallel and return calculated results even when a Code Mode script omits the final `return`.
 
-## Changes to saved workflows
+**If you keep custom scripts**, remove the `exact` option from `tools.history` calls. Scripts still receive the saved data within the requested page. No MCP configuration changes are required.
 
-- Replace `meca resume` in shortcuts with `meca`. In the [conversation picker](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#find-and-manage-saved-conversations), press **Tab** to include all projects and **/** or **Ctrl+F** to search. To open a known conversation, run `meca [path] --session SESSION_ID`.
-- The terminal language selector moved from `!language` to `!config`. Press **Tab** or **Right**, select a language and press **Enter**.
-- If your saved provider is no longer available, choose another default with `!model` or `meca config`. Conversations that explicitly selected the retired provider keep their history. Reopen each affected conversation and select its replacement in `!model`.
+## Project search
 
-## Usage and model settings
+- Use [`tools.io` with `action: "search"`](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#searching-a-project) for case-sensitive text search with ripgrep. Supply a syntax pattern and `language` to match code with ast-grep. For example, a syntax search can distinguish a function call from its name in a comment.
+- Results include project-relative paths, line numbers and excerpts. Independent searches and reads can run in parallel.
 
-- Open [Usage](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#usage-dashboard) beside **Skills** in the WebUI or enter `!usage` in the terminal. Compare **Today (UTC)** and total spending for the current conversation or all sessions. The 14-day chart pairs a token trend line with daily costs split by provider.
-- In the terminal, `!model` shows providers in a grid. Use **Left** and **Right** to choose one. **Enter** fills a highlighted model ID. Press **Enter** again to review it.
-- For standalone llama.cpp, select `vllm` and use the server’s `/v1` address. MECA reads the loaded context window and input capabilities when reported. For LM Studio’s own server, select **LM Studio**.
-- Compatible chat streams now show reasoning once when the server sends duplicate fields. Usage includes reasoning tokens when reported.
+## Parallel MCP reads
 
-## Context and tool calls
+- Up to four independent reads can overlap on a [shared MCP connection](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#concurrent-access). MECA uses the server’s read-only hints. Changes, unknown effects and requests that need exclusive access still run one at a time.
+- Team peers, including those working in a Swarm, can reuse a successful read-only HTTP tool result within the same request. Each peer gets its own History reference. A reused result carries `value.reused`.
+- For an independent check, pass `fresh: true` to [`tools.mcp`](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#mcp-tools) with `action: "tools/call"`. A peer that repeats its own lookup also gets a fresh result.
+- A response, resource or restored result with a single text block exposes it directly as `value.text`.
 
-Leave [context and output settings](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#resource-limits) at zero for automatic operation. Direct OpenAI and Claude connections use a ceiling of one million context tokens. Smaller serving and configured limits still apply. OpenAI, OpenRouter and Gemini normally choose the output limit. When MECA supplies an automatic limit, it adjusts to each agent’s recent output.
+## Code Mode results and History
 
-Each agent checks its own current input for compaction at 40% of the effective window. Large successful logs can become recoverable references after review. Team peers share a stable instruction prefix to help providers reuse cached input.
-
-[Code Mode](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#calling-tools) shows common result paths beside each call. TypeScript 7 can identify unsupported arguments, required fields and misplaced result properties before a script runs. Each shell command starts in the assigned directory.
-
-## Working in the terminal and WebUI
-
-- Type `@` for case-sensitive project file and folder search. **Enter** inserts a relative Markdown link. Use `$` for skills and **+** in the WebUI composer to change modes.
-- Paste [screenshots](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#files-and-images) in iTerm2, Linux or WSL. Look for `[IMAGE:1]` before sending. Try **Alt+V** if your terminal sends no paste event. Use a fenced code block to keep a literal path or Base64 text.
-- Click a tool group to inspect it. **Ctrl+O** expands visible and subsequent calls while keeping earlier offscreen history folded. **F2** toggles the Swarm board and **F3** switches focus.
-- The [Swarm parent](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#swarm-mode) delegates workspace access to workers. Press **Enter** to steer ongoing work. Press **Esc** in the terminal or **Stop** in the WebUI to suspend it. Reopen the conversation and name the task to continue. Give a new direction to revise completed work.
-- Server clients can request [conversation previews](https://github.com/keonho-kim/meca/blob/main/docs/server.md#conversation-previews) and [usage trends](https://github.com/keonho-kim/meca/blob/main/docs/server.md#usage-snapshots). Regenerated Protobuf clients use `SessionUsageRequest` for `session_usage`.
+- A [final data expression](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#script-environment) such as `value.text` or `({ count: rows.length })` now delivers the value. Use an explicit `return` for function calls. Standalone `await` statements keep automatic previews.
+- MECA can represent repeated lines and rows as [complete sequences and ordered columns](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#automatic-previews). RTK OSS can shorten remaining large text when it saves space. Truncated previews are marked.
+- Unchanged data in [return values and console output](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#explicit-returns) follows the same preview rules. Scripts can use [History](https://github.com/keonho-kim/meca/blob/main/docs/codemode.md#reusing-tool-results) to calculate a new result or select a missing passage without rerunning a command.
+- Parallel results now keep `sources` and `saved_outputs` in call order for return values and console output. Previously a faster call could put its reference in the wrong position. Team command updates now include the shared reference without repeating the lookup code.
 
 ## Installation and upgrade
 
-This build refreshes the existing daily release. Even if you installed an earlier build under this tag, stop MECA, [back up your state](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#api-key-encryption-and-recovery) and run `meca upgrade` to get the update. The installer migrates supported sessions and refreshes unmodified prompts.
+Stop MECA, [back up your state](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#api-key-encryption-and-recovery) and run `meca upgrade`. For a manual upgrade, run `./meca install --migrate-sessions`.
 
-For a new installation, [verify and extract the archive](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) and run `./meca install`. For a manual upgrade, run `./meca install --migrate-sessions`. The macOS build supports Apple Silicon and is unsigned and unnotarized. Source builds [reuse verified runtimes](https://github.com/keonho-kim/meca/blob/main/docs/development.md#runtime-cache) when their inputs are unchanged.
+For a new installation, [verify and extract the archive](https://github.com/keonho-kim/meca/blob/main/docs/releases.md#release-archives) and run `./meca install`. The macOS build supports Apple Silicon and is unsigned and unnotarized.

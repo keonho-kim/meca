@@ -16,6 +16,7 @@ type Action struct {
 }
 
 var actions = map[string]Action{
+	"search_project":     {"io", "search", ""},
 	"read_file":          {"io", "read", ""},
 	"list_directory":     {"io", "list", ""},
 	"write_file":         {"io", "write", ""},
@@ -163,11 +164,14 @@ func groupHelp(out catalogWriter, name string, tools []tool.Definition) {
 	case "app":
 		out.WriteString("Use the registered tool name as action. Pass its original fields inside args.")
 	case "io":
+		if has("search_project") {
+			out.WriteString(`Search literal text (case-sensitive) or syntax with language. const {value}=await tools.io({action:"search",query:"render($$$ARGS)",language:"ts"}); return {matches:value.entries.length,truncated:value.truncated}; Entries have path, line, text. `)
+		}
 		if has("read_file") {
-			out.WriteString("Read UTF-8 lines from 1, startLine:-N for the tail. ")
+			out.WriteString("Read one UTF-8 file. Lines start at 1, startLine:-N reads the tail. ")
 		}
 		if has("list_directory") {
-			out.WriteString("Directory entries have name and directory. ")
+			out.WriteString("List one directory. Entries have name and directory. ")
 		}
 		if has("patch_file") {
 			out.WriteString(`Patch diff:"@@\n context\n-old\n+new" for lines, "@@ text\n-old\n+new" for one phrase, @@ EOF to append. Write creates parents.`)

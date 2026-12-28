@@ -50,6 +50,12 @@ func (d *codeDispatcher) admit(inputs []codemode.Call) error {
 		}
 		v.call = s.identifyCall(v.call)
 		v.continuation = input.Continuation
+		// Journal sequences are assigned at completion. Reserve the script's
+		// position before any worker can return out of order.
+		if !input.Continuation {
+			v.sourceSlot = len(s.code.invocationRefs)
+			s.code.invocationRefs = append(s.code.invocationRefs, 0)
+		}
 		tasks[i] = &codeTask{ctx: ctx, id: input.ID, call: v}
 	}
 	if !invalid {

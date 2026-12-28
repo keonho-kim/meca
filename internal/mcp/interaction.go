@@ -24,13 +24,15 @@ import (
 const inputIdle = 90 * time.Second
 
 type inputClock struct {
-	token    string
-	until    time.Time
-	progress float64
-	seen     bool
-	ctx      context.Context
-	timer    *time.Timer
-	waiting  int
+	interactive bool
+	stop        context.CancelCauseFunc
+	token       string
+	until       time.Time
+	progress    float64
+	seen        bool
+	ctx         context.Context
+	timer       *time.Timer
+	waiting     int
 }
 
 // Caller holds Runtime.mu. The callback rechecks the deadline if a reset
@@ -59,7 +61,12 @@ type answer struct {
 	Content json.RawMessage `json:"content"`
 }
 
-func (r *Runtime) ask(ctx context.Context, e entry, kind string, value any) (answer, error) {
+func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, value any) (answer, error) {
+	r.mu.Lock()
+	if clock := c.caller(ctx); clock != nil {
+		clock.interactive = true
+	}
+	r.mu.Unlock()
 	if r.NonInteractive {
 		return answer{Action: "decline"}, nil
 	}
@@ -78,15 +85,17 @@ func (r *Runtime) ask(ctx context.Context, e entry, kind string, value any) (ans
 	}
 	r.questionSeq++
 	q.order = r.questionSeq
-	var clock *inputClock
-	var done <-chan struct{}
-	if c := r.live[e.Revision]; c != nil && c.active != nil {
-		clock = c.active
-		clock.waiting++
-		clock.timer.Stop()
-		q.Session = tool.SessionID(clock.ctx)
-		done = clock.ctx.Done()
+	clock := c.caller(ctx)
+	if clock == nil {
+		r.mu.Unlock()
+		return answer{}, stale()
 	}
+	done := clock.ctx.Done()
+
+	clock.waiting++
+	clock.timer.Stop()
+	q.Session = tool.SessionID(clock.ctx)
+
 	r.pending[q.ID] = q
 	r.mu.Unlock()
 	if r.NotifyInput != nil {
@@ -95,7 +104,7 @@ func (r *Runtime) ask(ctx context.Context, e entry, kind string, value any) (ans
 	defer func() {
 		r.mu.Lock()
 		delete(r.pending, q.ID)
-		if clock != nil {
+		if _, ok := c.active[clock]; ok {
 			clock.waiting--
 			if clock.waiting == 0 && clock.ctx.Err() == nil {
 				clock.arm()
@@ -152,14 +161,14 @@ func (r *Runtime) interact(req Request) (any, error) {
 	return true, nil
 }
 
-func (r *Runtime) elicit(ctx context.Context, e entry, p *sdk.ElicitParams) (*sdk.ElicitResult, error) {
+func (r *Runtime) elicit(ctx context.Context, e entry, c *connection, p *sdk.ElicitParams) (*sdk.ElicitResult, error) {
 	if p.URL != "" {
 		u, err := url.Parse(p.URL)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 			return nil, invalid("elicitation URL")
 		}
 	}
-	a, err := r.ask(ctx, e, "elicitation", p)
+	a, err := r.ask(ctx, e, c, "elicitation", p)
 	if err != nil {
 		return nil, err
 	}
@@ -170,12 +179,12 @@ func (r *Runtime) elicit(ctx context.Context, e entry, p *sdk.ElicitParams) (*sd
 	return result, nil
 }
 
-func (r *Runtime) codeFetcher(e entry, redirect string) auth.AuthorizationCodeFetcher {
+func (r *Runtime) codeFetcher(e entry, c *connection, redirect string) auth.AuthorizationCodeFetcher {
 	return func(ctx context.Context, p *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 		if !strings.HasPrefix(p.URL, "https://") {
 			return nil, invalid("OAuth endpoint")
 		}
-		a, err := r.ask(ctx, e, "oauth", map[string]string{"url": p.URL, "redirect": redirect})
+		a, err := r.ask(ctx, e, c, "oauth", map[string]string{"url": p.URL, "redirect": redirect})
 		if err != nil {
 			return nil, err
 		}
@@ -224,28 +233,4 @@ func validateAnswer(q question, a answer) error {
 		return invalid("form response")
 	}
 	return nil
-}
-
-// Caller holds Runtime.mu. Disconnects and explicit cancellation also
-// propagate through ctx while a request is awaiting user input.
-func (r *Runtime) startClock(ctx context.Context, stop context.CancelCauseFunc, c *connection, toolCall bool) *inputClock {
-	clock := &inputClock{ctx: ctx}
-	if toolCall {
-		clock.token = rand.Text()
-	}
-	clock.arm()
-	clock.timer = time.AfterFunc(inputIdle, func() {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		if c.active != clock || clock.waiting != 0 {
-			return
-		}
-		if left := time.Until(clock.until); left > 0 {
-			clock.timer.Reset(left)
-			return
-		}
-		stop(context.DeadlineExceeded)
-	})
-	c.active = clock
-	return clock
 }

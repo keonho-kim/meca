@@ -82,26 +82,29 @@ type notification struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
-func (r *Runtime) record(rev, kind string, params any) {
+func (r *Runtime) record(c *connection, kind string, params any) {
 	raw, err := json.Marshal(params)
 	if err != nil || len(raw) > 8192 {
 		raw = nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c := r.live[rev]
-	if c == nil {
+	if c.retired {
 		return
 	}
 	if p, ok := params.(*sdk.ProgressNotificationParams); ok && p != nil {
-		clock := c.active
-		if clock != nil && clock.waiting == 0 && clock.token != "" && p.ProgressToken == clock.token && (!clock.seen || p.Progress > clock.progress) {
-			clock.progress, clock.seen = p.Progress, true
-			clock.arm()
+		for clock := range c.active {
+			if clock != nil && clock.waiting == 0 && clock.token != "" && p.ProgressToken == clock.token && (!clock.seen || p.Progress > clock.progress) {
+				clock.progress, clock.seen = p.Progress, true
+				clock.arm()
+			}
 		}
 	}
-	if kind == "tools/list_changed" {
-		c.toolsVersion.Add(1)
+	switch kind {
+	case "tools/list_changed":
+		c.invalidateTools()
+	case "resources/updated", "resources/list_changed":
+		c.discovery.advance()
 	}
 	if len(c.events) == 16 {
 		copy(c.events, c.events[1:])
@@ -110,7 +113,7 @@ func (r *Runtime) record(rev, kind string, params any) {
 	c.events = append(c.events, notification{kind, raw})
 }
 
-func (r *Runtime) newClient(e entry) (*sdk.Client, error) {
+func (r *Runtime) newClient(e entry, c *connection) (*sdk.Client, error) {
 	caps := &sdk.ClientCapabilities{Elicitation: &sdk.ElicitationCapabilities{Form: &sdk.FormElicitationCapabilities{}, URL: &sdk.URLElicitationCapabilities{}}}
 	for _, name := range extensions {
 		caps.AddExtension("io.modelcontextprotocol/"+name, nil)
@@ -121,25 +124,25 @@ func (r *Runtime) newClient(e entry) (*sdk.Client, error) {
 	opts := &sdk.ClientOptions{
 		Capabilities: caps,
 		ElicitationHandler: func(ctx context.Context, q *sdk.ElicitRequest) (*sdk.ElicitResult, error) {
-			return r.elicit(ctx, e, q.Params)
+			return r.elicit(ctx, e, c, q.Params)
 		},
 		ToolListChangedHandler: func(_ context.Context, _ *sdk.ToolListChangedRequest) {
-			r.record(e.Revision, "tools/list_changed", nil)
+			r.record(c, "tools/list_changed", nil)
 		},
 		ResourceListChangedHandler: func(_ context.Context, _ *sdk.ResourceListChangedRequest) {
-			r.record(e.Revision, "resources/list_changed", nil)
+			r.record(c, "resources/list_changed", nil)
 		},
 		PromptListChangedHandler: func(_ context.Context, _ *sdk.PromptListChangedRequest) {
-			r.record(e.Revision, "prompts/list_changed", nil)
+			r.record(c, "prompts/list_changed", nil)
 		},
 		ResourceUpdatedHandler: func(_ context.Context, q *sdk.ResourceUpdatedNotificationRequest) {
-			r.record(e.Revision, "resources/updated", q.Params)
+			r.record(c, "resources/updated", q.Params)
 		},
 		ProgressNotificationHandler: func(_ context.Context, q *sdk.ProgressNotificationClientRequest) {
-			r.record(e.Revision, "progress", q.Params)
+			r.record(c, "progress", q.Params)
 		},
 		//lint:ignore SA1019 The registered servers can negotiate the SDK logging compatibility window.
-		LoggingMessageHandler: func(_ context.Context, q *sdk.LoggingMessageRequest) { r.record(e.Revision, "message", q.Params) },
+		LoggingMessageHandler: func(_ context.Context, q *sdk.LoggingMessageRequest) { r.record(c, "message", q.Params) },
 	}
 	if e.Roots {
 		//lint:ignore SA1019 Opted-in roots are still part of the official SDK compatibility window.
@@ -148,7 +151,7 @@ func (r *Runtime) newClient(e entry) (*sdk.Client, error) {
 	if e.Sampling {
 		//lint:ignore SA1019 Support the negotiated MCP text sampling callback while servers advertise it.
 		opts.CreateMessageHandler = func(ctx context.Context, q *sdk.CreateMessageRequest) (*sdk.CreateMessageResult, error) {
-			return r.sample(ctx, e, q.Params)
+			return r.sample(ctx, c, q.Params)
 		}
 	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "MECA", Version: "1"}, opts)

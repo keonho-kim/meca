@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"strconv"
+	"strings"
 )
 
 // HistoryUsage counts host lookups and encoded response bytes without recording their contents.
@@ -18,9 +19,22 @@ type HistoryUsage struct {
 	Bytes  int `json:"bytes,omitempty"`
 }
 
-// HistoryCall renders only a committed numeric identity, never tool-supplied text.
+// HistoryRef identifies a committed local observation without suggesting an action.
+func HistoryRef(sequence int64) string { return "r" + strconv.FormatInt(sequence, 10) }
+
+// HistoryCall supplies a runnable receipt when the original is no longer visible.
 func HistoryCall(sequence int64) string {
-	return "await tools.history({action:'read',ref:'r" + strconv.FormatInt(sequence, 10) + "'})"
+	return "await tools.history({action:'read',ref:'" + HistoryRef(sequence) + "'})"
+}
+
+// RestoreCall only promotes a validated local ID when its data leaves context.
+func RestoreCall(id string) string {
+	digits, ok := strings.CutPrefix(id, "r")
+	n, err := strconv.ParseInt(digits, 10, 64)
+	if !ok || err != nil || n <= 0 {
+		return ""
+	}
+	return HistoryCall(n)
 }
 
 type HistoryItem struct {

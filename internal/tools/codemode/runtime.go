@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
 type operation struct {
@@ -59,7 +60,7 @@ func (p Program) Run(ctx context.Context, defs []toolapi.Definition, dispatch Di
 type options struct {
 	Bindings                         []bindingEntry
 	Shared, History                  bool
-	Limit, Pending, Console          int
+	Limit, Pending, Console, Preview int
 	Platform, Arch, Directory, Agent string
 }
 type bindingEntry struct {
@@ -100,5 +101,5 @@ func bindings(definitions []toolapi.Definition) []bindingEntry {
 }
 
 func (b *Bindings) options(p Program) options {
-	return options{b.entries, p.Channel != nil, b.catalog.Shared.hasHistory(), MaxResultBytes, MaxPending, maxConsoleBytes, runtime.GOOS, runtime.GOARCH, p.Directory, p.AgentName}
+	return options{b.entries, p.Channel != nil, b.catalog.Shared.hasHistory(), MaxResultBytes, MaxPending, maxConsoleBytes, rtk.MinBytes, runtime.GOOS, runtime.GOARCH, p.Directory, p.AgentName}
 }

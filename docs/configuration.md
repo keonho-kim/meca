@@ -74,6 +74,16 @@ Open `!mcp` in the terminal or WebUI. Choose **Add MCP server** or open **MCP se
 3. Check the command or URL before saving. Enabled servers can run code and receive task data automatically. Enable Roots or Sampling only when the server needs the project path or access to model generation.
 4. Open the saved server, test the connection and select `tools/list` to inspect its tools. Use the returned cursor to fetch another page. Paging an already displayed response does not repeat the operation.
 
+### Concurrent access
+
+Single sessions, Team peers and Swarm workers in a workspace use the same lazy connection per server revision. Up to four independent requests can overlap per connection. Concurrent discovery of the same tool page shares one in-flight lookup, with each caller ranking its own results. Removing or reconnecting a server cancels pending work on that connection. Inspect possible effects before retrying a change.
+
+Metadata reads can overlap. With request-scoped callbacks, ordinary reads and discovered tools advertising `readOnlyHint` can also overlap. Unknown tools and changes run exclusively. Legacy servers that cannot identify the caller for interactive input or Sampling keep these operations serialized, except for noninteractive runs with Sampling off. Each call has its own progress and inactivity timer. Local process access and arbitrary tool calls retain workspace protection.
+
+Within one Team request, including a Team delegated by Swarm, peers can share the first result of identical HTTP `tools/call` reads. MECA requires a discovered `readOnlyHint` and matching server, arguments, user direction and masking revision. Only enable servers you trust to describe effects accurately. Read-only data can change externally. For a live check, [request a fresh observation](codemode.md#mcp-tools).
+
+Each peer gets its own masked copy. The shared result expires on a new request, a change of direction, reconnection, an observed catalog or resource change, or a possible mutation on that server. Errors, user input, OAuth connections, Sampling, STDIO and unclassified calls are excluded. A small per-Team memory budget bounds retained results. When results cannot be shared, peers perform their own reads.
+
 ### Local process
 
 STDIO starts the command in the project directory on the MECA host. Each string is one argument, including empty strings and paths with spaces. The limit is 64 arguments of up to 4,096 UTF-8 bytes each.

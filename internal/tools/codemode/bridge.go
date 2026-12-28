@@ -22,7 +22,18 @@ function install(o, invoke, write) {
 	const ToolError = Error;
 	const ToolPromise = Promise;
 ` + hostSource + pageSource + historySource + `
-	const tools = Object.create(null);
+	// Share the original string without serializing a second copy.
+ const textView = page => {
+  const value=page?.value;
+  if(!value || typeof value!=="object" || Object.hasOwn(value,"text"))return page;
+  const blocks=value.content ?? value.contents;
+  if(Array.isArray(blocks) && blocks.length===1 && typeof blocks[0]?.text==="string" &&
+   (blocks[0].type==="text" || (typeof blocks[0].uri==="string" && blocks[0].blob===undefined))) {
+   attach(value,"text",{value:blocks[0].text,configurable:true,writable:true});
+  }
+  return page;
+ };
+ const tools = Object.create(null);
 	const groups = Object.create(null);
 
 	for (let i = 0; i < bindings.length; i++) {
@@ -50,7 +61,7 @@ function install(o, invoke, write) {
 				for (const key of carry) if (args[key] !== undefined) nextArgs[key] = args[key];
 				return promise.then(page => iterable(page, cursor => send({...nextArgs,cursor}, true)));
 			}
-			return promise;
+			return name==="mcp" ? promise.then(textView) : promise;
 		};
 		if (actions) {
 			const routes = groups[name] ??= Object.create(null);

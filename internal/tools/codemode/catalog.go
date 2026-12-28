@@ -34,7 +34,7 @@ const resultBinding = "const {status, value} = await "
 
 // This contract applies at every phase, including the first delegation.
 const executionContract = `One async TypeScript body per response. Only listed tools and input fields. No imports or direct I/O.
-Destructure {status,value} after await. Status is normally "ok". Data lives under value. Return selected facts. Batch independent calls with Promise.all.
+Destructure {status,value} after await. Check status. Batch independent calls with Promise.all. Use return for computed results.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -55,12 +55,15 @@ func (c Catalog) writeDefinition(description catalogWriter) {
 		writeSurface(description, tools, c.Shared, "")
 		return
 	}
+	description.WriteString(`Compute on original values in the script. Complete sequences and columns preserve all rows in order. Ranges {from..to..step} advance together. Truncated previews can omit details.
+`)
 	if c.Shared == Child && canIndexActions(tools) {
 		c.writeWorkerIndex(description)
 		return
 	}
 	description.WriteString(`TS7 checks ES2023. No type suppression. Pages support for await and value.nextCursor. Use agent.name for identity.
-Full types via tools.catalog describe ("runtime" for APIs). ` + historyHelp + "\n")
+Full types via tools.catalog describe ("runtime" for APIs).
+`)
 	writeSurface(description, tools, c.Shared, "")
 }
 
@@ -123,7 +126,7 @@ func writeFunctions(out catalogWriter, tools []toolapi.Definition, only string, 
 				out.WriteByte('(')
 				route(member).arguments(out, *member)
 				out.WriteByte(')')
-				if member.Native && member.ResultAccess != "" && only == "" && (!inputsOnly || paged(member) || member.Effect == policy.Command) {
+				if member.Native && member.ResultAccess != "" && only == "" && (!inputsOnly || paged(member) || member.Effect == policy.Command || strings.Contains(member.ResultAccess, "value.entries")) {
 					out.WriteString(" → ")
 					out.WriteString(member.ResultAccess)
 				} else if !inputsOnly {
@@ -135,6 +138,10 @@ func writeFunctions(out catalogWriter, tools []toolapi.Definition, only string, 
 			continue
 		}
 		writeToolDocumentation(out, *d, only != "")
+		if only == "" && d.Native && d.ResultAccess != "" && d.ArgumentType != "" {
+			writeCall(out, name, d.ArgumentType, d.ResultAccess, qualifiedCall)
+			continue
+		}
 		out.WriteString("tools.")
 		writeSignature(out, *d, name)
 	}

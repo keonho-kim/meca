@@ -7,13 +7,13 @@ package codemode
 import "github.com/keonho-kim/meca/internal/agent/tool"
 
 var lookups = [...]struct {
-	name, input string
-	result      tool.ResultShape
+	name, input, help string
+	result            tool.ResultShape
 }{
-	{"catalog", `{action:"search";query?:string}`, tool.RecordShape(tool.ValueField{Name: "entries", Type: "SearchKey[]"}).Result()},
-	{"catalog", `{action:"describe";path:string}`, tool.RecordShape(tool.ValueField{Name: "text", Type: "string"}).Result()},
-	{"history", `{action:"list";query?:string;author?:string;cursor?:string}`, tool.EntriesPage("HistoryEntry")},
-	{"history", `{action:"read";ref:string;cursor?:string}`, tool.ResultShape{Type: "Page<SavedValue,string|DirectoryEntry,string>", Access: "value (saved output)"}},
+	{"catalog", `{action:"search";query?:string}`, "", tool.RecordShape(tool.ValueField{Name: "entries", Type: "SearchKey[]"}).Result()},
+	{"catalog", `{action:"describe";path:string}`, "", tool.RecordShape(tool.ValueField{Name: "text", Type: "string"}).Result()},
+	{"history", `{action:"list";query?:string;author?:string;cursor?:string}`, historyHelp, tool.EntriesPage("HistoryEntry")},
+	{"history", `{action:"read";ref:string;cursor?:string}`, "", tool.ResultShape{Type: "Page<SavedValue,string|DirectoryEntry,string>", Access: "value (saved page)"}},
 }
 
 type signatureFormat uint8
@@ -37,6 +37,9 @@ func writeLookups(out catalogWriter, role Role, only string, form signatureForma
 			out.WriteString(op.result.Type)
 			out.WriteString(">;\n")
 		} else {
+			if op.help != "" {
+				out.WriteString("/** " + op.help + " */\n")
+			}
 			result := op.result.Type
 			if only == "" {
 				result = op.result.Access

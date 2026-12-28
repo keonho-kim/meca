@@ -63,18 +63,18 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 		t.Fatalf("missing preview: %.200s", preview)
 	}
 	result := out.Fallback.Outputs[0]
-	if result.Saved == "" || !strings.Contains(string(result.Value), `"truncated":true`) || len(preview) >= files.Len() {
+	if result.Ref == "" || result.Saved != "" || !strings.Contains(string(result.Value), `"lines":250`) || len(preview) >= files.Len() {
 		t.Fatalf("expected a shorter recoverable preview: %.200s", preview)
 	}
 	if err := registry.Remember("sample-122"); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`const response=`+result.Saved+`; if ("stdout" in response) throw Error("stream outside value"); return response.value.stdout;`), "done")
+	g.replies = append(g.replies, codeCall(`const response=await tools.history({action:"read",ref:"`+result.Ref+`"}); if ("stdout" in response) throw Error("stream outside value"); return response.value.stdout?.split("\n").slice(121,124).join("\n");`), "done")
 	if _, err := runner.Run(t.Context(), "recover", emit); err != nil {
 		t.Fatal(err)
 	}
 	var restored struct{ Result string }
-	if json.Unmarshal([]byte(latestCodeOutput(g.requests[3])), &restored) != nil || restored.Result != strings.ReplaceAll(files.String(), "sample-122", "[redacted]") {
+	if json.Unmarshal([]byte(latestCodeOutput(g.requests[3])), &restored) != nil || restored.Result != "src/working-directory/files/sample-121.go\nsrc/working-directory/files/[redacted].go\nsrc/working-directory/files/sample-123.go" {
 		t.Fatal("saved stdout changed or lost its current mask")
 	}
 	if data, err := os.ReadFile(filepath.Join(root, "runs")); err != nil || string(data) != "once\n" {
@@ -133,7 +133,7 @@ func TestResultHistory(t *testing.T) {
 	if _, err = runner.Run(ctx, "measure", emit); err != nil {
 		t.Fatal(err)
 	}
-	if got := latestCodeOutput(g.requests[5]); !strings.Contains(got, "tools.history(") || !strings.Contains(got, `"result":15`) {
+	if got := latestCodeOutput(g.requests[5]); !strings.Contains(got, `"sources":["r`) || strings.Contains(got, "tools.history(") || !strings.Contains(got, `"result":15`) {
 		t.Fatal("expected a measurement and its direct recovery expression", got)
 	}
 	head, err := db.TimelineHead(ctx, runner.Session)

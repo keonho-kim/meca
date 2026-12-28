@@ -11,11 +11,16 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
 const maxConsoleBytes = 64 << 10
 
+// StdoutSegment identifies a complete argument in the bounded stdout stream.
+type StdoutSegment struct{ Start, End int }
+
 type output struct {
+	segments       []StdoutSegment
 	redact         func(string) string
 	stdout, stderr strings.Builder
 	truncated      bool
@@ -51,7 +56,11 @@ func (o *output) write(args []any) (any, error) {
 	if args[0] == true {
 		o.stderr.WriteString(message)
 	} else {
+		start := o.stdout.Len()
 		o.stdout.WriteString(message)
+		if !o.truncated && len(message) >= rtk.MinBytes {
+			o.segments = append(o.segments, StdoutSegment{start, o.stdout.Len()})
+		}
 	}
 	return !o.truncated, nil
 }

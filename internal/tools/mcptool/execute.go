@@ -54,10 +54,10 @@ func Bind(runtime *mcp.Runtime, action, key string) (mcp.Server, bool, error) {
 	if err != nil {
 		return mcp.Server{}, false, err
 	}
-	return server, server.Transport == "http" && mcp.IsMetadata(action), nil
+	return server, server.Transport == "http" && mcp.IsRead(action), nil
 }
 
-func Execute(ctx context.Context, runtime *mcp.Runtime, action string, server mcp.Server, params json.RawMessage) (tool.Result, error) {
+func Execute(ctx context.Context, runtime *mcp.Runtime, action string, server mcp.Server, params json.RawMessage, fresh bool) (tool.Result, error) {
 	if action == "list" {
 		if len(params) > 0 {
 			return tool.Result{}, fault.New(diag.InvalidArgument, diag.MCPInvalid, "list takes no server or params")
@@ -69,7 +69,7 @@ func Execute(ctx context.Context, runtime *mcp.Runtime, action string, server mc
 		data, err := json.Marshal(servers)
 		return tool.Result{Content: data, Summary: "MCP servers"}, err
 	}
-	data, err := runtime.Run(ctx, mcp.Request{Action: action, Server: server, Params: params})
+	data, err := runtime.Run(ctx, mcp.Request{Action: action, Server: server, Params: params, Fresh: fresh})
 	if err != nil {
 		return tool.Result{}, err
 	}

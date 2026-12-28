@@ -72,7 +72,10 @@ func (b *Bindings) Run(ctx context.Context, p Program, dispatch Dispatch) (resul
 		s.handlers["swarm"] = p.Channel.binding(ctx, p.Role)
 	}
 	s.output.redact = p.Redact
-	defer func() { result.Console = s.output.encode(MaxResultBytes - len(result.Value)) }()
+	defer func() {
+		result.Console = s.output.encode(MaxResultBytes - len(result.Value))
+		result.StdoutSegments = s.output.segments
+	}()
 	calls, err := s.advance(ctx, b.options(p))
 	if err != nil || s.done {
 		return result, err

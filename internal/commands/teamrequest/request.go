@@ -17,20 +17,24 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/run"
 	"github.com/keonho-kim/meca/internal/agent/session"
 	"github.com/keonho-kim/meca/internal/agent/team"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
 
 // Execute chooses the request once, before creating any mode-specific runner.
 func Execute(ctx context.Context, s *Service, mode work.Mode, options agentrequest.Options, emit func(runrecord.Event) error) (run.Result, error) {
+	ctx = rtk.WithSummaries(ctx, tool.InlineOutputBytes)
 	if store, ok := options.Store.(board.Store); ok && mode != work.Team && !options.CompactOnly {
 		root := channel.Client{Store: store, Actor: channel.Actor{Space: mode.String()}}
 		if mode == work.Swarm {
@@ -90,6 +94,7 @@ type request struct {
 	access    *workspace.Access
 	images    chan struct{}
 
+	reads               mcp.TeamReads
 	toolCatalog         run.SharedCatalog
 	instructions        sync.Once
 	projectInstructions string

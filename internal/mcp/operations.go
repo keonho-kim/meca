@@ -7,7 +7,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -111,11 +110,18 @@ func (r *Runtime) Run(ctx context.Context, q Request) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	if data, ok := value.(maskedResult); ok {
+		return json.RawMessage(data), nil
+	}
+	return r.encode(q.Action, value)
+}
+
+func (r *Runtime) encode(action string, value any) (json.RawMessage, error) {
 	data, err := json.Marshal(value)
 	if err != nil || len(data) > 2<<20 {
 		return nil, budget()
 	}
-	if q.Action != "list" && q.Action != "save" && q.Action != "remove" {
+	if action != "list" && action != "save" && action != "remove" {
 		data, err = redaction.RedactJSON(data, r.vault.Redact)
 		if err != nil {
 			return nil, invalid("result redaction")
@@ -177,56 +183,7 @@ func (r *Runtime) run(ctx context.Context, q Request) (any, error) {
 		return nil, err
 	}
 	defer r.release(e.Revision, c)
-	select {
-	case c.gate <- struct{}{}:
-		defer func() { <-c.gate }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	r.mu.Lock()
-	ctx, stop := context.WithCancelCause(ctx)
-	clock := r.startClock(ctx, stop, c, q.Action == "tools/call")
-	defer func() {
-		r.mu.Lock()
-		c.active = nil
-		clock.timer.Stop()
-		r.mu.Unlock()
-		stop(context.Canceled)
-	}()
-	retired := c.retired
-	r.mu.Unlock()
-	if retired {
-		return nil, stale()
-	}
-	e, err = r.lookup(q.Server, c.session == nil)
-	if err != nil {
-		return nil, err
-	}
-	if c.session == nil {
-		c.session, err = r.connect(ctx, e, c)
-		if err != nil {
-			r.retire(e.Revision)
-			return nil, failed(ctx, "connection")
-		}
-		r.mu.Lock()
-		c.ready = true
-		r.mu.Unlock()
-	}
-	if e.Sampling && q.Action == "tools/call" {
-		r.mu.Lock()
-		c.sampling = ctx
-		r.mu.Unlock()
-		defer func() { r.mu.Lock(); c.sampling = nil; r.mu.Unlock() }()
-	}
-	value, err := invoke(ctx, c, q, clock.token)
-	if err != nil {
-		var known *fault.Error
-		if errors.As(err, &known) {
-			return nil, err
-		}
-		return nil, failed(ctx, "operation")
-	}
-	return value, nil
+	return r.execute(ctx, c, e, q)
 }
 
 func failed(ctx context.Context, op string) error {

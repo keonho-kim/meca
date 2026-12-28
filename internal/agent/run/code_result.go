@@ -38,11 +38,11 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		return err
 	}
 	// A stable receipt can represent a new revision.
+	observed := content
 	if outcome.Skill != nil && outcome.Failure == nil {
-		s.observeRepetition(v, []byte(outcome.Skill.Revision), nil)
-	} else {
-		s.observeRepetition(v, content, outcome.Failure)
+		observed = []byte(outcome.Skill.Revision)
 	}
+	s.observeRepetition(v, op.Action, observed, outcome.Failure)
 	state := s.code
 	if state != nil {
 		if !outcome.Failed && cause == nil {
@@ -115,15 +115,22 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 	if cause != nil || outcome.Failed {
 		return nil
 	}
-	// The dispatcher has the reply and the journal owns the original. Internal
-	// pages need no per-page fallback preview or extra recovery expression.
-	if v.continuation && len(outcome.Images) == 0 {
-		return nil
-	}
 	var source string
 	if state != nil && ref != nil && ref.Sequence > 0 {
 		source = toolapi.HistoryCall(ref.Sequence)
+		if len(outcome.Images) == 0 && outcome.Await == nil {
+			state.remember(content, source, outcome.Process)
+		}
+	}
+	// The original page can be returned directly even if no fallback is needed.
+	if v.continuation && len(outcome.Images) == 0 {
+		return nil
+	}
+	if source != "" {
 		state.sources = append(state.sources, source)
+		if !v.continuation && v.sourceSlot < len(state.invocationRefs) {
+			state.invocationRefs[v.sourceSlot] = ref.Sequence
+		}
 		state.observedBytes += len(content)
 		if v.definition.Native && v.call.Name == "wait_command" {
 			s.linkCompletion(outcome.Process, content, source)
@@ -154,10 +161,8 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 			state.commandAlerts = append(state.commandAlerts, codeObservation{operationLabel: op, Value: receipt})
 		}
 		o := codeObservation{operationLabel: op, Value: content, Source: outcome.Source, Saved: source}
-		if p := outcome.Process; p != nil && v.definition.Native && v.call.Name == "execute_command" && source != "" {
-			o.shellPreview = p.Status == "exited" && p.ExitCode == 0 && !p.Truncated
-		}
 		if source != "" {
+			o.sequence = ref.Sequence
 			o.readPath = outcome.ReadPath
 			if o.readPath != "" {
 				o.readKey = callSignature(o.readPath, v.call.Arguments, content)

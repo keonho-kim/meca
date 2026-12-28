@@ -1,6 +1,6 @@
 // Purpose: Translate opt-in text sampling requests into isolated, budgeted generations.
 // Pattern: SDK callback adapter.
-// Usage: A connection may sample only while its serialized agent tool call is active.
+// Usage: A connection may sample only while its originating agent tool call is active.
 // Related: internal/agent/model/sampling.go, internal/mcp/extensions.go.
 package mcp
 
@@ -12,12 +12,12 @@ import (
 )
 
 //lint:ignore SA1019 Text sampling is required for opted-in servers within the SDK deprecation window.
-func (r *Runtime) sample(ctx context.Context, e entry, p *sdk.CreateMessageParams) (*sdk.CreateMessageResult, error) {
+func (r *Runtime) sample(ctx context.Context, c *connection, p *sdk.CreateMessageParams) (*sdk.CreateMessageResult, error) {
 	r.mu.Lock()
-	c := r.live[e.Revision]
+	clock := c.caller(ctx)
 	var active context.Context
-	if c != nil {
-		active = c.sampling
+	if clock != nil && clock.token != "" {
+		active = clock.ctx
 	}
 	r.mu.Unlock()
 	if active == nil || model.Samples(active) == nil || p.MaxTokens < 1 || len(p.Messages) > 128 {
