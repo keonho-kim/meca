@@ -26,9 +26,13 @@ func identityLines(selected connection.Selection, contextLength int, redact func
 	if selected.Model == "" {
 		return []string{lang.Text("No model connected.")}
 	}
-	lines := []string{lang.Text("Requested model: ") + redact(selected.Model), lang.Format("Configured context budget: %d tokens", contextLength)}
-	reported := selected.ContextWindow()
-	lines = append(lines, lang.Format("Effective context budget: %d tokens", connection.EffectiveContextLength(contextLength, reported)))
+	lines := []string{lang.Text("Requested model: ") + redact(selected.Model)}
+	if contextLength > 0 {
+		lines = append(lines, lang.Format("Configured context budget: %d tokens", contextLength))
+	}
+	if window := connection.EffectiveContextLength(contextLength, selected.ContextWindow()); window > 0 {
+		lines = append(lines, lang.Format("Effective context budget: %d tokens", window))
+	}
 	if info := selected.Details; info != nil {
 		lines = append(lines, lang.Format("Image input: %s", imageStatus(selected, lang)))
 		if info.ImageInput.Detail != "" {

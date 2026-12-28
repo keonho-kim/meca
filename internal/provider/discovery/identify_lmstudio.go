@@ -17,7 +17,6 @@ type lmModelListing struct {
 		Display                            string                `json:"display_name"`
 		Parameters                         string                `json:"params_string"`
 		Quantization                       struct{ Name string } `json:"quantization"`
-		ContextWindow                      int                   `json:"max_context_length"`
 		Instances                          []struct {
 			ID     string
 			Config struct {

@@ -95,23 +95,22 @@ func (client *Client) prepare(ctx context.Context, request modelapi.Request, pro
 	prepared := preparedRequest{request: request, messages: messages, controls: controls, encoder: encoder, probe: probe, hasImages: hasImages}
 	// The acceptance probe leaves the loaded context configuration alone.
 	if !probe {
-		prepared.info = client.effectiveModel()
+		prepared.info, prepared.budget.LiveWindow = client.effectiveModel(ctx)
+		if err := ctx.Err(); err != nil {
+			return modelapi.PreparedGeneration{}, err
+		}
 		prepared.budget, err = client.contextOutput(ctx, &prepared)
 		if err != nil {
 			return modelapi.PreparedGeneration{}, err
 		}
 		prepared.info.ContextWindow = prepared.budget.Window
 		b := &prepared.budget
-		b.OutputLimitOmitted = client.providerSizesOutput(request)
+		b.OutputLimitOmitted = client.providerSizesOutput(request, b.Window)
 		if !b.OutputLimitOmitted {
 			prepared.request.MaxOutput = b.OutputTokens
 			b.Expandable = request.MaxOutput == 0 && request.OutputContextPercent == 0 &&
 				(prepared.info.MaxOutput == 0 || b.OutputTokens < prepared.info.MaxOutput) &&
-				b.OutputTokens < b.Window-b.InputTokens
-		}
-		// Never turn a planning fallback into a server-side KV allocation.
-		if client.connection.Kind == connection.Ollama && client.contextLength == 0 && (client.modelInfo == nil || client.modelInfo.ContextWindow == 0) {
-			prepared.info.ContextWindow = 0
+				(b.Window == 0 || b.OutputTokens < b.Window-b.InputTokens)
 		}
 	}
 	return modelapi.PreparedGeneration{

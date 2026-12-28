@@ -16,7 +16,8 @@ import (
 
 type Controller struct {
 	Occupancy              Occupancy
-	ProjectedInput         int64
+	projectedInput         int64
+	coldProjection         bool
 	ProjectedSpan          func(int) (int64, bool)
 	unproductiveThrough    int64
 	ContextWindow          int
@@ -45,10 +46,20 @@ func (c *Controller) Observe(ctx context.Context, count TokenCount) error {
 
 // Refresh checks the current input when tokenization is available and otherwise uses the saved estimate.
 func (c *Controller) Refresh(ctx context.Context, budget modelapi.InputBudget, started func(modelapi.ContextMeasurement) error, generate Generate) (bool, error) {
-	c.observeWindow(budget.Window)
-	input := modelapi.ContextMeasurement{Input: int64(budget.InputTokens), Source: "tokenizer", OutputBudget: budget.OutputTokens}
-	if input.Input == 0 && c.ProjectedInput > 0 {
-		input.Input, input.Source = c.ProjectedInput, "estimate"
+	if budget.LiveWindow {
+		c.ContextWindow = budget.Window
+	} else {
+		c.observeWindow(budget.Window)
+	}
+	if c.ContextWindow == 0 {
+		return false, nil
+	}
+	budget.Window = c.ContextWindow
+	input := modelapi.ContextMeasurement{Input: int64(budget.InputTokens), Source: "tokenizer", OutputBudget: budget.OutputTokens, CompactThreshold: Trigger(budget)}
+	// A small, uncalibrated projection cannot disprove the last recorded
+	// occupancy, especially after restoring a session with attachments.
+	if input.Input == 0 && c.projectedInput > 0 && (!c.coldProjection || c.projectedInput >= int64(input.CompactThreshold)) {
+		input.Input, input.Source = c.projectedInput, "estimate"
 	}
 	return c.refresh(ctx, started, generate, thresholdCompaction, input)
 }
@@ -106,8 +117,8 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	if err := c.Load(ctx); err != nil {
 		return false, err
 	}
-	window := c.contextWindow()
-	threshold := Threshold(window)
+	window := c.ContextWindow
+	threshold := input.CompactThreshold
 	if mode == thresholdCompaction && input.Input > 0 && input.Input < int64(threshold) {
 		return false, nil
 	}
@@ -120,8 +131,11 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	}
 	keep := 0
 	if mode != manualCompaction {
-		keep = min(c.Settings.KeepRecentTokens, window/4)
-		if rejectedOutput := input.OutputBudget; mode == capacityCompaction && rejectedOutput > 0 {
+		keep = c.Settings.KeepRecentTokens
+		if window > 0 {
+			keep = min(keep, window/4)
+		}
+		if rejectedOutput := input.OutputBudget; mode == capacityCompaction && window > 0 && rejectedOutput > 0 {
 			keep = min(keep, max(1, (window-rejectedOutput)/2))
 		}
 	}
@@ -194,7 +208,7 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	}
 	c.memory = next
 	c.Occupancy = Occupancy{}
-	c.ProjectedInput = 0
+	c.projectedInput = 0
 	c.pinnedText = ""
 	if next.Pinned > 0 {
 		c.pinnedText = c.ActiveRequest
@@ -207,7 +221,3 @@ func (c *Controller) Context() (string, int64) {
 	}
 	return c.memory.Markdown, c.memory.Through
 }
-
-// Threshold is 40% of one agent's effective window, rounded up to the next token.
-// Output limits, other participants and cumulative billing do not affect it.
-func Threshold(window int) int { return int((int64(window)*2 + 4) / 5) }

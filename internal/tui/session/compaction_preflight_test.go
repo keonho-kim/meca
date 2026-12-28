@@ -42,8 +42,8 @@ func TestCompactionUsesPreparedInput(t *testing.T) {
 		maxBytes   int
 		want       []string
 	}{
-		{"at threshold", 65536, 26215, 30000, false, 0, compacted},
-		{"below threshold with high previous usage", 65536, 26214, 125000, false, 0, uncompacted},
+		{"at threshold", 65536, 49152, 30000, false, 0, compacted},
+		{"below threshold with high previous usage", 65536, 49151, 125000, false, 0, uncompacted},
 		{"40 percent of a million tokens", 1_000_000, 400_000, 30000, false, 0, compacted},
 		{"below threshold in a 1,048,576 token window", 1 << 20, 419_430, 30000, false, 0, uncompacted},
 		{"only retained history", 65536, 65280, 30000, true, 0, uncompacted},

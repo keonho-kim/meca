@@ -21,9 +21,11 @@ import (
 
 func (c *Client) contextOutput(ctx context.Context, p *preparedRequest) (modelapi.InputBudget, error) {
 	request, messages, controls, encoder, info := p.request, p.messages, p.controls, p.encoder, p.info
-	budget := modelapi.InputBudget{Window: info.ContextWindow}
-	if window := request.AutoOutput.Window; window > 0 {
-		budget.Window = min(budget.Window, window)
+	budget := modelapi.InputBudget{Window: info.ContextWindow, LiveWindow: p.budget.LiveWindow}
+	// An instance reload supersedes a prior rejection. Use its measured
+	// capacity for a recovery attempt even if discovery is behind.
+	if window := request.AutoOutput.Window; window > 0 && (!budget.LiveWindow || request.AutoOutput.Refitting || budget.Window == 0) {
+		budget.Window = connection.EffectiveContextLength(window, budget.Window)
 	}
 	resolve := func() (modelapi.InputBudget, error) {
 		value, err := request.OutputBudget(budget.Window, info.MaxOutput, budget.InputTokens)

@@ -102,7 +102,7 @@ func TestCooperativeContextArrivingDuringCompactionReachesFirstCall(t *testing.T
 	j.messages = []modelapi.Message{{Role: "user", Content: "Earlier requirement"}}
 	r := fixture(&generator{}, &executor{}, &j.journal)
 	r.Journal = j
-	r.Memory = &compact.Controller{Repository: j, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
+	r.Memory = &compact.Controller{ContextWindow: 256 << 10, Repository: j, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 	pending := false
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if pending && j.cursor == 0 {

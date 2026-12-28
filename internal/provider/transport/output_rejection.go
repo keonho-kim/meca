@@ -39,14 +39,19 @@ func OutputCapacityError(err error, sent int) *modelapi.ContextLimitError {
 		return int(n)
 	}
 	requested, input, total := number(match[2]), number(match[4]), number(match[6])
-	if requested <= 0 || requested != sent || input <= 0 || int64(total) != int64(requested)+int64(input) || (match[3] == "") != (match[5] == "") {
+	if requested <= 0 || (sent > 0 && requested != sent) || input <= 0 || int64(total) != int64(requested)+int64(input) || (match[3] == "") != (match[5] == "") {
 		return nil
 	}
 	capacity := number(match[1])
 	if match[1] != "" && (capacity == 0 || total <= capacity) {
 		return nil
 	}
-	failure := &modelapi.ContextLimitError{Capacity: capacity, RequestedOutput: sent, Cause: err}
+	// When the server chose the output length, require a complete
+	// capacity equation before using that request's reported reservation.
+	if sent == 0 && capacity == 0 {
+		return nil
+	}
+	failure := &modelapi.ContextLimitError{Capacity: capacity, RequestedOutput: requested, Cause: err}
 	if match[3] == "" {
 		failure.Input = input
 	}

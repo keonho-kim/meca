@@ -20,11 +20,53 @@ func (c *Client) prepareLmstudio(ctx context.Context, model string) (connection.
 	if err := readMetadata(ctx, c, c.serverRoot()+"/api/v1/models", &listing); err != nil {
 		return info, err
 	}
-	if listing.Models == nil || len(listing.Models) > 10000 {
-		return info, faults.Errorf(diagcatalog.DiscoveryInvalidNativeModelList)
+	index, window, err := listing.serving(model)
+	if err != nil {
+		return info, err
 	}
-	matches := 0
-	for _, row := range listing.Models {
+	info.ContextWindow = window
+	row := &listing.Models[index]
+	if row.Capabilities.Vision != nil {
+		info.ImageInput = connection.DeclaredImageInput(*row.Capabilities.Vision, "/api/v1/models.capabilities.vision")
+	}
+	if row.Capabilities.Reasoning.Options != nil {
+		control := &connection.Reasoning{}
+		for _, raw := range row.Capabilities.Reasoning.Options {
+			var value string
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return info, err
+			}
+			switch value {
+			case "off":
+				control.Off = true
+			case "on":
+				control.On = true
+			case "low", "medium", "high":
+				control.Levels = append(control.Levels, value)
+			default:
+				return info, faults.Errorf(diagcatalog.DiscoveryUnsupportedLMStudioReasoningOption, value)
+			}
+		}
+		if value := row.Capabilities.Reasoning.Default; value != "on" && value != "off" {
+			control.Default = value
+		} else {
+			on := value == "on"
+			control.DefaultOn = &on
+		}
+		info.Reasoning = control
+	}
+	return info, nil
+}
+
+// A model key may resolve to multiple instances. Use the smallest active
+// window unless the request selects an instance by its exact ID.
+func (listing *lmModelListing) serving(model string) (int, int, error) {
+	if listing.Models == nil || len(listing.Models) > 10000 {
+		return 0, 0, faults.Errorf(diagcatalog.DiscoveryInvalidNativeModelList)
+	}
+	matchIndex, window := -1, 0
+	for i := range listing.Models {
+		row := &listing.Models[i]
 		if row.Type != "llm" {
 			continue
 		}
@@ -43,42 +85,16 @@ func (c *Client) prepareLmstudio(ctx context.Context, model string) (connection.
 		if !match {
 			continue
 		}
-		matches++
-		if row.Capabilities.Vision != nil {
-			info.ImageInput = connection.DeclaredImageInput(*row.Capabilities.Vision, "/api/v1/models.capabilities.vision")
+		if matchIndex >= 0 {
+			return 0, 0, faults.Errorf(diagcatalog.DiscoveryLMStudioModelMustIdentifyExactlyOne)
 		}
-		// A model's theoretical maximum is not the loaded instance's usable context.
-		info.ContextWindow = contextWindow
-		if row.Capabilities.Reasoning.Options != nil {
-			control := &connection.Reasoning{}
-			for _, raw := range row.Capabilities.Reasoning.Options {
-				var value string
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return info, err
-				}
-				switch value {
-				case "off":
-					control.Off = true
-				case "on":
-					control.On = true
-				case "low", "medium", "high":
-					control.Levels = append(control.Levels, value)
-				default:
-					return info, faults.Errorf(diagcatalog.DiscoveryUnsupportedLMStudioReasoningOption, value)
-				}
-			}
-			if value := row.Capabilities.Reasoning.Default; value != "on" && value != "off" {
-				control.Default = value
-			} else {
-				on := value == "on"
-				control.DefaultOn = &on
-			}
-			info.Reasoning = control
-		}
+		matchIndex, window = i, contextWindow
 	}
-	if matches != 1 {
-		return info, faults.Errorf(diagcatalog.DiscoveryLMStudioModelMustIdentifyExactlyOne)
+	if matchIndex < 0 {
+		return 0, 0, faults.Errorf(diagcatalog.DiscoveryLMStudioModelMustIdentifyExactlyOne)
 	}
-
-	return info, nil
+	if window < 0 || window > 1<<40 {
+		return 0, 0, faults.Errorf(diagcatalog.DiscoveryInvalidRunningModelContext)
+	}
+	return matchIndex, window, nil
 }

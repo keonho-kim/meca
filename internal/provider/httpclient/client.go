@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"golang.org/x/sync/singleflight"
+
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
@@ -17,6 +19,7 @@ import (
 )
 
 type Client struct {
+	loaded                  singleflight.Group
 	summaryUnsupportedModel atomic.Pointer[string]
 	functionToolsModel      atomic.Pointer[string]
 	imageRejected           atomic.Bool
@@ -45,7 +48,7 @@ func NewClient(connection modelconn.Connection, key string) (*Client, error) {
 // Close releases this adapter's idle HTTP connections after its task owner has joined.
 func (client *Client) Close() { client.transport.Close() }
 
-// Discovery borrows this connection's transport during serial model setup.
+// Discovery borrows this connection's transport for a single metadata lookup sequence.
 // Only the generation client closes the transport.
 func (c *Client) Discovery() discovery.Client {
 	return discovery.Client{Connection: c.connection, HTTP: c.transport}

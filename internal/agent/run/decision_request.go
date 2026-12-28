@@ -66,9 +66,9 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 	d.wire = processmemory.NewContextLease()
 	size := contextMessageBytes(request.Messages) + s.context.catalogBytes
 	if memory := s.runner.Memory; memory != nil {
-		memory.ProjectedInput = memory.Estimate(request.Messages, size)
+		projected := memory.Project(request.Messages, size)
 		if d.request.EstimatedInput == 0 {
-			d.request.EstimatedInput = memory.ProjectedInput
+			d.request.EstimatedInput = projected
 		}
 	}
 	if err = d.wire.Resize(size); err != nil {
@@ -164,7 +164,7 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 		if cause != nil || !current || s.dropOptionalCatalog(d.prepared.Budget) {
 			return reply, true, cause
 		}
-		if !retry.compacted {
+		if !retry.compacted && !retry.refitted {
 			err = s.compactMemory(ctx, d.prepared.Budget, nil, func() { retry.compacted = true; release() })
 			if err != nil || retry.compacted {
 				return reply, true, err

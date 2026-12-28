@@ -123,7 +123,7 @@ func TestOpenAIChatModels(t *testing.T) {
 		t.Fatalf("unexpected selection %v: %v", list, err)
 	}
 	terra, err := client.PrepareModel(t.Context(), list[0].ID)
-	if err != nil || terra.ContextWindow != 1_000_000 || terra.MaxOutput != 128_000 {
+	if err != nil || terra.ContextWindow != 1_000_000 || terra.MaxOutput != 0 {
 		t.Fatalf("lookup limits: %+v, %v", terra, err)
 	}
 	for _, id := range []string{"unknown", "unlisted"} {

@@ -22,6 +22,10 @@ func TestConfiguredContextOllama(t *testing.T) {
 	}{{"default", 0, 0, 0}, {"automatic", 0, 1_000_000, 1_000_000}, {"previous explicit budget", 262144, 1_000_000, 262144}, {"override", 8192, 0, 8192}, {"smaller server", 8192, 4096, 4096}, {"smaller config", 8192, 32768, 8192}} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := mockClient(t, connection.Ollama, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/ps" {
+					fmt.Fprintf(w, `{"models":[{"name":"Qwen-3.8-180B","context_length":%d}]}`, tc.reported)
+					return
+				}
 				var body struct {
 					Model   string
 					Options struct {

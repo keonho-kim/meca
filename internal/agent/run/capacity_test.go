@@ -33,19 +33,26 @@ func TestRequestBudgetDiagnostics(t *testing.T) {
 	}
 	ctx := diagnostics.WithSink(t.Context(), sink)
 	usage := &modelapi.TokenUsage{Input: 3200, CacheRead: 2800, Output: 70}
-	for _, omit := range []bool{true, false} {
-		b := modelapi.InputBudget{Window: 1 << 20, OutputTokens: 16384, OutputLimitOmitted: omit}
-		g := &runrecord.Generation{Role: inference.Agent, Context: measuredContext(modelapi.Request{}, b, 0, usage)}
+	cases := []struct {
+		window, threshold any
+		budget            modelapi.InputBudget
+	}{
+		{1048576.0, 419431.0, modelapi.InputBudget{Window: 1 << 20, OutputTokens: 16384, OutputLimitOmitted: true}},
+		{65536.0, 47841.0, modelapi.InputBudget{Window: 65536, OutputTokens: 16384}},
+		{nil, nil, modelapi.InputBudget{OutputTokens: 16384, OutputLimitOmitted: true}},
+	}
+	for _, tc := range cases {
+		g := &runrecord.Generation{Role: inference.Agent, Context: measuredContext(modelapi.Request{}, tc.budget, 0, usage)}
 		logEvent(ctx, runrecord.Event{Kind: "usage", Generation: g, Usage: usage}, "session")
 	}
 	if err := sink.Close(); err != nil {
 		t.Fatal(err)
 	}
 	decoder := json.NewDecoder(&output)
-	for _, omit := range []bool{true, false} {
+	for _, tc := range cases {
 		var row map[string]any
-		if err := decoder.Decode(&row); err != nil || row["input_tokens"] != 3200.0 || row["context_window"] != 1048576.0 ||
-			row["compact_threshold"] != 419431.0 || row["output_budget"] != 16384.0 || row["output_limit_omitted"] != omit || row["output_tokens"] != 70.0 {
+		if err := decoder.Decode(&row); err != nil || row["input_tokens"] != 3200.0 || row["context_window"] != tc.window ||
+			row["compact_threshold"] != tc.threshold || row["output_budget"] != 16384.0 || row["output_limit_omitted"] != tc.budget.OutputLimitOmitted || row["output_tokens"] != 70.0 {
 			t.Fatalf("inconsistent request accounting: %v %v", row, err)
 		}
 	}
@@ -130,6 +137,12 @@ func TestCapacityCompactionDoesNotReplayRead(t *testing.T) {
 }
 
 func TestRefitBeforeCompaction(t *testing.T) {
+	for _, kind := range []connection.ProviderKind{connection.LiteLLM, connection.OpenRouter} {
+		t.Run(string(kind), func(t *testing.T) { testRefitBeforeCompaction(t, kind) })
+	}
+}
+
+func testRefitBeforeCompaction(t *testing.T, kind connection.ProviderKind) {
 	const input, window = 5000, 8192
 	var limits []int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +159,12 @@ func TestRefitBeforeCompaction(t *testing.T) {
 		}
 		limits = append(limits, body.Output)
 		if len(limits) == 1 {
+			if kind == connection.OpenRouter {
+				if body.Output != 0 {
+					t.Error("automatic request restricted provider choice")
+				}
+				body.Output = 4096
+			}
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprintf(w, `{"error":{"message":"This model's maximum context length is %d tokens. You requested %d output tokens and your prompt contains %d input tokens, for a total of %d tokens."}}`, window, body.Output, input, input+body.Output)
 			return
@@ -153,7 +172,7 @@ func TestRefitBeforeCompaction(t *testing.T) {
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
 	}))
 	defer server.Close()
-	conn, err := connection.New(connection.LiteLLM, server.URL)
+	conn, err := connection.New(kind, server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +188,7 @@ func TestRefitBeforeCompaction(t *testing.T) {
 			t.Fatal(result, err)
 		}
 	}
-	if len(limits) != 3 || limits[0] <= window-input || limits[1] != window-input || limits[2] != limits[0] {
+	if len(limits) != 3 || kind == connection.LiteLLM && limits[0] <= window-input || limits[1] != window-input || limits[2] != limits[0] {
 		t.Fatal("expected only the rejected execution to refit", limits)
 	}
 }

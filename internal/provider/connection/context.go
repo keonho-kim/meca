@@ -9,12 +9,10 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-// A positive configuration caps a reported window. Automatic mode falls
-// back to this budget only when the provider supplies no capacity.
+// Zero is unknown unless the user supplied an explicit planning limit.
 const (
-	fallbackContextLength = 262144
-	maxContextLength      = 1 << 30
-	directContextLimit    = 1_000_000
+	maxContextLength   = 1 << 30
+	directContextLimit = 1_000_000
 )
 
 // ContextWindow applies the direct-provider ceiling before user settings.
@@ -44,9 +42,6 @@ func CheckContextLength(tokens int) error {
 
 func EffectiveContextLength(configured, reported int) int {
 	if configured == 0 {
-		if reported == 0 {
-			return fallbackContextLength
-		}
 		return min(maxContextLength, reported)
 	}
 	if reported == 0 {

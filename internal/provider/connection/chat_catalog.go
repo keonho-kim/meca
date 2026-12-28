@@ -71,10 +71,6 @@ func WithChatCapabilities(kind ProviderKind, info ModelInfo) ModelInfo {
 	if !defaults.Enabled() {
 		return info
 	}
-	// Only known OpenAI profiles share the published output limit.
-	if kind == OpenAI && info.MaxOutput == 0 {
-		info.MaxOutput = 128_000
-	}
 	if !info.ImageInput.Known() {
 		info.ImageInput = DeclaredImageInput(true, "Provider model specification")
 	}

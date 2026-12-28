@@ -1,10 +1,16 @@
 # MECA — The Coding Agent
 
-MECA now sends smaller images to vision models while preserving the accepted snapshot in session history. This release also adds project search, parallel MCP reads and automatic returns for final data expressions in Code Mode.
+MECA now adapts conversation compaction to the context available to each agent. This release also improves image attachments, project search, parallel MCP reads and automatic returns in Code Mode.
 
-**Already installed today’s earlier build?** Run `meca upgrade` again to get the image and clipboard changes. The release tag is unchanged.
+**Already installed an earlier build today?** Run `meca upgrade` again to get the latest changes. The release tag is unchanged.
 
 **If you keep custom scripts**, remove the `exact` option from `tools.history` calls. Scripts still receive the saved data within the requested page. No MCP configuration changes are required.
+
+## Context and response limits
+
+- MECA checks the loaded context in LM Studio and Ollama before generation and manual compaction. If the first request loads the model, the next decision picks up its actual window. With automatic settings, an unknown window stays unknown. MECA no longer assumes 262,144 tokens.
+- Each Single agent, Team peer and Swarm participant uses its own [compaction threshold](https://github.com/keonho-kim/meca/blob/main/docs/configuration.md#resource-limits). For a 128,000-token window, the base threshold rises from 51,200 to 108,800 input tokens. A 1,000,000-token window keeps its 400,000-token threshold. MECA can compact earlier to leave room for the next response.
+- MECA no longer assumes a 128,000-token output limit for OpenAI. If a provider reports the exact input size and enough space for a shorter reply, MECA can retry with a smaller automatic output budget before compacting. OpenRouter requests resume automatic output sizing after a successful retry.
 
 ## Image attachments
 

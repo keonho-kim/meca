@@ -78,7 +78,7 @@ func TestCompactionBoundaryAppliesSteeringBeforeNextGeneration(t *testing.T) {
 	templates := prompt.Defaults()
 	templates.System += "\nSYSTEM_RULE_MARKER"
 	r.Prompts = &templates
-	r.Memory = &compact.Controller{Repository: store, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
+	r.Memory = &compact.Controller{ContextWindow: 256 << 10, Repository: store, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 	pending, calls := false, 0
 	r.PollSteering = func() []string {
 		if pending {

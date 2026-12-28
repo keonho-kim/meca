@@ -20,7 +20,7 @@ func TestSingleCallAfterPreviousSummary(t *testing.T) {
 		{Sequence: 4, Role: "assistant", Text: strings.Repeat("another large observation\n", 10000)},
 		{Sequence: 5, Role: "user", Text: "Also preserve cancellation."},
 	}}
-	c := Controller{ActiveRequest: "Also preserve cancellation.", Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	c := Controller{ContextWindow: 256 << 10, ActiveRequest: "Also preserve cancellation.", Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls, bytes := 0, 0
 	changed, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
@@ -43,7 +43,7 @@ func TestSingleCallAfterPreviousSummary(t *testing.T) {
 func TestSingleCallPreservesMemoryWhenInstructionsCannotFit(t *testing.T) {
 	prior := Memory{Revision: 2, Through: 4, UsageThrough: 10, Markdown: "Keep previous constraints"}
 	repo := &repository{memory: prior, mark: Watermark{Tokens: 245760, Usage: 30, Timeline: 5}, records: []Record{{Sequence: 5, Role: "user", Text: strings.Repeat("x", MaxBodyBytes+1)}}}
-	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	c := Controller{ContextWindow: 256 << 10, Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls := 0
 	_, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(context.Context, modelapi.Request, func(modelapi.Event) error) error { calls++; return nil })
 	if err == nil || calls != 0 || repo.memory != prior || repo.installed != 0 {
@@ -100,7 +100,7 @@ func TestSingleGenerationAcrossStoragePages(t *testing.T) {
 	for i := 1; i <= 5; i++ {
 		repo.records = append(repo.records, Record{Sequence: int64(i), Role: "user", Text: strings.Repeat("x", i)})
 	}
-	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	c := Controller{ContextWindow: 256 << 10, Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls := 0
 	changed, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
@@ -114,7 +114,7 @@ func TestSingleGenerationAcrossStoragePages(t *testing.T) {
 func TestLongActiveInstructionSurvivesCompactionAndReopen(t *testing.T) {
 	long := "Build the tutorial\n" + strings.Repeat("preserve this example ", 10000) + "last constraint"
 	repo := &repository{mark: Watermark{Tokens: 300000, Usage: 1, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: long}, {Sequence: 2, Role: "outcome", Text: "compiled"}}}
-	c := Controller{ActiveRequest: long, Model: "m", Session: "s", Repository: repo, Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	c := Controller{ContextWindow: 256 << 10, ActiveRequest: long, Model: "m", Session: "s", Repository: repo, Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls := 0
 	generate := func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
@@ -124,7 +124,7 @@ func TestLongActiveInstructionSurvivesCompactionAndReopen(t *testing.T) {
 		return emit(modelapi.Event{Delta: "compiled", Done: true})
 	}
 	c.Occupancy.Observe(nil, 300000, 240000)
-	c.ProjectedInput = c.Occupancy.Estimate(nil, 30000)
+	c.Project(nil, 30000)
 	if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate); err != nil || changed || calls != 0 {
 		t.Fatal("retired input still triggered compaction", err)
 	}

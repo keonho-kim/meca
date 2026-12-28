@@ -1,4 +1,4 @@
-// Purpose: Read active Ollama context and conservative LiteLLM deployment limits.
+// Purpose: Read active local model windows and conservative LiteLLM deployment limits.
 // Pattern: Provider metadata adapters.
 // Usage: PrepareModel binds these serving limits before client ownership transfers.
 // Related: internal/provider/discovery/model_settings.go, internal/provider/connection/models.go.
@@ -6,10 +6,12 @@ package discovery
 
 import (
 	"context"
+	"net/http"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/provider/transport"
 )
 
 func (c *Client) ollamaContext(ctx context.Context, model string) (int, error) {
@@ -19,7 +21,7 @@ func (c *Client) ollamaContext(ctx context.Context, model string) (int, error) {
 			Context     int `json:"context_length"`
 		} `json:"models"`
 	}
-	if err := readMetadata(ctx, c, c.url("ps"), &listing); err != nil {
+	if err := transport.ReadStreamingMetadata(ctx, c.HTTP, http.MethodGet, c.url("ps"), nil, 16<<20, &listing); err != nil {
 		return 0, err
 	}
 	if listing.Models == nil || len(listing.Models) > 10000 {
@@ -96,4 +98,18 @@ func (c *Client) liteLLMLimits(ctx context.Context, model string) (connection.Mo
 		info.MaxOutput = 0
 	}
 	return info, nil
+}
+
+// LoadedWindow reads the current serving instance without loading a model.
+// A successful lookup with no active instance intentionally returns zero.
+func (c *Client) LoadedWindow(ctx context.Context, model string) (int, error) {
+	if c.Connection.Kind == connection.Ollama {
+		return c.ollamaContext(ctx, model)
+	}
+	var listing lmModelListing
+	if err := transport.ReadStreamingMetadata(ctx, c.HTTP, http.MethodGet, c.serverRoot()+"/api/v1/models", nil, 16<<20, &listing); err != nil {
+		return 0, err
+	}
+	_, window, err := listing.serving(model)
+	return window, err
 }

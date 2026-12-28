@@ -97,11 +97,14 @@ func (f *Form) Display(w, h, contextLength int, language locale.Language, redact
 			selected--
 		}
 	}
-	reported := selection.ContextWindow()
+	budget := language.Text("Unknown")
+	if window := connection.EffectiveContextLength(contextLength, selection.ContextWindow()); window > 0 {
+		budget = language.Format("%d tokens", window)
+	}
 	display := view.SettingsDisplay{
 		Language: language, Rows: rows, Selected: selected, Confirm: f.Confirm,
 		Subject: redact(selection.Model), Annotation: identifiedName(selection, redact),
-		Budget: language.Format("%d tokens", connection.EffectiveContextLength(contextLength, reported)),
+		Budget: budget,
 		Vision: imageStatus(selection, language),
 	}
 	_, fieldWidth := view.SettingsField(w)

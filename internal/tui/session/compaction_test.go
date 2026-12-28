@@ -26,6 +26,7 @@ import (
 func TestCompactionContext(t *testing.T) {
 	a := fixture(t)
 	a.opts.Config.Compaction.KeepRecentTokens = 0
+	a.opts.Config.ContextLength = 128000
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	a.ctx = ctx
 	t.Cleanup(func() {
@@ -99,6 +100,9 @@ func TestCompactionContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := a.connection.client.SetContextLength(a.opts.Config.ContextLength); err != nil {
+		t.Fatal(err)
+	}
 	on := true
 	effort := "medium"
 	a.connection.selection = modelconn.Selection{Connection: connection, Model: "Qwen/Qwen3.8-27B", Thinking: &on, ReasoningEffort: &effort}
@@ -128,6 +132,12 @@ func TestCompactionContext(t *testing.T) {
 }
 
 func TestManualCompactionCommand(t *testing.T) {
+	for _, kind := range []modelconn.ProviderKind{modelconn.VLLM, modelconn.Ollama} {
+		t.Run(string(kind), func(t *testing.T) { testManualCompactionCommand(t, kind) })
+	}
+}
+
+func testManualCompactionCommand(t *testing.T, kind modelconn.ProviderKind) {
 	a := fixture(t)
 	ctx := t.Context()
 	a.ctx = ctx
@@ -139,6 +149,10 @@ func TestManualCompactionCommand(t *testing.T) {
 	}
 	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/ps" {
+			fmt.Fprint(w, `{"models":[{"name":"fixture","context_length":32768}]}`)
+			return
+		}
 		if r.URL.Path == "/tokenize" {
 			fmt.Fprint(w, `{"count":1200,"max_model_len":32768}`)
 			return
@@ -147,11 +161,17 @@ func TestManualCompactionCommand(t *testing.T) {
 		var body struct {
 			Messages  []modelapi.Message
 			MaxTokens int `json:"max_tokens"`
-			Tools     []json.RawMessage
+			Options   struct {
+				Predict int `json:"num_predict"`
+			}
+			Tools []json.RawMessage
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 			return
+		}
+		if kind == modelconn.Ollama {
+			body.MaxTokens = body.Options.Predict
 		}
 		if body.MaxTokens != 2293 {
 			t.Errorf("summary requested %d output tokens, want 2293 for the serving context", body.MaxTokens)
@@ -161,10 +181,14 @@ func TestManualCompactionCommand(t *testing.T) {
 			t.Error("manual command did not send a summary-only request")
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if kind == modelconn.Ollama {
+			fmt.Fprint(w, `{"message":{"content":"Preserve the blue file."},"done":true}`)
+			return
+		}
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"Preserve the blue file."},"finish_reason":"stop"}]}`)
 	}))
 	t.Cleanup(server.Close)
-	connection, err := modelconn.New(modelconn.VLLM, server.URL)
+	connection, err := modelconn.New(kind, server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +198,9 @@ func TestManualCompactionCommand(t *testing.T) {
 	}
 	t.Cleanup(a.connection.client.Close)
 	model := modelconn.ModelInfo{ID: "fixture", ContextWindow: 65536}
+	if kind == modelconn.Ollama {
+		model.ContextWindow = 8192
+	}
 	if err := a.connection.client.BindModel(model); err != nil {
 		t.Fatal(err)
 	}

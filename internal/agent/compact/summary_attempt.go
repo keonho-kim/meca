@@ -38,6 +38,6 @@ func (c *Controller) summarizeSources(ctx context.Context, generate Generate, pr
 			return "", errors.Join(err, fitErr)
 		}
 		budget = adjusted
-		c.ContextWindow = min(c.contextWindow(), capacity.Capacity)
+		c.observeWindow(capacity.Capacity)
 	}
 }

@@ -18,7 +18,7 @@ func TestInferenceCompaction(t *testing.T) {
 	roles.Compaction.Temperature = 0.15
 	roles.Compaction.MaxOutputTokens = 5000
 	repo := &repository{mark: Watermark{Tokens: 256000, Usage: 1, Timeline: 1}, records: []Record{{Sequence: 1, Role: "user", Text: "preserve this objective"}}}
-	c := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Inference: &roles, Redact: func(s string) string { return s }}
+	c := Controller{ContextWindow: 256 << 10, Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Inference: &roles, Redact: func(s string) string { return s }}
 	calls := 0
 	changed, err := c.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++

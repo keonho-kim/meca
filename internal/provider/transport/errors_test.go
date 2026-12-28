@@ -78,6 +78,7 @@ func TestRejectedOutputEvidence(t *testing.T) {
 		code, msg    string
 		want         bool
 	}{
+		{400, 0, "", exact, true}, {400, 0, "", lower, false},
 		{400, 75, "invalid_request_error", exact, true}, {422, 75, "context_length_exceeded", lower, true},
 		{400, 74, "", lower, false}, {400, 75, "authentication_error", lower, false}, {401, 75, "", lower, false}, {503, 75, "", lower, false},
 		{400, 75, "", "You requested 75 output tokens and your prompt contains 50 input tokens for a total of 126 tokens.", false},
@@ -89,7 +90,7 @@ func TestRejectedOutputEvidence(t *testing.T) {
 		if ok != tc.want {
 			t.Errorf("status=%d code=%q sent=%d matched=%t", tc.status, tc.code, tc.sent, ok)
 		}
-		if ok && (evidence.RequestedOutput != tc.sent || tc.msg == lower && evidence.Input != 0 || tc.msg == exact && (evidence.Capacity != 100 || evidence.Input != 50)) {
+		if ok && (evidence.RequestedOutput != 75 || tc.msg == lower && evidence.Input != 0 || tc.msg == exact && (evidence.Capacity != 100 || evidence.Input != 50)) {
 			t.Fatal(evidence)
 		}
 	}

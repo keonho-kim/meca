@@ -1,6 +1,6 @@
 // Purpose: Verify configured and server context limits remain distinct in model information.
 // Pattern: Presentation contract test.
-// Usage: go test ./internal/tui/modelsettings.
+// Usage: go test ./internal/tui/settings/model.
 // Related: internal/tui/settings/model/identity.go.
 package model
 
@@ -20,6 +20,18 @@ func TestIdentityContextBudgets(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}
+	}
+	conn, err := connection.New(connection.LMStudio, "http://localhost:1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected.Connection = conn
+	selected.Details.ContextWindow = 0
+	form := New(selected)
+	defer form.Close(nil)
+	display := form.Display(80, 24, 0, locale.Korean, func(s string) string { return s }, false)
+	if display.Budget != locale.Korean.Text("Unknown") {
+		t.Fatalf("unloaded context: %s", display.Budget)
 	}
 }
 

@@ -8,6 +8,8 @@ package model
 // InputTokens is zero when the provider did not tokenize the request.
 type InputBudget struct {
 	Window, InputTokens, OutputTokens int
+	// LiveWindow replaces a setup snapshot, including after unload.
+	LiveWindow bool `json:"-"`
 	// OutputTokens is still reserved locally when no limit goes on the wire.
 	OutputLimitOmitted bool `json:"-"`
 	// Expandable means an automatic wire limit, below known serving limits.
@@ -19,6 +21,7 @@ type ContextMeasurement struct {
 	Source             string `json:"input_source"`
 	Window             int    `json:"context_window,omitempty"`
 	OutputBudget       int    `json:"output_budget,omitempty"`
+	CompactThreshold   int    `json:"compact_threshold,omitempty"`
 	OutputLimitOmitted bool   `json:"output_limit_omitted,omitempty"`
 }
 
@@ -26,7 +29,7 @@ func (m *ContextMeasurement) Valid() bool {
 	if m == nil {
 		return true
 	}
-	if m.Input < 0 || m.Window < 0 || m.OutputBudget < 0 {
+	if m.Input < 0 || m.Window < 0 || m.OutputBudget < 0 || m.CompactThreshold < 0 {
 		return false
 	}
 	switch m.Source {

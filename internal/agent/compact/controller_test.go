@@ -54,8 +54,8 @@ func summary() string { return "Preserve task state and source references." }
 
 func TestThresholdPublishesSummaryOnly(t *testing.T) {
 	const memo = "### 작업 내역\n- 수정 완료\n- 검증 필요"
-	repo := &repository{mark: Watermark{Tokens: 104857, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}, {Sequence: 2, Role: "outcome", Text: "patch_file tool_succeeded src/auth.go"}}}
-	controller := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	repo := &repository{mark: Watermark{Tokens: 209715, Usage: 10, Timeline: 2}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}, {Sequence: 2, Role: "outcome", Text: "patch_file tool_succeeded src/auth.go"}}}
+	controller := Controller{ContextWindow: 256 << 10, Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	calls := 0
 	starts := 0
 	started := func(modelapi.ContextMeasurement) error { starts++; return nil }
@@ -73,7 +73,7 @@ func TestThresholdPublishesSummaryOnly(t *testing.T) {
 	if err != nil || changed || calls != 0 || starts != 0 {
 		t.Fatalf("early trigger: %v %v", changed, err)
 	}
-	repo.mark.Tokens = 104858
+	repo.mark.Tokens = 209716
 	changed, err = controller.Refresh(context.Background(), modelapi.InputBudget{}, started, generate)
 	if err != nil || !changed || repo.installed != 1 || starts != 1 || calls != 1 {
 		t.Fatalf("trigger: %v %v", changed, err)
@@ -93,7 +93,7 @@ func TestThresholdPublishesSummaryOnly(t *testing.T) {
 
 func TestEmptySummaryPreservesPreviousMemory(t *testing.T) {
 	repo := &repository{memory: Memory{Revision: 1, Markdown: summary()}, mark: Watermark{Tokens: 245760, Usage: 2, Timeline: 1}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}}}
-	controller := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	controller := Controller{ContextWindow: 256 << 10, Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	_, err := controller.Refresh(context.Background(), modelapi.InputBudget{}, nil, func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		if err := emit(modelapi.Event{Delta: "   \n"}); err != nil {
 			return err
@@ -107,7 +107,7 @@ func TestEmptySummaryPreservesPreviousMemory(t *testing.T) {
 
 func TestCancellationDoesNotAdvanceMemoryWatermark(t *testing.T) {
 	repo := &repository{mark: Watermark{Tokens: 245760, Usage: 2, Timeline: 1}, records: []Record{{Sequence: 1, Role: "user", Text: "goal"}}}
-	controller := Controller{Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
+	controller := Controller{ContextWindow: 256 << 10, Repository: repo, Session: "s", Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	_, err := controller.Refresh(ctx, modelapi.InputBudget{}, nil, func(ctx context.Context, _ modelapi.Request, _ func(modelapi.Event) error) error {
@@ -119,7 +119,7 @@ func TestCancellationDoesNotAdvanceMemoryWatermark(t *testing.T) {
 	}
 }
 
-func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
+func TestCapacityRecoveryAdjustsAutomaticThreshold(t *testing.T) {
 	repo := &repository{mark: Watermark{Timeline: 1, Tokens: 6000}, records: []Record{{Sequence: 1, Role: "user", Text: "continue reading"}}}
 	c := Controller{Session: "test", Model: "fixture", ContextWindow: 16000, Repository: repo, Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }}
 	generate := func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
@@ -129,7 +129,7 @@ func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
 	if err != nil || !changed || repo.keepBytes != 9000 {
 		t.Fatalf("recovery changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
 	}
-	repo.mark = Watermark{Timeline: 2, Tokens: 5599}
+	repo.mark = Watermark{Timeline: 2, Tokens: 11899}
 	repo.records = append(repo.records, Record{Sequence: 2, Role: "user", Text: "next page"})
 	changed, err = c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate)
 	if err != nil || changed {
@@ -138,7 +138,7 @@ func TestCapacityRecoveryKeepsFixedAutomaticThreshold(t *testing.T) {
 	repo.mark.Tokens++
 	changed, err = c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate)
 	if err != nil || !changed || repo.keepBytes != 10500 {
-		t.Fatalf("40 percent threshold changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
+		t.Fatalf("adjusted threshold changed=%v retained bytes=%d: %v", changed, repo.keepBytes, err)
 	}
 }
 
@@ -149,20 +149,54 @@ func (projectedHistory) CompactionSpan(context.Context, string, int64, int64) (i
 }
 
 func TestProjectedContextTriggersAtOwnWindow(t *testing.T) {
-	for _, size := range []struct{ window, trigger int }{{1_000_000, 400_000}, {1 << 20, 419_431}} {
+	for _, size := range []struct{ window, trigger int }{
+		{128_000, 108_800}, {128 << 10, 111_412}, {256 << 10, 209_716},
+		{512 << 10, 393_216}, {1_000_000, 400_000}, {1 << 20, 419_431},
+	} {
 		repo := &repository{mark: Watermark{Timeline: 1}, records: []Record{{Sequence: 1, Role: "outcome", Text: "done"}}}
 		c := Controller{Repository: repo, Model: "m", Prompt: prompt.Defaults().Compaction, Settings: Defaults(), Redact: func(s string) string { return s }, ContextWindow: size.window}
 		generate := func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			return emit(modelapi.Event{Delta: summary(), Done: true})
 		}
-		c.ProjectedInput = int64(size.trigger - 1)
+		c.Project(nil, int64(size.trigger-1)*bytesPerToken)
 		if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate); err != nil || changed {
 			t.Fatal("early summary", err)
 		}
-		c.ProjectedInput++
+		c.Project(nil, int64(size.trigger)*bytesPerToken)
 		if changed, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, generate); err != nil || !changed {
 			t.Fatal("summary deferred at threshold", err)
 		}
+	}
+}
+
+func TestLiveContextFollowsLoadAndResizing(t *testing.T) {
+	repo := &repository{mark: Watermark{Timeline: 1}, records: []Record{{Sequence: 1, Role: "user", Text: "keep the goal"}}}
+	c := Controller{Repository: repo, Model: "m", Settings: Defaults(), Prompt: prompt.Defaults().Compaction, Redact: func(s string) string { return s }}
+	generate := func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+		return emit(modelapi.Event{Delta: summary(), Done: true})
+	}
+	for _, window := range []int{0, 256 << 10, 512 << 10, 0, 512 << 10, 128000} {
+		c.Project(nil, 330000)
+		budget := modelapi.InputBudget{LiveWindow: true, Window: window, OutputTokens: 16384}
+		changed, err := c.Refresh(t.Context(), budget, nil, generate)
+		if err != nil || c.ContextWindow != window || changed != (window == 128000) {
+			t.Fatalf("loaded=%d effective=%d changed=%t err=%v", window, c.ContextWindow, changed, err)
+		}
+	}
+}
+
+func TestResponseHeadroom(t *testing.T) {
+	b := modelapi.InputBudget{Window: 65536, OutputTokens: 16384}
+	if got := Trigger(b); got != 47841 {
+		t.Fatalf("estimated input boundary %d", got)
+	}
+	b.InputTokens = 47841
+	if got := Trigger(b); got != 49152 {
+		t.Fatalf("tokenized input boundary %d", got)
+	}
+	b.OutputTokens = 49152
+	if got := Trigger(b); got != 32768 {
+		t.Fatalf("oversized output displaced input at %d", got)
 	}
 }
 
@@ -187,7 +221,7 @@ func TestMultimodalProjectionUsesMeasuredOccupancy(t *testing.T) {
 func TestCompactionUsesVisibleHistory(t *testing.T) {
 	for _, local := range []bool{true, false} {
 		repo := projectedHistory{&repository{mark: Watermark{Tokens: 230000, Timeline: 1, Usage: 3}, records: []Record{{Sequence: 1, Role: "outcome", Text: "created result.txt r7"}}}}
-		c := Controller{Repository: repo, Settings: Defaults(), Prompt: prompt.Defaults().Compaction, Redact: func(s string) string { return s }}
+		c := Controller{ContextWindow: 256 << 10, Repository: repo, Settings: Defaults(), Prompt: prompt.Defaults().Compaction, Redact: func(s string) string { return s }}
 		c.ProjectedSpan = func(count int) (int64, bool) {
 			if local {
 				return 16000, true
@@ -216,13 +250,13 @@ func TestCompactionUsesVisibleHistory(t *testing.T) {
 
 func TestColdContextEstimatesVisibleContent(t *testing.T) {
 	c := Controller{ContextWindow: 30_000}
-	const large = 60_000
+	const large = 90_000
 	input := []modelapi.Message{{Role: "assistant", Content: "receipt", ReasoningState: make([]byte, large)}}
-	if c.Estimate(input, int64(input[0].ContextBytes())) != 0 {
+	if c.Project(input, int64(input[0].ContextBytes())) >= int64(Threshold(c.ContextWindow)) {
 		t.Fatal("opaque provider state triggered compaction")
 	}
 	input[0] = modelapi.Message{Role: "assistant", Content: strings.Repeat("x", large)}
-	if estimate := c.Estimate(input, int64(input[0].ContextBytes())); estimate < int64(Threshold(c.ContextWindow)) {
+	if estimate := c.Project(input, int64(input[0].ContextBytes())); estimate < int64(Threshold(c.ContextWindow)) {
 		t.Fatal(estimate)
 	}
 }

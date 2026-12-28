@@ -51,25 +51,19 @@ func (o *Occupancy) Observe(messages []model.Message, size, tokens int64) {
 	}
 }
 
-// Estimate prefers this agent's last comparable measurement. On a cold
-// execution, check unusually large text before falling back to the journal.
-// Opaque provider state may already contain the same calls and text.
-func (c *Controller) Estimate(messages []model.Message, size int64) int64 {
-	if tokens := c.Occupancy.Estimate(messages, size); tokens > 0 {
-		return tokens
+// Project measures a new request before the provider refreshes its serving
+// window. Compare an uncalibrated estimate with the trigger only afterwards.
+func (c *Controller) Project(messages []model.Message, size int64) int64 {
+	c.projectedInput = c.Occupancy.Estimate(messages, size)
+	c.coldProjection = c.projectedInput == 0
+	if c.coldProjection {
+		for i := range messages {
+			m := &messages[i]
+			size -= int64(m.ImageBytes() + len(m.ReasoningState) + len(m.ObservationReceipt))
+		}
+		c.projectedInput = EstimateBytes(size).Amount
 	}
-	threshold := int64(Threshold(c.contextWindow()))
-	if EstimateBytes(size).Amount < threshold {
-		return 0
-	}
-	for i := range messages {
-		m := &messages[i]
-		size -= int64(m.ImageBytes() + len(m.ReasoningState) + len(m.ObservationReceipt))
-	}
-	if tokens := EstimateBytes(size).Amount; tokens >= threshold {
-		return tokens
-	}
-	return 0
+	return c.projectedInput
 }
 
 // Estimate guides compaction and automatic response headroom. It never

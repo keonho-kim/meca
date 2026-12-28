@@ -27,8 +27,20 @@ func (r Request) OutputBudget(capacity, serverOutput, input int) (int, error) {
 	if err := CheckOutputBudget(r.MaxOutput); err != nil {
 		return 0, err
 	}
-	if capacity < 1 || capacity > 1<<30 || input < 0 || serverOutput < 0 {
+	if capacity < 0 || capacity > 1<<30 || input < 0 || serverOutput < 0 {
 		return 0, faults.Errorf(diagcatalog.ModelInvalidModelCapacity)
+	}
+	// Unknown capacity supplies no context or percentage limit. An output
+	// target is independent of the server's total input window.
+	if capacity == 0 {
+		output := r.MaxOutput
+		if output == 0 {
+			output = r.AutoOutput.target()
+		}
+		if serverOutput > 0 {
+			output = min(output, serverOutput)
+		}
+		return output, nil
 	}
 	if input >= capacity {
 		return 0, &ContextLimitError{Input: input, Capacity: capacity, Tokenized: true}

@@ -12,6 +12,8 @@ func TestOutputBudget(t *testing.T) {
 		requested, capacity, server, input, want int
 	}{
 		{"automatic", 0, 262144, 0, 0, 16384},
+		{"unknown context", 0, 0, 0, 0, 16384},
+		{"unknown context and explicit output", 4096, 0, 2048, 0, 2048},
 		{"unknown input", 0, 1025, 0, 0, 512},
 		{"server output", 0, 262144, 4096, 0, 4096},
 		{"remaining input", 0, 262144, 0, 260000, 2144},

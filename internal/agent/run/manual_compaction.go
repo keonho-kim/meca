@@ -26,6 +26,17 @@ func (r Runner) CompactNow(ctx context.Context, emit func(runrecord.Event) error
 	}
 	ctx, _ = presentation.Scope(ctx)
 	ctx = diagnostics.WithRedactor(ctx, r.Redact)
+	// Manual compaction has no preceding agent request to refresh the window.
+	if live, ok := r.Generator.(interface {
+		LiveContextWindow(context.Context) (int, bool)
+	}); ok {
+		if window, current := live.LiveContextWindow(ctx); current {
+			r.Memory.ContextWindow = window
+		}
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+	}
 	release := r.scopeGenerator()
 	defer release()
 	started := time.Now()

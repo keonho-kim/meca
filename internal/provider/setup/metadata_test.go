@@ -70,7 +70,7 @@ func TestOpenAIWindowWithRestrictedCatalog(t *testing.T) {
 		}).Prepare(t.Context(), model.Request{ModelID: prepared.Selection.Model, Messages: []model.Message{{Role: "user", Content: "hello"}}})
 		release()
 		prepared.Client.Close()
-		if err != nil || p.Budget.Window != tc.window || p.Budget.OutputTokens != 16_384 || prepared.Selection.Details.MaxOutput != 128_000 || prepared.Selection.Details.ContextWindow != 1_000_000 {
+		if err != nil || p.Budget.Window != tc.window || p.Budget.OutputTokens != 16_384 || prepared.Selection.Details.MaxOutput != 0 || prepared.Selection.Details.ContextWindow != 1_000_000 {
 			t.Fatalf("configured=%d budget=%+v err=%v", tc.configured, p.Budget, err)
 		}
 	}

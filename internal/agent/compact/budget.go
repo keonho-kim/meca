@@ -18,21 +18,14 @@ type summaryBudget struct {
 	outputContextPercent                  uint8
 }
 
-func (c *Controller) contextWindow() int {
-	if c.ContextWindow == 0 {
-		return 262144
-	}
-	return c.ContextWindow
-}
-
 func (c *Controller) budget(previous string) (summaryBudget, error) {
 	parameters, err := inference.Resolve(c.Inference, inference.Compaction)
 	if err != nil {
 		return summaryBudget{}, err
 	}
-	window := c.contextWindow()
+	window := c.ContextWindow
 	limits := modelapi.Request{MaxOutput: parameters.MaxOutputTokens}
-	if limits.MaxOutput == 0 {
+	if window > 0 && limits.MaxOutput == 0 {
 		limits.OutputContextPercent = summaryPercent
 	}
 	output, err := limits.OutputBudget(window, 0, 0)
@@ -41,7 +34,10 @@ func (c *Controller) budget(previous string) (summaryBudget, error) {
 	}
 	// Use a conservative byte budget for unknown tokenizers. The three-byte
 	// history estimate is unsafe for dense data and cannot size a wire request.
-	input := min(c.Settings.MaxInputBytes, window-output)
+	input := c.Settings.MaxInputBytes
+	if window > 0 {
+		input = min(input, window-output)
+	}
 	base, err := c.summaryMessages(previous, nil, 0)
 	if err != nil {
 		return summaryBudget{}, err

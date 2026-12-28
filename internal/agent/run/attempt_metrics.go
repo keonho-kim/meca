@@ -51,7 +51,7 @@ func (m *attemptMetrics) observe(event modelapi.Event, now time.Time) bool {
 }
 
 func measuredContext(r modelapi.Request, b modelapi.InputBudget, wire int64, u *modelapi.TokenUsage) *modelapi.ContextMeasurement {
-	c := &modelapi.ContextMeasurement{Window: b.Window, OutputBudget: b.OutputTokens, OutputLimitOmitted: b.OutputLimitOmitted}
+	c := &modelapi.ContextMeasurement{Window: b.Window, CompactThreshold: compact.Trigger(b), OutputBudget: b.OutputTokens, OutputLimitOmitted: b.OutputLimitOmitted}
 	switch {
 	case u != nil:
 		c.Source, c.Input = "usage", u.Input

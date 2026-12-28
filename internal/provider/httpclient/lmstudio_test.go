@@ -66,6 +66,31 @@ func TestLMStudioResponses(t *testing.T) {
 	}
 }
 
+func TestLMStudioAutoLoadAndReload(t *testing.T) {
+	var window int
+	c := bufferedClient(t, connection.LMStudio, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/models" {
+			t.Fatal("unexpected inference during preparation")
+		}
+		instances := "[]"
+		if window > 0 {
+			instances = fmt.Sprintf(`[{"id":"instance","config":{"context_length":%d}}]`, window)
+		}
+		fmt.Fprintf(w, `{"models":[{"key":"weights","type":"llm","max_context_length":1048576,"loaded_instances":%s}]}`, instances)
+	})
+	if err := c.BindModel(connection.ModelInfo{ID: "weights", ContextWindow: 8192}); err != nil {
+		t.Fatal(err)
+	}
+	request := modelapi.Request{ModelID: "weights", Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}
+	for _, size := range []int{0, 128000, 65536, 256000, 0} {
+		window = size
+		p, err := c.prepare(t.Context(), request, false, nil)
+		if err != nil || !p.Budget.LiveWindow || p.Budget.Window != size || p.Budget.OutputLimitOmitted != (size == 0) {
+			t.Fatalf("loaded=%d budget=%+v err=%v", size, p.Budget, err)
+		}
+	}
+}
+
 func TestLMStudioIncompleteReturnsUsageForCorrection(t *testing.T) {
 	calls := 0
 	c := mockClient(t, connection.LMStudio, func(w http.ResponseWriter, r *http.Request) {

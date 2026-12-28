@@ -12,26 +12,30 @@ type ResponseBudget struct {
 	Target int
 	// A serving limit learned from a rejected request can only lower the window.
 	Window int
+	// Only the recovery attempt needs to override automatic provider sizing.
+	Refitting bool
+}
+
+func (b ResponseBudget) target() int {
+	if b.Target > 0 {
+		return b.Target
+	}
+	return initialOutput
 }
 
 // Observe grows immediately with demand, but lets isolated peaks decay.
 // Output already includes reasoning. Missing usage provides no signal.
 func (b *ResponseBudget) Observe(output int64) {
+	b.Refitting = false
 	if output <= 0 {
 		return
 	}
-	target := b.Target
-	if target == 0 {
-		target = initialOutput
-	}
+	target := b.target()
 	b.Target = max(initialOutput/2, target-target/4, 2*int(min(output, 1<<29)))
 }
 
 func (b ResponseBudget) allowance(window, exact int, estimate int64) int {
-	target := b.Target
-	if target == 0 {
-		target = initialOutput
-	}
+	target := b.target()
 	if exact > 0 {
 		return target
 	}
@@ -60,6 +64,7 @@ func (b *ResponseBudget) Refit(e *ContextLimitError, window int) bool {
 	if e.Input <= 0 || remaining <= 0 || remaining >= e.RequestedOutput {
 		return false
 	}
-	b.Target = remaining
+	b.Target = min(b.target(), remaining)
+	b.Refitting = true
 	return true
 }

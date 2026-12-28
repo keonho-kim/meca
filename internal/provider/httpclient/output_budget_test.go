@@ -20,8 +20,8 @@ func TestAutomaticOutput(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			c := mockClient(t, kind, func(w http.ResponseWriter, r *http.Request) {
 				var body struct {
-					MaxTokens int `json:"max_tokens"`
-					MaxOutput int `json:"max_output_tokens"`
+					MaxTokens int  `json:"max_tokens"`
+					MaxOutput *int `json:"max_output_tokens"`
 					Options   struct {
 						Predict int `json:"num_predict"`
 					} `json:"options"`
@@ -35,9 +35,10 @@ func TestAutomaticOutput(t *testing.T) {
 					got = body.Options.Predict
 				}
 				if kind == connection.LMStudio {
-					got = body.MaxOutput
-				}
-				if got != 16384 {
+					if body.MaxOutput != nil {
+						t.Error("unloaded instance received an output cap")
+					}
+				} else if got != 16384 {
 					t.Errorf("output=%d, want 16384", got)
 				}
 				switch kind {
@@ -56,8 +57,8 @@ func TestAutomaticOutput(t *testing.T) {
 				}
 				return nil
 			})
-			if err != nil || budget.OutputTokens != 16384 || budget.OutputLimitOmitted {
-				t.Fatalf("wire limit missing from usage metadata: %+v, %v", budget, err)
+			if err != nil || budget.OutputTokens != 16384 || budget.OutputLimitOmitted != (kind == connection.LMStudio) {
+				t.Fatalf("unexpected output budget: %+v, %v", budget, err)
 			}
 		})
 	}
