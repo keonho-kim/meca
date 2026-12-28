@@ -21,7 +21,7 @@ import (
 func checkPreparedSource(t *testing.T, encoder *Encoder, kind connection.ProviderKind, source []modelapi.Message) Body {
 	t.Helper()
 	request := modelapi.Request{ModelID: "model", MaxOutput: 32}
-	plain, err := Messages(kind, source)
+	plain, err := Messages(t.Context(), kind, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func checkPreparedSource(t *testing.T, encoder *Encoder, kind connection.Provide
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := encoder.Messages(kind, request.ModelID, source)
+	prepared, err := encoder.Messages(t.Context(), kind, request.ModelID, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestCloudSourcesDetectBorrowedArgumentChanges(t *testing.T) {
 			t.Fatal("source mutation changed a replayable request", err)
 		}
 		arguments[0] = '!'
-		if _, err := encoder.Messages(kind, "model", source); err == nil || encoder.cloudGroups != nil || encoder.cloud != nil {
+		if _, err := encoder.Messages(t.Context(), kind, "model", source); err == nil || encoder.cloudGroups != nil || encoder.cloud != nil {
 			t.Fatal("invalid source bypassed validation or retained native state", err)
 		}
 	}

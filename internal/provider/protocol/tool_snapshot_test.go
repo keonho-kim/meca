@@ -22,7 +22,7 @@ func TestToolSchemaMutationAndReplay(t *testing.T) {
 			defer encoder.Clear()
 			request := modelapi.Request{ModelID: "model", MaxOutput: 100, Tools: []toolapi.Definition{{Name: "inspect", Description: "initial", Parameters: []toolapi.Parameter{{Name: "entries", Kind: toolapi.ObjectList, Max: 4, Fields: []toolapi.Parameter{{Name: "format", Kind: toolapi.Text, Values: []string{"first"}, MaxBytes: 20}}}}}}}
 			source := []modelapi.Message{{Role: "user", Content: "small request"}}
-			messages, err := encoder.Messages(kind, request.ModelID, source)
+			messages, err := encoder.Messages(t.Context(), kind, request.ModelID, source)
 			if err != nil {
 				t.Fatal(err)
 			}

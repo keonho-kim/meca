@@ -25,18 +25,18 @@ func TestSourceHistoryPreservesNativeRequests(t *testing.T) {
 				if step == 2 {
 					source[0].Calls[0].Arguments[9] = 'b'
 				}
-				plain, err := Messages(kind, source)
+				plain, err := Messages(t.Context(), kind, source)
 				if err != nil {
 					t.Fatal(err)
 				}
-				prepared, err := encoder.Messages(kind, request.ModelID, source)
+				prepared, err := encoder.Messages(t.Context(), kind, request.ModelID, source)
 				if err != nil {
 					t.Fatal(err)
 				}
 				assertWireRequest(t, &encoder, kind, request, plain, prepared, Controls{})
 			}
 			source[0].Calls[0].Arguments[0] = '!'
-			if _, err := encoder.Messages(kind, request.ModelID, source); err == nil || encoder.history != nil {
+			if _, err := encoder.Messages(t.Context(), kind, request.ModelID, source); err == nil || encoder.history != nil {
 				t.Fatal("invalid mutated arguments were trusted")
 			}
 		})
@@ -58,11 +58,11 @@ func TestRequestPrefixAcrossRevisions(t *testing.T) {
 			default:
 				r.Messages = append(r.Messages, modelapi.Message{Role: "assistant", Content: "ok"})
 			}
-			plain, err := Messages(kind, r.Messages)
+			plain, err := Messages(t.Context(), kind, r.Messages)
 			if err != nil {
 				t.Fatal(err)
 			}
-			prepared, err := enc.RequestMessages(kind, r, Controls{})
+			prepared, err := enc.RequestMessages(t.Context(), kind, r, Controls{})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -36,7 +36,7 @@ test('the composer opens the attachment menu and Escape closes it', async ({ pag
   );
 });
 
-test('composer accepts image drops and native and explicit clipboard shortcuts without duplicate attachment', async ({
+test('composer accepts native image pastes and drops without duplicate attachments', async ({
   server: fixture,
   page,
 }) => {
@@ -69,20 +69,4 @@ test('composer accepts image drops and native and explicit clipboard shortcuts w
     );
   }, bytes);
   await expect(page.getByRole('group', { name: /^paste\.png/ })).toHaveCount(1);
-  await page.evaluate((bytes) => {
-    const image = new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], {
-      type: 'image/png',
-    });
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { read: async () => [{ types: ['image/png'], getType: async () => image }] },
-    });
-    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
-  }, bytes);
-  await input(page).focus();
-  await page.keyboard.press('Alt+KeyV');
-  await expect(page.getByRole('group', { name: /^clipboard-1\.png/ })).toHaveCount(1);
-  await page.keyboard.press('Control+KeyV');
-  await expect(page.getByRole('group', { name: /^clipboard-1\.png/ })).toHaveCount(2);
-  await expect(page.getByRole('button', { name: '전송', exact: true })).toBeEnabled();
 });

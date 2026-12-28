@@ -39,7 +39,7 @@ func TestEncoderUnpreparedImagesBypassCache(t *testing.T) {
 		request := modelapi.Request{ModelID: "model", MaxOutput: 123}
 		messages := []Message{{Role: "user", Content: strings.Repeat("x", cacheThreshold)}}
 		assertEncodedRequest(t, &encoder, kind, request, messages, Controls{})
-		messages, err := Messages(kind, []modelapi.Message{{Role: "user", Content: strings.Repeat("x", cacheThreshold), Images: []media.Image{picture}}})
+		messages, err := Messages(t.Context(), kind, []modelapi.Message{{Role: "user", Content: strings.Repeat("x", cacheThreshold), Images: []media.Image{picture}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestEncoderProviderSwitchReleasesHistory(t *testing.T) {
 			assertEncodedRequest(t, &encoder, connection.OpenRouter, request, []Message{{Role: "user", Content: strings.Repeat("old", cacheThreshold)}}, Controls{})
 			messages := []Message{{Role: "user", Content: "new provider"}}
 			if prepare {
-				if _, err := encoder.Messages(kind, "model", []modelapi.Message{{Role: "user", Content: "new provider"}}); err != nil {
+				if _, err := encoder.Messages(t.Context(), kind, "model", []modelapi.Message{{Role: "user", Content: "new provider"}}); err != nil {
 					t.Fatal(err)
 				}
 			} else if _, _, err := encoder.Encode(kind, "https://example.com", nil, request, messages, Controls{}); err != nil {

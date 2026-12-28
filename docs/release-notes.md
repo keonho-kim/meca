@@ -1,8 +1,17 @@
 # MECA — The Coding Agent
 
-MECA can now search code directly, run independent MCP reads in parallel and return calculated results even when a Code Mode script omits the final `return`.
+MECA now sends smaller images to vision models while preserving the accepted snapshot in session history. This release also adds project search, parallel MCP reads and automatic returns for final data expressions in Code Mode.
+
+**Already installed today’s earlier build?** Run `meca upgrade` again to get the image and clipboard changes. The release tag is unchanged.
 
 **If you keep custom scripts**, remove the `exact` option from `tools.history` calls. Scripts still receive the saved data within the requested page. No MCP configuration changes are required.
+
+## Image attachments
+
+- Use your terminal or browser’s usual paste command. MECA keeps ordinary text editable and detects images in pasted content. For [direct image paste](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#attaching-images), press **Alt+V** (Option+V on macOS) in the TUI or WebUI composer. This also works in WSL when the terminal forwards the shortcut.
+- The terminal recognizes standalone Base64 images and image data URLs. If a recognized image fails validation, the composer keeps your caption and existing attachments without inserting encoded image data as text.
+- MECA [sizes each image for the model](https://github.com/keonho-kim/meca/blob/main/docs/usage.md#what-the-model-receives), correcting orientation when needed. A typical 4K screenshot becomes 1920 × 1080. Transformed images use lossless PNG encoding, but resizing can remove fine detail. Attach a crop when small text matters.
+- The model can distinguish your attachments from tool images. If the provider rejects a new attachment, MECA reports the failure and stops the request. Select a vision-capable model and resubmit the image.
 
 ## Project search
 

@@ -1,6 +1,6 @@
 // Purpose: Attach clipboard images asynchronously and keep ownership with the current composer draft.
 // Pattern: Worker result followed by event-loop-only mutation.
-// Usage: Alt+V and macOS Ctrl+V paste; Alt+Backspace removes the last draft image.
+// Usage: Alt+V reads the clipboard directly. Empty local paste events can check it implicitly.
 // Related: internal/tui/clipboard/image.go, internal/tui/session/tasks.go, internal/tui/composer/queue/state.go.
 package session
 
@@ -15,7 +15,7 @@ import (
 
 type imagePasteNotice struct {
 	Images            []media.Image
-	Caption, Original string
+	Caption, Fallback string
 	Epoch             uint64
 	Err               error
 }
@@ -35,7 +35,7 @@ func (a *app) pasteImage(implicit bool) {
 	}, "", "")
 }
 
-func (a *app) readImages(read func(context.Context) ([]media.Image, error), caption, original string) {
+func (a *app) readImages(read func(context.Context) ([]media.Image, error), caption, fallback string) {
 	if a.imagePasteBusy {
 		a.stopNotice = a.language.Text("Draft changed; paste the image again")
 		return
@@ -48,7 +48,7 @@ func (a *app) readImages(read func(context.Context) ([]media.Image, error), capt
 		ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 		defer cancel()
 		image, err := read(ctx)
-		_ = a.post(a.ctx, notice{ImagePaste: &imagePasteNotice{Images: image, Caption: caption, Original: original, Epoch: epoch, Err: err}})
+		_ = a.post(a.ctx, notice{ImagePaste: &imagePasteNotice{Images: image, Caption: caption, Fallback: fallback, Epoch: epoch, Err: err}})
 	}()
 }
 
@@ -59,20 +59,20 @@ func (a *app) receiveImagePaste(n *imagePasteNotice) {
 		return
 	}
 	if n.Err != nil {
-		a.compose.editor.Insert(n.Original)
+		a.compose.editor.Insert(n.Fallback)
 		a.fail(n.Err)
 		return
 	}
 	if len(n.Images) == 0 {
-		if n.Original != "" {
-			a.compose.editor.Insert(n.Original)
+		if n.Fallback != "" {
+			a.compose.editor.Insert(n.Fallback)
 			a.refreshHints()
 		}
 		return
 	}
 	images := append(a.composerImages(), n.Images...)
 	if err := media.CheckInput(images); err != nil {
-		a.compose.editor.Insert(n.Original)
+		a.compose.editor.Insert(n.Fallback)
 		a.fail(err)
 		return
 	}

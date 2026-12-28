@@ -134,7 +134,7 @@ func TestCloudEncoderBudgetAndProviderChangesReleaseHistory(t *testing.T) {
 				t.Fatal("native cache exceeded its execution budget")
 			}
 		}
-		if _, err := encoder.Messages(connection.OpenRouter, "alias", []modelapi.Message{{Role: "user", Content: "new provider"}}); err != nil {
+		if _, err := encoder.Messages(t.Context(), connection.OpenRouter, "alias", []modelapi.Message{{Role: "user", Content: "new provider"}}); err != nil {
 			t.Fatal(err)
 		}
 		if encoder.cloud != nil || encoder.cloudRetained != 0 {

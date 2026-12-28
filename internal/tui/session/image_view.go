@@ -5,7 +5,6 @@
 package session
 
 import (
-	"runtime"
 	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -29,11 +28,7 @@ func (a *app) composerWindow(width, rows int) input.Window {
 
 func (a *app) appendImageShortcuts(keys []view.Shortcut) []view.Shortcut {
 	if details := a.connection.selection.Details; details != nil && details.ImageInput.Supported() {
-		key := "Alt+V"
-		if runtime.GOOS == "darwin" {
-			key = "^V"
-		}
-		keys = append(keys, view.Shortcut{Key: key, Label: "Paste image"})
+		keys = append(keys, view.Shortcut{Key: "Alt+V", Label: "Paste image"})
 	}
 	if len(a.compose.images) > 0 {
 		key := "Backspace"

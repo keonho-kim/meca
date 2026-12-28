@@ -29,7 +29,7 @@ func TestEncoderPreservesProviderRequests(t *testing.T) {
 				{Role: "assistant", Content: "Checking.", Reasoning: "Brief reasoning.", Calls: []toolapi.Call{{ID: "call-1", Name: "inspect_fixture", Arguments: json.RawMessage(`{"path":"file.txt"}`)}}},
 				{Role: "tool", ToolCallID: "call-1", ToolName: "inspect_fixture", Content: "file content"},
 			}
-			messages, err := Messages(kind, source)
+			messages, err := Messages(t.Context(), kind, source)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -33,7 +33,7 @@ func TestNativeProviderCallsAndResults(t *testing.T) {
 			if err := ReadResponse(context.Background(), response, test.kind, func(e modelapi.Event) error { calls = append(calls, e.Calls...); return nil }); err != nil || len(calls) != 1 {
 				t.Fatalf("calls=%+v err=%v", calls, err)
 			}
-			messages, err := Messages(test.kind, []modelapi.Message{{Role: "assistant", Calls: calls}, {Role: "tool", ToolCallID: calls[0].ID, ToolName: "inspect_fixture", Content: "result"}})
+			messages, err := Messages(t.Context(), test.kind, []modelapi.Message{{Role: "assistant", Calls: calls}, {Role: "tool", ToolCallID: calls[0].ID, ToolName: "inspect_fixture", Content: "result"}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +87,7 @@ func TestNativeTruncatedArgumentsNeverEmitCall(t *testing.T) {
 
 func TestNativeSchemaAndMessagesPreserveLiteralArguments(t *testing.T) {
 	call := toolapi.Call{ID: "c", Name: "write_file", Arguments: json.RawMessage(`{"path":"a","content":"\n  keep\n"}`)}
-	messages, err := Messages(connection.VLLM, []modelapi.Message{{Role: "assistant", Calls: []toolapi.Call{call}}, {Role: "tool", ToolCallID: "c", ToolName: "write_file", Content: "ok"}})
+	messages, err := Messages(t.Context(), connection.VLLM, []modelapi.Message{{Role: "assistant", Calls: []toolapi.Call{call}}, {Role: "tool", ToolCallID: "c", ToolName: "write_file", Content: "ok"}})
 	if err != nil || messages[1].ToolCallID != "c" {
 		t.Fatalf("%+v %v", messages, err)
 	}
@@ -210,7 +210,7 @@ func TestNativeFreeformStreamsOnceAndReplaysAsCode(t *testing.T) {
 	enc := NewEncoder(1 << 20)
 	for _, continuation := range []json.RawMessage{done.ReasoningState, nil} {
 		history := []modelapi.Message{{Role: "assistant", Calls: done.Calls, ReasoningState: continuation}, {Role: "tool", ToolCallID: "call_1", ToolName: "codemode", Content: "ok"}}
-		messages, err := enc.Messages(connection.OpenAI, request.ModelID, history)
+		messages, err := enc.Messages(t.Context(), connection.OpenAI, request.ModelID, history)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,7 +227,7 @@ func TestNativeFreeformStreamsOnceAndReplaysAsCode(t *testing.T) {
 	req := request
 	req.Messages = []modelapi.Message{{Role: "assistant", Calls: done.Calls, ReasoningState: done.ReasoningState}, {Role: "tool", ToolCallID: "call_1", ToolName: "codemode", Content: "ok"}}
 	controls := Controls{FunctionTools: true}
-	messages, err := enc.RequestMessages(connection.OpenAI, req, controls)
+	messages, err := enc.RequestMessages(t.Context(), connection.OpenAI, req, controls)
 	if err != nil {
 		t.Fatal(err)
 	}

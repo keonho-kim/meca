@@ -2,6 +2,8 @@
 // Pattern: Native browser feature contracts over an isolated project and model fixture.
 // Usage: Run through the Playwright browser suite.
 // Related: webui/src/shared/lib/image-preview/index.ts, webui/src/shared/api/json-body.ts.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { connectBrowser, create, input, send, test } from '#e2e/fixture';
 
@@ -94,4 +96,42 @@ test('preview images use bounded derived pixels and release their URL when remov
       url
     )
   ).toBe(true);
+});
+
+test('only Alt+V reads clipboard images directly and native paste stays available', async ({
+  server: fixture,
+  page,
+}) => {
+  const bytes = (await readFile(join(fixture.home, 'fixture.png'))).toString('base64');
+  await page.addInitScript((bytes) => {
+    const image = new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], {
+      type: 'image/png',
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { read: async () => [{ types: ['image/png'], getType: async () => image }] },
+    });
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
+  }, bytes);
+  await connectBrowser(page, fixture);
+  await create(page);
+  await input(page).focus();
+  await page.keyboard.press('Alt+KeyV');
+  await expect(page.getByRole('group', { name: /^clipboard-1\.png/ })).toHaveCount(1);
+  const nativePaste = await input(page).evaluate((editor) =>
+    [{ ctrlKey: true }, { ctrlKey: true, shiftKey: true }, { metaKey: true }].every((modifiers) =>
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'v',
+          code: 'KeyV',
+          bubbles: true,
+          cancelable: true,
+          ...modifiers,
+        })
+      )
+    )
+  );
+  expect(nativePaste).toBe(true);
+  await expect(page.getByRole('group', { name: /^clipboard-1\.png/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '전송', exact: true })).toBeEnabled();
 });

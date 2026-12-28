@@ -42,9 +42,10 @@ func TestLinuxPasteClipboardAndWSLPaths(t *testing.T) {
 		a.clearDraftImages()
 	}
 	a.compose.editor.Set("caption")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModCtrl))
+	a.pasteBoundary(true)
+	a.pasteBoundary(false)
 	checkImage()
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "V", tcell.ModCtrl|tcell.ModShift))
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "v", tcell.ModAlt))
 	checkImage()
 
 	dir := t.TempDir()

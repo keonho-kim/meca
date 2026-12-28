@@ -76,8 +76,9 @@ func (a *app) attachTerminalPaste(text string) bool {
 	if len(parts) == 0 {
 		return false
 	}
+	// A failed raster must never become thousands of text tokens.
 	a.readImages(func(ctx context.Context) ([]media.Image, error) {
 		return decodeRasterPaste(ctx, parts)
-	}, caption, text)
+	}, caption, caption)
 	return true
 }

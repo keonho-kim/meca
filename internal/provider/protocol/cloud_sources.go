@@ -5,6 +5,7 @@
 package protocol
 
 import (
+	"context"
 	"slices"
 
 	"github.com/keonho-kim/meca/internal/provider/protocol/native"
@@ -23,9 +24,9 @@ type cloudSourceGroup struct {
 	bytes    int
 }
 
-func (e *Encoder) cloudMessages(kind connection.ProviderKind, model string, source []modelapi.Message) ([]Message, error) {
+func (e *Encoder) cloudMessages(ctx context.Context, kind connection.ProviderKind, model string, source []modelapi.Message) ([]Message, error) {
 	if e == nil {
-		return Messages(kind, source)
+		return Messages(ctx, kind, source)
 	}
 	if e.kind != kind || e.model != model {
 		e.Clear()
@@ -34,7 +35,7 @@ func (e *Encoder) cloudMessages(kind connection.ProviderKind, model string, sour
 	if !cacheSized(source) {
 		e.cloudGroups, e.cloudSourceBytes = nil, 0
 		e.cloud, e.cloudInitial, e.cloudRetained = nil, "", 0
-		return Messages(kind, source)
+		return Messages(ctx, kind, source)
 	}
 	previous := e.cloudGroups
 	e.cloudGroups, e.cloudSourceBytes = e.cloudGroups[:0], 0
@@ -57,7 +58,7 @@ func (e *Encoder) cloudMessages(kind connection.ProviderKind, model string, sour
 			}
 		} else {
 			var err error
-			out, err = appendMessages(out, kind, source[index:end])
+			out, err = appendMessages(ctx, out, kind, source[index:end])
 			if err != nil {
 				e.Clear()
 				return nil, err

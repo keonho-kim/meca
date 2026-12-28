@@ -202,7 +202,7 @@ func BenchmarkJournalProjection(b *testing.B) {
 							b.Fatal(e)
 						}
 						var ctl protocol.Controls
-						parts, e := enc.RequestMessages(connection.OpenAI, req, ctl)
+						parts, e := enc.RequestMessages(b.Context(), connection.OpenAI, req, ctl)
 						if e != nil {
 							b.Fatal(e)
 						}

@@ -50,16 +50,31 @@ func SplitRasterPaste(text string) (string, []string) {
 		} else if strings.Contains(block, " ") || strings.Contains(block, "\t") {
 			continue
 		}
-		if !rasterHeader(block[i:]) {
+		payload := block[i:]
+		if strings.HasPrefix(payload, "data:image/") {
+			header, data, ok := strings.Cut(payload, ",")
+			if !ok || !strings.HasSuffix(header, ";base64") {
+				continue
+			}
+			payload = data
+		}
+		if !rasterHeader(payload) {
 			continue
 		}
-		parts = append(parts, block[i:])
-		if len(parts) > media.MaxImages {
-			return "", parts
+		// One excess item signals rejection. Keep scanning for captions
+		// without retaining more references to the encoded images.
+		if len(parts) <= media.MaxImages {
+			parts = append(parts, payload)
 		}
-		start += strings.Index(part, block)
-		caption.WriteString(text[keep : start+i])
-		keep = start + len(block)
+		if i == 0 {
+			// The separator after a standalone image belongs to that image.
+			caption.WriteString(text[keep:start])
+			keep = offset
+		} else {
+			start += strings.Index(part, block)
+			caption.WriteString(text[keep : start+i])
+			keep = start + len(block)
+		}
 	}
 	if len(parts) == 0 {
 		return text, nil

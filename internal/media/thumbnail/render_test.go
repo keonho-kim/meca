@@ -67,6 +67,10 @@ func TestRenderPreservesCameraOrientation(t *testing.T) {
 	if err != nil || config.Width != 2 || config.Height != 4 {
 		t.Fatal("camera orientation lost", config, err)
 	}
+	view, err := ForModel(t.Context(), value)
+	if err != nil || view.Width != 2 || view.Height != 4 || view.MIME != "image/png" {
+		t.Fatal("model did not see the displayed orientation", view.Width, view.Height, err)
+	}
 }
 
 func TestRenderAnimatedWebP(t *testing.T) {

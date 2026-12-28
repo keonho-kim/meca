@@ -45,7 +45,7 @@ func TestOpenRouterReasoningState(t *testing.T) {
 		t.Fatalf("thinking=%q state=%s err=%v", thinking, state, err)
 	}
 	for _, kind := range []connection.ProviderKind{connection.OpenRouter, connection.VLLM} {
-		messages, err := Messages(kind, []modelapi.Message{{Role: "assistant", Content: "done", Reasoning: thinking, ReasoningState: state}})
+		messages, err := Messages(t.Context(), kind, []modelapi.Message{{Role: "assistant", Content: "done", Reasoning: thinking, ReasoningState: state}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +129,7 @@ func TestOpenRouterReasoningTextIsNotDuplicated(t *testing.T) {
 
 func TestOpenRouterRejectsInvalidReasoningState(t *testing.T) {
 	for _, content := range []string{`null`, `{}`, `[null]`, `[{}]`, `[1]`} {
-		if _, err := Messages(connection.OpenRouter, []modelapi.Message{{Role: "assistant", ReasoningState: []byte(content)}}); err == nil {
+		if _, err := Messages(t.Context(), connection.OpenRouter, []modelapi.Message{{Role: "assistant", ReasoningState: []byte(content)}}); err == nil {
 			t.Fatalf("invalid continuation accepted: %s", content)
 		}
 	}

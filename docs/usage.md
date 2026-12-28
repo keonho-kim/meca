@@ -154,6 +154,7 @@ The bottom shortcut bar follows keyboard focus. In Swarm, F2 toggles the [board]
 In the terminal, press Enter to send or Shift+Enter for a new line. During execution, Enter steers the current request at the next safe point. A text message wakes a waiting Swarm parent even if no child has finished. A pending preview stays by the composer until the instruction enters the conversation. Tab queues a follow-up. Messages with images join the queue.
 
 - Shift+Up or Shift+Left edits the last queued request. Enter saves, Esc cancels the edit and Ctrl+Backspace removes the item.
+- Alt+V [attaches a clipboard image](#attaching-images) in the composer. Regular paste follows the terminal’s own key bindings.
 - Ctrl+U clears the entire active field in settings, searches, MCP prompts and conversation titles. In chat drafts and queued messages, it deletes only the text before the cursor.
 - Esc closes a foreground menu or stops active work. Check for partial effects before retrying.
 - Ctrl+G toggles **Fold thinking** in Single and Swarm. When folding is off, the Swarm parent's reasoning appears as the provider streams it, including before the first assignment. Use `!model` for reasoning settings.
@@ -190,14 +191,26 @@ Open `!dir` in the terminal to browse columns, preview documents or select sever
 | Shift+Tab | Switch between the browser and draft |
 | Esc | Close the preview or return to chat with the draft intact |
 
-Use your terminal's usual paste shortcut in the composer. Check for `[IMAGE:1]` before sending to a vision model. Ordinary text stays editable. To keep a literal image path or Base64 string, paste it inside a fenced code block.
+### Attaching images
 
-- **Clipboard images.** If the terminal sends an empty bracketed paste, MECA checks the local clipboard for an image. On Linux and WSL this also works when the terminal forwards Ctrl+V or Ctrl+Shift+V as a key. If the terminal sends nothing at all, use Alt+V (also Ctrl+V on macOS).
-- **Linux and WSL.** Linux reads Wayland or X11. In WSL, copy a screenshot with Win+Shift+S or choose **Copy** in Edge's screenshot tool. MECA reads the Windows clipboard directly through its existing host bridge. No saved file is required.
-- **File paths.** Paste one absolute image path or local `file://` URL. WSL also accepts `"C:\My Photos\shot.png"`, `D:/Pictures/shot.png` and `file:///C:/My%20Photos/shot.png` through `wslpath`. Unreadable paths stay as text. MECA skips automatic file and clipboard reads over SSH, tmux and screen.
-- **Encoded images.** Paste a complete Base64 image on one line or wrapped across lines. Separate images with blank lines. Surrounding text is kept. If iTerm2 asks how to paste with Cmd+V, either Base64 or a temporary file path works locally.
+Choose an image-capable model in `!model`. In the terminal, check for `[IMAGE:1]` before submitting. This marker belongs to the composer. Typing it or mentioning a file with `@` does not attach pixels. Backspace at the beginning of the draft or Alt+Backspace anywhere removes the last image.
 
-CLI and API text remains literal. Use [`--image`](cli.md#non-interactive-execution) for a CLI attachment.
+- **Regular paste.** Use your terminal’s normal paste command. MECA inserts ordinary text and recognizes pasted image paths or encoded images. On an empty bracketed paste, it checks the local clipboard for an image. A key event alone never triggers this automatic check. If the terminal sends nothing, use Alt+V.
+- **Direct image paste.** Press Alt+V (Option+V on macOS) in the composer to read an image directly from the clipboard. The terminal must forward the shortcut. On WSL, copy a screenshot with Win+Shift+S or choose **Copy** in Edge and then press Alt+V. No saved file is required.
+- **Paths.** Paste one absolute path or local `file://` URL. WSL also accepts `"C:\My Photos\shot.png"`, `D:/Pictures/shot.png` and `file:///C:/My%20Photos/shot.png`. Unreadable paths stay as text. Automatic file and clipboard reads are disabled over SSH, tmux and screen.
+- **Encoded images.** The terminal recognizes standalone Base64 raster images and `data:image/…;base64,…` URLs, including wrapped data. Separate images and captions with blank lines. If a recognized image fails validation, the composer keeps the caption and reports the error without inserting the encoded payload. Paste inside a fenced code block to keep a path or Base64 literal. The 16 MiB editor limit applies before decoding. Use direct paste or a file for large images.
+- **WebUI.** Use the browser’s paste command for text or images. Alt+V reads an image directly while the composer has focus. If the browser denies clipboard access, drop the image or choose it from the composer menu. Messages with images join the queue during an active task.
+- **CLI and API.** Prompt text stays literal. Repeat [`--image`](cli.md#non-interactive-execution) for project files. API clients upload the binary to `POST /v1/attachments` before starting a request.
+
+### What the model receives
+
+The model receives image parts alongside text. MECA keeps the accepted snapshot in session history. PNG, JPEG and static WebP retain their original bytes there. BMP, GIF, TIFF and animated PNG or WebP are normalized to a single PNG frame. A request accepts up to eight images, 64 MiB per image, 128 MiB combined and 67,108,864 pixels per image.
+
+For the model, MECA passes through images that fit and need no orientation correction. Larger images keep their aspect ratio and are never enlarged. The working limit is 2,048 patches of 32 × 32 pixels, including partial patches, with a 4,096-pixel edge limit. For example, a 3,840 × 2,160 screen becomes 1,920 × 1,080, while a 512 × 4,096 capture can keep its full length.
+
+MECA averages pixels by area and encodes transformed images as lossless PNG. If the image still exceeds 3.75 MiB before Base64 encoding, MECA reduces it again from the original snapshot. Resizing can remove fine detail. Attach a cropped region when individual pixels or small text matter. Provider token counts and request limits vary.
+
+User attachments and tool images are labeled separately. In Swarm, the parent [selects the images to pass on](codemode.md#swarm-delegation) for each assignment. If a provider rejects an unread user attachment, switch to a vision-capable model and resubmit it.
 
 ## Find and manage saved conversations
 

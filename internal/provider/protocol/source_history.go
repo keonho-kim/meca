@@ -5,6 +5,7 @@
 package protocol
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"hash"
@@ -49,21 +50,21 @@ type wireIdentity struct {
 // Messages returns immutable prepared DTOs for this encoder's next serial
 // request. Consume them with Encode or TokenizerBody before changing originals;
 // native arguments and continuation bytes remain owned by the current caller.
-func (e *Encoder) Messages(kind connection.ProviderKind, model string, source []modelapi.Message) ([]Message, error) {
-	return e.prepareMessages(kind, model, source, Controls{}, false)
+func (e *Encoder) Messages(ctx context.Context, kind connection.ProviderKind, model string, source []modelapi.Message) ([]Message, error) {
+	return e.prepareMessages(ctx, kind, model, source, Controls{}, false)
 }
 
 // RequestMessages invalidates old wire bytes before reusing a cached call/result pair.
-func (e *Encoder) RequestMessages(kind connection.ProviderKind, request modelapi.Request, controls Controls) ([]Message, error) {
-	return e.prepareMessages(kind, request.ModelID, request.Messages, controls, true)
+func (e *Encoder) RequestMessages(ctx context.Context, kind connection.ProviderKind, request modelapi.Request, controls Controls) ([]Message, error) {
+	return e.prepareMessages(ctx, kind, request.ModelID, request.Messages, controls, true)
 }
 
-func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, source []modelapi.Message, controls Controls, pack bool) ([]Message, error) {
+func (e *Encoder) prepareMessages(ctx context.Context, kind connection.ProviderKind, model string, source []modelapi.Message, controls Controls, pack bool) ([]Message, error) {
 	if kind == connection.Claude || kind == connection.Gemini {
-		return e.cloudMessages(kind, model, source)
+		return e.cloudMessages(ctx, kind, model, source)
 	}
 	if e == nil {
-		return Messages(kind, source)
+		return Messages(ctx, kind, source)
 	}
 	if e.kind != kind || e.model != model || e.functionTools != controls.FunctionTools {
 		e.Clear()
@@ -71,7 +72,7 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 	e.kind, e.model, e.functionTools = kind, model, controls.FunctionTools
 	if !cacheSized(source) {
 		e.clearHistory()
-		return Messages(kind, source)
+		return Messages(ctx, kind, source)
 	}
 	// The tokenizer and generation requests can both replay a packed prefix.
 	previous := e.groups
@@ -118,7 +119,7 @@ func (e *Encoder) prepareMessages(kind connection.ProviderKind, model string, so
 		cacheable = cacheable && stableGroup(source[i:end])
 		start := len(out)
 		var err error
-		out, err = appendMessages(out, kind, source[i:end])
+		out, err = appendMessages(ctx, out, kind, source[i:end])
 		if err != nil {
 			e.Clear()
 			return nil, err

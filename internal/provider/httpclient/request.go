@@ -88,7 +88,7 @@ func (client *Client) prepare(ctx context.Context, request modelapi.Request, pro
 		}
 		request.Messages[i].ReasoningState = nil
 	}
-	messages, err := encoder.RequestMessages(client.connection.Kind, request, controls)
+	messages, err := encoder.RequestMessages(ctx, client.connection.Kind, request, controls)
 	if err != nil {
 		return modelapi.PreparedGeneration{}, err
 	}

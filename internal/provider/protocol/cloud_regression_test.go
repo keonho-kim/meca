@@ -31,7 +31,7 @@ func cloudRead(t *testing.T, kind connection.ProviderKind, sse bool, frames ...s
 }
 
 func TestCloudGeminiToolResultKeepsName(t *testing.T) {
-	messages, err := Messages(connection.Gemini, []modelapi.Message{
+	messages, err := Messages(t.Context(), connection.Gemini, []modelapi.Message{
 		{Role: "assistant", Calls: []toolapi.Call{{ID: "call", Name: "read_file", Arguments: json.RawMessage(`{"path":"a"}`)}}},
 		{Role: "tool", ToolCallID: "call", ToolName: "read_file", Content: "contents"},
 	})
@@ -54,7 +54,7 @@ func TestCloudGeminiNoArgumentCallsComplete(t *testing.T) {
 		if !last.Done || len(last.Calls) != 1 || string(last.Calls[0].Arguments) != "{}" {
 			t.Fatalf("incomplete call: %+v", last)
 		}
-		messages, err := Messages(connection.Gemini, []modelapi.Message{{Role: "assistant", Calls: last.Calls, ReasoningState: last.ReasoningState}})
+		messages, err := Messages(t.Context(), connection.Gemini, []modelapi.Message{{Role: "assistant", Calls: last.Calls, ReasoningState: last.ReasoningState}})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -29,7 +29,7 @@ func TestOversizedNativeHistoryPreservesWireAndReplay(t *testing.T) {
 				if step == 2 {
 					source[1].Calls[0].Arguments[9] = 'b'
 				}
-				plain, err := Messages(kind, source)
+				plain, err := Messages(t.Context(), kind, source)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -37,7 +37,7 @@ func TestOversizedNativeHistoryPreservesWireAndReplay(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				prepared, err := e.Messages(kind, "model", source)
+				prepared, err := e.Messages(t.Context(), kind, "model", source)
 				if err != nil {
 					t.Fatal(err)
 				}

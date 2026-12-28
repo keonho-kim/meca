@@ -92,18 +92,6 @@ export function useComposerImages(target: Target, caps?: CapabilitiesJson) {
       isDisabled: disabled,
       onPress: () => void readClipboard(),
     },
-    {
-      keys: 'alt+√',
-      allowInInputs: true,
-      isDisabled: disabled,
-      onPress: () => void readClipboard(),
-    },
-    {
-      keys: 'ctrl+v',
-      allowInInputs: true,
-      isDisabled: disabled || !/mac/i.test(navigator.platform),
-      onPress: () => void readClipboard(),
-    },
   ]);
   return {
     attach,

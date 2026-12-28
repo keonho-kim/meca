@@ -30,6 +30,13 @@ func (s *execution) recoverImages(ctx context.Context, err error) (bool, error) 
 	}
 	s.runner.ImageInput = false
 	setSkillImageInput(s.runner.Tools, false)
+	event := runrecord.Event{Kind: "image_input_unavailable", Text: s.runner.Redact(unavailable.Error())}
+	// Do not answer an unread user attachment by silently retrying without it.
+	for _, m := range s.context.messages[s.context.observationReadThrough:] {
+		if m.Role == "user" && len(m.Images) != 0 {
+			return true, errors.Join(err, s.emit(event))
+		}
+	}
 	s.context.definitions = imageDefinitions(s.context.definitions, false)
 	if err := s.refreshCodeDefinition(); err != nil {
 		return true, err
@@ -38,7 +45,7 @@ func (s *execution) recoverImages(ctx context.Context, err error) (bool, error) 
 	if err := s.save(ctx, modelapi.Message{Role: "system", Content: note}); err != nil {
 		return true, err
 	}
-	return true, s.emit(runrecord.Event{Kind: "image_input_unavailable", Text: s.runner.Redact(unavailable.Error())})
+	return true, s.emit(event)
 }
 
 func setSkillImageInput(executor toolapi.Executor, enabled bool) {

@@ -5,19 +5,20 @@
 package protocol
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"strings"
 
-	"github.com/keonho-kim/meca/internal/provider/protocol/native"
-
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/media/thumbnail"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/provider/protocol/native"
 )
 
-func attachImages(kind connection.ProviderKind, message *Message, images []media.Image) error {
+func attachImages(ctx context.Context, kind connection.ProviderKind, message *Message, images []media.Image, origin string) error {
 	if len(images) == 0 {
 		return nil
 	}
@@ -35,11 +36,15 @@ func attachImages(kind connection.ProviderKind, message *Message, images []media
 			parts = append(parts, native.ContentPart{Type: "text", Text: text})
 		}
 	}
-	for _, image := range images {
-		if err := image.Check(); err != nil {
+	for i, source := range images {
+		image, err := thumbnail.ForModel(ctx, source)
+		if err != nil {
 			return err
 		}
-		label := fmt.Sprintf("Image from tools.io with action=image: %s (%s, %d x %d)", image.Path, image.Digest, image.Width, image.Height)
+		label := fmt.Sprintf("%s %d: %s (%dx%d)", origin, i+1, source.Path, image.Width, image.Height)
+		if source.Width != image.Width || source.Height != image.Height {
+			label += fmt.Sprintf(" from %dx%d", source.Width, source.Height)
+		}
 		prefix := ""
 		if kind != connection.Ollama {
 			prefix = "data:" + image.MIME + ";base64,"

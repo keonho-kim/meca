@@ -196,6 +196,7 @@ export function Composer({
         }}
         isDisabled={!target.workspace || starting || (busy && !target.session)}
         data-testid="composer"
+        aria-keyshortcuts="Alt+V"
         onDragOver={images.onDragOver}
         onDrop={images.onDrop}
         onPasteCapture={images.onPasteCapture}

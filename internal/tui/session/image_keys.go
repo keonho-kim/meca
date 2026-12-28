@@ -5,29 +5,24 @@
 package session
 
 import (
-	"runtime"
-
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/agent/media"
 )
-
-func imagePasteKey(e *tcell.EventKey, goos string) bool {
-	mods := e.Modifiers()
-	return e.Key() == tcell.KeyRune && (e.Str() == "v" || e.Str() == "V") && mods == tcell.ModAlt || goos == "darwin" && e.Key() == tcell.KeyCtrlV && (mods == 0 || mods == tcell.ModCtrl)
-}
 
 func (a *app) imageKey(e *tcell.EventKey) bool {
 	if !a.focus().composer() {
 		return false
 	}
-	if imagePasteKey(e, runtime.GOOS) {
-		a.pasteImage(false)
-		return true
-	}
-	// Some Linux terminals forward the shortcut instead of a paste event.
-	// Bracketed text never reaches this handler, even if it contains Ctrl+V.
-	if runtime.GOOS == "linux" && forwardedPaste(e) {
-		return a.attachTerminalPaste("")
+	// Native paste arrives as a paste event. A forwarded shortcut alone
+	// supplies neither clipboard data nor a literal V for the draft.
+	if e.Key() == tcell.KeyRune && (e.Str() == "v" || e.Str() == "V" || e.Physical() == tcell.KeyV) {
+		switch e.Modifiers() {
+		case tcell.ModAlt:
+			a.pasteImage(false)
+			return true
+		case tcell.ModCtrl | tcell.ModShift, tcell.ModMeta:
+			return true
+		}
 	}
 	if e.Key() != tcell.KeyBackspace || len(a.compose.images) == 0 {
 		return false
@@ -43,12 +38,4 @@ func (a *app) imageKey(e *tcell.EventKey) bool {
 		a.compose.images = nil
 	}
 	return true
-}
-
-func forwardedPaste(e *tcell.EventKey) bool {
-	mods := e.Modifiers()
-	if e.Key() == tcell.KeyCtrlV {
-		return mods == 0 || mods == tcell.ModCtrl || mods == tcell.ModCtrl|tcell.ModShift
-	}
-	return e.Key() == tcell.KeyRune && mods == tcell.ModCtrl|tcell.ModShift && (e.Str() == "v" || e.Str() == "V")
 }

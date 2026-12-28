@@ -55,7 +55,7 @@ func TestImagePasteDraftQueueAndRestore(t *testing.T) {
 	}
 }
 
-func TestImagePasteRejectsStaleDraftAndUsesPlatformShortcut(t *testing.T) {
+func TestImagePasteRejectsStaleDraft(t *testing.T) {
 	a := screenFixture(t)
 	image, _ := media.New("clipboard.png", "image/png", "png", 1, 1, []byte("snapshot"))
 	a.clearDraftImages()
@@ -63,9 +63,30 @@ func TestImagePasteRejectsStaleDraftAndUsesPlatformShortcut(t *testing.T) {
 	if len(a.compose.images) != 0 {
 		t.Fatal("stale paste crossed into a different draft")
 	}
-	key := tcell.NewEventKey(tcell.KeyCtrlV, "", 0)
-	if !imagePasteKey(key, "darwin") || imagePasteKey(key, "linux") {
-		t.Fatal("incorrect platform shortcut")
+}
+
+func TestForwardedPasteKeysDoNotReadClipboardOrTypeV(t *testing.T) {
+	a := screenFixture(t)
+	a.compose.editor.Set("draft")
+	a.opts.ReadImage = func(context.Context) (media.Image, error) {
+		t.Error("a forwarded shortcut read the clipboard")
+		return media.Image{}, nil
+	}
+	for _, key := range []*tcell.EventKey{
+		tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModCtrl),
+		tcell.NewEventKey(tcell.KeyRune, "V", tcell.ModCtrl|tcell.ModShift),
+		tcell.NewEventKey(tcell.KeyRune, "v", tcell.ModMeta),
+	} {
+		a.keyEvent(key)
+		if a.imagePasteBusy || a.compose.editor.String() != "draft" {
+			t.Fatalf("shortcut changed draft before receiving a paste: %s", key.Name())
+		}
+	}
+	a.pasteBoundary(true)
+	typeInput(a, " vV")
+	a.pasteBoundary(false)
+	if a.imagePasteBusy || a.compose.editor.String() != "draft vV" {
+		t.Fatal("ordinary paste did not preserve the supplied text")
 	}
 }
 
@@ -75,7 +96,7 @@ func TestImagePasteHintsFollowModelCapability(t *testing.T) {
 		t.Fatal("unavailable image hint changed the base footer")
 	}
 	a.connection.selection.Details = &connection.ModelInfo{ImageInput: connection.DeclaredImageInput(true, "fixture")}
-	if keys := a.appendImageShortcuts(nil); len(keys) != 1 || keys[0].Label != "Paste image" {
+	if keys := a.appendImageShortcuts(nil); len(keys) != 1 || keys[0].Key != "Alt+V" || keys[0].Label != "Paste image" {
 		t.Fatal("vision model has no paste hint")
 	}
 	a.connection.selection.Details = nil
@@ -146,15 +167,15 @@ func TestTerminalRasterPaste(t *testing.T) {
 	if summary := imagefile.HistoricalCaption("Review " + wrapped + "\n\nDetails"); !strings.Contains(summary, "Review") || !strings.Contains(summary, "Details") || strings.Contains(summary, wrapped) {
 		t.Fatal("the summary must retain the caption without the raster payload")
 	}
-	if !a.attachTerminalPaste(value + "\n\n" + wrapped) {
+	if !a.attachTerminalPaste("data:image/png;base64," + value + "\n\n" + wrapped) {
 		t.Fatal("multiple images left as text")
 	}
 	a.receive(<-a.events)
 	if len(a.compose.images) != 3 || a.compose.editor.String() != "Review " {
 		t.Fatal(len(a.compose.images))
 	}
-	// A bad final image must leave the whole paste recoverable and visibly fail.
-	broken := value + "\n\n" + value[:24] + "!"
+	// Invalid images cannot become prompt text. Keep the caption and earlier draft.
+	broken := "context\n\n" + value + "\n\n" + value[:24] + "!"
 	if imagefile.HistoricalCaption(broken) != broken {
 		t.Fatal("ambiguous data was discarded")
 	}
@@ -162,8 +183,17 @@ func TestTerminalRasterPaste(t *testing.T) {
 		t.Fatal("invalid raster interpreted as ordinary text")
 	}
 	a.receive(<-a.events)
-	if len(a.compose.images) != 3 || a.compose.editor.String() != "Review "+broken || a.status == "" {
-		t.Fatal("partial image admission or lost original")
+	if len(a.compose.images) != 3 || strings.TrimSpace(a.compose.editor.String()) != "Review context" || a.status == "" {
+		t.Fatal("corrupt image leaked into the draft or lost the caption")
+	}
+	a.compose.editor.Set("prefix ")
+	paste := strings.Repeat(value+"\n\n", media.MaxImages+1) + "caption"
+	if !a.attachTerminalPaste(paste) {
+		t.Fatal("excess images treated as ordinary text")
+	}
+	a.receive(<-a.events)
+	if len(a.compose.images) != 3 || a.compose.editor.String() != "prefix caption" {
+		t.Fatal("rejected batch lost its caption or changed the attachments")
 	}
 	if _, raw := imagefile.SplitRasterPaste("`" + value + "`"); raw != nil {
 		t.Fatal("literal image decoded")

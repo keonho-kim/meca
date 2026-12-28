@@ -34,11 +34,11 @@ func TestImageHistoryPreservesNativeGroups(t *testing.T) {
 				if step == 3 {
 					source[1].Images = nil
 				}
-				plain, err := Messages(kind, source)
+				plain, err := Messages(t.Context(), kind, source)
 				if err != nil {
 					t.Fatal(err)
 				}
-				cached, err := encoder.Messages(kind, "model", source)
+				cached, err := encoder.Messages(t.Context(), kind, "model", source)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -52,7 +52,7 @@ func TestImageHistoryPreservesNativeGroups(t *testing.T) {
 				}
 				assertWireRequest(t, &encoder, kind, request, plain, cached, Controls{})
 				request.Messages = source
-				prepared, err := encoder.RequestMessages(kind, request, Controls{})
+				prepared, err := encoder.RequestMessages(t.Context(), kind, request, Controls{})
 				if err != nil {
 					t.Fatal(err)
 				}

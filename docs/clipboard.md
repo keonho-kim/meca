@@ -4,7 +4,9 @@ MECA vendors [golang.design/x/clipboard](../third_party/clipboard/) v0.11.0 at `
 
 ## Image paste
 
-The terminal uses the read-only `ReadImage` extension for [image input](usage.md#files-and-images). Each request owns its connection, cancellation and byte budget. The adapter returns original raster bytes or one local file URL. MECA validates pixels and normalizes the image. Keep the upstream API for provenance and use only the bounded adapter in MECA.
+Alt+V requests a clipboard image on every supported platform. Leave normal paste shortcuts to the terminal. Classify the delivered content and check the local clipboard implicitly only on an empty bracketed paste.
+
+The terminal uses the read-only `ReadImage` extension for [image input](usage.md#files-and-images). Each request owns its connection, cancellation and byte budget. The adapter returns original raster bytes or one local file URL. MECA validates the snapshot before admission and [prepares the model image](usage.md#what-the-model-receives) when converting a new provider message. Keep the upstream API for provenance and use only the bounded adapter in MECA.
 
 | Platform | Behavior to preserve |
 | --- | --- |

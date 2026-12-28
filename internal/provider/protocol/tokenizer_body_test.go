@@ -33,7 +33,7 @@ func TestTokenizerBodyPreservesCachedAndChangedNativeHistory(t *testing.T) {
 		case 4:
 			source = source[:1]
 		}
-		plain, err := Messages(connection.VLLM, source)
+		plain, err := Messages(t.Context(), connection.VLLM, source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +45,7 @@ func TestTokenizerBodyPreservesCachedAndChangedNativeHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 		request := modelapi.Request{ModelID: header.Model, MaxOutput: 12, Messages: source}
-		messages, err := encoder.RequestMessages(connection.VLLM, request, Controls{})
+		messages, err := encoder.RequestMessages(t.Context(), connection.VLLM, request, Controls{})
 		if err != nil {
 			t.Fatal(err)
 		}

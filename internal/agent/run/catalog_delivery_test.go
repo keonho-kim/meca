@@ -99,7 +99,7 @@ func TestCatalogDelivery(t *testing.T) {
 		t.Run(string(provider.Kind), func(t *testing.T) {
 			var encoder protocol.Encoder
 			defer encoder.Clear()
-			messages, err := encoder.Messages(provider.Kind, request.ModelID, request.Messages)
+			messages, err := encoder.Messages(t.Context(), provider.Kind, request.ModelID, request.Messages)
 			if err != nil {
 				t.Fatal(err)
 			}

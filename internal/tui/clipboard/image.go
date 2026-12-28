@@ -22,7 +22,7 @@ func ReadImage(ctx context.Context) (media.Image, error) {
 }
 
 func remoteTerminal() bool {
-	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != ""
+	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" || os.Getenv("SSH_CLIENT") != ""
 }
 
 func readImage(ctx context.Context, read func(context.Context) ([]byte, error)) (media.Image, error) {

@@ -5,10 +5,12 @@
 package run
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
@@ -41,6 +43,15 @@ func TestSubmittedImagesReachModelAndRejectTextModel(t *testing.T) {
 		if len(j.messages[0].Images) != 1 {
 			t.Fatal("user image was not persisted")
 		}
+	}
+
+	g := &imageRejectingModel{}
+	r := fixture(&generator{}, &executor{}, &journal{})
+	r.Generator, r.ImageInput, r.Images = g, true, []media.Image{image}
+	_, err = r.Run(t.Context(), "Read the attachment", emit)
+	var rejection *model.ImageInputError
+	if !errors.As(err, &rejection) || len(g.requests) != 1 {
+		t.Fatalf("retried an unread user attachment as text: %d calls, %v", len(g.requests), err)
 	}
 }
 

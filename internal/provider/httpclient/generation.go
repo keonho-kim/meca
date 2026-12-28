@@ -85,7 +85,7 @@ func (client *Client) sendPrepared(ctx context.Context, prepared preparedRequest
 					return sendErr
 				}
 				// Rebuild the same immutable history only after confirmed rejection.
-				prepared.messages, err = prepared.encoder.RequestMessages(kind, prepared.request, prepared.controls)
+				prepared.messages, err = prepared.encoder.RequestMessages(ctx, kind, prepared.request, prepared.controls)
 				if err != nil {
 					return &transport.ConsumerError{Cause: err}
 				}
