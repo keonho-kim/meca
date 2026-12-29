@@ -20,6 +20,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/rivo/uniseg v0.4.7
+	github.com/wailsapp/wails/v3 v3.2.0
 	github.com/yuin/goldmark/v2 v2.2.1
 	github.com/zalando/go-keyring v0.2.9
 	go.uber.org/goleak v1.3.0
@@ -39,6 +40,7 @@ require (
 )
 
 require (
+	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
 	github.com/bytedance/gopkg v0.2.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
@@ -47,6 +49,7 @@ require (
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
+	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/lucasb-eyer/go-colorful v1.5.0 // indirect

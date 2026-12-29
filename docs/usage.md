@@ -238,6 +238,18 @@ Run `meca` in the project directory or `meca /path/to/project`. The opening tabl
 
 Branching requires a completed answer. A branch carries the summary and visible user and assistant text from the active context, subject to a 16 MiB read budget. It leaves the working files in place. Tool calls, images and charges stay with the original conversation.
 
+## Desktop application
+
+Use the [desktop source build](development.md#desktop-source-build) and keep both outputs together. Run `./bin/meca /path/to/project --desktop` or `.\bin\meca.exe C:\work\project --desktop`. You can also start `bin/MECA.app` on macOS, `bin/meca-desktop` on Linux or `bin/meca-desktop.exe` on Windows. Opening the app without arguments creates or opens the MECA folder in your home directory. A second launch brings the existing window forward. Use the sidebar to change projects.
+
+- **New Window** (Cmd+N or Ctrl+N) opens another independent view. **Open in Browser** (Cmd+Shift+B or Ctrl+Shift+B) connects a browser to this same local server without exposing its bearer token. Closing a view leaves the running task with the server. Save drafts before closing their window.
+- **Show MECA** restores the window from the tray. Closing the last macOS window hides it. During work, the last Windows window hides and the last Linux window minimizes. Use **Quit MECA** to exit. Quitting during a task asks for confirmation and interrupts the task if confirmed.
+- Choose **Enable Notifications** to allow completion and failure notices. They contain no prompt or reply text. **Mute Notifications** turns them off. Delivery depends on OS permission and notification services. Some Linux desktops require a tray extension.
+- Paste an image using the system paste shortcut or drop images on the composer. Dropping a single non-image file starts an `@` lookup by name. Confirm the correct project match. The dropped file's contents stay local. Use **Show in file manager** in the file toolbar to reveal a saved file or open its containing directory.
+- The app saves appearance, notification preference and normal window bounds in `~/.meca/desktop.json`. Conversations and model settings use the existing MECA profile. Window placement depends on the OS and compositor.
+
+All windows share one loopback listener and the server's normal task capacity. Closing the app stops its server. For an independent browser session, start the standalone WebUI below.
+
 ## Web interface
 
 Start `meca /path/to/project --server --ui`. Open the printed URL, normally [the local WebUI](http://127.0.0.1:8787/ui/), and enter the current server token.

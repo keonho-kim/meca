@@ -41,7 +41,8 @@ func (u *uiState) staticRequest(r *http.Request) bool {
 }
 
 func (u *uiState) publicSession(r *http.Request) bool {
-	return u.handler != nil && r.Method == http.MethodGet && r.URL.Path == "/v1/ui/session"
+	return u.handler != nil && (r.Method == http.MethodGet && r.URL.Path == "/v1/ui/session" ||
+		r.Method == http.MethodPost && r.URL.Path == "/v1/ui/login" && strings.HasPrefix(r.Header.Get("Authorization"), "Launch "))
 }
 
 func uiQuery(r *http.Request) bool  { return strings.HasPrefix(r.URL.Path, "/ui/") }

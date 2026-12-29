@@ -15,6 +15,7 @@ Run `meca --help` to see the available commands and options. Put the project pat
 | `--export`, `--diagnose` | Export a conversation or check a connection |
 | `meca develop [--skill NAME] "keywords"` | Search local guides without a model |
 | `meca install`, `meca upgrade`, `meca uninstall` | Install, update or remove MECA |
+| `meca [path] --desktop` | Open the [local desktop companion](usage.md#desktop-application) when built beside the CLI |
 | `meca [path] --server` | Serve the API |
 | `--server --ui` | Serve the API and embedded WebUI |
 | `--server --external-host` | Use application models and tools |

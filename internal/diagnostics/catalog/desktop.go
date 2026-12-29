@@ -5,6 +5,8 @@
 package catalog
 
 const (
+	DesktopUsage             Message = "usage: meca [project] --desktop"
+	DesktopMissing           Message = "MECA Desktop was not found beside this executable; build or install the desktop application first"
 	FolderPickerTitle        Message = "Choose a MECA workspace"
 	FolderPickerUnavailable  Message = "native folder selection is unavailable in this environment"
 	FolderPickerFailed       Message = "native folder selection failed"

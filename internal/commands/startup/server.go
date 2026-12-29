@@ -22,6 +22,7 @@ type ServerOptions struct {
 
 func serverFlags(flags *flag.FlagSet, mode *Mode) {
 	flags.BoolVar(&mode.Server, "server", false, "serve the selected project without a terminal")
+	flags.BoolVar(&mode.Desktop, "desktop", false, "open MECA Desktop")
 	o := &mode.ServerOptions
 	flags.BoolVar(&o.ExternalHost, "external-host", false, "enable the authenticated external execution host")
 	flags.BoolVar(&o.UI, "ui", false, diagcatalog.Text(diagcatalog.UIFlagHelp))

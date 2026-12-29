@@ -37,6 +37,7 @@ import (
 )
 
 type projectDependencies struct {
+	onFinished  func(server.Task)
 	host        *host.Registry
 	browsers    *browser.Engine
 	home, state string
@@ -105,7 +106,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 	connections.Apps = mode.ServerOptions.UI
 	cleanup = append(cleanup, connections.Close)
 	workspace.web, workspace.connections, workspace.host = d.browsers, connections, d.host
-	application, err := server.New(ctx, server.Options{MCP: connections,
+	application, err := server.New(ctx, server.Options{OnFinished: d.onFinished, MCP: connections,
 		BindTools: bindServerTools(d.host), Attachments: attachments, WorkspaceID: workspaceID, Feed: feed, Capacity: capacity, Effects: effects, CurrentConfig: current,
 		ModelCredentials: vault,
 		Delete:           func(ctx context.Context, id string) error { return sessions.DeleteConversation(ctx, mode.Project, id) },

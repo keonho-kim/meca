@@ -211,6 +211,27 @@ func (w *Workspaces) Acquire(ctx context.Context, id string) (*Service, func(), 
 	}
 }
 
+// WorkspaceFile checks a saved workspace without opening an agent or session.
+func (w *Workspaces) WorkspaceFile(id, path string) (string, bool) {
+	if !filepath.IsLocal(path) {
+		return "", false
+	}
+	w.mu.Lock()
+	entry := w.entries[id]
+	if entry == nil || w.closed || entry.value.Error != "" {
+		w.mu.Unlock()
+		return "", false
+	}
+	root := entry.value.Path
+	w.mu.Unlock()
+	full, err := w.ResolvePath(filepath.Join(root, path))
+	if err != nil || !filesystem.Within(root, full) {
+		return "", false
+	}
+	info, err := os.Stat(full)
+	return full, err == nil && info.Mode().IsRegular()
+}
+
 func (w *Workspaces) ResolvePath(path string) (string, error) { return w.options.Check(path) }
 
 func (s *Service) workspaceActivity() int {

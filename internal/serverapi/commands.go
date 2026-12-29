@@ -24,6 +24,7 @@ import (
 )
 
 type API struct {
+	Desktop          *Desktop
 	UsageReport      func(context.Context, string, string) (model.UsageReport, error)
 	Host             *host.Registry
 	PickFolder       func(context.Context) (string, error)

@@ -20,14 +20,14 @@ func TestSelectionRequiresExistingAbsoluteDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"relative", file, filepath.Join(root, "missing"), strings.Repeat("a", 4097), "/invalid\x00path", "/\xff"} {
-		if _, err := selectedFolder(path); err == nil {
+		if _, err := SelectedFolder(path); err == nil {
 			t.Fatal("invalid directory selection accepted")
 		}
 	}
-	if got, err := selectedFolder(root + string(filepath.Separator)); err != nil || got != root {
+	if got, err := SelectedFolder(root + string(filepath.Separator)); err != nil || got != root {
 		t.Fatal(got, err)
 	}
-	if got, err := selectedFolder(""); err != nil || got != "" {
+	if got, err := SelectedFolder(""); err != nil || got != "" {
 		t.Fatal("cancel is not an empty selection", got, err)
 	}
 }

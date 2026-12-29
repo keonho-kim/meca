@@ -162,7 +162,14 @@ export function Composer({
       setBusy(false);
     }
   };
-  const images = useComposerImages(target, capabilities.data);
+  const images = useComposerImages(target, capabilities.data, (name) => {
+    const input = editor.current;
+    if (!input) return;
+    input.focus();
+    input.insertText(` @${name}`);
+    // Astryx insertText updates the value. Its trigger menu listens for input.
+    document.activeElement?.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
   return (
     <VStack width={chatWidth} padding={4} gap={3} data-slot="composer-frame">
       <Text id={sendLabel} hidden>
@@ -211,7 +218,7 @@ export function Composer({
             triggers={triggers}
             debounceMs={0}
             hasHistory={false}
-            onFiles={images.attach}
+            onFiles={images.dropFiles}
             onKeyDown={(event) => {
               if (
                 event.defaultPrevented ||

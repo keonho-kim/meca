@@ -17,6 +17,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/develop"
 	"github.com/keonho-kim/meca/internal/commands/install"
 	"github.com/keonho-kim/meca/internal/commands/startup"
+	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/diagnostics"
@@ -70,7 +71,19 @@ func start(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	mode, err := startup.Parse(os.Args[1:], cwd)
+	args := os.Args[1:]
+	if desktopBuild && len(args) == 0 {
+		home, e := os.UserHomeDir()
+		if e != nil {
+			return e
+		}
+		cwd = filepath.Join(home, "MECA")
+		if e = os.MkdirAll(cwd, 0700); e != nil {
+			return e
+		}
+		args = []string{"--desktop"}
+	}
+	mode, err := startup.Parse(args, cwd)
 	if err != nil {
 		return err
 	}
@@ -98,6 +111,15 @@ func start(ctx context.Context) (err error) {
 	if err := startup.CheckAgentUser(os.Geteuid()); err != nil {
 		return err
 	}
+	if mode.Desktop {
+		return startDesktop(ctx, mode, home, started)
+	}
+	return withRuntime(ctx, mode, home, started, runMode)
+}
+
+type executeMode func(context.Context, startup.Mode, config.Config, string, string, *sqlite.Sessions, *browser.Engine) error
+
+func withRuntime(ctx context.Context, mode startup.Mode, home string, started time.Time, execute executeMode) (err error) {
 	lease, err := install.OpenRuntime(home)
 	if err != nil {
 		return err
@@ -137,5 +159,5 @@ func start(ctx context.Context) (err error) {
 	if err != nil {
 		return faults.Errorf(diagcatalog.MecaOpenSessionDirectory, err)
 	}
-	return runMode(ctx, mode, configuration, home, state, sessions, web)
+	return execute(ctx, mode, configuration, home, state, sessions, web)
 }

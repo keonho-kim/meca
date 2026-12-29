@@ -77,6 +77,7 @@ type Ledger interface {
 }
 
 type Options struct {
+	OnFinished       func(Task)
 	MCP              *mcp.Runtime
 	BindTools        func(context.Context, host.Context, agentrequest.Tools) (agentrequest.Tools, error)
 	Attachments      *AttachmentPool

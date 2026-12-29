@@ -109,6 +109,7 @@ export function FileDocument({
         data-surface="document"
         header={
           <FileHeader
+            workspace={target.workspace}
             path={path}
             editing={!!doc}
             readonly={readonly}

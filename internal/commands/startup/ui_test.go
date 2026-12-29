@@ -17,3 +17,16 @@ func TestUIRequiresServer(t *testing.T) {
 		t.Fatalf("server UI selection: %+v %v", mode, err)
 	}
 }
+
+func TestDesktopIsLocalAndIndependent(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Parse([]string{dir, "--desktop"}, dir)
+	if err != nil || !m.Desktop || !m.Server || !m.ServerOptions.UI || m.ServerOptions.Listen != "127.0.0.1:0" {
+		t.Fatal(m, err)
+	}
+	for _, arg := range []string{"--server", "--external-host", "--listen=0.0.0.0:8787", "-p", "--token-file=token"} {
+		if _, err := Parse([]string{"--desktop", arg}, dir); err == nil {
+			t.Fatalf("accepted %s", arg)
+		}
+	}
+}

@@ -127,6 +127,7 @@
   "newFolder": "Nouveau dossier",
   "folderName": "Nom du dossier",
   "create": "Créer",
+  "revealFile": "Afficher dans le gestionnaire de fichiers",
   "openFolder": "Parcourir le dossier",
   "newChat": "Nouvelle conversation",
   "deleteChat": "Supprimer la conversation",

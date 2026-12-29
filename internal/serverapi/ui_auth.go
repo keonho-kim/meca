@@ -7,6 +7,7 @@
 package serverapi
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -47,6 +48,9 @@ func (t *Transport) enableUI(handler http.Handler) error {
 		http.Redirect(w, r, "/ui/", http.StatusTemporaryRedirect)
 	})
 	mux.HandleFunc("POST /v1/ui/login", t.uiLogin)
+	if t.api.Desktop != nil {
+		mux.HandleFunc("POST /v1/ui/desktop", t.desktopAction)
+	}
 	mux.HandleFunc("POST /v1/ui/pick-folder", t.pickFolder)
 	mux.HandleFunc("POST /v1/ui/logout", t.uiLogout)
 	mux.HandleFunc("GET /v1/ui/session", t.uiSession)
@@ -61,15 +65,31 @@ func (t *Transport) uiSession(w http.ResponseWriter, r *http.Request) {
 	if build, ok := t.ui.handler.(interface{ BuildID() string }); ok {
 		buildID = build.BuildID()
 	}
+	session := t.browserSession(r)
+	var appearance string
+	if session != nil && session.native {
+		appearance = t.api.Desktop.Theme()
+	}
 	_ = json.NewEncoder(w).Encode(struct {
+		DesktopTheme  string `json:"desktopTheme,omitempty"`
 		Authenticated bool   `json:"authenticated"`
 		BuildID       string `json:"buildId,omitempty"`
-	}{Authenticated: t.browserAuthenticated(r), BuildID: buildID})
+	}{DesktopTheme: appearance, Authenticated: session != nil, BuildID: buildID})
 }
 
 func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || !t.authenticates(token) {
+	native, ok := false, t.bearerAuthenticated(r)
+	ticket, launch := strings.CutPrefix(r.Header.Get("Authorization"), "Launch ")
+	if launch && len(r.Header.Values("Authorization")) == 1 && t.api.Desktop != nil && r.Header.Get("Origin") == "http://"+r.Host && r.Header.Get("X-Meca-UI") == "1" {
+		native, ok = t.api.Desktop.claim(ticket)
+		if ok {
+			if s := t.browserSession(r); s != nil && s.native == native {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+	}
+	if !ok {
 		http.Error(w, diag.Text(diag.UIAuthRejected), http.StatusUnauthorized)
 		return
 	}
@@ -79,7 +99,7 @@ func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {
 	value := t.ui.seed + "." + rand.Text()
 	t.ui.sessions.mu.Lock()
 	for key, session := range t.ui.sessions.values {
-		if !session.expiry.After(now) {
+		if session.ctx.Err() != nil || !session.native && !session.expiry.After(now) {
 			t.ui.sessions.revokeLocked(key)
 		}
 	}
@@ -91,9 +111,18 @@ func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, diag.Text(diag.UIAuthCapacity), http.StatusTooManyRequests)
 		return
 	}
-	t.ui.sessions.values[sha256.Sum256([]byte(value))] = newBrowserSession(t.ctx, now.Add(uiLifetime))
+	age := int(uiLifetime.Seconds())
+	var session *browserSession
+	if native {
+		age = 0
+		ctx, cancel := context.WithCancel(t.ctx)
+		session = &browserSession{native: true, ctx: ctx, cancel: cancel}
+	} else {
+		session = newBrowserSession(t.ctx, now.Add(uiLifetime))
+	}
+	t.ui.sessions.values[sha256.Sum256([]byte(value))] = session
 	t.ui.sessions.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: browserCookieName(r), Value: value, Path: "/v1", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: int(uiLifetime.Seconds())})
+	http.SetCookie(w, &http.Cookie{Name: browserCookieName(r), Value: value, Path: "/v1", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: age})
 	w.WriteHeader(http.StatusNoContent)
 }
 

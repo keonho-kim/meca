@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -152,5 +153,38 @@ func TestSharedAttachmentAllowanceAndCapacity(t *testing.T) {
 	second()
 	if capacity.Active() != 0 {
 		t.Fatal("slot retained")
+	}
+}
+
+func TestWorkspaceFileDoesNotOpenRuntimeOrEscapeProject(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "local.txt"), []byte("draft"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w, err := NewWorkspaces(t.Context(), WorkspaceOptions{Default: dir, Check: filepath.EvalSymlinks, Save: func(context.Context, string) error { return nil }, Open: func(context.Context, Workspace) (WorkspaceRuntime, error) {
+		t.Fatal("unexpected session")
+		return WorkspaceRuntime{}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	_, id := w.List()
+	if _, ok := w.WorkspaceFile(id, "local.txt"); !ok {
+		t.Fatal("local file missing")
+	}
+	for _, path := range []string{".", "../local.txt", filepath.Join(dir, "local.txt")} {
+		if _, ok := w.WorkspaceFile(id, path); ok {
+			t.Fatal(path)
+		}
+	}
+	outside := filepath.Join(t.TempDir(), "external")
+	if err := os.WriteFile(outside, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "alias")); err == nil {
+		if _, ok := w.WorkspaceFile(id, "alias"); ok {
+			t.Fatal("external symlink accepted")
+		}
 	}
 }

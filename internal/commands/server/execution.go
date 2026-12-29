@@ -187,6 +187,9 @@ func (s *Service) execute(ctx context.Context, r *request, c *Conversation, opti
 		retired = s.idleJobs(c)
 	}
 	s.mu.Unlock()
+	if s.options.OnFinished != nil {
+		s.options.OnFinished(task)
+	}
 	for _, old := range retired {
 		if err := s.closeReadersAndConversation(old); err != nil {
 			s.mu.Lock()

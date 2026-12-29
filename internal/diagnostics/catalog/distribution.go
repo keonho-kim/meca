@@ -11,7 +11,7 @@ const (
 	DistributionServerRequired  Message = "server is unavailable in this terminal build"
 	conversationUsage                   = "meca [path] [--session ID] [--mode single|team|swarm] [-p|--print] [--image PATH] [--format text|json] [prompt]"
 	MecaHelpCommon              Message = "MECA\nUsage: " + conversationUsage + "\n       meca [path] --session ID --export\n       meca [path] [--session ID] --diagnose [--format text|json]"
-	MecaHelpServer              Message = "       meca [path] --server [--ui] [--external-host] [--protocol sse|socket|grpc] [--listen IP:port]\n            [--session ID] [--concurrency N] [--token-file PATH] [--tls-cert PATH --tls-key PATH]\n            [--allow-host host:port] [--allow-origin http(s)://host:port]"
+	MecaHelpServer              Message = "       meca [path] --desktop\n       meca [path] --server [--ui] [--external-host] [--protocol sse|socket|grpc] [--listen IP:port]\n            [--session ID] [--concurrency N] [--token-file PATH] [--tls-cert PATH --tls-key PATH]\n            [--allow-host host:port] [--allow-origin http(s)://host:port]"
 	MecaHelpMaintenance         Message = "       meca install [--migrate-sessions] [--ext browser]\n       meca upgrade\n       meca uninstall\n       meca develop [--skill NAME] \"keywords\" (search installed development guides)"
 	UpgradeCheckingDistribution Message = "MECA 최신 릴리스를 확인합니다…"
 	UpgradeDistributionCurrent  Message = "이미 최신 릴리스입니다: %s"

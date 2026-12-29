@@ -16,6 +16,7 @@ import (
 )
 
 type browserSession struct {
+	native bool
 	expiry time.Time
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -58,7 +59,7 @@ func (t *Transport) browserSession(r *http.Request) *browserSession {
 	t.ui.sessions.mu.Lock()
 	defer t.ui.sessions.mu.Unlock()
 	session := t.ui.sessions.values[key]
-	if session != nil && (session.ctx.Err() != nil || !session.expiry.After(time.Now())) {
+	if session != nil && (session.ctx.Err() != nil || !session.native && !session.expiry.After(time.Now())) {
 		t.ui.sessions.revokeLocked(key)
 		return nil
 	}

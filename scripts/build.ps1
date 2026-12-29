@@ -1,9 +1,9 @@
 # Purpose: Build the source checkout on native Windows and optionally exercise native integrations.
 # Pattern: PowerShell adapter over the same Go generator and Bun build as Unix.
-# Usage: .\scripts\build.ps1 [-Test]
+# Usage: .\scripts\build.ps1 [-Test] [-Desktop]
 # Related: docs/development.md, scripts/build-ui.sh, scripts/test/check.sh.
 [CmdletBinding()]
-param([switch] $Test)
+param([switch] $Test, [switch] $Desktop)
 
 $ErrorActionPreference = 'Stop'
 function Invoke-MecaBuildStep {
@@ -26,6 +26,9 @@ try {
     New-Item -ItemType Directory -Force -Path bin | Out-Null
     Invoke-MecaBuildStep go @('build', '-trimpath', '-tags=godbus_no_tcp', '-o', 'bin/meca.exe', './cmd/meca')
     Invoke-MecaBuildStep '.\bin\meca.exe' @('--help')
+    if ($Desktop) {
+        Invoke-MecaBuildStep go @('build', '-trimpath', '-tags=godbus_no_tcp,desktop,production', '-ldflags=-H=windowsgui -s -w', '-o', 'bin/meca-desktop.exe', './cmd/meca')
+    }
     if ($Test) {
         Invoke-MecaBuildStep go @('vet', '-tags=godbus_no_tcp', './...')
         # Run workers under an isolated profile. The system PATH and registry stay unchanged.

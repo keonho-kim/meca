@@ -102,3 +102,25 @@ test('inline project mentions and quick mode choice preserve unsent work', async
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
 });
+
+test('file drop offers a project mention without importing file content', async ({
+  page,
+  server,
+}) => {
+  await connectBrowser(page, server);
+  await create(page);
+  const draft = input(page);
+  await draft.fill('Review');
+  await draft.press('End');
+  await draft.evaluate((element) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['outside data'], 'sample.go', { type: 'text/plain' }));
+    element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await expect(page.getByRole('option').filter({ hasText: 'sample.go' })).toBeVisible({
+    timeout: 4000,
+  });
+  await draft.press('Enter');
+  await expect(draft).toContainText('Review [sample.go](sample.go)');
+  await expect(draft).not.toContainText('outside data');
+});

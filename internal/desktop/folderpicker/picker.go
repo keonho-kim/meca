@@ -37,10 +37,11 @@ func Pick(ctx context.Context) (string, error) {
 		}
 		return "", fault.New(diag.Internal, diag.FolderPickerFailureCause, err)
 	}
-	return selectedFolder(path)
+	return SelectedFolder(path)
 }
 
-func selectedFolder(path string) (string, error) {
+// SelectedFolder validates paths from both WebUI pickers and native windows.
+func SelectedFolder(path string) (string, error) {
 	if path == "" {
 		return "", nil
 	}

@@ -11,7 +11,11 @@ import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/mod
 import type { CapabilitiesJson } from '@/shared/api';
 import { failure } from '@/shared/lib/errors';
 
-export function useComposerImages(target: Target, caps?: CapabilitiesJson) {
+export function useComposerImages(
+  target: Target,
+  caps: CapabilitiesJson | undefined,
+  mention: (name: string) => void
+) {
   const pending = useRef<AbortController | null>(null);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
@@ -48,6 +52,13 @@ export function useComposerImages(target: Target, caps?: CapabilitiesJson) {
       return;
     }
     state.patchInput(target, { files: images });
+  };
+  const dropFiles = (files: File[]) => {
+    const file = files[0];
+    // Confirm a project-relative reference with @. The browser only supplies a basename.
+    if (file && files.length === 1 && !file.type.startsWith('image/')) {
+      mention(file.name.replace(/[\r\n]/g, ''));
+    } else attach(files);
   };
   const readClipboard = async () => {
     if (pending.current || !target.workspace) return;
@@ -95,6 +106,7 @@ export function useComposerImages(target: Target, caps?: CapabilitiesJson) {
   ]);
   return {
     attach,
+    dropFiles,
     onFocusCapture: () => setFocused(true),
     onBlurCapture: (event: FocusEvent<HTMLDivElement>) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
@@ -105,7 +117,7 @@ export function useComposerImages(target: Target, caps?: CapabilitiesJson) {
     onDrop: (event: DragEvent) => {
       if (event.defaultPrevented || !event.dataTransfer.files.length) return;
       event.preventDefault();
-      attach(Array.from(event.dataTransfer.files));
+      dropFiles(Array.from(event.dataTransfer.files));
     },
     onPasteCapture: (event: ClipboardEvent) => {
       if (event.defaultPrevented || !event.clipboardData.files.length) return;

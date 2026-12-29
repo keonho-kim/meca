@@ -20,7 +20,7 @@ type Mode struct {
 	ImagePaths              []string
 	Config                  *ModelConfig
 	Print, Export, Diagnose bool
-	Server                  bool
+	Server, Desktop         bool
 	ServerOptions           ServerOptions
 	MigrateSessions         bool
 	BrowserExtension        bool
@@ -129,6 +129,13 @@ func Parse(args []string, cwd string) (Mode, error) {
 			return Mode{Action: Help}, nil
 		}
 		return Mode{}, faults.Errorf(diagcatalog.StartupUsageConversation, err)
+	}
+	if mode.Desktop {
+		if distribution.Name != distribution.Full || flags.NFlag() != 1 {
+			return Mode{}, faults.Errorf(diagcatalog.DesktopUsage)
+		}
+		mode.Server, mode.ServerOptions.UI = true, true
+		mode.ServerOptions.Listen = "127.0.0.1:0"
 	}
 	if mode.Execution != nil && (mode.Export || mode.Diagnose || mode.Server) {
 		return Mode{}, faults.Errorf(diagcatalog.StartupModeRequiresConversation)

@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from '@/app/routes/application';
 import { mecaTheme } from '@/app/styles/generated/meca';
 import { reportError } from '@/entities/server-session';
+import { consumeLaunch } from '@/features/server-access';
 import { queries } from '@/shared/api';
 import { useAppearance, useResolvedTheme } from '@/shared/config';
 import { activateLanguage, useTranslationCatalog } from '@/shared/i18n';
@@ -19,6 +20,7 @@ import { failure } from '@/shared/lib/errors';
 import { watchReload } from '@/shared/lib/reload';
 import { Recovery } from '@/shared/ui/recovery';
 
+const launch = consumeLaunch().catch(reportError);
 const rootRoute = createRootRoute({ component: App, errorComponent: Recovery });
 const home = createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => null });
 const workspace = createRoute({
@@ -67,7 +69,7 @@ if (!root) throw new Error('Missing application root');
 // Resolve the browser locale before painting the first translated screen.
 async function mount(element: HTMLElement) {
   try {
-    await activateLanguage('auto');
+    await Promise.all([activateLanguage('auto'), launch]);
   } catch {
     reportError(failure('locale_load'));
   }

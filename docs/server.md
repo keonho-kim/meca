@@ -201,6 +201,8 @@ The [method catalog](../internal/mcp/methods.go) identifies model-visible and in
 
 ## Browser integration
 
+The [desktop app](usage.md#desktop-application) starts a private listener on a dynamically assigned loopback port. It does not publish a token file or reuse another server. Its **Open in Browser** command grants a browser session on that listener. The desktop-only endpoint for appearance, file reveal and web links requires a native session.
+
 Open `/ui/` on a server started with `--ui`. Sign in with the current server token. Browser login exchanges it for an HttpOnly cookie. Cookie-authenticated writes require the matching Origin and `X-Meca-UI: 1`. External host calls always require Bearer authentication.
 
 [WebUI controls](usage.md#web-interface) · [Configuration](configuration.md)

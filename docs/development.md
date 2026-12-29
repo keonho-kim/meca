@@ -15,6 +15,22 @@ sh scripts/build-ui.sh
 go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 ```
 
+### Desktop source build
+
+The desktop companion uses [Wails v3](https://github.com/wailsapp/wails/releases/tag/v3.2.0). It shares the embedded WebUI, local agent engine and server transport with the CLI. The default build does not link Wails. The desktop build is local only. The installer and release pipeline continue to handle the CLI independently.
+
+| Host | Required components | Build |
+| --- | --- | --- |
+| macOS ARM64 | Xcode Command Line Tools, system WebKit | `sh scripts/build-desktop.sh` |
+| Linux AMD64 or ARM64 | GCC, pkg-config, GTK4 and WebKitGTK 6.0 development packages, desktop session bus | `sh scripts/build-desktop.sh` |
+| Windows AMD64 | Go, Bun and the WebView2 Runtime | `.\scripts\build.ps1 -Desktop` |
+
+On Ubuntu 24.04, install `build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`. Build on the target OS. Keep the system WebView sandbox enabled. The macOS script produces a locally ad-hoc-signed bundle. Public distribution, notarization and platform installers are outside this build.
+
+The [desktop entry](../cmd/meca/desktop.go) runs the native event loop on the main thread. Its shutdown hook cancels and joins the runtime before the OS can exit. [Window management](../internal/desktop/shell/windows.go) stays separate from [session authentication](../internal/serverapi/ui_auth.go). Each new window loads the same `/ui/` with a single-use fragment. The application removes that fragment before constructing the router and exchanges it for an HttpOnly cookie. The grant expires after one minute. Native sessions end with the process or logout. External browser sessions retain the normal expiry and cannot invoke desktop actions.
+
+After building, run `go test -short -tags=godbus_no_tcp,desktop,production ./internal/desktop/... ./internal/serverapi ./internal/commands/startup`. On a disposable profile launch [MECA Desktop](usage.md#desktop-application), open a second window and a browser, and check that all three observe the same project. Start a local task, close the windows, restore the app and verify that the saved answer appears once. Verify that explicit quit during work asks for confirmation. Check file selection, image paste, file mentions, notifications, geometry and display removal on each host.
+
 ### Native Windows development
 
 Use a normal Windows account, a local NTFS checkout, Go and Bun. Run these commands from PowerShell. The script builds the embedded WebUI and the Windows AMD64 tools locally. It does not install MECA, change your registry, or publish a release.

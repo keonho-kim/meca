@@ -127,6 +127,7 @@
   "newFolder": "新建文件夹",
   "folderName": "文件夹名称",
   "create": "创建",
+  "revealFile": "在文件管理器中显示",
   "openFolder": "浏览文件夹",
   "newChat": "新建对话",
   "deleteChat": "删除对话",

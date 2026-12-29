@@ -9,11 +9,13 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Text } from '@astryxdesign/core/Text';
-import { Folder } from 'lucide-react';
+import { Folder, FolderSearch } from 'lucide-react';
+import { revealAction } from '@/features/server-access';
 import { useLocale } from '@/shared/i18n';
 import { FileIcon } from '@/shared/ui/file-icon';
 
 export function FileHeader({
+  workspace,
   path,
   editing,
   dirty,
@@ -27,6 +29,7 @@ export function FileHeader({
   cancel,
   showFiles,
 }: {
+  workspace: string;
   path: string;
   editing: boolean;
   dirty: boolean;
@@ -41,6 +44,7 @@ export function FileHeader({
   showFiles?: () => void;
 }) {
   const t = useLocale();
+  const reveal = revealAction(workspace, path);
   return (
     <HStack
       data-testid="document-toolbar"
@@ -53,6 +57,14 @@ export function FileHeader({
     >
       <HStack gap={2} data-slot="document-title">
         <FileIcon path={path} />
+        {reveal && (
+          <IconButton
+            label={t('revealFile')}
+            variant="ghost"
+            icon={<Icon icon={FolderSearch} />}
+            onClick={reveal}
+          />
+        )}
         {showFiles && (
           <IconButton
             label={t('backToFiles')}

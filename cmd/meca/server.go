@@ -33,14 +33,28 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
+type desktopHost struct {
+	access   *serverapi.Desktop
+	finished func(server.Task)
+	pick     func(context.Context) (string, error)
+	ready    func(string, func() int)
+}
+
 func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
+	return serve(ctx, mode, cfg, home, state, sessions, web, nil)
+}
+
+func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine, shell *desktopHost) (err error) {
 	canonical, canonicalErr := filesystem.Canonical(mode.Project)
 	if canonicalErr != nil {
 		return canonicalErr
 	}
 	mode.Project = canonical
 	o := mode.ServerOptions
-	if o.TokenFile == "" {
+	// Keep a separate desktop lease even when a Linux session bus is unavailable.
+	if shell != nil {
+		o.TokenFile = filepath.Join(state, "desktop")
+	} else if o.TokenFile == "" {
 		o.TokenFile = filepath.Join(state, "server.token")
 	}
 	tokenLease, leaseErr := serverapi.LeaseTokenFile(o.TokenFile)
@@ -88,6 +102,10 @@ func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, 
 	}
 	feed, capacity, effects := server.NewFeed(), server.NewCapacity(mode.ServerOptions.Concurrency), &workspacegate.Gate{}
 	projects := projectDependencies{host: executionHost, browsers: web, home: home, state: state, sessions: sessions, vault: vault, pages: pages, feed: feed, capacity: capacity, effects: effects, attachments: attachments, current: snapshot, update: update}
+	if shell != nil {
+		projects.onFinished = shell.finished
+		pickFolder = shell.pick
+	}
 	workspaces, err := server.NewWorkspaces(ctx, server.WorkspaceOptions{
 		Default: mode.Project, Paths: cfg.Workspaces, Check: check,
 		Save: func(ctx context.Context, path string) error {
@@ -126,6 +144,10 @@ func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, 
 		return err
 	}
 	api := &serverapi.API{UsageReport: sessions.UsageReport, Host: executionHost, PickFolder: pickFolder, ScopeID: application.State().Workspace, Service: application, Workspaces: workspaces, Remember: vault.Remember, Redact: vault.Redact, RedactRange: vault.RedactRange, NewMask: vault.NewChunkMask, RedactPreview: func(text string) string { return vault.NewStreamMask()(text, true) }, RedactionVersion: vault.RedactionVersion, Details: pages}
+	if shell != nil {
+		api.Desktop = shell.access
+		return serverapi.ListenAndServe(ctx, api, token, options, func(address string) { shell.ready(address, capacity.Active) })
+	}
 	serveCtx, cancelServer := context.WithCancel(ctx)
 	defer cancelServer()
 	var startupErr error
