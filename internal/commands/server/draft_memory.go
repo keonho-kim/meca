@@ -7,6 +7,8 @@ package server
 import (
 	"strings"
 	"sync"
+
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 const (
@@ -53,7 +55,7 @@ func (p *draftPreview) update(snapshot string) string {
 		p.body.Grow(draftPreviewBytes)
 	}
 	if remaining := draftPreviewBytes - p.body.Len(); remaining > 0 {
-		p.body.WriteString(prefix(snapshot[p.body.Len():], remaining))
+		p.body.WriteString(textlimit.Prefix(snapshot[p.body.Len():], remaining))
 	}
 	return p.body.String()
 }

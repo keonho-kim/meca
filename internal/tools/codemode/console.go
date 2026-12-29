@@ -7,10 +7,10 @@ package codemode
 import (
 	"encoding/json"
 	"strings"
-	"unicode/utf8"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
@@ -87,12 +87,5 @@ func PreviewEdges[T ~[]byte | ~string](head, tail T, edge int) string {
 	if edge <= 0 {
 		return ""
 	}
-	left, right := min(len(head), edge), max(0, len(tail)-edge)
-	for left > 0 && left < len(head) && !utf8.RuneStart(head[left]) {
-		left--
-	}
-	for right < len(tail) && !utf8.RuneStart(tail[right]) {
-		right++
-	}
-	return string(head[:left]) + omission + string(tail[right:])
+	return string(textlimit.Prefix(head, edge)) + omission + string(textlimit.Suffix(tail, edge))
 }

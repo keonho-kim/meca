@@ -14,14 +14,12 @@ import (
 	"time"
 
 	conversationruntime "github.com/keonho-kim/meca/internal/commands/conversation"
-
 	"github.com/keonho-kim/meca/internal/commands/server"
-	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
-
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/serverrequests"
 )
 
@@ -31,7 +29,7 @@ func TestServerTeamRequest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	ledger, err := serverrequests.Open(ctx, filepath.Join(state, "server-requests"), server.ProjectScope(project))
+	ledger, err := serverrequests.Open(ctx, filepath.Join(state, "server-requests"), receipt.ProjectScope(project))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,9 +40,10 @@ func TestServerTeamRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	projectStore := projectSessions{workspace: testWorkspace(t, home, state, project, vault), stores: sessions, project: project, display: project}
 	app, err := server.New(ctx, server.Options{Config: cfg, Ledger: ledger,
 		Open: func(ctx context.Context, id string, create bool, defaults config.Config) (*server.Conversation, error) {
-			c, err := (workspaceTools{home: home, state: state, vault: vault}).openServerSession(ctx, startup.Mode{Project: project, Display: project}, defaults, sessions, nil, id, create)
+			c, err := projectStore.open(ctx, id, create, defaults)
 			if err != nil {
 				return nil, err
 			}

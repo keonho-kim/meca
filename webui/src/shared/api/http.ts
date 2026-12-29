@@ -10,11 +10,23 @@ import { failure } from '@/shared/lib/errors';
 
 type NativeOptions = RequestInit & { json?: unknown; readOnly?: boolean };
 export async function nativeRequest(path: string, options: NativeOptions = {}) {
-  const { json, readOnly: _readOnly, ...init } = options;
-  if (!['/v1/ui/session', '/v1/ui/login'].includes(path)) {
+  return send(path, options, requestSignal(path, options.signal));
+}
+
+function requestSignal(path: string, signal?: AbortSignal | null, timeout?: AbortSignal) {
+  const signals: AbortSignal[] = [];
+  if (signal) signals.push(signal);
+  if (timeout) signals.push(timeout);
+  if (path !== '/v1/ui/session' && path !== '/v1/ui/login') {
     if (!requestAccessAllowed()) throw failure('unauthorized');
-    init.signal = AbortSignal.any([requestAccessSignal(), ...(init.signal ? [init.signal] : [])]);
+    signals.push(requestAccessSignal());
   }
+  return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+}
+
+async function send(path: string, options: NativeOptions, signal?: AbortSignal) {
+  const { json, readOnly: _readOnly, ...init } = options;
+  init.signal = signal;
   init.signal?.throwIfAborted();
   const headers = new Headers(init.headers);
   headers.set('X-Meca-UI', '1');
@@ -58,21 +70,17 @@ export async function readNativeJSON(
   }
 }
 export async function nativeJSON(path: string, options: NativeOptions = {}) {
-  const controller = new AbortController();
-  const signal = AbortSignal.any([
-    controller.signal,
-    ...(options.signal ? [options.signal] : []),
-    ...(['/v1/ui/session', '/v1/ui/login'].includes(path) ? [] : [requestAccessSignal()]),
-  ]);
-  const timer =
-    options.readOnly || !options.method || options.method === 'GET'
-      ? setTimeout(() => controller.abort(new DOMException('Read deadline', 'TimeoutError')), 15000)
-      : undefined;
+  const read = options.readOnly || !options.method || options.method === 'GET';
+  const controller = read ? new AbortController() : undefined;
+  const signal = requestSignal(path, options.signal, controller?.signal);
+  const timer = controller
+    ? setTimeout(() => controller.abort(new DOMException('Read deadline', 'TimeoutError')), 15000)
+    : undefined;
   try {
-    const response = await nativeRequest(path, { ...options, signal });
+    const response = await send(path, options, signal);
     return { response, body: await readNativeJSON(response, signal) };
   } catch (error) {
-    if (controller.signal.aborted && !options.signal?.aborted) throw failure('read_timeout');
+    if (controller?.signal.aborted && !options.signal?.aborted) throw failure('read_timeout');
     throw error;
   } finally {
     if (timer) clearTimeout(timer);

@@ -22,7 +22,7 @@ func hasKeptCommands(c *Conversation) bool {
 func (s *Service) idleJobs(keep *Conversation) []*Conversation {
 	var values []*Conversation
 	for id, c := range s.conversations.jobs {
-		if c != keep && c != s.conversations.conversation && s.sessionRequest(id) == nil && !hasKeptCommands(c) {
+		if c != keep && c != s.conversations.conversation && s.requests.bySession[id] == nil && !hasKeptCommands(c) {
 			delete(s.conversations.jobs, id)
 			if s.conversations.retiring == nil {
 				s.conversations.retiring = make(map[string]chan struct{})
@@ -31,7 +31,9 @@ func (s *Service) idleJobs(keep *Conversation) []*Conversation {
 			values = append(values, c)
 		}
 	}
-	if len(values) > len(s.conversations.jobs) {
+	if len(s.conversations.jobs) == 0 {
+		s.conversations.jobs = nil
+	} else if len(values) > len(s.conversations.jobs) {
 		remaining := make(map[string]*Conversation, len(s.conversations.jobs))
 		for id, c := range s.conversations.jobs {
 			remaining[id] = c

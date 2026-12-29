@@ -26,11 +26,7 @@ func digestBytes(body []byte) []byte {
 }
 
 func TestCodeResultRechecksOriginalBeforeCommit(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	original, _ := json.Marshal(map[string]string{"text": strings.Repeat("shared", 10000)})
 	call := toolapi.Call{ID: "read", Name: "execute_command", Arguments: json.RawMessage(`{}`)}
 	event := runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: &call, Output: original}
@@ -58,11 +54,7 @@ func TestCodeResultRechecksOriginalBeforeCommit(t *testing.T) {
 func TestCodeResultSharesNativeOriginal(t *testing.T) {
 	for _, repeated := range []bool{false, true} {
 		t.Run(strconv.FormatBool(repeated), func(t *testing.T) {
-			store, err := newTestStore(t)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer store.Close()
+			store := testStore(t)
 			input := make([]byte, 64<<10)
 			rand.New(rand.NewSource(1)).Read(input)
 			original, _ := json.Marshal(map[string]string{"body": base64.StdEncoding.EncodeToString(input)})

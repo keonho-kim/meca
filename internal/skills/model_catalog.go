@@ -9,9 +9,9 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/skills/instruction"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 const (
@@ -94,11 +94,7 @@ func (p *modelPreview) add(item instruction.Metadata) bool {
 		text = strings.Join(strings.Fields(text), " ")
 	}
 	if len(text) > modelDescriptionBytes {
-		end := modelDescriptionBytes - 3
-		for end > 0 && !utf8.RuneStart(text[end]) {
-			end--
-		}
-		text = text[:end] + "..."
+		text = textlimit.Prefix(text, modelDescriptionBytes-3) + "..."
 	}
 	// Keep untrusted text outside the callable expression and on one line.
 	description, err := json.Marshal(text)

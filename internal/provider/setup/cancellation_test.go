@@ -36,4 +36,7 @@ func TestCanceledSetupDoesNotReadOrWriteCredentials(t *testing.T) {
 	if _, err := Prepare(ctx, conn, "", "alias", Defaults{}, connection.Selection{}, vault); !errors.Is(err, context.Canceled) || vault.called {
 		t.Fatal("canceled setup touched credentials", err)
 	}
+	if err := ValidateDefault(ctx, connection.Selection{Connection: conn}, "entered", vault); !errors.Is(err, context.Canceled) || vault.called {
+		t.Fatal("canceled validation touched credentials", err)
+	}
 }

@@ -1,7 +1,7 @@
 // Purpose: Verify native team collaboration against real isolated stores and local file tools.
 // Pattern: Scripted model integration test.
 // Usage: go test -race ./cmd/meca -run TestTeamSessions.
-// Related: cmd/meca/team.go, internal/commands/teamrequest/request.go.
+// Related: internal/runtime/workspace/team.go, internal/commands/teamrequest/request.go.
 package main
 
 import (
@@ -23,7 +23,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
-	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	teamcatalog "github.com/keonho-kim/meca/internal/tools/team/catalog"
 )
@@ -141,13 +140,7 @@ func (g *teamModel) Generate(ctx context.Context, request modelapi.Request, emit
 func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
 	configuration, state, catalog := runtimeFixture(t, home, false)
-	store, err := catalog.Create(context.Background(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	vault := &credentials.Vault{State: state}
-	service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
+	store, scope, service := testCollaboration(t, t.Context(), home, state, catalog, project)
 	local, err := service.NewTools(teamrequest.LocalOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +180,7 @@ func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 		model := &teamModel{expectedSkill: description, steps: map[string]int{}, names: names, invitations: expandedTeamSize - 2, restore: round > 0}
 		var events []runrecord.Event
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create independent contributions inside the project.", Generator: model}, func(event runrecord.Event) error { events = append(events, event); return nil })
+		result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: scope.Vault}, Text: "Create independent contributions inside the project.", Generator: model}, func(event runrecord.Event) error { events = append(events, event); return nil })
 		cancel()
 		if err != nil || result.Status != runrecord.Answered || result.Text == "" {
 			t.Fatalf("round %d result=%+v error=%v", round, result, err)

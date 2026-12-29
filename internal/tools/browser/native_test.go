@@ -13,32 +13,17 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
 )
 
 func TestNativeBrowser(t *testing.T) {
-	agent, chrome := os.Getenv("MECA_BROWSER_NATIVE_AGENT"), os.Getenv("MECA_BROWSER_EXECUTABLE")
-	if agent == "" || chrome == "" {
-		t.Skip("set explicit task-owned browser binaries for native verification")
-	}
+	session := nativeSession(t, func(s string) string { return strings.ReplaceAll(s, "SECRET", "MASKED") })
 	testCtx := nativeTestContext(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<html><head><title>Fixture</title></head><body><h1>Browser fixture</h1><input id="entry" aria-label="Entry"><button onclick="document.querySelector('#status').textContent=document.querySelector('#entry').value">Apply</button><p id="status">Ready</p><main>` + strings.Repeat(`<p>Bounded output 😀 paragraph</p>`, 800) + `</main></body></html>`))
 	}))
 	defer server.Close()
-	session := New(t.TempDir(), t.TempDir(), func(s string) string { return strings.ReplaceAll(s, "SECRET", "MASKED") }, nil, nil)
-	session.prepare = func(context.Context, string) (runtime.Paths, error) {
-		return runtime.Paths{Agent: agent, Browser: chrome}, nil
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if err := session.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	})
+
 	invoke := func(r Request) Page {
 		t.Helper()
 		out, err := session.Run(testCtx, r, session.Current())

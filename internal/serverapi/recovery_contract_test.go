@@ -10,10 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/commands/server"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/proto"
 )
 
 func TestRegressionConcurrentSnapshotFitsRPC(t *testing.T) {
@@ -21,7 +23,7 @@ func TestRegressionConcurrentSnapshotFitsRPC(t *testing.T) {
 	text := strings.Repeat("x", 128<<10)
 	for i := 0; i < 33; i++ {
 		id := fmt.Sprintf("task-%d", i)
-		value.Tasks = append(value.Tasks, server.Task{ID: id, Status: "running"})
+		value.Tasks = append(value.Tasks, receipt.Task{ID: id, Status: "running"})
 		value.Drafts = append(value.Drafts, server.Draft{Task: id, Text: text, Thinking: text})
 	}
 	size := proto.Size(snapshot(value))

@@ -16,47 +16,37 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
-type FileMutationResult struct {
-	Key, State      string
-	Source          string
-	Path            string
-	Paths           []string `json:"-"`
-	ReferencesReady bool
-	Failure         *fault.Failure
-}
-
-func (s *Service) mutateEntry(ctx context.Context, session, key string, change fileview.EntryMutation) (FileMutationResult, error) {
+func (s *Service) mutateEntry(ctx context.Context, session, key string, change fileview.EntryMutation) (receipt.Mutation, error) {
 	if s.options.MutateEntry == nil || s.options.References == nil || s.options.Files == nil {
-		return FileMutationResult{}, fault.New(diag.FailedPrecondition, diag.ServerWorkspaceUnavailable)
+		return receipt.Mutation{}, fault.New(diag.FailedPrecondition, diag.ServerWorkspaceUnavailable)
 	}
 	if session != "" {
 		if _, err := s.options.References.List(ctx, session); err != nil {
-			return FileMutationResult{}, err
+			return receipt.Mutation{}, err
 		}
 	}
-	s.mu.Lock()
 	settings := policy.Directory
-	s.mu.Unlock()
 	paths := []string{filepath.Dir(change.Path)}
 	if change.Folder != "" {
 		paths = append(paths, change.Folder)
 	}
 	ctx, release, err := s.beginFileEffect(ctx, settings, paths...)
 	if err != nil {
-		return FileMutationResult{}, err
+		return receipt.Mutation{}, err
 	}
 	defer release()
 	source, err := s.options.Files.Reference(ctx, settings, change.Path)
 	if err != nil {
-		return FileMutationResult{}, err
+		return receipt.Mutation{}, err
 	}
 	path, mutationErr := s.options.MutateEntry(ctx, settings, change)
 	if mutationErr != nil && path == "" && !change.Remove {
-		return FileMutationResult{}, mutationErr
+		return receipt.Mutation{}, mutationErr
 	}
-	result := FileMutationResult{Key: key, Path: filepath.ToSlash(path), Source: strings.TrimSuffix(source.Path, "/"), Failure: fileMutationFailure(mutationErr)}
+	result := receipt.Mutation{Key: key, Path: filepath.ToSlash(path), Source: strings.TrimSuffix(source.Path, "/"), Failure: fileMutationFailure(mutationErr)}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	err = s.reconcileFileReferences(cleanup, session, settings, &result)
@@ -64,7 +54,7 @@ func (s *Service) mutateEntry(ctx context.Context, session, key string, change f
 	return result, nil
 }
 
-func (s *Service) reconcileFileReferences(ctx context.Context, session string, scope policy.Scope, result *FileMutationResult) error {
+func (s *Service) reconcileFileReferences(ctx context.Context, session string, scope policy.Scope, result *receipt.Mutation) error {
 	destination := ""
 	if result.Path != "" {
 		reference, err := s.options.Files.Reference(ctx, scope, result.Path)

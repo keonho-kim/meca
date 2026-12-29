@@ -20,7 +20,7 @@ type Runtime struct {
 	Apps           bool
 	NonInteractive bool
 	settings       settingsSnapshot
-	NotifyInput    func()
+	notifyInput    func()
 	pending        map[string]question
 	questionSeq    uint64
 	dir, project   string
@@ -140,6 +140,7 @@ func (r *Runtime) retire(rev string) {
 func (r *Runtime) Close() error {
 	r.mu.Lock()
 	r.closed = true
+	r.notifyInput = nil
 	revisions := make([]string, 0, len(r.live))
 	for rev := range r.live {
 		revisions = append(revisions, rev)

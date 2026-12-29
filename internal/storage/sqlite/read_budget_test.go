@@ -13,11 +13,7 @@ import (
 )
 
 func TestReadBudgetRejectsOriginalWithoutChangingIt(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	id := s.Session().ID
 	text := strings.Repeat("x", 2<<20)
 	if err := s.AppendMessage(t.Context(), id, model.Message{Role: "assistant", Content: text}); err != nil {
@@ -35,11 +31,7 @@ func TestReadBudgetRejectsOriginalWithoutChangingIt(t *testing.T) {
 }
 
 func TestReadBudgetExcludesPrivateContinuation(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	id := s.Session().ID
 	if err := s.AppendMessage(t.Context(), id, model.Message{Role: "assistant", Content: "public", Reasoning: strings.Repeat("private", 100000)}); err != nil {
 		t.Fatal(err)
@@ -51,11 +43,7 @@ func TestReadBudgetExcludesPrivateContinuation(t *testing.T) {
 }
 
 func TestDisplayMetadataPageFitsReadBudget(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	for range 4 {
 		if err := s.AppendMessage(t.Context(), s.Session().ID, model.Message{Role: "assistant", Content: strings.Repeat("x", 1024)}); err != nil {
 			t.Fatal(err)

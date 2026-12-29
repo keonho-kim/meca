@@ -13,15 +13,7 @@ import (
 )
 
 func TestIdentitySelection(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	store := testStore(t)
 	ctx := context.Background()
 	session := store.Session()
 	conn, err := connection.New(connection.VLLM, "")

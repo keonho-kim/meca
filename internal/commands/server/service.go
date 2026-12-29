@@ -49,9 +49,9 @@ func New(ctx context.Context, options Options) (*Service, error) {
 	if feed == nil {
 		feed = newEventLog()
 	}
-	service := &Service{ctx: ctx, cancel: cancel, options: options, closeDone: make(chan struct{}), feed: feed, requests: requestRegistry{active: make(map[string]*request), admissions: make(chan struct{}, 1)}, conversations: conversationRegistry{jobs: make(map[string]*Conversation)}}
+	service := &Service{ctx: ctx, cancel: cancel, options: options, closeDone: make(chan struct{}), feed: feed, requests: requestRegistry{admissions: make(chan struct{}, 1)}}
 	if options.MCP != nil {
-		options.MCP.NotifyInput = func() { service.notice("", "mcp_input") }
+		options.MCP.SetInputHandler(func() { service.notice("", "mcp_input") })
 	}
 	return service, nil
 }

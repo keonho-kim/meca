@@ -16,6 +16,8 @@ import (
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/config/credentials/credentialtest"
+	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	storagesession "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/local"
@@ -96,4 +98,19 @@ func terminalFixture(t testing.TB, opts Options) *app {
 	a.chat.output.AutoCollapseThinking = opts.Config.UI.AutoCollapseThinking
 	t.Cleanup(a.shutdown)
 	return a
+}
+
+// The terminal fixture's shutdown owns the client, including cancellation paths.
+func connectFixture(t testing.TB, a *app, endpoint, model string) {
+	t.Helper()
+	conn, err := connection.New(connection.OpenRouter, endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := httpclient.NewClient(conn, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.connection.client = client
+	a.connection.selection = connection.Selection{Connection: conn, Model: model}
 }

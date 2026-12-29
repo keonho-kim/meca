@@ -16,6 +16,7 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 type searchPosition struct {
@@ -109,10 +110,7 @@ func (a *API) searchHistory(ctx context.Context, request *v1.HistorySearch) (*v1
 				if page.NextOffset >= page.TotalBytes {
 					break
 				}
-				overlap := max(0, len(page.Text)-1024)
-				for overlap > 0 && !utf8.RuneStart(page.Text[overlap]) {
-					overlap--
-				}
+				overlap := len(textlimit.Prefix(page.Text, len(page.Text)-1024))
 				if overlap == 0 {
 					return nil, fault.New(diag.InvalidArgument, diag.ServerPageInvalid)
 				}

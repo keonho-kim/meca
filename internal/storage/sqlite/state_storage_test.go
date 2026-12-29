@@ -15,17 +15,13 @@ import (
 )
 
 func TestCanonicalRunStateReplacesSnapshots(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	cp := runrecord.Checkpoint{ID: "run_test", Objective: "work", Status: runrecord.Running, Phase: "decision", InstructionsDigest: strings.Repeat("a", 64)}
 	for i, name := range []string{"first.go", "second.go"} {
 		cp.ModelCalls = i
 		cp.Work.Files = append(cp.Work.Files, toolapi.FileFact{Path: name, Version: "v1"})
-		if err = s.RecordEvent(ctx, id, runrecord.Event{Kind: "run_checkpoint", RunID: cp.ID, Checkpoint: &cp}); err != nil {
+		if err := s.RecordEvent(ctx, id, runrecord.Event{Kind: "run_checkpoint", RunID: cp.ID, Checkpoint: &cp}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -48,16 +44,12 @@ func TestCanonicalRunStateReplacesSnapshots(t *testing.T) {
 }
 
 func TestCanonicalRunStateOrderingAndRollback(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	cp := runrecord.Checkpoint{ID: "first", Objective: "work", Status: runrecord.Running, Phase: "decision", InstructionsDigest: strings.Repeat("a", 64)}
 	for _, run := range []string{"first", "second", "first"} {
 		cp.ID = run
-		if err = s.RecordEvent(ctx, id, runrecord.Event{Kind: "run_checkpoint", Checkpoint: &cp}); err != nil {
+		if err := s.RecordEvent(ctx, id, runrecord.Event{Kind: "run_checkpoint", Checkpoint: &cp}); err != nil {
 			t.Fatal(err)
 		}
 	}

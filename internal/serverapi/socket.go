@@ -21,20 +21,31 @@ import (
 )
 
 func (t *Transport) socket(w http.ResponseWriter, r *http.Request) {
-	if !admitHTTP(w, t.streams, diagcatalog.ServerapiTooManySockets) {
+	t.serveSocket(w, r, diagcatalog.ServerapiTooManySockets, t.controlSocket)
+}
+
+// The HTTP boundary checks the origin before upgrade. Both protocols borrow
+// the same stream budget until cancellation and all subscription joins finish.
+func (t *Transport) serveSocket(w http.ResponseWriter, r *http.Request, busy diagcatalog.Message, run func(context.Context, context.CancelFunc, *websocket.Conn)) {
+	if !admitHTTP(w, t.streams, busy) {
 		return
 	}
 	defer func() { <-t.streams }()
-	// The middleware already enforces exact origin scheme and authority.
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
+	// Only an explicitly allowed external API origin needs an exception to
+	// the WebSocket library's same-host check. UI sockets require sameOrigin.
+	origin := r.Header.Get("Origin")
+	external := origin != "" && t.origins[origin] && !sameOrigin(r)
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: external, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return
 	}
-	defer conn.CloseNow()
 	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.CloseNow() })
-	defer stop()
+	defer func() { stop(); cancel(); _ = conn.CloseNow() }()
+	run(ctx, cancel, conn)
+}
+
+func (t *Transport) controlSocket(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn) {
 	conn.SetReadLimit(4096)
 	auth, authCancel := context.WithTimeout(ctx, 5*time.Second)
 	encoding, body, err := conn.Read(auth)
@@ -77,7 +88,6 @@ func (t *Transport) socket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() {
 		cancel()
-		_ = conn.CloseNow()
 		stopWatch()
 	}()
 	for {

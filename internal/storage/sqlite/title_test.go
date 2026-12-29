@@ -5,16 +5,13 @@
 package sqlite
 
 import (
-	"github.com/keonho-kim/meca/internal/agent/model"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/agent/model"
 )
 
 func TestUntitledConversationHasNoStoredEnglishFallback(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	c, err := readConversation(t.Context(), s.db, s.session.ID)
 	if err != nil || c.Summary != "" {
 		t.Fatal(c.Summary, err)

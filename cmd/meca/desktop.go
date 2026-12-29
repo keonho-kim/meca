@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/desktop/shell"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 )
@@ -31,15 +31,15 @@ func startDesktop(ctx context.Context, mode startup.Mode, home string, started t
 	defer cancel()
 	s := shell.New(filepath.Join(home, statefs.DirectoryName))
 	type endpoint struct {
-		origin string
+		link   func(bool) string
 		active func() int
 	}
 	ready := make(chan endpoint, 1)
 	host := &desktopHost{
-		access: &s.Access, pick: s.PickFolder,
-		ready: func(origin string, active func() int) { ready <- endpoint{origin, active} },
-		finished: func(t server.Task) {
-			s.Finished(t.Outcome == string(work.Completed) && t.Persistence == server.PersistenceConfirmed)
+		access: s, pick: s.PickFolder,
+		ready: func(link func(bool) string, active func() int) { ready <- endpoint{link, active} },
+		finished: func(t receipt.Task) {
+			s.Finished(t.Outcome == string(work.Completed) && t.Persistence == receipt.PersistenceConfirmed)
 		},
 	}
 	done := make(chan error, 1)
@@ -57,7 +57,7 @@ func startDesktop(ctx context.Context, mode startup.Mode, home string, started t
 	defer join()
 	select {
 	case ep := <-ready:
-		err := s.Run(ctx, ep.origin, ep.active, func() { join() })
+		err := s.Run(ctx, ep.link, ep.active, func() { join() })
 		return errors.Join(err, join())
 	case <-ctx.Done():
 		return join()

@@ -10,7 +10,7 @@ import { HStack } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Text } from '@astryxdesign/core/Text';
 import { Folder, FolderSearch } from 'lucide-react';
-import { revealAction } from '@/features/server-access';
+import { useRevealFile } from '@/features/server-access';
 import { useLocale } from '@/shared/i18n';
 import { FileIcon } from '@/shared/ui/file-icon';
 
@@ -44,7 +44,7 @@ export function FileHeader({
   showFiles?: () => void;
 }) {
   const t = useLocale();
-  const reveal = revealAction(workspace, path);
+  const reveal = useRevealFile(workspace, path);
   return (
     <HStack
       data-testid="document-toolbar"

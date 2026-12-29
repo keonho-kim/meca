@@ -18,43 +18,43 @@ type target struct {
 	root               *os.Root
 }
 
-func (executor *Executor) resolve(scope policy.Scope, path string) (target, error) {
-	if err := executor.boundary.Check(); err != nil {
+func (f *FileAccess) resolve(scope policy.Scope, path string) (target, error) {
+	if err := f.boundary.Check(); err != nil {
 		return target{}, err
 	}
-	return executor.resolveTarget(scope, path)
+	return f.resolveTarget(scope, path)
 }
 
 // Callers sharing this path within a planning phase must check the pinned
 // project before and after the phase. Execution always uses fresh resolve.
-func (executor *Executor) resolveTarget(scope policy.Scope, path string) (target, error) {
-	absolute, _, err := policy.Resolve(executor.project, executor.home, scope, path)
+func (f *FileAccess) resolveTarget(scope policy.Scope, path string) (target, error) {
+	absolute, _, err := policy.Resolve(f.project, f.home, scope, path)
 	if err != nil {
 		return target{}, err
 	}
 	requested := absolute
-	absolute, err = executor.boundary.ReadTarget(absolute)
+	absolute, err = f.boundary.ReadTarget(absolute)
 	if err != nil {
 		return target{}, err
 	}
-	_, relative, err := policy.Resolve(executor.project, executor.home, scope, absolute)
+	_, relative, err := policy.Resolve(f.project, f.home, scope, absolute)
 	if err != nil {
 		return target{}, err
 	}
-	root := executor.projectRoot
+	root := f.projectRoot
 	if scope == policy.System {
 		volume := strings.ToUpper(filepath.VolumeName(absolute))
-		executor.volumeMu.Lock()
-		defer executor.volumeMu.Unlock()
-		if root = executor.volumes[volume]; root == nil {
+		f.volumeMu.Lock()
+		defer f.volumeMu.Unlock()
+		if root = f.volumes[volume]; root == nil {
 			root, err = os.OpenRoot(volume + string(filepath.Separator))
 			if err != nil {
 				return target{}, err
 			}
-			if executor.volumes == nil {
-				executor.volumes = make(map[string]*os.Root)
+			if f.volumes == nil {
+				f.volumes = make(map[string]*os.Root)
 			}
-			executor.volumes[volume] = root
+			f.volumes[volume] = root
 		}
 	}
 	return target{requested: requested, absolute: absolute, relative: relative, root: root}, nil

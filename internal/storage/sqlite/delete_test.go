@@ -81,15 +81,8 @@ func TestDeleteConversationOwnsOnlyItsFiles(t *testing.T) {
 }
 
 func TestDeleteConversationCannotUnlinkAnOpenReadHandle(t *testing.T) {
-	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	project := t.TempDir()
-	store, err := sessions.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sessions, store := testSession(t)
+	project := store.Session().ProjectRoot
 	id, path := store.Session().ID, store.path
 	if err := store.Close(); err != nil {
 		t.Fatal(err)

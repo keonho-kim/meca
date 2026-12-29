@@ -12,9 +12,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
@@ -38,19 +38,19 @@ func read(ctx context.Context, q rowQuery, id []byte) (stored, error) {
 	return value, err
 }
 
-func taskRecord(id string, v stored) (server.Task, error) {
+func taskRecord(id string, v stored) (receipt.Task, error) {
 	if len(v.digest) != 32 || !diagcatalog.ValidCode(v.code) {
-		return server.Task{}, faults.Errorf(diagcatalog.ServerrequestsUnsupportedRequestRecordOriginalPreserved)
+		return receipt.Task{}, faults.Errorf(diagcatalog.ServerrequestsUnsupportedRequestRecordOriginalPreserved)
 	}
 	if !sessionstate.ValidID(v.session) {
-		return server.Task{}, faults.Errorf(diagcatalog.ServerrequestsInvalidStoredSession)
+		return receipt.Task{}, faults.Errorf(diagcatalog.ServerrequestsInvalidStoredSession)
 	}
 	switch v.status {
 	case "accepted", "answered", "stopped", diagcatalog.Interrupted:
 	default:
-		return server.Task{}, faults.Errorf(diagcatalog.ServerrequestsInvalidStoredTaskStatus)
+		return receipt.Task{}, faults.Errorf(diagcatalog.ServerrequestsInvalidStoredTaskStatus)
 	}
-	return restored(server.Task{ID: id, Session: v.session, Status: v.status, Error: v.message, Code: v.code}), nil
+	return restored(receipt.Task{ID: id, Session: v.session, Status: v.status, Error: v.message, Code: v.code}), nil
 }
 
 func identity(id string) ([]byte, error) {
@@ -63,39 +63,59 @@ func identity(id string) ([]byte, error) {
 	}
 	return raw, nil
 }
-func restored(t server.Task) server.Task {
-	t.Persistence = server.PersistenceConfirmed
+func restored(t receipt.Task) receipt.Task {
+	t.Persistence = receipt.PersistenceConfirmed
 	if t.Status == "accepted" {
 		t.Status = diagcatalog.Interrupted
 		t.Code = diagcatalog.Interrupted
-		t.Persistence = server.PersistenceUncertain
+		t.Persistence = receipt.PersistenceUncertain
 	}
 	return t
 }
-func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte) (result server.Task, duplicate bool, resultErr error) {
+
+// Match is read-only, including for unknown keys. Admit rechecks under its
+// transaction so a competing writer cannot race the read-only lookup.
+func (l *Ledger) Match(ctx context.Context, session, key string, digest [32]byte) (receipt.Task, error) {
+	id := receipt.TaskID(session, key)
+	raw, _ := identity(id)
+	task, found, err := match(ctx, l.db, id, raw, session, digest)
+	if !found && err == nil {
+		return receipt.Task{}, receipt.ErrTaskNotFound
+	}
+	return task, err
+}
+
+func match(ctx context.Context, q rowQuery, id string, raw []byte, session string, digest [32]byte) (receipt.Task, bool, error) {
+	old, err := read(ctx, q, raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return receipt.Task{}, false, nil
+	}
+	if err != nil {
+		return receipt.Task{}, false, err
+	}
+	task, err := taskRecord(id, old)
+	if err != nil {
+		return receipt.Task{}, true, err
+	}
+	if old.session != session || !bytes.Equal(old.digest, digest[:]) {
+		return receipt.Task{}, true, faults.New(diagcatalog.Conflict, diagcatalog.ServerrequestsRequestKeyWasAlreadyUsedWithDifferent)
+	}
+	return task, true, nil
+}
+
+func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte) (result receipt.Task, duplicate bool, resultErr error) {
 	if !sessionstate.ValidID(session) {
 		return result, false, faults.Errorf(diagcatalog.ServerrequestsInvalidRequestSession)
 	}
-	id := server.TaskID(session, key)
+	id := receipt.TaskID(session, key)
 	raw, _ := identity(id)
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
 		return result, false, err
 	}
 	defer tx.Rollback()
-	old, err := read(ctx, tx, raw)
-	if err == nil {
-		original, err := taskRecord(id, old)
-		if err != nil {
-			return result, true, err
-		}
-		if old.session != session || !bytes.Equal(old.digest, digest[:]) {
-			return result, true, faults.New(diagcatalog.Conflict, diagcatalog.ServerrequestsRequestKeyWasAlreadyUsedWithDifferent)
-		}
-		return original, true, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return result, false, err
+	if task, found, err := match(ctx, tx, id, raw, session, digest); found || err != nil {
+		return task, found, err
 	}
 	reservation, err := l.reserve(ctx)
 	if err != nil {
@@ -110,23 +130,23 @@ func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte
 	if err := tx.Commit(); err != nil {
 		return result, false, err
 	}
-	return server.Task{ID: id, Session: session, Status: "accepted", Persistence: server.PersistencePending}, false, nil
+	return receipt.Task{ID: id, Session: session, Status: "accepted", Persistence: receipt.PersistencePending}, false, nil
 }
-func (l *Ledger) Get(ctx context.Context, id string) (server.Task, error) {
+func (l *Ledger) Get(ctx context.Context, id string) (receipt.Task, error) {
 	raw, err := identity(id)
 	if err != nil {
-		return server.Task{}, err
+		return receipt.Task{}, err
 	}
 	v, err := read(ctx, l.db, raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return server.Task{}, server.ErrTaskNotFound
+		return receipt.Task{}, receipt.ErrTaskNotFound
 	}
 	if err != nil {
-		return server.Task{}, err
+		return receipt.Task{}, err
 	}
 	return taskRecord(id, v)
 }
-func (l *Ledger) Finish(ctx context.Context, task server.Task) error {
+func (l *Ledger) Finish(ctx context.Context, task receipt.Task) error {
 	raw, err := identity(task.ID)
 	if err != nil {
 		return err
@@ -145,7 +165,7 @@ func (l *Ledger) Finish(ctx context.Context, task server.Task) error {
 	}
 	n, err := result.RowsAffected()
 	if err == nil && n != 1 {
-		return server.ErrTaskNotFound
+		return receipt.ErrTaskNotFound
 	}
 	return err
 }

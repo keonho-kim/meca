@@ -8,97 +8,140 @@ package shell
 
 import (
 	"sync"
-	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
 type alerts struct {
-	mu      sync.Mutex
-	service *notifications.NotificationService
-	enabled atomic.Bool
-	failed  atomic.Bool
-	wake    chan struct{}
-	done    chan struct{}
+	mu                 sync.Mutex
+	service            *notifications.NotificationService
+	enabled, failed    bool
+	authorizing, muted bool
+	closed             bool
+	wake               chan struct{}
+	done               chan struct{}
 }
 
-func (s *Shell) notifications(enable bool, interactive bool) {
+func (s *Shell) notifications(enable, interactive bool) {
 	a := &s.alerts
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if s.quitting.Load() {
+		a.mu.Unlock()
 		return
 	}
-	if enable && a.service == nil {
+	if !enable {
+		a.enabled, a.failed, a.muted = false, false, true
+		s.prefs.setNotifications(false)
+		a.mu.Unlock()
+		return
+	}
+	a.muted = false
+	if a.authorizing {
+		a.mu.Unlock()
+		return
+	}
+	if a.service == nil {
 		service := notifications.New()
 		if service.ServiceStartup(s.app.Context(), application.ServiceOptions{}) == nil {
-			a.service = service
 			service.OnNotificationResponse(func(notifications.NotificationResult) { s.show() })
+			a.service = service
+		}
+	}
+	service := a.service
+	a.authorizing = true
+	a.mu.Unlock()
+	// The OS may wait for a user decision. Neither completion nor quit waits for it.
+	allowed := false
+	if service != nil {
+		if interactive {
+			allowed, _ = service.RequestNotificationAuthorization()
+		} else {
+			allowed, _ = service.CheckNotificationAuthorization()
+		}
+	}
+
+	a.mu.Lock()
+	a.authorizing = false
+	if a.closed {
+		a.mu.Unlock()
+		if service != nil {
+			_ = service.ServiceShutdown()
+		}
+		return
+	}
+	if s.quitting.Load() || a.muted {
+		a.mu.Unlock()
+		return
+	}
+	a.enabled = allowed
+	if allowed {
+		if a.wake == nil {
 			a.wake = make(chan struct{}, 1)
 			a.done = make(chan struct{})
-			go func() {
-				defer close(a.done)
-				for range a.wake {
-					failed := a.failed.Swap(false)
-					if !a.enabled.Load() {
-						continue
-					}
-					body := "Task completed."
-					if failed {
-						body = "A task needs attention."
-					}
-					_ = service.SendNotification(notifications.NotificationOptions{ID: "meca-task", Title: "MECA", Body: body})
-				}
-			}()
+			go a.run(service)
+		}
+		if interactive {
+			s.prefs.setNotifications(true)
 		}
 	}
-	if enable {
-		allowed := false
-		if a.service != nil {
-			if interactive {
-				allowed, _ = a.service.RequestNotificationAuthorization()
-			} else {
-				allowed, _ = a.service.CheckNotificationAuthorization()
-			}
-		}
-		if !allowed {
-			if interactive {
-				s.app.Dialog.Warning().SetMessage("Notifications are unavailable. Check system settings and application permissions.").Show()
-			}
-			return
-		}
+	a.mu.Unlock()
+	if !allowed && interactive {
+		s.app.Dialog.Warning().SetMessage("Notifications are unavailable. Check system settings and application permissions.").Show()
 	}
-	a.enabled.Store(enable)
-	if interactive {
-		s.prefs.mu.Lock()
-		s.prefs.Notifications = enable
-		_ = s.prefs.save()
-		s.prefs.mu.Unlock()
+}
+
+func (a *alerts) run(service *notifications.NotificationService) {
+	defer close(a.done)
+	for range a.wake {
+		a.mu.Lock()
+		enabled, failed := a.enabled, a.failed
+		a.failed = false
+		a.mu.Unlock()
+		if !enabled {
+			continue
+		}
+		body := "Task completed."
+		if failed {
+			body = "A task needs attention."
+		}
+		_ = service.SendNotification(notifications.NotificationOptions{ID: "meca-task", Title: "MECA", Body: body})
 	}
 }
 
 func (a *alerts) close() {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.service != nil {
-		a.enabled.Store(false)
+	a.enabled = false
+	if a.wake != nil {
 		close(a.wake)
-		<-a.done
-		_ = a.service.ServiceShutdown()
+	}
+	done := a.done
+	a.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+	// A pending OS prompt retains its own borrow until it returns.
+	a.mu.Lock()
+	a.closed = true
+	service, pending := a.service, a.authorizing
+	a.service = nil
+	a.mu.Unlock()
+	if service != nil && !pending {
+		_ = service.ServiceShutdown()
 	}
 }
 
-// Finished runs outside the server lock. Shutdown joins all producers before closing the mailbox.
+// Finished coalesces simultaneous task completions without losing a failure.
 func (s *Shell) Finished(success bool) {
-	if !s.alerts.enabled.Load() || s.quitting.Load() {
+	a := &s.alerts
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.enabled || s.quitting.Load() {
 		return
 	}
-	if !success {
-		s.alerts.failed.Store(true)
-	}
+	a.failed = a.failed || !success
 	select {
-	case s.alerts.wake <- struct{}{}:
+	case a.wake <- struct{}{}:
 	default:
 	}
 }

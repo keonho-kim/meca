@@ -58,15 +58,7 @@ func TestRequestPrefixAcrossRevisions(t *testing.T) {
 			default:
 				r.Messages = append(r.Messages, modelapi.Message{Role: "assistant", Content: "ok"})
 			}
-			plain, err := Messages(t.Context(), kind, r.Messages)
-			if err != nil {
-				t.Fatal(err)
-			}
-			prepared, err := enc.RequestMessages(t.Context(), kind, r, Controls{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			assertWireRequest(t, &enc, kind, r, plain, prepared, Controls{})
+			checkCachedRequest(t, &enc, kind, r)
 		}
 	}
 }
@@ -85,15 +77,20 @@ func TestRevisedMessageBetweenUnchangedNativeGroups(t *testing.T) {
 			if text == "shorter" {
 				r.Messages[3].Content = "new observation"
 			}
-			plain, err := Messages(t.Context(), kind, r.Messages)
-			if err != nil {
-				t.Fatal(err)
-			}
-			prepared, err := enc.RequestMessages(t.Context(), kind, r, Controls{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			assertWireRequest(t, &enc, kind, r, plain, prepared, Controls{})
+			checkCachedRequest(t, &enc, kind, r)
 		}
 	}
+}
+
+func checkCachedRequest(t *testing.T, enc *Encoder, kind connection.ProviderKind, r modelapi.Request) {
+	t.Helper()
+	plain, err := Messages(t.Context(), kind, r.Messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := enc.RequestMessages(t.Context(), kind, r, Controls{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertWireRequest(t, enc, kind, r, plain, prepared, Controls{})
 }

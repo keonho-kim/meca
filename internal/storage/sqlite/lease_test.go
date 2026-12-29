@@ -4,23 +4,12 @@
 // Related: internal/storage/sqlite/locks.go.
 package sqlite
 
-import (
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 func TestSessionLease(t *testing.T) {
-	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	project := t.TempDir()
-	store, err := sessions.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	if err = store.ClaimSession(); err != nil {
+	sessions, store := testSession(t)
+	project := store.Session().ProjectRoot
+	if err := store.ClaimSession(); err != nil {
 		t.Fatal(err)
 	}
 	id := store.Session().ID
@@ -28,17 +17,17 @@ func TestSessionLease(t *testing.T) {
 		concurrent.Close()
 		t.Fatal("second owner acquired active session")
 	}
-	if err = store.Close(); err != nil {
+	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
 	next, err := sessions.OpenWriter(t.Context(), project, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = next.Close(); err != nil {
+	if err := next.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err = sessions.DeleteConversation(t.Context(), project, id); err != nil {
+	if err := sessions.DeleteConversation(t.Context(), project, id); err != nil {
 		t.Fatal(err)
 	}
 }

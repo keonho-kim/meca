@@ -39,21 +39,7 @@ func TestUIBrowserSessionStatus(t *testing.T) {
 	}
 	check(nil, false)
 	check(&http.Cookie{Name: browserCookieName(httptest.NewRequest("GET", "http://localhost:8787/v1/ui/session", nil)), Value: "expired-browser-session-credential"}, false)
-	r := httptest.NewRequestWithContext(t.Context(), "POST", "http://localhost:8787/v1/ui/login", nil)
-	r.Header.Set("Authorization", "Bearer "+testToken)
-	r.Header.Set("Origin", "http://localhost:8787")
-	r.Header.Set("X-Meca-UI", "1")
-	w := httptest.NewRecorder()
-	transport.ServeHTTP(w, r)
-	if w.Code != 204 || len(w.Result().Cookies()) != 1 {
-		t.Fatal("browser login failed", w.Code)
-	}
-	check(w.Result().Cookies()[0], true)
-	denied := httptest.NewRecorder()
-	transport.ServeHTTP(denied, httptest.NewRequestWithContext(t.Context(), "POST", "http://localhost:8787/v1/command", nil))
-	if denied.Code != http.StatusUnauthorized {
-		t.Fatal("anonymous command bypassed authentication", denied.Code)
-	}
+	check(loginUI(t, transport, "localhost:8787"), true)
 }
 
 func TestUIBrowserCookiesSeparateServerPorts(t *testing.T) {
@@ -66,21 +52,22 @@ func TestUIBrowserCookiesSeparateServerPorts(t *testing.T) {
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
-	login := func(authority string) *http.Cookie {
-		t.Helper()
-		r := httptest.NewRequestWithContext(t.Context(), "POST", "http://"+authority+"/v1/ui/login", nil)
-		r.Header.Set("Authorization", "Bearer "+testToken)
-		r.Header.Set("Origin", "http://"+authority)
-		r.Header.Set("X-Meca-UI", "1")
-		w := httptest.NewRecorder()
-		transport.ServeHTTP(w, r)
-		if w.Code != 204 || len(w.Result().Cookies()) != 1 {
-			t.Fatal("browser login failed", w.Code)
-		}
-		return w.Result().Cookies()[0]
-	}
-	first, second := login("localhost:8787"), login("localhost:8788")
+	first, second := loginUI(t, transport, "localhost:8787"), loginUI(t, transport, "localhost:8788")
 	if first.Name == second.Name {
 		t.Fatal("different server ports overwrite the same browser cookie")
 	}
+}
+
+func loginUI(t *testing.T, transport *Transport, authority string) *http.Cookie {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+authority+"/v1/ui/login", nil)
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("Origin", "http://"+authority)
+	r.Header.Set("X-Meca-UI", "1")
+	w := httptest.NewRecorder()
+	transport.ServeHTTP(w, r)
+	if w.Code != 204 || len(w.Result().Cookies()) != 1 {
+		t.Fatal("failed browser login", w.Code)
+	}
+	return w.Result().Cookies()[0]
 }

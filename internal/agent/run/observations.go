@@ -4,9 +4,7 @@
 // Related: internal/agent/tool/facts_observation.go, internal/agent/record/checkpoint.go.
 package run
 
-import (
-	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
-)
+import toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 
 func (s *execution) observeResult(v validatedCall, outcome toolapi.Result) error {
 	op := toolapi.Operation{RunID: s.checkpoint.ID, CallID: v.call.ID, Name: v.call.Name, Revision: s.checkpoint.ChangeRevision, Started: outcome.Started, Versions: outcome.Versions, Changes: outcome.Changes, Process: outcome.Process, Command: observedCommand(v.call.Name, outcome)}
@@ -14,7 +12,7 @@ func (s *execution) observeResult(v validatedCall, outcome toolapi.Result) error
 		return nil
 	}
 	if len(outcome.Changes) > 0 {
-		s.checkpoint.LastChange = excerpt(s.runner.Redact(outcome.Summary), 768)
+		s.checkpoint.LastChange = toolapi.Excerpt(s.runner.Redact(outcome.Summary), 768)
 	}
 	return s.checkpoint.Work.Check()
 }

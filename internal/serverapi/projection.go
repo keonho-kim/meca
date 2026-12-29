@@ -6,7 +6,6 @@ package serverapi
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -15,11 +14,13 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/redaction"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
-func task(value server.Task) *v1.Task {
+func task(value receipt.Task) *v1.Task {
 	return &v1.Task{Id: value.ID, SessionId: value.Session, Status: value.Status, Error: value.Error, Code: value.Code, Persistence: value.Persistence, Outcome: value.Outcome, SessionSummary: value.SessionSummary, HistoryThrough: value.HistoryThrough}
 }
 
@@ -134,15 +135,7 @@ func event(value server.Event) *v1.Event {
 }
 
 func textPreview(text string) string {
-	const limit = 16 << 10
-	if len(text) <= limit {
-		return text
-	}
-	n := limit
-	for n > 0 && !utf8.RuneStart(text[n]) {
-		n--
-	}
-	return text[:n]
+	return textlimit.Prefix(text, 16<<10)
 }
 
 func (a *API) sanitize(value proto.Message) {

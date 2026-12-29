@@ -1,4 +1,4 @@
-// Purpose: Own project and host filesystem handles and captured-output cleanup for local tools.
+// Purpose: Own local execution resources, borrowing only shared workspace capabilities.
 // Pattern: Filesystem Adapter lifecycle.
 // Usage: Composition root creates and closes Executor.
 // Related: internal/tools/local/prepare.go, internal/tools/local/paths.go.
@@ -8,22 +8,17 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/mcp"
-	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/tools/browser"
-	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
 type Executor struct {
+	*FileAccess
 	scoped           bool
 	mcp              *mcp.Runtime
 	browser          *browser.Session
@@ -38,18 +33,13 @@ type Executor struct {
 	redactRange      func(string, int, int) (string, error)
 	newChunkMask     func() func(string, bool) string
 	liveOutputs      liveCaptures
-	Files            *fileview.Reader
-	commands         process.Registry
-	ownedServices    process.Services
-	commandWait      time.Duration
-	project, home    string
-	artifacts        string
-	artifactLease    *os.File
-	projectRoot      *os.Root
-	volumeMu         sync.Mutex
-	volumes          map[string]*os.Root
-	redact           func(string) string
-	boundary         *filesystem.Boundary
+
+	commands      process.Registry
+	ownedServices process.Services
+	commandWait   time.Duration
+
+	artifacts     string
+	artifactLease *os.File
 }
 
 type Options struct {
@@ -65,19 +55,11 @@ type Options struct {
 }
 
 func NewExecutor(project, home, private string, redact func(string) string, options Options) (*Executor, error) {
-	if redact == nil {
-		return nil, faults.Errorf(diagcatalog.HeadlessASecretRedactorIsRequired)
-	}
-	boundary, err := filesystem.New(project, home, private)
+	files, err := OpenFiles(project, home, private, redact)
 	if err != nil {
 		return nil, err
 	}
-	project, home = boundary.Project(), boundary.Home()
-	root, err := os.OpenRoot(project)
-	if err != nil {
-		return nil, err
-	}
-	executor := &Executor{scoped: options.Scoped, mcp: options.MCP, imageReads: options.Images, project: project, home: home, projectRoot: root, redact: redact, boundary: boundary, commandWait: process.InitialWait}
+	executor := &Executor{FileAccess: files, scoped: options.Scoped, mcp: options.MCP, imageReads: options.Images, commandWait: process.InitialWait}
 	if executor.imageReads == nil {
 		executor.imageReads = make(chan struct{}, 1)
 	}
@@ -86,12 +68,8 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 	executor.redactRange = options.RedactRange
 	executor.skills = options.Skills
 	if executor.skills == nil {
-		executor.skills = skills.New(project, home, skills.Options{Redact: redact, Check: boundary.SkillTarget, RedactRange: options.RedactRange, Version: options.RedactionVersion})
+		executor.skills = files.SkillReader(options.RedactRange, options.RedactionVersion)
 	}
-	executor.Files = fileview.NewGuarded(project, boundary.Check, func(scope policy.Scope, path string) (fileview.Target, error) {
-		target, err := executor.resolveTarget(scope, path)
-		return fileview.Target{Absolute: target.absolute, Relative: target.relative, Root: target.root}, err
-	}, func(text string) string { return executor.redact(text) })
 	executor.commands.Save = executor.archiveCommand
 	executor.commands.Services = options.Services
 	if options.Services == nil {
@@ -118,10 +96,7 @@ func (executor *Executor) Close() error {
 	defer cancel()
 	observationErr := executor.EndObservations(cleanup)
 	executor.StopCommands()
-	err := errors.Join(observationErr, executor.projectRoot.Close())
-	for _, root := range executor.volumes {
-		err = errors.Join(err, root.Close())
-	}
+	err := errors.Join(observationErr, executor.FileAccess.Close())
 	executor.retained.clear()
 	if executor.artifactLease != nil {
 		err = errors.Join(err, executor.artifactLease.Close())

@@ -3,7 +3,7 @@
 // Purpose: Own the native event loop and the lifetime of one MECA desktop instance.
 // Pattern: Presentation adapter.
 // Usage: cmd/meca invokes Run on the main thread once the local server is listening.
-// Related: internal/desktop/shell/windows.go, internal/serverapi/desktop.go.
+// Related: internal/desktop/shell/windows.go, internal/runtime/launch/tickets.go.
 package shell
 
 import (
@@ -17,19 +17,18 @@ import (
 	"runtime"
 	"sync/atomic"
 
-	"github.com/keonho-kim/meca/internal/desktop/folderpicker"
-	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"github.com/keonho-kim/meca/internal/desktop/folderpicker"
 )
 
 //go:embed icon.png
 var icon []byte
 
 type Shell struct {
-	Access   serverapi.Desktop
 	app      *application.App
-	origin   string
+	link     func(bool) string
 	active   func() int
 	prefs    preferences
 	alerts   alerts
@@ -40,8 +39,6 @@ type Shell struct {
 func New(state string) *Shell {
 	s := &Shell{}
 	s.prefs.state = state
-	s.Access.Theme = s.prefs.theme
-	s.Access.SetTheme = s.prefs.setTheme
 	s.app = application.New(application.Options{
 		Name: "MECA", Description: "The Coding Agent", Icon: icon,
 		DisableDefaultSignalHandler: true,
@@ -53,22 +50,25 @@ func New(state string) *Shell {
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		ShouldQuit: s.canQuit,
 	})
-	s.Access.OpenLink = s.app.Browser.OpenURL
-	s.Access.Reveal = func(path string) error {
-		switch runtime.GOOS {
-		case "darwin":
-			return exec.Command("/usr/bin/open", "-R", path).Run()
-		case "windows":
-			cmd := exec.Command("explorer.exe", "/select,", path)
-			if err := cmd.Start(); err != nil {
-				return err
-			}
-			return cmd.Process.Release()
-		default:
-			return s.app.Browser.OpenFile(filepath.Dir(path))
-		}
-	}
 	return s
+}
+
+func (s *Shell) Theme() string                { return s.prefs.theme() }
+func (s *Shell) SetTheme(theme string) error  { return s.prefs.setTheme(theme) }
+func (s *Shell) OpenLink(target string) error { return s.app.Browser.OpenURL(target) }
+func (s *Shell) Reveal(path string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("/usr/bin/open", "-R", path).Run()
+	case "windows":
+		cmd := exec.Command("explorer.exe", "/select,", path)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		return cmd.Process.Release()
+	default:
+		return s.app.Browser.OpenFile(filepath.Dir(path))
+	}
 }
 
 func (s *Shell) PickFolder(ctx context.Context) (string, error) {
@@ -85,10 +85,9 @@ func (s *Shell) PickFolder(ctx context.Context) (string, error) {
 	return folderpicker.SelectedFolder(path)
 }
 
-func (s *Shell) Run(ctx context.Context, origin string, active func() int, stop func()) error {
-	s.prefs.load()
-	restoreAlerts := s.prefs.Notifications
-	s.origin, s.active = origin, active
+func (s *Shell) Run(ctx context.Context, link func(bool) string, active func() int, stop func()) error {
+	restoreAlerts := s.prefs.load()
+	s.link, s.active = link, active
 	s.app.OnShutdown(func() {
 		s.quitting.Store(true)
 		for _, w := range s.app.Window.GetAll() {

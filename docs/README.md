@@ -88,7 +88,7 @@ Start the server in your project directory.
 meca . --server --ui
 ```
 
-Open the printed URL and sign in with the server token. Choose **Settings → Model** to connect a provider. You can edit files, inspect tool output and follow Swarm assignments. Closing the browser leaves accepted tasks running on the server. [WebUI guide](usage.md#web-interface)
+On the same computer, use the browser that opens automatically or the one-time link in the terminal. Remote users sign in with the server token. Choose **Settings → Model** to connect a provider. You can edit files, inspect tool output and follow Swarm assignments. Closing the browser leaves accepted tasks running on the server. [WebUI guide](usage.md#web-interface)
 
 ## Providers
 

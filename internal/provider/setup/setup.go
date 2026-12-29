@@ -33,9 +33,6 @@ type Prepared struct {
 }
 
 func Prepare(ctx context.Context, connectionValue connection.Connection, key, model string, defaults Defaults, previous connection.Selection, credentials Credentials) (prepared Prepared, err error) {
-	if err := ctx.Err(); err != nil {
-		return prepared, err
-	}
 	client, err := openClient(ctx, connectionValue, key, credentials)
 	if err != nil {
 		return prepared, err
@@ -131,25 +128,31 @@ func openClient(ctx context.Context, c connection.Connection, key string, creden
 
 // Environment keys are used only by the connection. Commit receives the form value separately.
 func resolveCredential(ctx context.Context, c connection.Connection, key string, credentials Credentials) (string, error) {
-	if key = strings.Trim(key, " \t"); key != "" {
-		return key, nil
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
-	if c.CredentialRef != "" {
+	key = strings.Trim(key, " \t")
+	if key == "" {
+		if c.CredentialRef != "" {
+			if credentials == nil {
+				return "", faults.Errorf(diagcatalog.SetupCredentialStoreIsRequiredForSavedConnection)
+			}
+			return credentials.Get(ctx, c.CredentialRef, c.CredentialScope())
+		}
+		name := c.EnvironmentKey()
+		if name == "" {
+			return "", nil
+		}
 		if credentials == nil {
 			return "", faults.Errorf(diagcatalog.SetupCredentialStoreIsRequiredForSavedConnection)
 		}
-		return credentials.Get(ctx, c.CredentialRef, c.CredentialScope())
+		key = strings.Trim(os.Getenv(name), " \t")
 	}
-	name := c.EnvironmentKey()
-	if name == "" {
-		return "", nil
-	}
-	if credentials == nil {
-		return "", faults.Errorf(diagcatalog.SetupCredentialStoreIsRequiredForSavedConnection)
-	}
-	key = strings.Trim(os.Getenv(name), " \t")
-	if err := credentials.Remember(key); err != nil {
-		return "", err
+	// Register transient input before transport diagnostics can observe it.
+	if credentials != nil && key != "" {
+		if err := credentials.Remember(key); err != nil {
+			return "", err
+		}
 	}
 	return key, nil
 }

@@ -19,8 +19,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
@@ -80,20 +78,9 @@ func checkInterruptedContext(t *testing.T, answer bool) {
 	t.Cleanup(func() {
 		cancel()
 		a.workers.Wait()
-		if a.connection.client != nil {
-			a.connection.client.Close()
-		}
 		server.Close()
 	})
-	connection, err := modelconn.New(modelconn.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(connection, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.selection = modelconn.Selection{Connection: connection, Model: "mock"}
+	connectFixture(t, a, server.URL, "mock")
 	for _, input := range []string{"first request", "continue first", "continue second"} {
 		a.startRequest(requestinput.Capture(input, a.selectedPaths()))
 		for !strings.Contains(a.chat.thinking, "partial thinking") {

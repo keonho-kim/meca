@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v3"
+
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
+	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
@@ -37,7 +39,7 @@ type Options struct {
 	UpdateConfig func(context.Context, func(*config.Config)) (config.Config, error)
 	Store        Store
 	Session      sessionstate.Session
-	Tools        Tools
+	Tools        agentrequest.Tools
 	Skills       *skills.Reader
 	Files        fileview.Source
 	Vault        *credentials.Vault

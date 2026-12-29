@@ -40,7 +40,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	}
 	var failure string
 	if cause != nil {
-		failure = excerpt(s.runner.Redact(cause.Error()), codemode.MaxErrorBytes)
+		failure = toolapi.Excerpt(s.runner.Redact(cause.Error()), codemode.MaxErrorBytes)
 		s.result.HadToolFailure = s.result.HadToolFailure || !state.coordination && !errors.Is(cause, context.Canceled)
 	}
 	if cause == nil && status == "completed" && state.lastFailure == nil {
@@ -90,7 +90,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		state.lastFailure == nil && s.checkpoint.Observation != "" {
 		// A script can throw after a successful call. Keep its latest redacted
 		// receipt without restoring raw files or command output.
-		advice = "Last completed operation: " + excerpt(s.checkpoint.Observation, 512)
+		advice = "Last completed operation: " + toolapi.Excerpt(s.checkpoint.Observation, 512)
 	}
 	// Fallback observations are paired with their own refs in completion order.
 	// The separate list for an explicit return follows invocation order.

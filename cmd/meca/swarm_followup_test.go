@@ -115,7 +115,7 @@ func TestSwarmFollowup(t *testing.T) {
 	gen := &followupModel{authors: map[string]bool{}}
 	request := func(text string) {
 		t.Helper()
-		service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
+		service := testWorkspace(t, home, state, store.Session().ProjectRoot, vault).Team(store, nil)
 		local, err := service.NewTools(teamrequest.LocalOptions{})
 		if err != nil {
 			t.Fatal(err)

@@ -13,11 +13,7 @@ import (
 )
 
 func TestDerivedStateReplacesSamplesAndMemories(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	previous := int64(0)
 	for revision := 1; revision <= 20; revision++ {

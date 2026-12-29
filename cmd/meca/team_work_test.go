@@ -1,15 +1,13 @@
 // Purpose: Coordinate skill reads, conflicting claims and dependent file work between peers.
 // Pattern: Scripted two-member integration with real private databases and file tools.
 // Usage: Command tests exercise coordination without model or network dependencies.
-// Related: cmd/meca/team.go, internal/tools/team/work.go, internal/agent/team/observations.go.
+// Related: internal/runtime/workspace/team.go, internal/tools/team/work.go, internal/agent/team/observations.go.
 package main
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +19,9 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
+	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
@@ -151,7 +151,7 @@ func TestTeamRecoversFromDuplicateScopeAndSharesActualResult(t *testing.T) {
 	}
 	g := &workTeamModel{names: names, steps: map[string]int{}, claimed: make(chan struct{}), waiting: make(chan struct{})}
 	vault := &credentials.Vault{State: state}
-	service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
+	service := testWorkspace(t, home, state, store.Session().ProjectRoot, vault).Team(store, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	writes, conflicts := 0, 0

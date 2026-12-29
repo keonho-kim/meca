@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -16,10 +17,11 @@ import (
 
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
+	"github.com/keonho-kim/meca/internal/runtime/workspace"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tui/clipboard"
@@ -28,7 +30,7 @@ import (
 
 func runClipboardWorker(args []string) (bool, int) { return clipboard.RunWorker(args) }
 
-func runMode(ctx context.Context, mode startup.Mode, configuration config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) error {
+func runMode(ctx context.Context, mode startup.Mode, configuration config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
 	if mode.Print {
 		return runHeadless(ctx, mode, configuration, home, state, sessions, web)
 	}
@@ -54,10 +56,11 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	if err != nil || !selected {
 		return err
 	}
-	var session sessionstate.Session
+	project := workspace.New(store.Session().ProjectRoot, home, state, &credentials.Vault{State: state}, web, nil)
+	defer func() { err = errors.Join(err, project.Close()) }()
 	for {
-		session = store.Session()
-		action, runErr := runConversation(ctx, screen, configuration, home, state, sessions, store, web, mode.Execution)
+		session := store.Session()
+		action, runErr := runConversation(ctx, screen, configuration, project, sessions, store, mode.Execution)
 		if runErr != nil {
 			return runErr
 		}

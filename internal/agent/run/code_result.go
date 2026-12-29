@@ -74,7 +74,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		if cause != nil {
 			reply.Error = s.runner.Redact(cause.Error())
 		}
-		reply.Error = excerpt(reply.Error, codemode.MaxErrorBytes)
+		reply.Error = toolapi.Excerpt(reply.Error, codemode.MaxErrorBytes)
 		state.replies[v.call.ExecutionKey()] = reply
 		if reply.Error != "" && (state.lastFailure == nil || outcome.Failure == nil || outcome.Failure.Code != diag.BatchNotExecuted) {
 			failureContent := content
@@ -83,13 +83,13 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 				limit = min(limit, max(codemode.MaxErrorBytes, s.context.resultAllowance))
 			}
 			if len(failureContent) > limit {
-				failureContent, _ = json.Marshal(map[string]any{"execution_id": v.call.ExecutionID, "excerpt": excerpt(string(content), limit)})
+				failureContent, _ = json.Marshal(map[string]any{"execution_id": v.call.ExecutionID, "excerpt": toolapi.Excerpt(string(content), limit)})
 			}
 			failure := outcome.Failure
 			if failure != nil {
 				copy := *failure
-				copy.Detail = excerpt(copy.Detail, codemode.MaxErrorBytes)
-				copy.Next = excerpt(copy.Next, codemode.MaxErrorBytes)
+				copy.Detail = toolapi.Excerpt(copy.Detail, codemode.MaxErrorBytes)
+				copy.Next = toolapi.Excerpt(copy.Next, codemode.MaxErrorBytes)
 				failure = &copy
 			}
 			body, err := json.Marshal(struct {

@@ -7,11 +7,11 @@ package team
 import (
 	"fmt"
 	"slices"
-	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -105,9 +105,5 @@ func compactCommandText(text string) string {
 	if len(text) <= 2048 {
 		return text
 	}
-	end := 2048
-	for end > 0 && !utf8.RuneStart(text[end]) {
-		end--
-	}
-	return text[:end] + "…"
+	return textlimit.Prefix(text, 2048) + "…"
 }

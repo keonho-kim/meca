@@ -23,19 +23,9 @@ import (
 
 func historyRunner(t *testing.T) (Runner, string, *sqlite.Store, *redaction.Registry) {
 	t.Helper()
-	ctx := t.Context()
 	registry := new(redaction.Registry)
-	runner, _, root, _, _ := realBatchRunner(t, nil)
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(ctx, root, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	runner.Journal, runner.Session, runner.ProjectRoot = db, db.Session().ID, root
+	runner, root := recoveryRunner(t)
+	db := runner.Journal.(*sqlite.Store)
 	runner.Redact, runner.NewChunkMask, runner.RedactionVersion = registry.Redact, registry.NewChunkMask, registry.RedactionVersion
 
 	return runner, root, db, registry

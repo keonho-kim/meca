@@ -45,5 +45,9 @@ func (u *uiState) publicSession(r *http.Request) bool {
 		r.Method == http.MethodPost && r.URL.Path == "/v1/ui/login" && strings.HasPrefix(r.Header.Get("Authorization"), "Launch "))
 }
 
+func (u *uiState) cookieStream(r *http.Request) bool {
+	return u.handler != nil && r.URL.Path == "/v1/ui/events"
+}
+
 func uiQuery(r *http.Request) bool  { return strings.HasPrefix(r.URL.Path, "/ui/") }
 func uiUpload(r *http.Request) bool { return r.URL.Path == "/v1/ui/thumbnail" }

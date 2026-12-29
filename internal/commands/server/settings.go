@@ -13,7 +13,6 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/setup"
 )
 
 func (s *Service) SetModel(ctx context.Context, value ModelSettings) (Snapshot, error) {
@@ -130,11 +129,7 @@ func (s *Service) prepareModelChange(ctx context.Context, cfg config.Config, val
 	if value.Credential == "" && previous.Connection.ID == selected.Connection.ID {
 		selected.Connection.CredentialRef = previous.Connection.CredentialRef
 	}
-	return s.options.PrepareModel(ctx, selected, value.Credential, modelDefaults(cfg))
-}
-
-func modelDefaults(cfg config.Config) setup.Defaults {
-	return setup.Defaults{ContextLength: cfg.ContextLength, Thinking: cfg.Thinking}
+	return s.options.PrepareModel(ctx, selected, value.Credential, conversationruntime.ModelDefaults(cfg))
 }
 
 // installModel transfers a prepared client while the caller holds s.mu.

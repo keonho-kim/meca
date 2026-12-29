@@ -10,6 +10,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 // ServerSettings avoids constructing active tasks, drafts and activity for capabilities.
@@ -76,7 +77,7 @@ func BoundSnapshot(value Snapshot) Snapshot {
 	budget := 512 << 10
 	for i := range value.Drafts {
 		d := &value.Drafts[i]
-		text, thinking := prefix(d.Text, min(draftPreviewBytes, budget)), prefix(d.Thinking, min(draftPreviewBytes, max(0, budget-min(draftPreviewBytes, len(d.Text)))))
+		text, thinking := textlimit.Prefix(d.Text, min(draftPreviewBytes, budget)), textlimit.Prefix(d.Thinking, min(draftPreviewBytes, max(0, budget-min(draftPreviewBytes, len(d.Text)))))
 		d.Truncated = d.Truncated || len(text) < len(d.Text) || len(thinking) < len(d.Thinking)
 		d.Text, d.Thinking = text, thinking
 		budget -= len(text) + len(thinking)

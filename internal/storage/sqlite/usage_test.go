@@ -7,7 +7,6 @@ package sqlite
 import (
 	"context"
 	"errors"
-
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
@@ -15,15 +14,7 @@ import (
 )
 
 func TestTokenUsagePersistsAndRejectsInvalidCounts(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	store := testStore(t)
 	ctx := context.Background()
 	session := store.Session()
 	for _, usage := range []modelapi.TokenUsage{{Input: 12, Output: 3}, {Input: 8, Output: 5}} {

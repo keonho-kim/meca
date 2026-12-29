@@ -12,12 +12,13 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func projectionFixture() (*Service, *request) {
 	s := &Service{ctx: context.Background(), options: Options{Config: config.Defaults()}, feed: newEventLog()}
-	r := &request{task: Task{ID: "task-test"}, drafts: map[string]*draftState{}}
-	s.requests.active = map[string]*request{r.task.ID: r}
+	r := &request{task: receipt.Task{ID: "task-test"}, drafts: map[string]*draftState{}}
+	s.requests.register(r)
 	return s, r
 }
 

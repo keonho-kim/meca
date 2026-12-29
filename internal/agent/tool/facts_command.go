@@ -4,6 +4,8 @@
 // Related: internal/agent/tool/facts_observation.go, internal/agent/tool/facts.go.
 package tool
 
+import "github.com/keonho-kim/meca/internal/textlimit"
+
 func (f *Facts) observeCommand(op Operation) {
 	status := "not_started"
 	var exit *int
@@ -23,8 +25,8 @@ func (f *Facts) observeCommand(op Operation) {
 			op.Command = op.Process.Command
 		}
 	}
-	command, clipped := reportExcerpt(op.Command)
-	fact := CommandFact{CallID: op.CallID, Command: command, Status: status, ExitCode: exit, Excerpt: clipped, ObservedRun: op.RunID, Revision: op.Revision}
+	command := textlimit.Prefix(op.Command, 2048)
+	fact := CommandFact{CallID: op.CallID, Command: command, Status: status, ExitCode: exit, Excerpt: len(command) < len(op.Command), ObservedRun: op.RunID, Revision: op.Revision}
 	if op.Process != nil {
 		fact.CommandID = op.Process.CommandID
 	}

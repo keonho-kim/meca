@@ -13,8 +13,9 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/keonho-kim/meca/internal/config/statefs"
 )
 
 type preferences struct {
@@ -25,7 +26,7 @@ type preferences struct {
 	Notifications bool
 }
 
-func (p *preferences) load() {
+func (p *preferences) load() bool {
 	f, err := os.Open(filepath.Join(p.state, "desktop.json"))
 	if err == nil {
 		defer f.Close()
@@ -36,6 +37,14 @@ func (p *preferences) load() {
 	default:
 		p.Appearance = "system"
 	}
+	return p.Notifications
+}
+
+func (p *preferences) setNotifications(enabled bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Notifications = enabled
+	_ = p.save()
 }
 
 func (p *preferences) save() error {
@@ -55,8 +64,13 @@ func (p *preferences) theme() string {
 func (p *preferences) setTheme(value string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	previous := p.Appearance
 	p.Appearance = value
-	return p.save()
+	if err := p.save(); err != nil {
+		p.Appearance = previous
+		return err
+	}
+	return nil
 }
 
 func (p *preferences) saveBounds(b application.Rect) {

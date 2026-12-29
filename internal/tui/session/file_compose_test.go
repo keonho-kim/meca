@@ -20,8 +20,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestFileComposerShowsProjectRelativeReferences(t *testing.T) {
@@ -77,15 +75,7 @@ func TestFileComposerEnterSendsAfterPendingSelections(t *testing.T) {
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"done"},"finish_reason":"stop"}]}`)
 	}))
 	t.Cleanup(server.Close)
-	conn, err := connection.New(connection.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.selection = connection.Selection{Connection: conn, Model: "test-model"}
+	connectFixture(t, a, server.URL, "test-model")
 	blocked := &selectionBarrier{Store: a.opts.Store, started: make(chan struct{}), release: make(chan struct{})}
 	a.opts.Store = blocked
 	var releaseOnce sync.Once

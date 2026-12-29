@@ -11,12 +11,10 @@ import (
 
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/server"
-	"github.com/keonho-kim/meca/internal/config"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/diagnostic"
 	"github.com/keonho-kim/meca/internal/provider/external"
 	selectioncheck "github.com/keonho-kim/meca/internal/provider/selection"
 	"github.com/keonho-kim/meca/internal/tools/local"
@@ -48,15 +46,6 @@ func prepareExternalServerModel(r *host.Registry, selected connection.Selection,
 		return server.PreparedModel{}, err
 	}
 	return server.PreparedModel{Selection: next, Generator: g, Close: g.Close}, nil
-}
-func diagnoseExternalServerModel(ctx context.Context, r *host.Registry, s connection.Selection, key string, cfg config.Config) (connection.Capabilities, error) {
-	p, err := prepareExternalServerModel(r, s, key)
-	if err != nil {
-		return connection.Capabilities{}, err
-	}
-	defer p.Close()
-	settings := cfg.InferenceSettings()
-	return diagnostic.Check(ctx, p.Generator, p.Selection, &settings)
 }
 func discoverExternalServerModels(r *host.Registry, s connection.Selection, key string) ([]connection.ModelInfo, *connection.Selection, error) {
 	if r == nil {

@@ -10,11 +10,7 @@ import (
 )
 
 func TestConnectionPageLimitSurvivesReplacement(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	s.db.SetMaxIdleConns(0)
 	for range 2 {
 		var maximum, pageBytes int64

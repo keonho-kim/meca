@@ -5,6 +5,7 @@
 package server
 
 import (
+	"github.com/keonho-kim/meca/internal/commands/conversation"
 	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	"github.com/keonho-kim/meca/internal/config"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -25,7 +26,7 @@ func (c *Conversation) modelSelection(defaultModel *config.SavedModel) (connecti
 
 // observedModel requires s.mu. Active requests expose the selection they admitted.
 func (s *Service) observedModel(c *Conversation) connection.Selection {
-	if !c.InheritsModel || s.sessionRequest(c.Runtime.Session.ID) != nil {
+	if !c.InheritsModel || s.requests.bySession[c.Runtime.Session.ID] != nil {
 		return c.Runtime.Selection
 	}
 	selected, _ := c.modelSelection(s.currentConfig().Model)
@@ -50,7 +51,7 @@ func (s *Service) prepareRequestModel(change sessionChange) error {
 	if c.Model != nil && modelchange.SameSettings(c.Runtime.Selection, selected) && currentModel(c) {
 		return nil
 	}
-	prepared, err := s.options.PrepareModel(change.ctx, selected, "", modelDefaults(change.config))
+	prepared, err := s.options.PrepareModel(change.ctx, selected, "", conversation.ModelDefaults(change.config))
 	if err != nil {
 		return err
 	}

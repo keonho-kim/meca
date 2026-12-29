@@ -13,6 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestMismatchedSessionTaskState(t *testing.T) {
@@ -22,7 +23,8 @@ func TestMismatchedSessionTaskState(t *testing.T) {
 	second := &Conversation{History: &detailHistory{}, Close: func() error { return nil }}
 	second.Runtime.Session.ID = "session_BBBBBBBBBBBBBBBBBBBBBBBBBB"
 	s.conversations.jobs = map[string]*Conversation{second.Runtime.Session.ID: second}
-	s.requests.active = map[string]*request{"task_b": {task: Task{ID: "task_b", Session: second.Runtime.Session.ID, Status: "running"}, conversation: second}}
+
+	s.requests.register(&request{task: receipt.Task{ID: "task_b", Session: second.Runtime.Session.ID, Status: "running"}, conversation: second})
 	state, err := s.StatePage(t.Context(), first.Runtime.Session.ID, "task_b", "", 32)
 	if faults.Code(err) != diagcatalog.InvalidArgument {
 		t.Fatalf("mismatched session and task accepted: %+v, %v", state, err)

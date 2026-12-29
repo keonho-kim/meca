@@ -123,26 +123,26 @@ func (t *Transport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer stop()
 	defer cancel()
 	r = r.WithContext(ctx)
-	if !t.authorize(w, r) {
+	if !t.checkNetwork(w, r) {
 		if r.Method != "OPTIONS" {
 			diagnostics.Log(ctx, diagcatalog.AccessRejected, "error_code", diagcatalog.AccessRejectedCode)
 		}
 		return
 	}
-	r, releaseAuth, authorized := t.browserRequest(r)
+	hostRequest := strings.HasPrefix(r.URL.Path, "/v1/host") || strings.HasPrefix(r.URL.Path, "/meca.v1.HostService/")
+	r, releaseAuth, authorized := t.authorize(r, hostRequest)
 	if !authorized {
+		diagnostics.Log(ctx, diagcatalog.AccessRejected, "error_code", diagcatalog.AccessRejectedCode)
+		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeAuthError(w, r)
 		return
 	}
-	defer releaseAuth()
+	if releaseAuth != nil {
+		defer releaseAuth()
+	}
 	w = &deadlineWriter{ResponseWriter: w, ctx: r.Context()}
 	if t.ui.staticRequest(r) {
 		t.handler.ServeHTTP(w, r)
-		return
-	}
-	hostRequest := strings.HasPrefix(r.URL.Path, "/v1/host") || strings.HasPrefix(r.URL.Path, "/meca.v1.HostService/")
-	if hostRequest && !t.bearerAuthenticated(r) {
-		writeAuthError(w, r)
 		return
 	}
 	admissionSlots := t.requests

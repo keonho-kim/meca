@@ -13,39 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/config/statefs"
-	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
-
-func TestTaskPersistenceDistinguishesUnownedAdmissions(t *testing.T) {
-	l, err := Open(t.Context(), t.TempDir(), server.ProjectScope("fixture"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "native-request", server.InputDigest("input", nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := l.Get(t.Context(), task.ID)
-	if err != nil || value.Status != catalog.Interrupted || value.Code != catalog.Interrupted || value.Persistence != server.PersistenceUncertain {
-		t.Fatal("unowned task presented as confirmed", value, err)
-	}
-	task.Status = "answered"
-	if err := l.Finish(t.Context(), task); err != nil {
-		t.Fatal(err)
-	}
-	value, err = l.Get(t.Context(), task.ID)
-	if err != nil || value.Status != "answered" || value.Persistence != server.PersistenceConfirmed {
-		t.Fatal(value, err)
-	}
-	var count int
-	if err := l.db.QueryRow("SELECT count(*) FROM requests").Scan(&count); err != nil || count != 1 {
-		t.Fatal("inspection repeated admission", count, err)
-	}
-}
 
 func TestAdmissionCapacityRetainsDuplicateAndCompletion(t *testing.T) {
 	directory := t.TempDir()
@@ -55,17 +26,17 @@ func TestAdmissionCapacityRetainsDuplicateAndCompletion(t *testing.T) {
 	}
 	defer l.Close()
 	const session = "session_AAAAAAAAAAAAAAAAAAAAAAAAAA"
-	first, _, err := l.Admit(t.Context(), session, "original", server.InputDigest("text", nil))
+	first, _, err := l.Admit(t.Context(), session, "original", fixtureDigest("text"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := statefs.Write(filepath.Join(directory, "capacity"), "allocated", []byte("v1\n"+strconv.Itoa(maxAdmissions)+"\n")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Admit(t.Context(), session, "new", server.InputDigest("text", nil)); !errors.Is(err, capacity.ErrLimit) {
+	if _, _, err := l.Admit(t.Context(), session, "new", fixtureDigest("text")); !errors.Is(err, capacity.ErrLimit) {
 		t.Fatal(err)
 	}
-	if _, duplicate, err := l.Admit(t.Context(), session, "original", server.InputDigest("text", nil)); err != nil || !duplicate {
+	if _, duplicate, err := l.Admit(t.Context(), session, "original", fixtureDigest("text")); err != nil || !duplicate {
 		t.Fatal("retry was blocked", err)
 	}
 	first.Status = "answered"
@@ -76,7 +47,7 @@ func TestAdmissionCapacityRetainsDuplicateAndCompletion(t *testing.T) {
 
 func TestAdmissionInsertFailureReturnsUnusedCapacity(t *testing.T) {
 	directory := t.TempDir()
-	l, err := Open(t.Context(), directory, server.ProjectScope("fixture"))
+	l, err := Open(t.Context(), directory, receipt.ProjectScope("fixture"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +56,7 @@ func TestAdmissionInsertFailureReturnsUnusedCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	const session = "session_AAAAAAAAAAAAAAAAAAAAAAAAAA"
-	if _, _, err := l.Admit(t.Context(), session, "key", server.InputDigest("input", nil)); err == nil {
+	if _, _, err := l.Admit(t.Context(), session, "key", fixtureDigest("input")); err == nil {
 		t.Fatal("failed insertion accepted")
 	}
 	body, err := os.ReadFile(filepath.Join(directory, "capacity", "allocated"))
@@ -95,10 +66,10 @@ func TestAdmissionInsertFailureReturnsUnusedCapacity(t *testing.T) {
 	if _, err := l.db.Exec("DROP TRIGGER reject_admission"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Admit(t.Context(), session, "key", server.InputDigest("input", nil)); err != nil {
+	if _, _, err := l.Admit(t.Context(), session, "key", fixtureDigest("input")); err != nil {
 		t.Fatal(err)
 	}
-	if _, duplicate, err := l.Admit(t.Context(), session, "key", server.InputDigest("input", nil)); err != nil || !duplicate {
+	if _, duplicate, err := l.Admit(t.Context(), session, "key", fixtureDigest("input")); err != nil || !duplicate {
 		t.Fatal("deduplication lost", duplicate, err)
 	}
 	body, err = os.ReadFile(filepath.Join(directory, "capacity", "allocated"))

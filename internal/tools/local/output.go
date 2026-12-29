@@ -4,9 +4,7 @@
 // Related: internal/tools/local/command.go, internal/tools/local/executor.go.
 package local
 
-import (
-	"unicode/utf8"
-)
+import "github.com/keonho-kim/meca/internal/textlimit"
 
 // Live polling keeps a small rolling window. A settled command can use
 // the decision's allowance. Bound both search and shell projections so
@@ -18,12 +16,5 @@ func commandExcerpt(text string, limit int) string {
 	if len(text) <= limit {
 		return text
 	}
-	head, tail := limit/2, len(text)-limit/2
-	for head > 0 && !utf8.RuneStart(text[head]) {
-		head--
-	}
-	for tail < len(text) && !utf8.RuneStart(text[tail]) {
-		tail++
-	}
-	return text[:head] + "\n[output excerpt; inspect the captured log path for omitted text]\n" + text[tail:]
+	return textlimit.Prefix(text, limit/2) + "\n[output excerpt; inspect the captured log path for omitted text]\n" + textlimit.Suffix(text, limit/2)
 }

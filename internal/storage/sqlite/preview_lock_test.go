@@ -31,11 +31,7 @@ func (r *auditPausedReader) Read(p []byte) (int, error) {
 }
 
 func TestPreviewAndTransactionLockOrder(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	if err := s.AppendMessage(t.Context(), s.Session().ID, modelapi.Message{Role: "assistant", Content: strings.Repeat("a", 1<<19)}); err != nil {
 		t.Fatal(err)
 	}

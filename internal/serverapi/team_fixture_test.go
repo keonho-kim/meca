@@ -1,7 +1,7 @@
 // Purpose: Compose real public and private team journals for server integration tests.
 // Pattern: Test composition root mirroring the executable's team factories.
 // Usage: newFixture attaches this service; tests explicitly enable team execution.
-// Related: cmd/meca/team.go, internal/serverapi/fixture_test.go.
+// Related: internal/runtime/workspace/team.go, internal/serverapi/fixture_test.go.
 package serverapi
 
 import (

@@ -23,10 +23,7 @@ func (a *app) queryModelForm(model string) {
 		return
 	}
 	key := f.Credential.String()
-	if err := a.opts.Vault.Remember(key); err != nil {
-		a.fail(err)
-		return
-	}
+
 	f.Catalog = model == ""
 	revision := f.Revision
 	if f.Catalog {

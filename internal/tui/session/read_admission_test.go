@@ -1,7 +1,7 @@
 // Purpose: Verify rapid file navigation runs only the active read and the latest replacement.
 // Pattern: Channel-controlled I/O boundary tests.
 // Usage: go test -race ./internal/tui/session -run TestReadAdmission.
-// Related: internal/tui/session/directory.go, internal/tui/session/file_preview.go, internal/tui/session/tools.go.
+// Related: internal/tui/session/directory.go, internal/tui/session/file_preview.go, internal/runtime/workspace/workspace.go.
 package session
 
 import (

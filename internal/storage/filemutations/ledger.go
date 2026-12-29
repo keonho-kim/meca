@@ -15,14 +15,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func identity(session, key string) [32]byte { return sha256.Sum256([]byte(session + "\x00" + key)) }
-func decode(body []byte, key string) (server.FileMutationResult, error) {
-	var result server.FileMutationResult
+func decode(body []byte, key string) (receipt.Mutation, error) {
+	var result receipt.Mutation
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if len(body) > 16384 || decoder.Decode(&result) != nil {
@@ -45,7 +45,7 @@ func decode(body []byte, key string) (server.FileMutationResult, error) {
 	result.Key = key
 	return result, nil
 }
-func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte) (value server.FileMutationResult, duplicate bool, resultErr error) {
+func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte) (value receipt.Mutation, duplicate bool, resultErr error) {
 	id := identity(session, key)
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -71,7 +71,7 @@ func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte
 	if count >= 100000 || used+16384 > 32<<20 {
 		return value, false, fault.New(diag.ResourceExhausted, diag.FileMutationCapacity)
 	}
-	value = server.FileMutationResult{Key: key, State: "pending"}
+	value = receipt.Mutation{Key: key, State: "pending"}
 	stored := value
 	stored.Key = ""
 	body, err = json.Marshal(stored)
@@ -86,19 +86,19 @@ func (l *Ledger) Admit(ctx context.Context, session, key string, digest [32]byte
 	}
 	return value, false, tx.Commit()
 }
-func (l *Ledger) Lookup(ctx context.Context, session, key string) (server.FileMutationResult, error) {
+func (l *Ledger) Lookup(ctx context.Context, session, key string) (receipt.Mutation, error) {
 	id := identity(session, key)
 	var body []byte
 	err := l.db.QueryRowContext(ctx, "SELECT body FROM receipts WHERE id=?", id[:]).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
-		return server.FileMutationResult{}, fault.New(diag.NotFound, diag.ServerPageInvalid)
+		return receipt.Mutation{}, fault.New(diag.NotFound, diag.ServerPageInvalid)
 	}
 	if err != nil {
-		return server.FileMutationResult{}, err
+		return receipt.Mutation{}, err
 	}
 	return decode(body, key)
 }
-func (l *Ledger) Finish(ctx context.Context, session, key string, value server.FileMutationResult) error {
+func (l *Ledger) Finish(ctx context.Context, session, key string, value receipt.Mutation) error {
 	value.Key = ""
 	value.Paths = nil
 	body, err := json.Marshal(value)

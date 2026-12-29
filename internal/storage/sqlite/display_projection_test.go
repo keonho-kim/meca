@@ -17,17 +17,13 @@ import (
 )
 
 func TestDisplayProjectionDoesNotReadHiddenArguments(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	call := toolapi.Call{ExecutionID: strings.Repeat("e", 64), ID: "call_test", Name: "write_file", Arguments: json.RawMessage(`{"path":"file.txt","content":"` + strings.Repeat("x", 100000) + `"}`)}
-	if err = s.RecordEvent(ctx, id, runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: &call, Text: "Written"}); err != nil {
+	if err := s.RecordEvent(ctx, id, runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: &call, Text: "Written"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec("UPDATE payloads SET body=X'00'"); err != nil {
+	if _, err := s.db.Exec("UPDATE payloads SET body=X'00'"); err != nil {
 		t.Fatal(err)
 	}
 	rows, _, err := s.Timeline(ctx, id, 0, 100)
@@ -48,27 +44,19 @@ func TestDisplayProjectionDoesNotReadHiddenArguments(t *testing.T) {
 }
 
 func TestDisplayProjectionRecordsRejectedArgumentTypes(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	call := toolapi.Call{ID: "call_test", Name: "write_file", Arguments: json.RawMessage(`{"path":123}`)}
-	if err = s.RecordEvent(context.Background(), s.Session().ID, runrecord.Event{Kind: "tool_failed", CallID: call.ID, Call: &call, Text: "path must be text"}); err != nil {
+	if err := s.RecordEvent(context.Background(), s.Session().ID, runrecord.Event{Kind: "tool_failed", CallID: call.ID, Call: &call, Text: "path must be text"}); err != nil {
 		t.Fatal("invalid display fields prevented recording the tool failure", err)
 	}
 }
 
 func TestSwarmReceiptSurvivesCompactHistory(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	id := s.Session().ID
 	call := toolapi.Call{ExecutionID: strings.Repeat("e", 64), ID: "delegate_call", Name: "delegate", Arguments: json.RawMessage(`{}`)}
 	e := runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: &call, Effect: &toolapi.Effect{Kind: "delegated", Count: 4}, Output: json.RawMessage(`{"unused":"` + strings.Repeat("a", 100000) + `"}`)}
-	if err = s.RecordEvent(t.Context(), id, e); err != nil {
+	if err := s.RecordEvent(t.Context(), id, e); err != nil {
 		t.Fatal(err)
 	}
 	rows, _, err := s.TimelineSummaries(t.Context(), id, 0, 10, history.ReadBounds{})

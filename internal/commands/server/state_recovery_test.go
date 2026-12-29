@@ -12,14 +12,15 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestStatePagesTraverseEveryActiveTask(t *testing.T) {
 	s, _ := projectionFixture()
-	s.requests.active = make(map[string]*request)
+	s.requests = requestRegistry{}
 	for i := range 150 {
 		id := fmt.Sprintf("task-%03d", i)
-		s.requests.active[id] = &request{task: Task{ID: id}}
+		s.requests.register(&request{task: receipt.Task{ID: id, Session: id}})
 	}
 	seen := map[string]bool{}
 	after := ""

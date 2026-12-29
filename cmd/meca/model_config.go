@@ -43,9 +43,7 @@ func runModelConfig(ctx context.Context, state string, opts startup.ModelConfig,
 		return printDefaultModel(out, current)
 	}
 	vault := &credentials.Vault{State: state}
-	if err := vault.Remember(key); err != nil {
-		return err
-	}
+
 	if err := setup.ValidateDefault(ctx, next, key, vault); err != nil {
 		return err
 	}

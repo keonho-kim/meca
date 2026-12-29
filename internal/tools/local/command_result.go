@@ -5,15 +5,14 @@
 package local
 
 import (
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"errors"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 	resultfmt "github.com/keonho-kim/meca/internal/tools/result"
 )
@@ -69,9 +68,5 @@ func commandDiagnostic(stdout, stderr string) string {
 	if len(text) <= 16*1024*1024 {
 		return text
 	}
-	start := len(text) - 16*1024*1024
-	for !utf8.RuneStart(text[start]) {
-		start++
-	}
-	return "[diagnostic tail; see original captured output]\n" + text[start:]
+	return "[diagnostic tail; see original captured output]\n" + textlimit.Suffix(text, 16*1024*1024)
 }

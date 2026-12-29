@@ -2,7 +2,7 @@
 // Pattern: Reference-counted connection with fenced reconnect and page lifecycle ownership.
 // Usage: Task and file observers prepare fresh subscriptions; commands remain ordinary HTTP.
 // Related: internal/serverapi/ui_observer.go, webui/src/pages/workspace/api/events.ts.
-import { decodeBatch, nativeJSON } from '@/shared/api';
+import { browserSession, decodeBatch } from '@/shared/api';
 import { ApiError, failure } from '@/shared/lib/errors';
 
 type StreamConnection = {
@@ -97,13 +97,11 @@ async function open() {
   const controller = new AbortController();
   opening = controller;
   try {
-    const { body } = await nativeJSON('/v1/ui/session', {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-    });
+    const session = await browserSession(
+      AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+    );
     if (controller.signal.aborted) return;
-    if (!body || typeof body !== 'object' || !('authenticated' in body))
-      throw failure('invalid_response');
-    if (body.authenticated !== true) throw failure('unauthorized');
+    if (!session.authenticated) throw failure('unauthorized');
     const url = new URL(
       '/v1/ui/events',
       typeof location === 'undefined' ? 'http://localhost' : location.href

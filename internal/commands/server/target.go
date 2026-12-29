@@ -20,25 +20,34 @@ func (s *Service) beginTargetChange(ctx context.Context, id string) (sessionChan
 	if err != nil {
 		return change, err
 	}
-	s.mu.Lock()
-	c := s.ownedConversation(id)
-	s.mu.Unlock()
-	if c == nil {
-		if err := s.waitForRetirement(change.ctx, id); err != nil {
-			change.finish()
-			return sessionChange{}, err
-		}
-		c, err = s.options.Open(change.ctx, id, false, change.config)
-		if err != nil {
-			change.finish()
-			return sessionChange{}, err
-		}
-		s.mu.Lock()
-		s.conversations.jobs[id] = c
-		s.mu.Unlock()
+	change.conversation, err = s.acquireTarget(change, id)
+	if err != nil {
+		change.finish()
+		return sessionChange{}, err
 	}
-	change.conversation = c
 	return change, nil
+}
+
+// acquireTarget runs within one change reservation. A job keeps the session
+// lease when the visible selection changes while a task is still using it.
+func (s *Service) acquireTarget(change sessionChange, id string) (*Conversation, error) {
+	s.mu.Lock()
+	current := s.ownedConversation(id)
+	s.mu.Unlock()
+	if current != nil {
+		return current, nil
+	}
+	if err := s.waitForRetirement(change.ctx, id); err != nil {
+		return nil, err
+	}
+	c, err := s.options.Open(change.ctx, id, false, change.config)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.conversations.keep(c)
+	s.mu.Unlock()
+	return c, nil
 }
 
 func (s *Service) targetState(c *Conversation) Snapshot {
@@ -49,7 +58,7 @@ func (s *Service) targetState(c *Conversation) Snapshot {
 
 // sessionSnapshot requires s.mu and never includes another session's work.
 func (s *Service) sessionSnapshot(c *Conversation) Snapshot {
-	if r := s.sessionRequest(c.Runtime.Session.ID); r != nil && r.conversation == c {
+	if r := s.requests.bySession[c.Runtime.Session.ID]; r != nil && r.conversation == c {
 		value := s.snapshotPage(r.task.ID, "", 1)
 		value.Selection = s.observedModel(c)
 		value.TotalTasks = len(value.Tasks)

@@ -15,11 +15,7 @@ import (
 )
 
 func TestCommitAtomicAndOrdered(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	id := s.Session().ID
 	ctx := context.Background()
 	m := modelapi.Message{Role: "user", Content: "grouped request"}
@@ -46,11 +42,7 @@ func TestCommitAtomicAndOrdered(t *testing.T) {
 }
 
 func TestCommitContextPreservesFirstRequestAndRollbackMetadata(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	first := modelapi.Message{Role: "user", Content: "first request"}
 	second := modelapi.Message{Role: "user", Content: "second request"}
@@ -81,11 +73,7 @@ func TestCommitContextPreservesFirstRequestAndRollbackMetadata(t *testing.T) {
 }
 
 func TestJournalPreparationRejectsInvalidGroupBeforeWriterAdmission(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	tx, err := s.db.BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)

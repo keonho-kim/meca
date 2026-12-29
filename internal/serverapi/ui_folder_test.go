@@ -8,10 +8,15 @@ package serverapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 func TestUIFolderLocalBrowserOnly(t *testing.T) {
@@ -24,6 +29,7 @@ func TestUIFolderLocalBrowserOnly(t *testing.T) {
 	f.api.PickFolder = func(context.Context) (string, error) { calls.Add(1); return "/tmp/chosen", nil }
 	request := func(remote string, cookie *http.Cookie, csrf bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "http://localhost:8787/v1/ui/pick-folder", nil)
+		r = localTestRequest(r, 8787)
 		r.RemoteAddr = remote
 		r.Header.Set("Origin", "http://localhost:8787")
 		if csrf {
@@ -36,16 +42,7 @@ func TestUIFolderLocalBrowserOnly(t *testing.T) {
 		transport.ServeHTTP(w, r)
 		return w
 	}
-	r := httptest.NewRequestWithContext(t.Context(), "POST", "http://localhost:8787/v1/ui/login", nil)
-	r.Header.Set("Authorization", "Bearer "+testToken)
-	r.Header.Set("Origin", "http://localhost:8787")
-	r.Header.Set("X-Meca-UI", "1")
-	w := httptest.NewRecorder()
-	transport.ServeHTTP(w, r)
-	if w.Code != 204 {
-		t.Fatal(w.Code)
-	}
-	cookie := w.Result().Cookies()[0]
+	cookie := loginUI(t, transport, "localhost:8787")
 	for _, tc := range []struct {
 		remote string
 		cookie *http.Cookie
@@ -96,6 +93,23 @@ func TestUIFolderLocalBrowserOnly(t *testing.T) {
 	if reply := request("127.0.0.1:3000", cookie, true); reply.Code != 503 {
 		t.Fatal(reply.Code)
 	}
+	for _, test := range []struct {
+		name   string
+		err    error
+		status int
+	}{
+		{"unsupported", fault.New(diag.Unavailable, diag.FolderPickerUnavailable), 503},
+		{"failed", errors.New("private desktop diagnostic"), 500},
+		{"timeout", context.DeadlineExceeded, 504},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f.api.PickFolder = func(context.Context) (string, error) { return "", test.err }
+			result := request("127.0.0.1:3000", cookie, true)
+			if result.Code != test.status || strings.Contains(result.Body.String(), "private desktop") {
+				t.Fatal(result.Code, result.Body.String())
+			}
+		})
+	}
 }
 
 func TestUIFolderLocalAuthorityWithoutExplicitPort(t *testing.T) {
@@ -106,25 +120,14 @@ func TestUIFolderLocalAuthorityWithoutExplicitPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.api.PickFolder = func(context.Context) (string, error) { return "", nil }
-	request := func(path string, cookie *http.Cookie) *httptest.ResponseRecorder {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost"+path, nil)
-		r.RemoteAddr = "127.0.0.1:3000"
-		r.Header.Set("Origin", "http://localhost")
-		r.Header.Set("X-Meca-UI", "1")
-		if cookie != nil {
-			r.AddCookie(cookie)
-		} else {
-			r.Header.Set("Authorization", "Bearer "+testToken)
-		}
-		w := httptest.NewRecorder()
-		transport.ServeHTTP(w, r)
-		return w
-	}
-	login := request("/v1/ui/login", nil)
-	if login.Code != 204 {
-		t.Fatal(login.Code)
-	}
-	if result := request("/v1/ui/pick-folder", login.Result().Cookies()[0]); result.Code != 200 {
+	cookie := loginUI(t, transport, "localhost")
+	req := localTestRequest(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost/v1/ui/pick-folder", nil), 80)
+	req.Header.Set("Origin", "http://localhost")
+	req.Header.Set("X-Meca-UI", "1")
+	req.AddCookie(cookie)
+	result := httptest.NewRecorder()
+	transport.ServeHTTP(result, req)
+	if result.Code != 200 {
 		t.Fatal("local default-port authority rejected", result.Code)
 	}
 }

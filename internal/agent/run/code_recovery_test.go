@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/redaction"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
@@ -26,19 +26,7 @@ import (
 func recoveryRunner(t *testing.T) (Runner, string) {
 	t.Helper()
 	r, _, project, _, _ := realBatchRunner(t, nil)
-	sessions, err := sqlite.OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	db := persistedJournal(t, project)
 	r.Journal, r.Session, r.ProjectRoot = db, db.Session().ID, project
 	return r, project
 }

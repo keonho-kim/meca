@@ -3,35 +3,17 @@
 // Usage: bun test src/pages/workspace/api/events-replay.test.ts.
 // Related: webui/src/pages/workspace/api/events.ts, webui/src/pages/workspace/model/history-handoff.ts.
 import { expect, test } from 'bun:test';
-import { TestSocket as Connection, settleStream, streamFetch } from '#test/event-stream';
-import { observe } from '@/pages/workspace/api/events';
-import { forgetConversation } from '@/pages/workspace/model/deletion';
+import { settleStream } from '#test/event-stream';
+import { observerFixture } from '#test/observer';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import { awaitSubmission } from '@/pages/workspace/model/submission';
 import type { EventJson, SnapshotJson } from '@/shared/api';
 import { queries } from '@/shared/api';
 
 test('duplicate and old-epoch controls cannot overwrite a completed task in the query cache', async () => {
-  const original = {
-    fetch: globalThis.fetch,
-    WebSocket: globalThis.WebSocket,
-    state: useWorkspaceStore.getState(),
-  };
-  const target = { workspace: 'w', session: 's' };
-  const ready = new Promise<Connection>((resolve) => {
-    Connection.ready = resolve;
-  });
-
-  let dispose: (() => void) | undefined;
+  const fixture = observerFixture();
   try {
-    queries.clear();
-    useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), selection: target });
-    globalThis.WebSocket = Connection as unknown as typeof WebSocket;
-    globalThis.fetch = streamFetch(async () =>
-      Response.json({ state: { cursor: 'epoch:1', workspaceId: 'w' } })
-    );
-    dispose = observe(target);
-    const source = await ready;
+    const source = await fixture.start();
     const emit = (event: EventJson) =>
       source.dispatchEvent(new MessageEvent('event', { data: JSON.stringify({ event }) }));
     const identity = { workspaceId: 'w', sessionId: 's', taskId: 't' };
@@ -44,36 +26,21 @@ test('duplicate and old-epoch controls cannot overwrite a completed task in the 
     }
     expect(useWorkspaceStore.getState().tasks.t?.status).toBe('answered');
   } finally {
-    dispose?.();
-    queries.clear();
-    globalThis.fetch = original.fetch;
-    globalThis.WebSocket = original.WebSocket;
-    useWorkspaceStore.setState(original.state);
+    fixture.restore();
   }
 });
 
 test('stale completions cannot start queued work or invalidate freshly loaded history', async () => {
-  const original = {
-    fetch: globalThis.fetch,
-    WebSocket: globalThis.WebSocket,
-    state: useWorkspaceStore.getState(),
-  };
-  const target = { workspace: 'w', session: 's' };
+  const fixture = observerFixture();
+  const { target } = fixture;
   const history = ['history', 'w', 's', '0'];
   const starts: string[] = [];
   let started!: () => void;
   const submission = new Promise<void>((resolve) => {
     started = resolve;
   });
-  const ready = new Promise<Connection>((resolve) => {
-    Connection.ready = resolve;
-  });
-  let dispose: (() => void) | undefined;
   try {
-    queries.clear();
-    useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), selection: target }, true);
-    globalThis.WebSocket = Connection as unknown as typeof WebSocket;
-    globalThis.fetch = streamFetch(async (_url, options) => {
+    const source = await fixture.start(async (_url, options) => {
       const command = JSON.parse(String(options?.body));
       if (command.state)
         return Response.json({
@@ -90,8 +57,6 @@ test('stale completions cannot start queued work or invalidate freshly loaded hi
       }
       throw new Error('Unexpected replay fixture command');
     });
-    dispose = observe(target);
-    const source = await ready;
     useWorkspaceStore.getState().enqueue(target, {
       text: 'queued once',
       paths: [],
@@ -132,11 +97,6 @@ test('stale completions cannot start queued work or invalidate freshly loaded hi
     expect(starts).toEqual(['queued once']);
     expect(queries.getQueryState(history)?.isInvalidated).toBe(false);
   } finally {
-    dispose?.();
-    forgetConversation(target);
-    queries.clear();
-    globalThis.fetch = original.fetch;
-    globalThis.WebSocket = original.WebSocket;
-    useWorkspaceStore.setState(original.state, true);
+    fixture.restore();
   }
 });

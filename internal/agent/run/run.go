@@ -11,6 +11,7 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/presentation"
+	"github.com/keonho-kim/meca/internal/agent/recall"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/agent/usage"
@@ -23,8 +24,7 @@ import (
 )
 
 type execution struct {
-	historyCursor       string
-	historyPosition     tool.HistoryPosition
+	continuation        recall.Continuation
 	releaseSlot         func()
 	repetition          repetition
 	context             contextState

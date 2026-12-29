@@ -50,7 +50,18 @@ func imageQueryRoute(r *http.Request) bool {
 	return len(parts) == 5 && parts[0] == "sessions" && parts[2] == "images" || len(parts) == 7 && parts[0] == "workspaces" && parts[2] == "sessions" && parts[4] == "images"
 }
 
-func (t *Transport) authorize(w http.ResponseWriter, r *http.Request) bool {
+func requestOrigin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+func sameOrigin(r *http.Request) bool {
+	return len(r.Header.Values("Origin")) == 1 && r.Header.Get("Origin") == requestOrigin(r)
+}
+
+func (t *Transport) checkNetwork(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !checkUIRequest(w, r) {
@@ -64,12 +75,8 @@ func (t *Transport) authorize(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, diagcatalog.Text(diagcatalog.ServerapiQueryParametersAreNotSupported), http.StatusBadRequest)
 		return false
 	}
-	if origin := r.Header.Get("Origin"); origin != "" {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		if !t.origins[origin] && origin != scheme+"://"+r.Host {
+	if origin := r.Header.Get("Origin"); len(r.Header.Values("Origin")) > 0 {
+		if len(r.Header.Values("Origin")) != 1 || !t.origins[origin] && !sameOrigin(r) {
 			http.Error(w, diagcatalog.Text(diagcatalog.ServerapiOriginIsNotAllowed), http.StatusForbidden)
 			return false
 		}
@@ -100,19 +107,19 @@ func (t *Transport) authorize(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(http.StatusNoContent)
 		return false
 	}
-	if t.ui.staticRequest(r) || t.ui.publicSession(r) {
-		return true
-	}
-	// Browser WebSocket APIs cannot set Authorization. The first bounded frame
-	// authenticates that transport before any command or event is accepted.
-	if !t.socketHandshake(r) {
-		if !t.bearerAuthenticated(r) && !t.browserAuthenticated(r) {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			writeAuthError(w, r)
-			return false
-		}
-	}
 	return true
+}
+
+// Authorize exactly once. The native socket authenticates its first frame.
+// Host controls always require a bearer. The UI event stream requires a cookie.
+func (t *Transport) authorize(r *http.Request, host bool) (*http.Request, func(), bool) {
+	if t.ui.staticRequest(r) || t.ui.publicSession(r) || t.socketHandshake(r) || !t.ui.cookieStream(r) && t.bearerAuthenticated(r) {
+		return r, nil, true
+	}
+	if host {
+		return r, nil, false
+	}
+	return t.browserRequest(r)
 }
 
 func (t *Transport) bearerAuthenticated(r *http.Request) bool {

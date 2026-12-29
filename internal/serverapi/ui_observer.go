@@ -31,36 +31,24 @@ type uiWatchFrame struct {
 }
 
 func (t *Transport) uiObserver(w http.ResponseWriter, r *http.Request) {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if r.Header.Get("Origin") != scheme+"://"+r.Host || !t.browserAuthenticated(r) {
+	if !sameOrigin(r) || !t.browserAuthenticated(r) {
 		writeAuthError(w, r)
 		return
 	}
-	if !admitHTTP(w, t.streams, diag.ServerapiTooManyObservers) {
-		return
-	}
-	defer func() { <-t.streams }()
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
-	if err != nil {
-		return
-	}
-	ctx, cancel := context.WithCancel(r.Context())
+	t.serveSocket(w, r, diag.ServerapiTooManyObservers, t.observeSocket)
+}
+
+func (t *Transport) observeSocket(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn) {
 	active := make(map[string]uiSubscription)
 	// TCP can finish writes while the browser's main thread is stalled. Limit
 	// unacknowledged frames instead of moving an unbounded queue into the browser.
 	window := make(chan struct{}, 4)
-	stop := context.AfterFunc(ctx, func() { _ = conn.CloseNow() })
 	defer func() {
 		cancel()
-		_ = conn.CloseNow()
 		for _, subscription := range active {
 			subscription.cancel()
 			<-subscription.done
 		}
-		stop()
 	}()
 	conn.SetReadLimit(8192)
 	for {

@@ -25,6 +25,8 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/runtime/launch"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/keonho-kim/meca/internal/serverapi/detail"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
@@ -34,10 +36,10 @@ import (
 )
 
 type desktopHost struct {
-	access   *serverapi.Desktop
-	finished func(server.Task)
+	access   serverapi.Desktop
+	finished func(receipt.Task)
 	pick     func(context.Context) (string, error)
-	ready    func(string, func() int)
+	ready    func(func(bool) string, func() int)
 }
 
 func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
@@ -144,9 +146,15 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 		return err
 	}
 	api := &serverapi.API{UsageReport: sessions.UsageReport, Host: executionHost, PickFolder: pickFolder, ScopeID: application.State().Workspace, Service: application, Workspaces: workspaces, Remember: vault.Remember, Redact: vault.Redact, RedactRange: vault.RedactRange, NewMask: vault.NewChunkMask, RedactPreview: func(text string) string { return vault.NewStreamMask()(text, true) }, RedactionVersion: vault.RedactionVersion, Details: pages}
+	var tickets launch.Tickets
+	if o.UI {
+		api.ClaimLaunch = tickets.Claim
+	}
 	if shell != nil {
 		api.Desktop = shell.access
-		return serverapi.ListenAndServe(ctx, api, token, options, func(address string) { shell.ready(address, capacity.Active) })
+		return serverapi.ListenAndServe(ctx, api, token, options, func(address string) {
+			shell.ready(func(native bool) string { return tickets.URL(address, native) }, capacity.Active)
+		})
 	}
 	serveCtx, cancelServer := context.WithCancel(ctx)
 	defer cancelServer()
@@ -157,15 +165,23 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 			cancelServer()
 			return
 		}
-		// Startup stdout is the explicit credential handoff to the user.
-		if _, outputErr := fmt.Fprintln(os.Stdout, diag.Text(diag.ServerTokenReady, token)); outputErr != nil {
+		diagnostics.Log(ctx, diag.ServerListening, "component", "server", "protocol", o.Protocol, "listen", address)
+		// An interactive local WebUI only needs a one-use link. Keep the normal
+		// token handoff for API clients, remote servers and redirected output.
+		var outputErr error
+		local := false
+		if o.UI {
+			local, outputErr = announceUI(ctx, address, func() string { return tickets.URL(address, false) })
+		}
+		if !local {
+			_, outputErr = fmt.Fprintln(os.Stdout, diag.Text(diag.ServerTokenReady, token))
+			if outputErr == nil && o.UI {
+				_, outputErr = fmt.Fprintln(os.Stdout, diag.Text(diag.UIReady, address+"/ui/"))
+			}
+		}
+		if outputErr != nil {
 			startupErr = fault.New(diag.DeliveryFailed, diag.ServerStartupOutputFailed, outputErr)
 			cancelServer()
-			return
-		}
-		diagnostics.Log(ctx, diag.ServerListening, "component", "server", "protocol", o.Protocol, "listen", address)
-		if o.UI {
-			announceUI(ctx, address)
 		}
 	})
 	return errors.Join(err, startupErr)

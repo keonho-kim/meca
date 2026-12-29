@@ -27,7 +27,7 @@ func TestElicitCorrectedInput(t *testing.T) {
 	}
 	defer end()
 	ready := make(chan struct{}, 2)
-	r.NotifyInput = func() { ready <- struct{}{} }
+	r.SetInputHandler(func() { ready <- struct{}{} })
 	done := make(chan error, 1)
 	go func() {
 		result, err := r.elicit(t.Context(), entry{}, c, &sdk.ElicitParams{Message: "Name", RequestedSchema: json.RawMessage(`{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}}`)})
@@ -41,6 +41,8 @@ func TestElicitCorrectedInput(t *testing.T) {
 	case err := <-done:
 		t.Fatal(err)
 	}
+	var cleared bool
+	r.SetInputHandler(func() { cleared = true })
 	pending, _ := r.interact(Request{Action: "pending"})
 	id := pending.([]question)[0].ID
 	submit := func(form string) error {
@@ -55,6 +57,9 @@ func TestElicitCorrectedInput(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+	if !cleared || len(ready) != 0 {
+		t.Fatal("input completion did not reach only the current workspace view")
 	}
 }
 

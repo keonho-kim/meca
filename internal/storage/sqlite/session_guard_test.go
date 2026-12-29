@@ -7,11 +7,7 @@ package sqlite
 import "testing"
 
 func TestStoreRejectsForeignSession(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	for _, read := range []func() error{
 		func() error { _, err := s.Selection(t.Context(), "foreign"); return err },
 		func() error { _, err := s.FileSelections(t.Context(), "foreign"); return err },

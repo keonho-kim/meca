@@ -11,10 +11,11 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 )
 
 type activityTools struct {
-	Tools
+	agentrequest.Tools
 	toolapi.CommandExecutor
 	runs []toolapi.CommandRun
 }

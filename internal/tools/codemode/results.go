@@ -1,7 +1,7 @@
 // Purpose: Expose committed facts through the same status/value contract for live calls and history.
 // Pattern: Native result projection with opaque external payloads.
 // Usage: Convert once before delivering a result to the worker or showing it automatically.
-// Related: internal/agent/run/code_result.go, internal/agent/run/history_window.go.
+// Related: internal/agent/run/code_result.go, internal/agent/recall/window.go.
 package codemode
 
 import (

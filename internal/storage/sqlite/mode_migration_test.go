@@ -17,13 +17,10 @@ func TestSessionMigrationPreservesModeAndRejectsConflicts(t *testing.T) {
 		team, swarm int
 		want        work.Mode
 	}{{1, 0, work.Team}, {0, 1, work.Swarm}, {1, 1, work.Single}} {
-		store, err := newTestStore(t)
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := testStore(t)
 		ctx := t.Context()
 		id, path, project := store.Session().ID, store.path, store.Session().ProjectRoot
-		_, err = store.db.ExecContext(ctx, `DELETE FROM schema_revisions WHERE revision='29.execution_mode';
+		_, err := store.db.ExecContext(ctx, `DELETE FROM schema_revisions WHERE revision='29.execution_mode';
         ALTER TABLE sessions ADD COLUMN team_enabled INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE session_options DROP COLUMN execution_mode;
         ALTER TABLE session_options ADD COLUMN swarm INTEGER NOT NULL DEFAULT 0;`)

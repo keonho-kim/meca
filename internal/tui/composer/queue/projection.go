@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -60,10 +60,7 @@ func (p *Projection) Prepare(messages []requestinput.Request, language locale.La
 				end = offset
 			}
 			if end < len(body) {
-				for end > 0 && !utf8.RuneStart(body[end]) {
-					end--
-				}
-				body = body[:end] + "\n" + language.Text("[Preview; edit the queued request to read the complete text]")
+				body = textlimit.Prefix(body, end) + "\n" + language.Text("[Preview; edit the queued request to read the complete text]")
 			}
 			body = strings.ReplaceAll(body, "\n", "\n"+strings.Repeat(" ", len(prefix)))
 			entry.Block.Text = prefix + body

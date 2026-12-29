@@ -5,15 +5,10 @@
 package startup
 
 import (
-	"context"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/gdamore/tcell/v3"
-	"github.com/gdamore/tcell/v3/vt"
 	"github.com/keonho-kim/meca/internal/config"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
 func TestLanguageConversationPicker(t *testing.T) {
@@ -23,31 +18,7 @@ func TestLanguageConversationPicker(t *testing.T) {
 	}{{config.LanguageKorean, "C", "대화 선택"}, {config.LanguageEnglish, "ko_KR.UTF-8", "Choose conversation"}} {
 		t.Run(string(test.preference), func(t *testing.T) {
 			t.Setenv("LC_ALL", test.host)
-			screen, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm(vt.MockOptSize{X: 80, Y: 12}))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Init(); err != nil {
-				t.Fatal(err)
-			}
-			defer screen.Fini()
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				select {
-				case screen.EventQ() <- tcell.NewEventKey(tcell.KeyEnter, "", 0):
-				case <-ctx.Done():
-				}
-			}()
-			load := func(context.Context, int, int) ([]sessionstate.Conversation, error) { return nil, nil }
-			_, ok, err := Select(ctx, screen, load, sessionstate.Session{}, test.preference)
-			cancel()
-			<-done
-			if err != nil || !ok {
-				t.Fatalf("picker selection failed: %v", err)
-			}
+			screen := emptyPicker(t, 80, 12, test.preference)
 			var header strings.Builder
 			for x := 0; x < 80; {
 				text, _, width := screen.Get(x, 0)

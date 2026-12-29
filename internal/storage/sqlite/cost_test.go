@@ -16,11 +16,7 @@ import (
 )
 
 func TestCostRestoresReportedTotals(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	for _, cost := range []*float64{nil, new(0.0), new(0.005)} {
 		event := runrecord.Event{Kind: "usage", Usage: &model.TokenUsage{Input: 20, Output: 5, Cost: cost}}
@@ -37,18 +33,10 @@ func TestCostRestoresReportedTotals(t *testing.T) {
 func TestCostRejectsInvalidStoredAmounts(t *testing.T) {
 	for _, cost := range []string{`"0.01"`, `true`, `-1`, `1e999`} {
 		t.Run(cost, func(t *testing.T) {
-			store, err := newTestStore(t)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := store.Close(); err != nil {
-					t.Error(err)
-				}
-			})
+			store := testStore(t)
 			ctx := context.Background()
 			body := `{"kind":"usage","usage":{"input":20,"output":5,"cost":` + cost + `}}`
-			_, err = store.db.ExecContext(ctx, "INSERT INTO tool_events(kind,body,raw_bytes,created_at) VALUES('usage',?,?,?)", body, len(body), "2026-10-25T00:00:00Z")
+			_, err := store.db.ExecContext(ctx, "INSERT INTO tool_events(kind,body,raw_bytes,created_at) VALUES('usage',?,?,?)", body, len(body), "2026-10-25T00:00:00Z")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,11 +52,7 @@ func TestCostRejectsInvalidStoredAmounts(t *testing.T) {
 }
 
 func TestCostByModelSurvivesModelSwitch(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	record := func(kind connection.ProviderKind, name string, usage model.TokenUsage) {
 		t.Helper()
@@ -81,7 +65,7 @@ func TestCostByModelSurvivesModelSwitch(t *testing.T) {
 	record(connection.OpenAI, "gpt-6.1-terra", model.TokenUsage{Input: 1000, CacheRead: 400, CacheWrite: 200, Output: 66})
 	record(connection.Gemini, "gemini-4-neon", model.TokenUsage{Input: 1000, Cost: new(0.0)})
 	record(connection.Claude, "claude-sonnet-5-6", model.TokenUsage{Input: 1000, CacheWrite: 200, LongCacheWrite: 100, CacheRead: 200, Output: 50})
-	if _, err = store.TokenUsage(ctx, id); err != nil {
+	if _, err := store.TokenUsage(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	record(connection.OpenAI, "gpt-6.1-terra", model.TokenUsage{Input: 1000})
@@ -144,11 +128,7 @@ func TestUsageReportAcrossSavedProjects(t *testing.T) {
 }
 
 func TestUsageTrendsPreserveMixedRequestsAndPriceCoverage(t *testing.T) {
-	db, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := testStore(t)
 	through := time.Date(2026, time.December, 27, 0, 0, 0, 0, time.UTC)
 	checkpoint := func(id string, daysAgo int, u model.TokenUsage) {
 		t.Helper()

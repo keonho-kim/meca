@@ -20,8 +20,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestReadmeRequestWithoutProjectInstructions(t *testing.T) {
@@ -64,17 +62,8 @@ func TestReadmeRequestWithoutProjectInstructions(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	conn, err := connection.New(connection.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(a.connection.client.Close)
+	connectFixture(t, a, server.URL, "test-model")
 	t.Cleanup(func() { cancel(); a.workers.Wait() })
-	a.connection.selection = connection.Selection{Connection: conn, Model: "test-model"}
 	a.startRequest(requestinput.Capture("Create README.md in the current directory", a.selectedPaths()))
 	drainTask(t, a)
 	expandVisibleDetails(t, a)

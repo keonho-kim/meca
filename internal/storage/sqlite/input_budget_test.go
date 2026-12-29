@@ -14,11 +14,7 @@ import (
 )
 
 func TestRecentInputsByteBudgetKeepsWholeNewestEntries(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	body := strings.Repeat("x", 512<<10)
 	for index := range 34 {
 		if err := store.AppendMessage(t.Context(), store.Session().ID, model.Message{Role: "user", Content: fmt.Sprintf("%03d%s", index, body)}); err != nil {
@@ -42,11 +38,7 @@ func TestRecentInputsByteBudgetKeepsWholeNewestEntries(t *testing.T) {
 }
 
 func TestRecentInputsSmallHistoryDoesNotReserveMaximum(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	if err := s.AppendMessage(t.Context(), s.session.ID, model.Message{Role: "user", Content: "small editable input"}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +54,7 @@ func TestRecentInputsSmallHistoryDoesNotReserveMaximum(t *testing.T) {
 }
 
 func TestRecentInputsPreservesEscapedPayload(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	text := strings.Repeat("<>&🙂\t", 32<<10)
 	if err := s.AppendMessage(t.Context(), s.session.ID, model.Message{Role: "user", Content: text}); err != nil {
 		t.Fatal(err)

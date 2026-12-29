@@ -11,11 +11,7 @@ import (
 )
 
 func TestStoredSelection(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	write := func(body string) {
 		t.Helper()

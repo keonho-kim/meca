@@ -15,22 +15,14 @@ import (
 )
 
 func TestRunCheckpointRecovery(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	s := testStore(t)
 	ctx := context.Background()
 	session := s.Session()
 	cp := runrecord.Checkpoint{Work: tool.Facts{Files: []tool.FileFact{{Path: "file.txt", Version: "v1"}}}, ReportReason: "reporting requested", LastChange: "Created file /project/empty (0 bytes)", ID: "task", Objective: "edit; preserve existing file contents", Status: runrecord.Running, Phase: "decision", Tool: "write_file", InstructionsDigest: strings.Repeat("a", 64)}
-	if err = s.RecordEvent(ctx, session.ID, runrecord.Event{Kind: "run_checkpoint", Checkpoint: &cp}); err != nil {
+	if err := s.RecordEvent(ctx, session.ID, runrecord.Event{Kind: "run_checkpoint", Checkpoint: &cp}); err != nil {
 		t.Fatal(err)
 	}
-	if err = recovery.Restore(ctx, s, session.ID); err != nil {
+	if err := recovery.Restore(ctx, s, session.ID); err != nil {
 		t.Fatal(err)
 	}
 	recovered, err := s.LatestRun(ctx, session.ID)

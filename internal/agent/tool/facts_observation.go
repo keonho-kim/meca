@@ -7,7 +7,6 @@ package tool
 import (
 	"slices"
 	"sort"
-	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 )
@@ -94,19 +93,6 @@ func (f *Facts) Observe(op Operation) bool {
 		f.observeCommand(op)
 	}
 	return true
-}
-
-// reportExcerpt bounds model-facing quotations; full source records remain in session storage.
-func reportExcerpt(value string) (string, bool) {
-	const limit = 2048
-	if len(value) <= limit {
-		return value, false
-	}
-	end := limit
-	for !utf8.RuneStart(value[end]) {
-		end--
-	}
-	return value[:end], true
 }
 
 func observedFile(op Operation, path, version string, changed bool) FileFact {

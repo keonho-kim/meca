@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestSessionRetirement(t *testing.T) {
@@ -29,8 +30,8 @@ func TestSessionRetirement(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := detailFixture(&detailHistory{}, nil)
 				defer s.Close()
-				s.options.Ledger = &admissionLedger{lookup: func() (Task, error) {
-					return Task{}, ErrTaskNotFound
+				s.options.Ledger = &admissionLedger{lookup: func() (receipt.Task, error) {
+					return receipt.Task{}, receipt.ErrTaskNotFound
 				}}
 				id := "session_BBBBBBBBBBBBBBBBBBBBBBBBBB"
 				entered, release, closed := make(chan struct{}), make(chan struct{}), make(chan struct{})

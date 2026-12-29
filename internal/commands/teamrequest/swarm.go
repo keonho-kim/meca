@@ -1,7 +1,7 @@
 // Purpose: Expose concurrency-controlled delegation to the parent model only.
 // Pattern: Request-scoped tool adapter.
 // Usage: TUI, server and one-shot entry points choose Swarm for an enabled session.
-// Related: internal/commands/teamrequest/delegation.go, cmd/meca/team.go.
+// Related: internal/commands/teamrequest/delegation.go, internal/runtime/workspace/team.go.
 package teamrequest
 
 import (

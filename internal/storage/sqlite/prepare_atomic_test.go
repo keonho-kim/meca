@@ -15,11 +15,7 @@ import (
 )
 
 func TestPreparedOverflowStillRollsBackTheEntireJournal(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	messages := make([]model.Message, 220)
 	entries := make([]record.Entry, len(messages))
 	for index := range messages {
@@ -59,11 +55,7 @@ func TestPreparedOverflowStillRollsBackTheEntireJournal(t *testing.T) {
 }
 
 func TestPreparedKnownPayloadIsRecheckedAtWriteTime(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	message := model.Message{Role: "assistant", Content: strings.Repeat("x", 64<<10)}
 	if err := s.AppendMessage(t.Context(), s.Session().ID, message); err != nil {
 		t.Fatal(err)
@@ -86,11 +78,7 @@ func TestPreparedKnownPayloadIsRecheckedAtWriteTime(t *testing.T) {
 }
 
 func TestPreparedConcurrentPayloadsDeduplicateAtCommit(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	db, err := connect(t.Context(), s.path, false)
 	if err != nil {
 		t.Fatal(err)

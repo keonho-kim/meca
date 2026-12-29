@@ -22,8 +22,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
@@ -86,20 +84,9 @@ func TestFileBrowserDuringAgentWork(t *testing.T) {
 		releaseSelection()
 		a.files.reads.Wait()
 		a.workers.Wait()
-		if a.connection.client != nil {
-			a.connection.client.Close()
-		}
 		server.Close()
 	}()
-	conn, err := connection.New(connection.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.selection = connection.Selection{Connection: conn, Model: "test-model"}
+	connectFixture(t, a, server.URL, "test-model")
 	if err := os.WriteFile(filepath.Join(a.opts.Session.ProjectRoot, "README.md"), []byte("# Active project\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

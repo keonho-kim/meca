@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -63,6 +64,10 @@ func TestBrowserLaunchFailureIsWarning(t *testing.T) {
 	_ = command.Process.Signal(syscall.SIGTERM)
 	if err := command.Wait(); err != nil || ctx.Err() != nil {
 		t.Fatal("server did not stay usable after browser launch failure", err, ctx.Err())
+	}
+	line, readErr := bufio.NewReader(master).ReadString('\n')
+	if readErr != nil || !strings.Contains(line, "/ui/#launch=") || strings.Contains(line, "Server token:") {
+		t.Fatal("interactive local WebUI should present only a one-time link")
 	}
 	if found.Message != "browser_launch_failed" || found.Level != "WARN" {
 		t.Fatalf("optional browser launch reported %s at %s", found.Message, found.Level)

@@ -240,7 +240,7 @@ Branching requires a completed answer. A branch carries the summary and visible 
 
 ## Desktop application
 
-Use the [desktop source build](development.md#desktop-source-build) and keep both outputs together. Run `./bin/meca /path/to/project --desktop` or `.\bin\meca.exe C:\work\project --desktop`. You can also start `bin/MECA.app` on macOS, `bin/meca-desktop` on Linux or `bin/meca-desktop.exe` on Windows. Opening the app without arguments creates or opens the MECA folder in your home directory. A second launch brings the existing window forward. Use the sidebar to change projects.
+Use the [desktop source build](development.md#desktop-source-build) and keep both outputs together. Run `./bin/meca /path/to/project --desktop` or `.\bin\meca.exe C:\work\project --desktop`. You can also start `bin/MECA.app` on macOS, `bin/meca-desktop` on Linux or `bin/meca-desktop.exe` on Windows. Opening the app without arguments creates or opens the MECA folder in your home directory. A second launch brings the existing window forward. Use the sidebar to change projects. Desktop windows sign in automatically. If the local session ends, use **New Window** to reconnect.
 
 - **New Window** (Cmd+N or Ctrl+N) opens another independent view. **Open in Browser** (Cmd+Shift+B or Ctrl+Shift+B) connects a browser to this same local server without exposing its bearer token. Closing a view leaves the running task with the server. Save drafts before closing their window.
 - **Show MECA** restores the window from the tray. Closing the last macOS window hides it. During work, the last Windows window hides and the last Linux window minimizes. Use **Quit MECA** to exit. Quitting during a task asks for confirmation and interrupts the task if confirmed.
@@ -252,7 +252,9 @@ All windows share one loopback listener and the server's normal task capacity. C
 
 ## Web interface
 
-Start `meca /path/to/project --server --ui`. Open the printed URL, normally [the local WebUI](http://127.0.0.1:8787/ui/), and enter the current server token.
+Start `meca /path/to/project --server --ui`. In an interactive terminal with the default loopback listener, the browser opens already signed in. If it does not open, use the separate **Web UI** link in the terminal within one minute. Keep that link private. Each link works once.
+
+Reopen the same address in the same browser profile to reuse a valid session. A different profile, an expired link or a switch between `127.0.0.1` and `localhost` can show the sign-in form. Use the current server token from `~/.meca/server.token` or the file selected with `--token-file`. Remote and proxied connections require normal sign-in. See [browser access](server.md#browser-integration).
 
 - Choose a workspace in the sidebar. On a small screen, open it from the header. Select a saved conversation or send a first request to create one.
 - When space permits, the **Recent conversations** list in an empty chat shows the local update time and latest request for each conversation. Select a row to reopen it. The sidebar remains available when the preview list is hidden. Search saved messages from the chat header.
@@ -267,6 +269,6 @@ Press Ctrl+K or Cmd+K in the composer to open the command palette. Choose a skil
 
 The [command table](#commands-and-keyboard) lists the corresponding controls. Use `!`, `$` and `@` for inline selection.
 
-Closing the tab leaves accepted server tasks running. Reconnect to review saved results. Unsent drafts and queued browser input belong to the open page. After a server restart, sign in with the new token.
+Closing the tab leaves accepted server tasks running. Reconnect to review saved results. Unsent drafts and queued browser input belong to the open page. After a server restart, use the new launch link or the new token.
 
 [Server access](server.md#authentication-and-network) · [Configuration](configuration.md) · [Automation](cli.md)

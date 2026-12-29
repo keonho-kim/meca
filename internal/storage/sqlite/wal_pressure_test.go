@@ -6,17 +6,14 @@ package sqlite
 
 import (
 	"database/sql"
+	"testing"
+
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"testing"
 )
 
 func TestWALPressureRejectsBeforeEffectsAndRecovers(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	if _, err := s.db.Exec("CREATE TABLE pressure_fixture(body BLOB)"); err != nil {
 		t.Fatal(err)
 	}

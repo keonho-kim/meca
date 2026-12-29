@@ -3,7 +3,7 @@
 // Purpose: Expose appearance persistence and external links only to native windows.
 // Pattern: Authenticated presentation adapter.
 // Usage: Requests carry an app session, matching origin and UI header.
-// Related: internal/serverapi/desktop.go, internal/serverapi/ui_auth.go.
+// Related: internal/runtime/launch/tickets.go, internal/serverapi/ui_auth.go.
 package serverapi
 
 import (
@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 func (t *Transport) desktopAction(w http.ResponseWriter, r *http.Request) {
@@ -65,12 +64,4 @@ func (t *Transport) desktopAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (d *Desktop) claim(ticket string) (bool, bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	value, ok := d.tickets[ticket]
-	delete(d.tickets, ticket)
-	return value.native, ok && value.until.After(time.Now())
 }

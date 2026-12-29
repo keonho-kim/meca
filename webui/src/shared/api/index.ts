@@ -33,9 +33,10 @@ export type {
   ProviderJson,
   TaskJson,
 } from '@/shared/api/gen/meca/v1/workspace_pb';
-export { nativeJSON, nativeRequest, readNativeJSON } from '@/shared/api/http';
+export { nativeRequest, readNativeJSON } from '@/shared/api/http';
 export { decodeBatch } from '@/shared/api/protobuf';
 export { queries } from '@/shared/api/query-client';
+export { browserSession } from '@/shared/api/session';
 export { parseNotification } from '@/shared/api/transcript';
 
 export type {

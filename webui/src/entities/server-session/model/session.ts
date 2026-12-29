@@ -5,23 +5,31 @@
 
 import { create } from 'zustand';
 import { queries, requestAccessAllowed, setRequestAccess } from '@/shared/api';
+import type { Appearance } from '@/shared/config';
 import { activateLanguage } from '@/shared/i18n';
 import { ApiError, captureError, failure, isCancelled } from '@/shared/lib/errors';
 
 interface ServerSession {
   connected: boolean;
+  desktopTheme: Appearance | null;
   language: string;
   notice: Error | string;
 }
 export const useServerSession = create<ServerSession>(() => ({
   connected: false,
+  desktopTheme: null,
   language: 'auto',
   notice: '',
 }));
-export function establishSession(language?: string) {
+export function establishSession(language?: string, desktopTheme: Appearance | null = null) {
   const restoring = !requestAccessAllowed();
   setRequestAccess(true);
-  useServerSession.setState({ connected: true, notice: '', ...(language ? { language } : {}) });
+  useServerSession.setState({
+    connected: true,
+    desktopTheme,
+    notice: '',
+    ...(language ? { language } : {}),
+  });
   if (restoring) void queries.resetQueries();
   if (language) return activateLanguage(language).catch(() => reportError(failure('locale_load')));
 }
@@ -41,6 +49,8 @@ export function reportError(error: unknown) {
   }
   useServerSession.setState({
     notice: captureError(error),
-    ...(error instanceof ApiError && error.code === 'unauthorized' ? { connected: false } : {}),
+    ...(error instanceof ApiError && error.code === 'unauthorized'
+      ? { connected: false, desktopTheme: null }
+      : {}),
   });
 }

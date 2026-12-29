@@ -1,4 +1,4 @@
-// Purpose: Derive native project, task and multimodal input identities for durable deduplication.
+// Purpose: Derive multimodal input identities for durable deduplication.
 // Pattern: Pure request identity function.
 // Usage: The admission store and server Start share this identity contract.
 // Related: internal/storage/serverrequests/ledger.go, internal/commands/server/tasks.go.
@@ -8,34 +8,18 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"hash"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
 )
 
-var ErrTaskNotFound = faults.Errorf(diagcatalog.ServerRequestWasNotFound)
-
 func validRequestKey(key string) bool {
 	return len(key) >= 8 && len(key) <= 128 && utf8.ValidString(key) && !strings.ContainsAny(key, "\r\n\x00")
-}
-
-func TaskID(session, key string) string {
-	digest := sha256.Sum256([]byte(session + "\x00" + key))
-	return fmt.Sprintf("task_%x", digest[:])
-}
-
-func ProjectScope(project string) string {
-	sum := sha256.Sum256([]byte(project))
-	return hex.EncodeToString(sum[:])
 }
 
 // The two durable formats use different count encodings. Preserve their

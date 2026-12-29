@@ -5,7 +5,6 @@
 package browser
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,32 +13,16 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
-
-	browserruntime "github.com/keonho-kim/meca/internal/tools/browser/runtime"
 )
 
 func TestNativeBrowserLifetime(t *testing.T) {
-	agent, chrome := os.Getenv("MECA_BROWSER_NATIVE_AGENT"), os.Getenv("MECA_BROWSER_EXECUTABLE")
-	if agent == "" || chrome == "" {
-		t.Skip("explicit native binary paths required")
-	}
+	s := nativeSession(t, func(text string) string { return text })
 	testCtx := nativeTestContext(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("<html><body>Lifetime fixture</body></html>"))
 	}))
 	defer server.Close()
-	s := New(t.TempDir(), t.TempDir(), func(text string) string { return text }, nil, nil)
-	s.prepare = func(context.Context, string) (browserruntime.Paths, error) {
-		return browserruntime.Paths{Agent: agent, Browser: chrome}, nil
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		if err := s.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	})
+
 	for cycle := range 8 {
 		if _, err := s.Run(testCtx, Request{Action: "open", URL: server.URL}, ""); err != nil {
 			t.Fatal(err)

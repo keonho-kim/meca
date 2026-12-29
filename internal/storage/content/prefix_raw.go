@@ -4,7 +4,11 @@
 // Related: internal/storage/content/prefix_reader.go, internal/storage/content/reference.go.
 package content
 
-import "unicode/utf8"
+import (
+	"unicode/utf8"
+
+	"github.com/keonho-kim/meca/internal/textlimit"
+)
 
 type rawPrefix struct {
 	body         []byte
@@ -20,11 +24,8 @@ func (p *rawPrefix) write(body []byte) error {
 }
 
 func (p *rawPrefix) finish(limit int) (string, bool, error) {
-	end := min(limit, len(p.body))
-	for end > 0 && end < len(p.body) && !utf8.RuneStart(p.body[end]) {
-		end--
-	}
-	return string(p.body[:end]), end < p.total, nil
+	view := textlimit.Prefix(p.body, limit)
+	return string(view), len(view) < p.total, nil
 }
 
 func rawTextPrefix(raw []byte, limit int) (string, bool, error) {

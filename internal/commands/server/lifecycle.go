@@ -46,12 +46,8 @@ func (s *Service) Select(ctx context.Context, id string, create bool) (Snapshot,
 	}
 	s.mu.Lock()
 	existing := s.conversations.jobs[id]
-	if !create && existing != nil && existing.Runtime.Session.ID == id {
-	} else {
-		existing = nil
-	}
 	s.mu.Unlock()
-	if existing != nil {
+	if !create && existing != nil {
 		return s.replaceConversation(change, existing)
 	}
 	if err := s.waitForRetirement(change.ctx, id); err != nil {
@@ -82,12 +78,9 @@ func (s *Service) replaceConversation(change sessionChange, next *Conversation) 
 	}
 	if change.conversation != nil {
 		s.mu.Lock()
-		busy := s.sessionRequest(change.conversation.Runtime.Session.ID) != nil || hasKeptCommands(change.conversation)
+		busy := s.requests.bySession[change.conversation.Runtime.Session.ID] != nil || hasKeptCommands(change.conversation)
 		if busy {
-			if s.conversations.jobs == nil {
-				s.conversations.jobs = make(map[string]*Conversation)
-			}
-			s.conversations.jobs[change.conversation.Runtime.Session.ID] = change.conversation
+			s.conversations.keep(change.conversation)
 		}
 		s.detachConversation()
 		s.mu.Unlock()
@@ -159,6 +152,9 @@ func (s *Service) Close() error {
 	s.cancel()
 	s.closeAttachments()
 	s.mu.Unlock()
+	if s.options.MCP != nil {
+		s.options.MCP.SetInputHandler(nil)
+	}
 	s.workers.Wait()
 	s.mu.Lock()
 	c := s.conversations.conversation

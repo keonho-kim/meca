@@ -21,11 +21,13 @@ The desktop companion uses [Wails v3](https://github.com/wailsapp/wails/releases
 
 | Host | Required components | Build |
 | --- | --- | --- |
-| macOS ARM64 | Xcode Command Line Tools, system WebKit | `sh scripts/build-desktop.sh` |
+| macOS ARM64 | macOS 13 or later, Xcode Command Line Tools, system WebKit | `sh scripts/build-desktop.sh` |
 | Linux AMD64 or ARM64 | GCC, pkg-config, GTK4 and WebKitGTK 6.0 development packages, desktop session bus | `sh scripts/build-desktop.sh` |
 | Windows AMD64 | Go, Bun and the WebView2 Runtime | `.\scripts\build.ps1 -Desktop` |
 
 On Ubuntu 24.04, install `build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`. Build on the target OS. Keep the system WebView sandbox enabled. The macOS script produces a locally ad-hoc-signed bundle. Public distribution, notarization and platform installers are outside this build.
+
+The [launcher](../internal/runtime/launch/tickets.go) issues links. The [HTTP adapter](../internal/serverapi/ui_local.go) can only redeem them. Keep [local and remote login](server.md#browser-integration) on the same cookie lifecycle.
 
 The [desktop entry](../cmd/meca/desktop.go) runs the native event loop on the main thread. Its shutdown hook cancels and joins the runtime before the OS can exit. [Window management](../internal/desktop/shell/windows.go) stays separate from [session authentication](../internal/serverapi/ui_auth.go). Each new window loads the same `/ui/` with a single-use fragment. The application removes that fragment before constructing the router and exchanges it for an HttpOnly cookie. The grant expires after one minute. Native sessions end with the process or logout. External browser sessions retain the normal expiry and cannot invoke desktop actions.
 
@@ -165,9 +167,11 @@ A `resource_wait` edge links a waiting execution to a holder. If an execution ne
 
 [Installation leases](../internal/commands/install/lease.go) protect the home directory before opening private state. Skill search only needs the home lease. Only uninstall can resume interrupted removal.
 
-[Workspace tools](../cmd/meca/workspace_tools.go) bind redaction and shared browser and MCP resources for terminal, headless and server sessions. Each session owns its executors. [Model resolution](../internal/config/model.go) preserves an explicit conversation selection even if its provider becomes unavailable. [Reasoning options](../internal/provider/connection/reasoning.go) define valid choices. Each protocol encodes those choices in its own wire format.
+The [workspace](../internal/runtime/workspace/workspace.go) owns MCP connections across terminal, headless and server conversations. It borrows the browser engine and credential vault. Each session or delegated worker closes its own executors. [File browsing](../internal/tools/local/file_access.go) acquires filesystem handles independently of command execution. A view releases its MCP input subscription when it leaves the workspace.
 
-[Request admission](../internal/commands/server/submission.go) checks the durable identity before resolving temporary uploads. Keep the direct and attachment [digest formats](../internal/commands/server/identity.go) stable across restarts. [Decision handling](../internal/agent/run/loop.go) routes tools through execution checks and answers through settlement. Only [committed entries](../internal/agent/run/journal.go) advance the local conversation.
+[Model resolution](../internal/config/model.go) preserves an explicit conversation selection even if its provider becomes unavailable. [Reasoning options](../internal/provider/connection/reasoning.go) define valid choices. Each protocol encodes those choices in its own wire format.
+
+[Request admission](../internal/commands/server/submission.go) checks the durable identity before resolving temporary uploads. The [receipt types](../internal/runtime/receipt/receipt.go) define stable identities and persisted outcomes independently of the running service. The ledger verifies retries read-only and checks new admissions again inside its transaction. The [request registry](../internal/commands/server/state.go) owns the live task and session indexes. Keep the direct and attachment [digest formats](../internal/commands/server/identity.go) stable across restarts. [Decision handling](../internal/agent/run/loop.go) routes tools through execution checks and answers through settlement. Only [committed entries](../internal/agent/run/journal.go) advance the local conversation. [History reads](../internal/agent/recall/reader.go) verify scope and the redaction revision before returning a page. Only a complete observation can stand in for the original tool result.
 
 The Swarm coordinator exposes scheduling and messaging throughout the request. Workers own workspace actions. Ordinary progress updates the board. Only a worker question, a user update or an explicit wait needs an early parent decision. Each settlement carries the final answer or the failure reason. Tool logs and file details remain in the worker journal.
 

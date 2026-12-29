@@ -6,12 +6,12 @@ package codemode
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/searchmatch"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 func (a action) writeSearchFields(out *strings.Builder, fields []tool.Parameter) {
@@ -36,11 +36,7 @@ func summary(d tool.Definition) string {
 		text = text[:i+1]
 	}
 	if len(text) > 144 {
-		n := 144
-		for !utf8.RuneStart(text[n]) {
-			n--
-		}
-		text = text[:n] + "…"
+		text = textlimit.Prefix(text, 144) + "…"
 	}
 	return strings.ReplaceAll(text, "*/", "* /")
 }

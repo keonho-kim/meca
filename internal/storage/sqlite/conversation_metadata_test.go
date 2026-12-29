@@ -4,22 +4,11 @@
 // Related: internal/storage/sqlite/conversation_metadata.go.
 package sqlite
 
-import (
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 func TestConversationMetadataRechecksOpenWriterWAL(t *testing.T) {
-	project := t.TempDir()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := catalog.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	catalog, store := testSession(t)
+	project := store.Session().ProjectRoot
 	if _, err := store.db.ExecContext(t.Context(), "UPDATE sessions SET summary='before' WHERE singleton=1"); err != nil {
 		t.Fatal(err)
 	}

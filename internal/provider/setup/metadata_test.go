@@ -114,7 +114,7 @@ func TestProviderEnvironment(t *testing.T) {
 		if got, err = resolveCredential(t.Context(), c, "", vault); err != nil || got != "saved-key" {
 			t.Fatal("environment replaced stored credential")
 		}
-		if got, err = resolveCredential(t.Context(), c, "entered", vault); err != nil || got != "entered" {
+		if got, err = resolveCredential(t.Context(), c, "entered", vault); err != nil || got != "entered" || vault.Redact(got) == got {
 			t.Fatal("explicit key did not take precedence")
 		}
 	}

@@ -10,10 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
@@ -22,10 +19,7 @@ import (
 )
 
 func (t *Transport) pickFolder(w http.ResponseWriter, r *http.Request) {
-	host := (&url.URL{Host: r.Host}).Hostname()
-	peer, _, _ := net.SplitHostPort(r.RemoteAddr)
-	localHost := strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
-	if !t.browserAuthenticated(r) || !localHost || !net.ParseIP(peer).IsLoopback() {
+	if !t.browserAuthenticated(r) || !localUI(r) {
 		http.Error(w, diag.Text(diag.FolderPickerLocalOnly), http.StatusForbidden)
 		return
 	}

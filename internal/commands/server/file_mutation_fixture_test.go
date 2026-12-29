@@ -6,24 +6,26 @@ package server
 
 import (
 	"context"
+	"sync"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"sync"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 type mutationLedgerFixture struct {
 	mu      sync.Mutex
-	values  map[string]FileMutationResult
+	values  map[string]receipt.Mutation
 	digests map[string][32]byte
 }
 
-func (l *mutationLedgerFixture) Admit(ctx context.Context, session, key string, digest [32]byte) (FileMutationResult, bool, error) {
+func (l *mutationLedgerFixture) Admit(ctx context.Context, session, key string, digest [32]byte) (receipt.Mutation, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	id := session + "/" + key
 	if value, ok := l.values[id]; ok {
 		if l.digests[id] != digest {
-			return FileMutationResult{}, false, fault.New(diag.Conflict, diag.FileMutationConflict)
+			return receipt.Mutation{}, false, fault.New(diag.Conflict, diag.FileMutationConflict)
 		}
 		return value, true, nil
 	}
@@ -31,16 +33,16 @@ func (l *mutationLedgerFixture) Admit(ctx context.Context, session, key string, 
 		l.digests = make(map[string][32]byte)
 	}
 	l.digests[id] = digest
-	value := FileMutationResult{Key: key, State: "pending"}
+	value := receipt.Mutation{Key: key, State: "pending"}
 	l.values[id] = value
 	return value, false, ctx.Err()
 }
-func (l *mutationLedgerFixture) Lookup(ctx context.Context, session, key string) (FileMutationResult, error) {
+func (l *mutationLedgerFixture) Lookup(ctx context.Context, session, key string) (receipt.Mutation, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.values[session+"/"+key], ctx.Err()
 }
-func (l *mutationLedgerFixture) Finish(ctx context.Context, session, key string, value FileMutationResult) error {
+func (l *mutationLedgerFixture) Finish(ctx context.Context, session, key string, value receipt.Mutation) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.values[session+"/"+key] = value
@@ -52,7 +54,7 @@ type pausedMutationLedger struct {
 	admitted, release chan struct{}
 }
 
-func (l *pausedMutationLedger) Admit(ctx context.Context, session, key string, digest [32]byte) (FileMutationResult, bool, error) {
+func (l *pausedMutationLedger) Admit(ctx context.Context, session, key string, digest [32]byte) (receipt.Mutation, bool, error) {
 	value, duplicate, err := l.mutationLedgerFixture.Admit(ctx, session, key, digest)
 	if err == nil && !duplicate {
 		close(l.admitted)

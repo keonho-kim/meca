@@ -1,7 +1,7 @@
 // Purpose: Exercise model-driven delegation, child isolation and durable accounting.
 // Pattern: Deterministic local model integration.
 // Usage: go test ./cmd/meca -run TestSwarm.
-// Related: cmd/meca/team.go, internal/commands/teamrequest/assignments.go.
+// Related: internal/runtime/workspace/team.go, internal/commands/teamrequest/assignments.go.
 package main
 
 import (
@@ -23,7 +23,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
-	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
@@ -233,13 +232,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 	// The server already owns a workspace lease when it starts a Swarm request.
 	ctx, release := workspacegate.Bind(ctx, &workspacegate.Gate{})
 	defer release()
-	store, err := catalog.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	vault := &credentials.Vault{State: state}
-	service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
+	store, scope, service := testCollaboration(t, ctx, home, state, catalog, project)
 	local, err := service.NewTools(teamrequest.LocalOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +242,7 @@ func runSwarm(t *testing.T, recoverChild, direct bool) {
 		t.Fatal(err)
 	}
 	ready := make(chan struct{})
-	req := agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit $project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}}
+	req := agentrequest.Options{Runtime: agentrequest.Runtime{Tools: local, Skills: local.Skills(), Store: store, Session: store.Session(), Config: cfg, Selection: connection.Selection{Model: "test-model"}, Vault: scope.Vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, Text: "Audit $project:audit", Generator: &swarmModel{progress: ready, recoverChild: recoverChild, team: &teamModel{steps: map[string]int{}}}}
 	if direct {
 		req.Text = "What is HTTP 404?"
 		answer, err := teamrequest.Execute(ctx, service, work.Swarm, req, func(record.Event) error { return nil })

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestWorkspacesConcurrentCloseJoinsEveryRuntime(t *testing.T) {
@@ -81,7 +83,7 @@ func TestWorkspacesShareOpeningAndPinUncertainState(t *testing.T) {
 	// Registered paths need not be opened merely to populate navigation metadata.
 	for i := range 7 {
 		path := filepath.Join(base, string(rune('a'+i)))
-		id := "workspace_" + ProjectScope(path)
+		id := "workspace_" + receipt.ProjectScope(path)
 		w.mu.Lock()
 		w.entries[id] = &workspaceEntry{value: Workspace{ID: id, Path: path}}
 		w.order = append(w.order, id)
@@ -99,7 +101,7 @@ func TestWorkspacesShareOpeningAndPinUncertainState(t *testing.T) {
 	if closed.Load() != 2 {
 		t.Fatal("idle working set not bounded", closed.Load())
 	}
-	id := "workspace_" + ProjectScope(filepath.Join(base, "a"))
+	id := "workspace_" + receipt.ProjectScope(filepath.Join(base, "a"))
 	w.mu.Lock()
 	pinned := w.entries[id].runtime.Service != nil
 	w.mu.Unlock()

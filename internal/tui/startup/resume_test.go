@@ -12,6 +12,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/vt"
+
 	"github.com/keonho-kim/meca/internal/config"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
@@ -24,16 +25,7 @@ func TestResumeExit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			terminal := vt.NewMockTerm(vt.MockOptSize{X: 80, Y: 12})
-			screen, err := tcell.NewTerminfoScreenFromTty(terminal)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := screen.Init(); err != nil {
-				t.Fatal(err)
-			}
-			defer screen.Fini()
-			screen.SetSize(80, 12)
+			screen := pickerScreen(t, 80, 12)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			finished := make(chan struct{})
 			errors := make(chan error, 1)
@@ -87,16 +79,7 @@ func TestResumeSelectsDiscoveredSessionFile(t *testing.T) {
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	terminal := vt.NewMockTerm(vt.MockOptSize{X: 80, Y: 12})
-	screen, err := tcell.NewTerminfoScreenFromTty(terminal)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := screen.Init(); err != nil {
-		t.Fatal(err)
-	}
-	defer screen.Fini()
-	screen.SetSize(80, 12)
+	screen := pickerScreen(t, 80, 12)
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
@@ -131,4 +114,40 @@ func snapshotPages(t *testing.T, sessions *sqlite.Sessions) Conversations {
 		t.Fatal(err)
 	}
 	return Pages(snapshot)
+}
+
+func pickerScreen(t *testing.T, width, height int) tcell.Screen {
+	t.Helper()
+	screen, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm(vt.MockOptSize{X: vt.Col(width), Y: vt.Row(height)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(screen.Fini)
+	screen.SetSize(width, height)
+	return screen
+}
+
+func emptyPicker(t *testing.T, width, height int, language config.Language) tcell.Screen {
+	t.Helper()
+	screen := pickerScreen(t, width, height)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case screen.EventQ() <- tcell.NewEventKey(tcell.KeyEnter, "", 0):
+		case <-ctx.Done():
+		}
+	}()
+	load := func(context.Context, int, int) ([]sessionstate.Conversation, error) { return nil, nil }
+	_, ok, err := Select(ctx, screen, load, sessionstate.Session{}, language)
+	cancel()
+	<-done
+	if err != nil || !ok {
+		t.Fatal("picker selection failed", err)
+	}
+	return screen
 }

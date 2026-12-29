@@ -10,51 +10,43 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
-func (s *Service) existingRequest(ctx context.Context, session, key string, digest [32]byte) (Task, bool, error) {
-	_, err := s.options.Ledger.Get(ctx, TaskID(session, key))
-	if errors.Is(err, ErrTaskNotFound) {
-		return Task{}, false, nil
+func (s *Service) existingRequest(ctx context.Context, session, key string, digest [32]byte) (receipt.Task, bool, error) {
+	original, err := s.options.Ledger.Match(ctx, session, key, digest)
+	if errors.Is(err, receipt.ErrTaskNotFound) {
+		return receipt.Task{}, false, nil
 	}
 	if err != nil {
-		return Task{}, false, err
-	}
-	// Admit checks the original digest; it must never be called for an absent
-	// record while a different request or configuration owns the idle reservation.
-	original, _, err := s.options.Ledger.Admit(ctx, session, key, digest)
-	if err != nil {
-		return Task{}, true, err
+		return receipt.Task{}, false, err
 	}
 	return s.observedTask(original), true, nil
 }
 
 // An overlapping submit can win while this client resolves files or waits
 // at the admission gate. Resolve that winner before reporting contention.
-func (s *Service) reconcileAdmission(ctx context.Context, session, key string, digest [32]byte, err error) (Task, error) {
+func (s *Service) reconcileAdmission(ctx context.Context, session, key string, digest [32]byte, err error) (receipt.Task, error) {
 	if code := faults.Code(err); code == diagcatalog.Conflict || code == diagcatalog.ResourceExhausted {
 		if task, found, cause := s.existingRequest(ctx, session, key, digest); cause != nil || found {
 			return task, cause
 		}
 	}
-	return Task{}, err
+	return receipt.Task{}, err
 }
 
-func (s *Service) observedTask(value Task) Task {
+func (s *Service) observedTask(value receipt.Task) receipt.Task {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r := s.requests.active[value.ID]; r != nil {
-		return r.task
+	if live, ok := s.requests.find(value.ID); ok {
+		return live
 	}
-	if s.requests.last != nil && s.requests.last.ID == value.ID {
-		return *s.requests.last
-	}
-	if s.requests.admitting == value.ID && value.Status == diagcatalog.Interrupted {
+	if s.requests.admitting == value.ID && value.Status == diagcatalog.Interrupted && value.Persistence == receipt.PersistenceUncertain {
 		// This process still owns the handoff after durable admission. Only an
 		// unowned accepted record is evidence of an interrupted previous process.
 		value.Status = "accepted"
 		value.Code = ""
-		value.Persistence = PersistencePending
+		value.Persistence = receipt.PersistencePending
 	}
 	return value
 }

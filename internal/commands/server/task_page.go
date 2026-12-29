@@ -6,16 +6,18 @@ package server
 
 import (
 	"context"
+
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 type taskPages interface {
-	Page(context.Context, string, string, int) ([]Task, string, error)
+	Page(context.Context, string, string, int) ([]receipt.Task, string, error)
 	Usage(context.Context) (int64, int64, error)
 }
 
-func (s *Service) Tasks(ctx context.Context, session, cursor string, limit int) ([]Task, string, error) {
+func (s *Service) Tasks(ctx context.Context, session, cursor string, limit int) ([]receipt.Task, string, error) {
 	ctx, done, err := s.beginOperation(ctx)
 	if err != nil {
 		return nil, "", err

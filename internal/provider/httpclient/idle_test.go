@@ -51,15 +51,7 @@ func (*pacedBody) Close() error { return nil }
 func TestIdleLongStreamAndRecovery(t *testing.T) {
 	for _, stalled := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
-			conn, err := connection.New(connection.VLLM, "http://localhost:8000")
-			if err != nil {
-				t.Fatal(err)
-			}
-			client, err := NewClient(conn, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer client.Close()
+			client := idleClient(t)
 			attempts := 0
 			client.transport.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				attempts++
@@ -72,7 +64,7 @@ func TestIdleLongStreamAndRecovery(t *testing.T) {
 			request := recoveryRequest()
 			request.IdleTimeout = time.Minute
 			var answer strings.Builder
-			err = client.Generate(context.Background(), request, func(e modelapi.Event) error {
+			err := client.Generate(context.Background(), request, func(e modelapi.Event) error {
 				answer.WriteString(e.Delta)
 				if e.Delta != "" {
 					time.Sleep(2 * time.Minute)
@@ -92,15 +84,7 @@ func TestIdleLongStreamAndRecovery(t *testing.T) {
 
 func TestIdleRetryAfterWaitIsCancellable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		conn, err := connection.New(connection.VLLM, "http://localhost:8000")
-		if err != nil {
-			t.Fatal(err)
-		}
-		client, err := NewClient(conn, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer client.Close()
+		client := idleClient(t)
 		attempts := 0
 		client.transport.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			attempts++
@@ -110,9 +94,23 @@ func TestIdleRetryAfterWaitIsCancellable(t *testing.T) {
 		defer cancel()
 		timer := time.AfterFunc(time.Second, cancel)
 		defer timer.Stop()
-		err = client.Generate(ctx, recoveryRequest(), func(modelapi.Event) error { return nil })
+		err := client.Generate(ctx, recoveryRequest(), func(modelapi.Event) error { return nil })
 		if !errors.Is(err, context.Canceled) || attempts != 1 {
 			t.Fatalf("attempts=%d err=%v", attempts, err)
 		}
 	})
+}
+
+func idleClient(t *testing.T) *Client {
+	t.Helper()
+	conn, err := connection.New(connection.VLLM, "http://localhost:8000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient(conn, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	return client
 }

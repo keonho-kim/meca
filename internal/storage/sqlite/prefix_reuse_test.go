@@ -13,11 +13,7 @@ import (
 )
 
 func TestSharedJSONTextPreviewChargedOnce(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	text := `{"items":"` + strings.Repeat("x", 40000) + `"}`
 	for range 4 {
 		if err := store.AppendMessage(t.Context(), store.Session().ID, model.Message{Role: "assistant", Content: text}); err != nil {
@@ -31,11 +27,7 @@ func TestSharedJSONTextPreviewChargedOnce(t *testing.T) {
 }
 
 func TestSharedJSONTextPreviewFitsDefaultServerBudget(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	text := `{"items":"` + strings.Repeat("x", 20<<20) + `"}`
 	for range 2 {
 		if err := store.AppendMessage(t.Context(), store.Session().ID, model.Message{Role: "assistant", Content: text}); err != nil {
@@ -49,11 +41,7 @@ func TestSharedJSONTextPreviewFitsDefaultServerBudget(t *testing.T) {
 }
 
 func TestSharedPayloadTextViewsStayDistinct(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	plain := strings.Repeat("x", 40000)
 	quoted := `"` + plain + `"`
 	for _, text := range []string{plain, quoted} {

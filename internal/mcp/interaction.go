@@ -50,6 +50,16 @@ type answer struct {
 	Content json.RawMessage `json:"content"`
 }
 
+// SetInputHandler binds the current workspace view. Replace it only at an
+// owner transition. A notification already in flight may finish after detach.
+func (r *Runtime) SetInputHandler(notify func()) {
+	r.mu.Lock()
+	if !r.closed {
+		r.notifyInput = notify
+	}
+	r.mu.Unlock()
+}
+
 func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, value any) (answer, error) {
 	r.mu.Lock()
 	if clock := c.caller(ctx); clock != nil {
@@ -86,9 +96,10 @@ func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, 
 	q.Session = tool.SessionID(clock.Context())
 
 	r.pending[q.ID] = q
+	notify := r.notifyInput
 	r.mu.Unlock()
-	if r.NotifyInput != nil {
-		r.NotifyInput()
+	if notify != nil {
+		notify()
 	}
 	defer func() {
 		r.mu.Lock()
@@ -97,9 +108,10 @@ func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, 
 			clock.waiting--
 			clock.Restart()
 		}
+		notify := r.notifyInput
 		r.mu.Unlock()
-		if r.NotifyInput != nil {
-			r.NotifyInput()
+		if notify != nil {
+			notify()
 		}
 	}()
 	select {

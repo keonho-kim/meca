@@ -1,7 +1,7 @@
 // Purpose: Own child lifetimes, resource leases and reports.
 // Pattern: Immediate batch admission and isolated child execution.
 // Usage: Only the Swarm parent exposes batch.Execute.
-// Related: internal/commands/teamrequest/scheduler.go, internal/commands/teamrequest/schedule.go, cmd/meca/team.go.
+// Related: internal/commands/teamrequest/scheduler.go, internal/commands/teamrequest/schedule.go, internal/runtime/workspace/team.go.
 package teamrequest
 
 import (

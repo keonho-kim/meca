@@ -12,7 +12,6 @@ import {
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
-import { useQuery } from '@tanstack/react-query';
 import {
   lazy,
   type Ref,
@@ -24,32 +23,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { reportError } from '@/entities/server-session';
-import { savePreferences } from '@/pages/workspace/api/execution-state';
-import {
-  capabilitiesOptions,
-  defaultModelOptions,
-  stateOptions,
-} from '@/pages/workspace/api/queries';
-import {
-  command,
-  executionMode,
-  modeSettings,
-  settings,
-  view,
-} from '@/pages/workspace/model/commands';
-import { send } from '@/pages/workspace/model/execution';
-import { waitSelections } from '@/pages/workspace/model/reference-queue';
-import {
-  emptyInput,
-  type Target,
-  targetKey,
-  useWorkspaceStore,
-} from '@/pages/workspace/model/store';
-import { admitSubmission } from '@/pages/workspace/model/submission-limits';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { useComposerActions } from '@/pages/workspace/model/use-composer-actions';
 import { useComposerImages } from '@/pages/workspace/model/use-composer-images';
-import { useComposerSession } from '@/pages/workspace/model/use-composer-session';
 import { useInputEdit } from '@/pages/workspace/model/use-input-edit';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { AttachmentMenu } from '@/pages/workspace/ui/composer/attachment-menu';
@@ -61,9 +37,7 @@ import { Queue } from '@/pages/workspace/ui/composer/queue';
 import { ComposerSendHint } from '@/pages/workspace/ui/composer/send-hint';
 import { useComposerTriggers } from '@/pages/workspace/ui/composer/use-composer-triggers';
 import { SkillPicker } from '@/pages/workspace/ui/skills/skill-picker';
-import { cancelTask } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
-import { failure } from '@/shared/lib/errors';
 import { referenceToken } from '@/shared/ui/reference-token';
 
 const MCPInput = lazy(() =>
@@ -88,12 +62,21 @@ export function Composer({
   onCreated: (next: Target) => void;
   ref: Ref<ComposerHandle>;
 }) {
-  const prepareSession = useComposerSession(target, onCreated);
-  const t = useLocale(),
-    input = useWorkspaceStore((s) => s.inputs[targetKey(target)]) ?? emptyInput();
-  const task = useWorkspaceStore((state) => activeTask(target, state.tasks));
-  const starting = useWorkspaceStore((s) => !!s.startingSessions?.has(targetKey(target)));
-  const hasInput = !!(input.text.trim() || input.files.length);
+  const t = useLocale();
+  const {
+    input,
+    task,
+    starting,
+    hasInput,
+    busy,
+    mode,
+    model,
+    capabilities,
+    submit,
+    stop,
+    chooseMode,
+    chooseCommand,
+  } = useComposerActions(target, onCreated);
   const showStop = !!task && !hasInput;
   const editor = useRef<ChatComposerInputHandle>(null);
   const inputEdit = useInputEdit(target);
@@ -113,56 +96,8 @@ export function Composer({
     if (previousPicker.current && !open) editor.current?.focus();
     previousPicker.current = open;
   }, [skillsOpen, paletteOpen]);
-  const [submitting, setBusy] = useState(false);
-  const busy = submitting || starting;
   const [inputEpoch, setInputEpoch] = useState(0);
-  const state = useQuery({
-    ...stateOptions(target),
-    enabled: !!target.session,
-    select: ({ model, swarm, team }) => ({ model, swarm, team }),
-  });
-  const defaultModel = useQuery({ ...defaultModelOptions, enabled: !target.session });
-  const capabilities = useQuery(capabilitiesOptions);
-  const submit = async (reserve = false) => {
-    if (busy || !target.workspace || !hasInput) return;
-    setBusy(true);
-    try {
-      if (input.text.trimStart().startsWith('!')) {
-        const commandTarget = await command(target, input.text, prepareSession);
-        if (commandTarget) {
-          const store = useWorkspaceStore.getState();
-          if (store.inputs[targetKey(commandTarget)]?.text === input.text)
-            store.patchInput(commandTarget, { text: '' });
-        }
-      } else {
-        if (useWorkspaceStore.getState().fileDirty) throw failure('draft_changed');
-        if (!(target.session ? state.data : defaultModel.data)?.model?.model) {
-          settings('model', target);
-          return;
-        }
-        await waitSelections(target);
-        const captured = useWorkspaceStore.getState().inputs[targetKey(target)] ?? input;
-        if (!capabilities.data) throw failure('invalid_response');
-        await admitSubmission(captured, capabilities.data);
-        const destination = await prepareSession(true);
-        try {
-          if (await send(destination, captured, reserve)) view('chat');
-        } finally {
-          const store = useWorkspaceStore.getState();
-          if (!target.session && store.startingSessions) {
-            const startingSessions = new Set(store.startingSessions);
-            startingSessions.delete(targetKey(destination));
-            store.set({ startingSessions });
-          }
-        }
-      }
-    } catch (error) {
-      reportError(error);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const images = useComposerImages(target, capabilities.data, (name) => {
+  const images = useComposerImages(target, capabilities, (name) => {
     const input = editor.current;
     if (!input) return;
     input.focus();
@@ -214,7 +149,7 @@ export function Composer({
             key={inputEpoch}
             handleRef={editor}
             label={t('input')}
-            placeholder={t(state.data?.swarm ? 'swarmPlaceholder' : 'placeholder')}
+            placeholder={t(mode === 'swarm' ? 'swarmPlaceholder' : 'placeholder')}
             triggers={triggers}
             debounceMs={0}
             hasHistory={false}
@@ -252,30 +187,16 @@ export function Composer({
           <HStack gap={1}>
             <AttachmentMenu
               disabled={!target.workspace || busy}
-              mode={executionMode(state.data)}
+              mode={mode}
               running={!!task}
-              chooseMode={async (mode) => {
-                if (busy || mode === executionMode(state.data)) return;
-                setBusy(true);
-                try {
-                  await savePreferences(await prepareSession(), modeSettings(mode));
-                } catch (error) {
-                  reportError(error);
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              chooseMode={chooseMode}
               attach={images.attach}
               openSkills={() => setSkillsOpen(true)}
               openPalette={() => setPaletteOpen(true)}
-              maxFiles={capabilities.data?.inputImages ?? 8}
-              maxSize={Number(capabilities.data?.imageBytes ?? 67108864)}
+              maxFiles={capabilities?.inputImages ?? 8}
+              maxSize={Number(capabilities?.imageBytes ?? 67108864)}
             />
-            <ComposerModel
-              target={target}
-              model={(target.session ? state.data : defaultModel.data)?.model?.model}
-              disabled={busy || !target.workspace}
-            />
+            <ComposerModel target={target} model={model} disabled={busy || !target.workspace} />
           </HStack>
         }
         sendActions={
@@ -292,13 +213,7 @@ export function Composer({
               onSend={() => {
                 void submit();
               }}
-              onStop={() => {
-                if (!task || busy) return;
-                setBusy(true);
-                void cancelTask(target.workspace, task.id)
-                  .catch(reportError)
-                  .finally(() => setBusy(false));
-              }}
+              onStop={stop}
             />
           </Tooltip>
         }
@@ -320,10 +235,7 @@ export function Composer({
                 insertSkill(id.slice(1));
                 return;
               }
-              setBusy(true);
-              void command(target, id, prepareSession)
-                .catch(reportError)
-                .finally(() => setBusy(false));
+              void chooseCommand(id);
             }}
           />
         </Suspense>

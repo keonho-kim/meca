@@ -7,8 +7,8 @@ package run
 import (
 	"encoding/json"
 	"slices"
-	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -58,7 +58,7 @@ func (f *codeFallback) collect(output codeObservation) error {
 				f.Truncated = true
 				return nil
 			}
-			end := jsonStringPrefix(output.Value, remaining-64)
+			end := textlimit.JSONPrefixLen(output.Value, remaining-64)
 			output.Value, _ = json.Marshal(struct {
 				Excerpt   string `json:"excerpt"`
 				Truncated bool   `json:"truncated"`
@@ -176,7 +176,7 @@ func (f *codeFallback) retain(output codeObservation) error {
 	} else {
 		f.Truncated = true
 		const emptyExcerpt = `{"excerpt":"","truncated":true}`
-		end := jsonStringPrefix(original, valueBudget-len(emptyExcerpt))
+		end := textlimit.JSONPrefixLen(original, valueBudget-len(emptyExcerpt))
 		if end <= 0 {
 			return nil
 		}
@@ -233,32 +233,6 @@ func compactJSONFits(body []byte, budget int) bool {
 		}
 	}
 	return budget >= 0
-}
-
-// Count actual JSON string escapes and stop only at a complete UTF-8 character.
-// Quotes around the excerpt are already included in its empty JSON envelope.
-func jsonStringPrefix(body []byte, budget int) int {
-	end := 0
-	for end < len(body) {
-		r, width := utf8.DecodeRune(body[end:])
-		encoded := width
-		switch r {
-		case '"', '\\', '\b', '\f', '\n', '\r', '\t':
-			encoded = 2
-		case '<', '>', '&', '\u2028', '\u2029':
-			encoded = 6
-		default:
-			if r < 0x20 {
-				encoded = 6
-			}
-		}
-		if encoded > budget {
-			break
-		}
-		budget -= encoded
-		end += width
-	}
-	return end
 }
 
 // An earlier read of the file just replaced is stale. Keep its recovery

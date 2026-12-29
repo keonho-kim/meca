@@ -7,7 +7,8 @@ package contribution
 import (
 	"crypto/sha256"
 	"hash"
-	"unicode/utf8"
+
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 const summaryContextBytes = 4 * 1024
@@ -68,9 +69,5 @@ func summaryPreview(text string) string {
 		return text
 	}
 	const suffix = "… (full declaration in public conversation)"
-	end := summaryContextBytes - len(suffix)
-	for !utf8.RuneStart(text[end]) {
-		end--
-	}
-	return text[:end] + suffix
+	return textlimit.Prefix(text, summaryContextBytes-len(suffix)) + suffix
 }

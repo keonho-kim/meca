@@ -21,4 +21,4 @@ func configureUI(_ *serverapi.Options, enabled bool) (func(context.Context) (str
 	return nil, nil
 }
 
-func announceUI(context.Context, string) {}
+func announceUI(context.Context, string, func() string) (bool, error) { return false, nil }

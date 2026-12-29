@@ -15,6 +15,8 @@ import (
 
 type uiState struct{}
 
+func (*uiState) cookieStream(*http.Request) bool { return false }
+
 func (*Transport) enableUI(http.Handler) error {
 	return fault.New(diag.FailedPrecondition, diag.DistributionUIFullRequired)
 }
@@ -23,7 +25,6 @@ func (*uiState) staticRequest(*http.Request) bool            { return false }
 func (*uiState) publicSession(*http.Request) bool            { return false }
 func uiQuery(*http.Request) bool                             { return false }
 func uiUpload(*http.Request) bool                            { return false }
-func (*Transport) browserAuthenticated(*http.Request) bool   { return false }
 func (*Transport) browserRequest(r *http.Request) (*http.Request, func(), bool) {
-	return r, func() {}, true
+	return r, nil, false
 }

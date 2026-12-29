@@ -54,6 +54,9 @@ type operation struct {
 }
 
 func New(r *host.Registry, context host.Context) (*Executor, error) {
+	if r == nil {
+		return nil, fault.New(diag.Unavailable, diag.HostUnavailable)
+	}
 	c, v := r.Catalog()
 	if c.ID == "" || c.App != context.App || c.Version != context.ToolVersion {
 		return nil, fault.New(diag.Unavailable, diag.HostUnavailable)

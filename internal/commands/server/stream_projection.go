@@ -6,6 +6,7 @@ package server
 
 import (
 	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 type draftState struct {
@@ -106,7 +107,7 @@ func (s *Service) emit(r *request, value record.Event) {
 	draft.Truncated = draft.textBytes > len(draft.Text) || draft.thinkingBytes > len(draft.Thinking)
 	for text != "" || thinking != "" {
 		// publish makes the one detached copy retained by the replay log.
-		t, h := prefix(text, maxTextBytes), prefix(thinking, maxTextBytes)
+		t, h := textlimit.Prefix(text, maxTextBytes), textlimit.Prefix(thinking, maxTextBytes)
 		text, thinking = text[len(t):], thinking[len(h):]
 		s.publish(Event{Task: r.task.ID, Generation: draft.Generation, Record: record.Event{Presentation: draft.Presentation, Kind: "assistant_delta", Agent: value.Agent, RunID: value.RunID, Text: t, Thinking: h}})
 	}

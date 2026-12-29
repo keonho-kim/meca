@@ -6,9 +6,9 @@ package team
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 const teamOverviewBytes = 256 * 1024
@@ -34,10 +34,7 @@ func (b *overviewBuffer) WriteString(text string) (int, error) {
 		return n, nil
 	}
 	if limit := overviewBodyBytes - b.body.Len(); n > limit {
-		for limit > 0 && !utf8.RuneStart(text[limit]) {
-			limit--
-		}
-		text = text[:limit]
+		text = textlimit.Prefix(text, limit)
 		b.shortened = true
 	}
 	b.body.WriteString(text)

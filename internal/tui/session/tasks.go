@@ -23,10 +23,7 @@ func (a *app) startRequest(input requestinput.Request) {
 	if a.work.state.active() {
 		return
 	}
-	mode := a.team.mode
-	if input.CompactOnly {
-		mode = work.Single
-	}
+	mode := input.ExecutionMode(a.team.mode)
 	if mode != work.Single && a.opts.Team == nil {
 		a.status = a.language.Text("Team execution is unavailable")
 		return

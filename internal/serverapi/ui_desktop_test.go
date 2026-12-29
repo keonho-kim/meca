@@ -11,14 +11,25 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/runtime/launch"
 )
+
+type desktopFixture struct {
+	theme, opened string
+}
+
+func (d *desktopFixture) Theme() string               { return d.theme }
+func (d *desktopFixture) SetTheme(theme string) error { d.theme = theme; return nil }
+func (d *desktopFixture) OpenLink(url string) error   { d.opened = url; return nil }
+func (d *desktopFixture) Reveal(path string) error    { d.opened = path; return nil }
 
 func TestDesktopLaunchScopes(t *testing.T) {
 	f := newFixture(t, nil, 1)
-	theme := "system"
-	var opened string
-	d := &Desktop{Theme: func() string { return theme }, SetTheme: func(value string) error { theme = value; return nil }, OpenLink: func(value string) error { opened = value; return nil }}
+	d := &desktopFixture{theme: "system"}
 	f.api.Desktop = d
+	var tickets launch.Tickets
+	f.api.ClaimLaunch = tickets.Claim
 	transport := nativeTransport(t, f, "sse")
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
@@ -26,6 +37,7 @@ func TestDesktopLaunchScopes(t *testing.T) {
 	const host = "http://localhost:8787"
 	post := func(route, body, auth, origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, host+"/v1/ui/"+route, strings.NewReader(body))
+		req = localTestRequest(req, 8787)
 		req.Header.Set("Origin", origin)
 		req.Header.Set("X-Meca-UI", "1")
 		req.Header.Set("Authorization", auth)
@@ -39,7 +51,7 @@ func TestDesktopLaunchScopes(t *testing.T) {
 	}
 	launch := func(native bool, cookie *http.Cookie) *http.Cookie {
 		t.Helper()
-		_, ticket, _ := strings.Cut(d.LaunchURL(host, native), "#launch=")
+		_, ticket, _ := strings.Cut(tickets.URL(host, native), "#launch=")
 		auth := "Launch " + ticket
 		if post("login", "", auth, "https://example.org", nil).Code != 403 {
 			t.Fatal("foreign origin accepted")
@@ -61,16 +73,16 @@ func TestDesktopLaunchScopes(t *testing.T) {
 	browser := launch(false, nil)
 	launch(true, app)
 	change := func(c *http.Cookie, payload string) int { return post("desktop", payload, "", host, c).Code }
-	if change(browser, `{"Theme":"dark"}`) != 403 || theme != "system" {
+	if change(browser, `{"Theme":"dark"}`) != 403 || d.theme != "system" {
 		t.Fatal("browser acquired native privileges")
 	}
-	if change(app, `{"theme":"dark"}`) != 204 || theme != "dark" {
+	if change(app, `{"theme":"dark"}`) != 204 || d.theme != "dark" {
 		t.Fatal("second window disrupted the first")
 	}
-	if change(app, `{"link":"file:///tmp/private"}`) != 400 || opened != "" {
+	if change(app, `{"link":"file:///tmp/private"}`) != 400 || d.opened != "" {
 		t.Fatal("unsafe link opened")
 	}
-	if change(app, `{"link":"https://example.org/"}`) != 204 || opened != "https://example.org/" {
+	if change(app, `{"link":"https://example.org/"}`) != 204 || d.opened != "https://example.org/" {
 		t.Fatal("web link not dispatched")
 	}
 	if post("logout", "", "", host, app).Code != 204 || change(app, `{"theme":"light"}`) != 401 {

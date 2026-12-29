@@ -5,8 +5,15 @@
 # Related: scripts/build.ps1, cmd/meca/desktop.go, docs/development.md.
 set -eu
 cd "$(dirname "$0")/.."
-case "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" in
-    darwin/arm64) export MACOSX_DEPLOYMENT_TARGET=13.0 ;;
+host=$(go env GOHOSTOS)
+link_flags="-s -w"
+case "$host/$(go env GOHOSTARCH)" in
+    darwin/arm64)
+        # Keep the compiler, native linker and application metadata on one minimum OS.
+        MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw scripts/desktop/Info.plist)
+        export MACOSX_DEPLOYMENT_TARGET
+        link_flags="$link_flags -extldflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+        ;;
     linux/amd64|linux/arm64) ;;
     *) echo 'Use macOS ARM64, Linux AMD64 or Linux ARM64. On Windows AMD64 use scripts/build.ps1 -Desktop.' >&2; exit 1 ;;
 esac
@@ -14,7 +21,7 @@ go -C devtools run ./cmd/tsbundle
 sh scripts/build-ui.sh
 mkdir -p bin
 go build -trimpath -tags=godbus_no_tcp -o bin/meca ./cmd/meca
-if [ "$(go env GOHOSTOS)" = darwin ]; then
+if [ "$host" = darwin ]; then
     bundle=bin/MECA.app/Contents
     mkdir -p "$bundle/MacOS" "$bundle/Resources"
     cp scripts/desktop/Info.plist "$bundle/Info.plist"
@@ -31,7 +38,7 @@ if [ "$(go env GOHOSTOS)" = darwin ]; then
 else
     output=bin/meca-desktop
 fi
-go build -trimpath -tags=desktop,production,godbus_no_tcp -ldflags='-s -w' -o "$output" ./cmd/meca
-if [ "$(go env GOHOSTOS)" = darwin ]; then
+go build -trimpath -tags=desktop,production,godbus_no_tcp -ldflags="$link_flags" -o "$output" ./cmd/meca
+if [ "$host" = darwin ]; then
     codesign --force --sign - bin/MECA.app
 fi

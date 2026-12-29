@@ -18,15 +18,7 @@ import (
 )
 
 func TestResumeSettingsAndInterruptedTool(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	s := testStore(t)
 	ctx := context.Background()
 	session := s.Session()
 	for _, m := range []modelapi.Message{{Role: "user", Content: "fix"}, {Role: "assistant", Calls: []toolapi.Call{{ID: "pending", Name: "write_file", Arguments: json.RawMessage(`{"path":"file","content":"new"}`)}}}} {
@@ -80,11 +72,7 @@ func (s *interruptedCommit) Commit(ctx context.Context, session string, records 
 }
 
 func TestRecoveryCommitsRepliesAndEventsTogether(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	call := toolapi.Call{ID: "pending", Name: "write_file", Arguments: json.RawMessage(`{"path":"file","content":"new"}`)}
 	if err := s.AppendMessage(ctx, id, modelapi.Message{Role: "assistant", Calls: []toolapi.Call{call}}); err != nil {

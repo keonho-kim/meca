@@ -7,7 +7,6 @@
 package serverapi
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -80,50 +79,35 @@ func (t *Transport) uiSession(w http.ResponseWriter, r *http.Request) {
 func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {
 	native, ok := false, t.bearerAuthenticated(r)
 	ticket, launch := strings.CutPrefix(r.Header.Get("Authorization"), "Launch ")
-	if launch && len(r.Header.Values("Authorization")) == 1 && t.api.Desktop != nil && r.Header.Get("Origin") == "http://"+r.Host && r.Header.Get("X-Meca-UI") == "1" {
-		native, ok = t.api.Desktop.claim(ticket)
-		if ok {
-			if s := t.browserSession(r); s != nil && s.native == native {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-		}
+	if launch && len(r.Header.Values("Authorization")) == 1 && t.api.ClaimLaunch != nil && localUI(r) && sameOrigin(r) && r.Header.Get("X-Meca-UI") == "1" {
+		native, ok = t.api.ClaimLaunch(requestOrigin(r), ticket)
+		ok = ok && (!native || t.api.Desktop != nil)
 	}
 	if !ok {
 		http.Error(w, diag.Text(diag.UIAuthRejected), http.StatusUnauthorized)
 		return
 	}
-	now := time.Now()
-	// One process-lived masking prefix avoids expanding secret history and
-	// invalidating document revisions on every login; each session is still random.
-	value := t.ui.seed + "." + rand.Text()
-	t.ui.sessions.mu.Lock()
-	for key, session := range t.ui.sessions.values {
-		if session.ctx.Err() != nil || !session.native && !session.expiry.After(now) {
-			t.ui.sessions.revokeLocked(key)
-		}
+	var old string
+	if c, err := r.Cookie(browserCookieName(r)); err == nil {
+		old = c.Value
 	}
-	if old, err := r.Cookie(browserCookieName(r)); err == nil {
-		t.ui.sessions.revokeLocked(sha256.Sum256([]byte(old.Value)))
-	}
-	if len(t.ui.sessions.values) >= 64 {
-		t.ui.sessions.mu.Unlock()
+	value, issued := t.ui.sessions.issue(t.ctx, t.ui.seed, old, native, launch)
+	if !issued {
 		http.Error(w, diag.Text(diag.UIAuthCapacity), http.StatusTooManyRequests)
 		return
 	}
-	age := int(uiLifetime.Seconds())
-	var session *browserSession
-	if native {
-		age = 0
-		ctx, cancel := context.WithCancel(t.ctx)
-		session = &browserSession{native: true, ctx: ctx, cancel: cancel}
-	} else {
-		session = newBrowserSession(t.ctx, now.Add(uiLifetime))
+	if value != "" {
+		age := int(uiLifetime.Seconds())
+		if native {
+			age = 0
+		}
+		writeUICookie(w, r, value, age)
 	}
-	t.ui.sessions.values[sha256.Sum256([]byte(value))] = session
-	t.ui.sessions.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: browserCookieName(r), Value: value, Path: "/v1", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: age})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeUICookie(w http.ResponseWriter, r *http.Request, value string, age int) {
+	http.SetCookie(w, &http.Cookie{Name: browserCookieName(r), Value: value, Path: "/v1", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: age})
 }
 
 func (t *Transport) uiLogout(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +116,6 @@ func (t *Transport) uiLogout(w http.ResponseWriter, r *http.Request) {
 		t.ui.sessions.revokeLocked(sha256.Sum256([]byte(cookie.Value)))
 		t.ui.sessions.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: browserCookieName(r), Path: "/v1", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	writeUICookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }

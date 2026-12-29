@@ -6,11 +6,13 @@ package serverrequests
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
+	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
@@ -21,7 +23,11 @@ func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
 	}
 	ctx := context.Background()
 	id := "session_AAAAAAAAAAAAAAAAAAAAAAAAAA"
-	first, duplicate, err := ledger.Admit(ctx, id, "request-1", server.InputDigest("change file", nil))
+	digest := fixtureDigest("change file")
+	if _, err := ledger.Match(ctx, id, "request-1", digest); !errors.Is(err, receipt.ErrTaskNotFound) {
+		t.Fatal(err)
+	}
+	first, duplicate, err := ledger.Admit(ctx, id, "request-1", digest)
 	if err != nil || duplicate {
 		t.Fatal(first, duplicate, err)
 	}
@@ -33,22 +39,25 @@ func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ledger.Close()
-	again, duplicate, err := ledger.Admit(ctx, id, "request-1", server.InputDigest("change file", nil))
-	if err != nil || !duplicate || again.ID != first.ID || again.Status != "interrupted" {
-		t.Fatal(again, duplicate, err)
+	again, err := ledger.Match(ctx, id, "request-1", digest)
+	if err != nil || again.ID != first.ID || again.Status != catalog.Interrupted || again.Code != catalog.Interrupted || again.Persistence != receipt.PersistenceUncertain {
+		t.Fatal(again, err)
 	}
-	if _, _, err := ledger.Admit(ctx, id, "request-1", server.InputDigest("different change", nil)); err == nil {
-		t.Fatal("key reused with different payload")
+	if _, err := ledger.Match(ctx, id, "request-1", fixtureDigest("different change")); err == nil {
+		t.Fatal("retry accepted different payload")
+	}
+	if _, dup, err := ledger.Admit(ctx, id, "request-1", fixtureDigest("different change")); err == nil || !dup {
+		t.Fatal("concurrent admission accepted different payload")
 	}
 	first.Status = "answered"
 	if err := ledger.Finish(ctx, first); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := ledger.Get(ctx, first.ID)
-	if err != nil || stored.Status != "answered" {
+	if err != nil || stored.Status != "answered" || stored.Persistence != receipt.PersistenceConfirmed {
 		t.Fatal(stored, err)
 	}
-	if _, err := ledger.Get(ctx, server.TaskID(id, "missing")); !errors.Is(err, server.ErrTaskNotFound) {
+	if _, err := ledger.Get(ctx, receipt.TaskID(id, "missing")); !errors.Is(err, receipt.ErrTaskNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -66,7 +75,7 @@ func TestCompletionWithEscapedErrorSurvivesRestart(t *testing.T) {
 	})
 	ctx := t.Context()
 	session := "session_AAAAAAAAAAAAAAAAAAAAAAAAAA"
-	task, _, err := ledger.Admit(ctx, session, "request-error", server.InputDigest("answer", nil))
+	task, _, err := ledger.Admit(ctx, session, "request-error", fixtureDigest("answer"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +84,7 @@ func TestCompletionWithEscapedErrorSurvivesRestart(t *testing.T) {
 	// can expand this valid payload beyond the former 8 KiB read limit.
 	task.Error = strings.Repeat("<>&\n", 1024)
 	task.Code = "interrupted"
-	task.Persistence = server.PersistenceConfirmed
+	task.Persistence = receipt.PersistenceConfirmed
 	if err := ledger.Finish(ctx, task); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +99,7 @@ func TestCompletionWithEscapedErrorSurvivesRestart(t *testing.T) {
 	if err != nil || stored != task {
 		t.Fatalf("saved completion could not be restored: %v", err)
 	}
-	again, duplicate, err := ledger.Admit(ctx, session, "request-error", server.InputDigest("answer", nil))
+	again, duplicate, err := ledger.Admit(ctx, session, "request-error", fixtureDigest("answer"))
 	if err != nil || !duplicate || again != task {
 		t.Fatalf("saved completion was not deduplicated: duplicate=%t, error=%v", duplicate, err)
 	}
@@ -111,7 +120,7 @@ func TestNativeCompletionCannotBeRewritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "key", server.InputDigest("input", nil))
+	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "key", fixtureDigest("input"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +143,7 @@ func TestOversizedStoredErrorIsRejectedWithoutChangingOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "key", server.InputDigest("input", nil))
+	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "key", fixtureDigest("input"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,3 +158,6 @@ func TestOversizedStoredErrorIsRejectedWithoutChangingOriginal(t *testing.T) {
 		t.Fatal("corrupt original was changed", size, err)
 	}
 }
+
+// Ledger tests use opaque bytes. The command layer checks the multimodal framing.
+func fixtureDigest(text string) [32]byte { return sha256.Sum256([]byte(text)) }

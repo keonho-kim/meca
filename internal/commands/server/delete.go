@@ -30,7 +30,7 @@ func (s *Service) DeleteSession(ctx context.Context, id string) error {
 	}
 	s.mu.Lock()
 	c := s.ownedConversation(id)
-	if s.sessionRequest(id) != nil {
+	if s.requests.bySession[id] != nil {
 		s.mu.Unlock()
 		return fault.New(diag.Conflict, diag.UIDeleteActive)
 	}

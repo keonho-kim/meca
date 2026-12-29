@@ -16,11 +16,7 @@ import (
 )
 
 func TestUnreadImageBoundaryUsesCompletedGenerations(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	picture, _ := media.New("shot.png", "image/png", "png", 8, 8, []byte("snapshot"))
 	call := toolapi.Call{ID: "image", Name: "view_image", Arguments: json.RawMessage(`{"path":"shot.png"}`)}
@@ -63,11 +59,7 @@ func TestUnreadImageBoundaryUsesCompletedGenerations(t *testing.T) {
 }
 
 func TestUnreadBrowserPagePinsCallDuringCompaction(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := testStore(t)
 	ctx, id := t.Context(), s.Session().ID
 	call := toolapi.Call{ID: "read-page", Name: "browser_inspect", Arguments: json.RawMessage(`{"view":"snapshot"}`)}
 	for _, m := range []modelapi.Message{

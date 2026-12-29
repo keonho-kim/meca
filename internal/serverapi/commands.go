@@ -23,8 +23,18 @@ import (
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
+// Desktop is supplied only by the native host. HTTP credential policy and
+// workspace validation stay with the transport.
+type Desktop interface {
+	Theme() string
+	SetTheme(string) error
+	OpenLink(string) error
+	Reveal(string) error
+}
+
 type API struct {
-	Desktop          *Desktop
+	ClaimLaunch      func(origin, key string) (native, ok bool)
+	Desktop          Desktop
 	UsageReport      func(context.Context, string, string) (model.UsageReport, error)
 	Host             *host.Registry
 	PickFolder       func(context.Context) (string, error)

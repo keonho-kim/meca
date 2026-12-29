@@ -12,10 +12,7 @@ import (
 )
 
 func TestNativeSelection(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := testStore(t)
 	defer func() {
 		if err := store.Close(); err != nil {
 			t.Error(err)

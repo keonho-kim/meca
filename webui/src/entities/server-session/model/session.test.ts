@@ -13,9 +13,11 @@ import { ApiError, failure } from '@/shared/lib/errors';
 afterEach(() => useServerSession.setState(useServerSession.getInitialState(), true));
 
 test('authentication expiry permits reconnection without losing the selected language', async () => {
-  await establishSession('ko');
+  await establishSession('ko', 'system');
+  expect(useServerSession.getState().desktopTheme).toBe('system');
   reportError(failure('unauthorized'));
   expect(useServerSession.getState().connected).toBe(false);
+  expect(useServerSession.getState().desktopTheme).toBeNull();
   await establishSession();
   expect(useServerSession.getState().connected).toBe(true);
   expect(useServerSession.getState().notice).toBe('');

@@ -19,6 +19,7 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 type request struct {
@@ -38,7 +39,7 @@ type request struct {
 	sequence        uint64
 	model           *conversationruntime.Model
 	conversation    *Conversation
-	task            Task
+	task            receipt.Task
 	cancel          context.CancelFunc
 	steering        []string
 	steeringBytes   int
@@ -46,44 +47,32 @@ type request struct {
 	drafts          map[string]*draftState
 }
 
-func (s *Service) admitTask(ctx context.Context, session, key string, identity [32]byte, request input.Request) (Task, error) {
+func (s *Service) admitTask(ctx context.Context, session, key string, identity [32]byte, request input.Request) (receipt.Task, error) {
 	change, err := s.beginAdmission(ctx)
 	if err != nil {
 		return s.reconcileAdmission(ctx, session, key, identity, err)
 	}
 	defer change.finish()
-	s.mu.Lock()
-	c := s.ownedConversation(session)
-	s.mu.Unlock()
-	change.conversation = c
-	if c == nil {
-		if err := s.waitForRetirement(change.ctx, session); err != nil {
-			return Task{}, err
-		}
-		c, err = s.options.Open(change.ctx, session, false, change.config)
-		if err != nil {
-			return Task{}, err
-		}
-		change.conversation = c
-		s.mu.Lock()
-		s.conversations.jobs[session] = c
-		s.mu.Unlock()
+	c, err := s.acquireTarget(change, session)
+	if err != nil {
+		return receipt.Task{}, err
 	}
+	change.conversation = c
 	if err := s.sessionIdle(c); err != nil {
 		return s.reconcileAdmission(ctx, session, key, identity, err)
 	}
 	s.mu.Lock()
-	s.requests.admitting = TaskID(session, key)
+	s.requests.admitting = receipt.TaskID(session, key)
 	s.mu.Unlock()
 	if err := s.prepareRequestModel(change); err != nil {
-		return Task{}, err
+		return receipt.Task{}, err
 	}
 	if err := checkImageModel(c, request.Images); err != nil {
-		return Task{}, err
+		return receipt.Task{}, err
 	}
 	release, available := s.options.Capacity.reserve()
 	if !available {
-		return Task{}, faults.New(diagcatalog.ResourceExhausted, diagcatalog.ServerTaskCapacity)
+		return receipt.Task{}, faults.New(diagcatalog.ResourceExhausted, diagcatalog.ServerTaskCapacity)
 	}
 	transferred := false
 	defer func() {
@@ -100,30 +89,24 @@ func (s *Service) admitTask(ctx context.Context, session, key string, identity [
 	return value, err
 }
 
-func (s *Service) TaskStatus(ctx context.Context, id string) (Task, error) {
+func (s *Service) TaskStatus(ctx context.Context, id string) (receipt.Task, error) {
 	ctx, done, err := s.beginOperation(ctx)
 	if err != nil {
-		return Task{}, err
+		return receipt.Task{}, err
 	}
 	defer done()
 	s.mu.Lock()
-	if r := s.requests.active[id]; r != nil {
-		value := r.task
-		s.mu.Unlock()
-		return value, nil
-	}
-	if s.requests.last != nil && s.requests.last.ID == id {
-		value := *s.requests.last
-		s.mu.Unlock()
-		return value, nil
-	}
+	live, ok := s.requests.find(id)
 	s.mu.Unlock()
+	if ok {
+		return live, nil
+	}
 	value, err := s.options.Ledger.Get(ctx, id)
 	if err != nil {
-		if errors.Is(err, ErrTaskNotFound) {
-			return Task{}, faults.New(diagcatalog.NotFound, diagcatalog.WrappedCause, err)
+		if errors.Is(err, receipt.ErrTaskNotFound) {
+			return receipt.Task{}, faults.New(diagcatalog.NotFound, diagcatalog.WrappedCause, err)
 		}
-		return Task{}, err
+		return receipt.Task{}, err
 	}
 	value = s.observedTask(value)
 	// Reuse bounded terminal facts already retained by the process replay log.

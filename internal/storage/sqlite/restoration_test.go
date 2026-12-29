@@ -21,11 +21,7 @@ import (
 )
 
 func TestRestorationSkipsCompletedPayloads(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	picture, err := media.New("shot.png", "image/png", "png", 16, 16, bytes.Repeat([]byte("snapshot"), 8192))
 	if err != nil {
@@ -105,11 +101,7 @@ func TestRestorationSkipsCompletedPayloads(t *testing.T) {
 }
 
 func TestPendingToolArgumentsAreRestored(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	arguments, _ := json.Marshal(map[string]string{"path": "source", "content": strings.Repeat("pending source\n", 8192)})
 	call := toolapi.Call{ID: "pending", Name: "write_file", Arguments: arguments}

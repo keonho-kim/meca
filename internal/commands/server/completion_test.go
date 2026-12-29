@@ -8,14 +8,16 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestCompletionReadbackSurvivesCancellationWithoutReplaying(t *testing.T) {
-	want := Task{ID: "task", Session: "session", Status: "answered", Persistence: PersistenceConfirmed}
+	want := receipt.Task{ID: "task", Session: "session", Status: "answered", Persistence: receipt.PersistenceConfirmed}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	reads := 0
-	s := &Service{options: Options{Ledger: &admissionLedger{lookup: func() (Task, error) { reads++; return want, nil }}}}
+	s := &Service{options: Options{Ledger: &admissionLedger{lookup: func() (receipt.Task, error) { reads++; return want, nil }}}}
 	writeErr := errors.New("commit acknowledgement lost")
 	if err := s.confirmCompletion(ctx, want, writeErr); err != nil || reads != 1 {
 		t.Fatal("durable completion was not confirmed by one read", reads, err)
@@ -28,9 +30,9 @@ func TestCompletionReadbackSurvivesCancellationWithoutReplaying(t *testing.T) {
 		case "code":
 			actual.Code = "mismatched-code"
 		case "persistence":
-			actual.Persistence = PersistenceUncertain
+			actual.Persistence = receipt.PersistenceUncertain
 		}
-		s.options.Ledger = &admissionLedger{lookup: func() (Task, error) { return actual, nil }}
+		s.options.Ledger = &admissionLedger{lookup: func() (receipt.Task, error) { return actual, nil }}
 		if err := s.confirmCompletion(ctx, want, writeErr); !errors.Is(err, writeErr) {
 			t.Fatal(field, "mismatched readback erased uncertainty", err)
 		}
@@ -47,7 +49,8 @@ func TestRegressionCanceledHandoffPreservesRunningSession(t *testing.T) {
 	closed := false
 	next.Close = func() error { closed = true; return nil }
 	s.conversations.jobs = map[string]*Conversation{next.Runtime.Session.ID: next}
-	s.requests.active = map[string]*request{"running": {task: Task{ID: "running", Session: next.Runtime.Session.ID}, conversation: next}}
+
+	s.requests.register(&request{task: receipt.Task{ID: "running", Session: next.Runtime.Session.ID}, conversation: next})
 	s.conversations.conversation.Close = func() error { cancel(); return nil }
 	_, err := s.Select(ctx, next.Runtime.Session.ID, false)
 	if !errors.Is(err, context.Canceled) {

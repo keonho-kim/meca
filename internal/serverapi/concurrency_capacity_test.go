@@ -9,12 +9,13 @@ import (
 	"fmt"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/commands/server"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestConcurrentTasksAboveEightHonorConfiguredCapacity(t *testing.T) {
@@ -28,7 +29,7 @@ func TestConcurrentTasksAboveEightHonorConfiguredCapacity(t *testing.T) {
 			return emit(model.Event{Delta: "done", Done: true})
 		}
 	}), limit)
-	var tasks []server.Task
+	var tasks []receipt.Task
 	for i := range limit {
 		task, _ := startNativeTask(t, f, fmt.Sprintf("parallel-%d", i), "wait")
 		tasks = append(tasks, task)

@@ -14,38 +14,28 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/mcp"
+	"github.com/keonho-kim/meca/internal/runtime/workspace"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
-	"github.com/keonho-kim/meca/internal/tools/browser"
-	"github.com/keonho-kim/meca/internal/tools/local"
 	tuisession "github.com/keonho-kim/meca/internal/tui/session"
 )
 
-func runConversation(ctx context.Context, screen tcell.Screen, configuration config.Config, home, state string, sessions *sqlite.Sessions, store *sqlite.Store, web *browser.Engine, initial *work.Mode) (action tuisession.Action, err error) {
+func runConversation(ctx context.Context, screen tcell.Screen, configuration config.Config, project *workspace.Workspace, sessions *sqlite.Sessions, store *sqlite.Store, initial *work.Mode) (action tuisession.Action, err error) {
 	session := store.Session()
 	defer func() { err = errors.Join(err, store.Close()) }()
-	if err := store.ClaimSession(); err != nil {
+	if err := workspace.Claim(ctx, store, initial); err != nil {
 		return tuisession.Exit, err
 	}
-	if err = restoreConversation(ctx, store, initial); err != nil {
-		return tuisession.Exit, err
-	}
-	vault := &credentials.Vault{State: state}
-	connections := mcp.New(state, session.ProjectRoot, vault)
-	defer connections.Close()
-	workspace := workspaceTools{home: home, state: state, vault: vault, connections: connections, web: web}
-	executor, err := workspace.executor(session.ProjectRoot, local.Options{})
+	executor, err := project.Tools(nil)
 	if err != nil {
 		return tuisession.Exit, err
 	}
 	defer func() { err = errors.Join(err, executor.Close()) }()
 	return tuisession.Run(ctx, screen, tuisession.Options{
-		UsageReport: sessions.UsageReport, MCP: connections, Home: home, State: state, Config: configuration,
-		Store: store, Session: session, Tools: executor, Skills: executor.Skills(), Files: executor.Files, Vault: vault,
-		Team: workspace.team(store, executor.Services()), LoadPrompts: workspace.loadPrompts,
+		UsageReport: sessions.UsageReport, MCP: project.MCP, Home: project.Home, State: project.State, Config: configuration,
+		Store: store, Session: session, Tools: executor, Skills: executor.Skills(), Files: executor.Files, Vault: project.Vault,
+		Team: project.Team(store, executor.Services()), LoadPrompts: project.LoadPrompts,
 		UpdateConfig: func(ctx context.Context, apply func(*config.Config)) (config.Config, error) {
-			return config.Update(ctx, state, apply)
+			return config.Update(ctx, project.State, apply)
 		},
 	})
 }

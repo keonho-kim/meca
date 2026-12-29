@@ -12,6 +12,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 type heldCommandSource struct {
@@ -32,12 +33,13 @@ func TestCommandReaderPinsRetiredExecutionResources(t *testing.T) {
 		owner := s.conversations.conversation
 		source := heldCommandSource{entered: make(chan struct{}), release: make(chan struct{})}
 		owner.Runtime.Tools = source
-		s.requests.active = map[string]*request{"owned-task": {task: Task{ID: "owned-task", Session: owner.Runtime.Session.ID, Status: "running"}, conversation: owner}}
+
+		s.requests.register(&request{task: receipt.Task{ID: "owned-task", Session: owner.Runtime.Session.ID, Status: "running"}, conversation: owner})
 		readDone := make(chan struct{})
 		go func() { _, _ = s.Commands(t.Context(), "owned-task"); close(readDone) }()
 		<-source.entered
 		s.mu.Lock()
-		delete(s.requests.active, "owned-task")
+		s.requests.finish(s.requests.active["owned-task"].task)
 		s.mu.Unlock()
 		closed := false
 		owner.Close = func() error { closed = true; return nil }

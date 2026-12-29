@@ -9,10 +9,10 @@ import (
 	"container/list"
 	"encoding/json"
 	"strings"
-	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 type sourceEntry struct {
@@ -212,20 +212,8 @@ func sourceExcerpt(text string, limit int) string {
 	}
 	marker := "\n[excerpt; full source retained in session history]\n"
 	if limit < len(marker) {
-		head := max(0, limit)
-		for head > 0 && !utf8.RuneStart(text[head]) {
-			head--
-		}
-		return text[:head]
+		return textlimit.Prefix(text, limit)
 	}
 	available := limit - len(marker)
-	head := available / 2
-	for head > 0 && !utf8.RuneStart(text[head]) {
-		head--
-	}
-	tail := len(text) - (available - available/2)
-	for tail < len(text) && !utf8.RuneStart(text[tail]) {
-		tail++
-	}
-	return text[:head] + marker + text[tail:]
+	return textlimit.Prefix(text, available/2) + marker + textlimit.Suffix(text, available-available/2)
 }

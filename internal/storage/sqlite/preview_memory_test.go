@@ -13,11 +13,7 @@ import (
 )
 
 func TestPreviewClipsLargeCompressedText(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	if err := s.AppendMessage(t.Context(), s.Session().ID, model.Message{Role: "assistant", Content: strings.Repeat("x", 8<<20)}); err != nil {
 		t.Fatal(err)
 	}
@@ -28,11 +24,7 @@ func TestPreviewClipsLargeCompressedText(t *testing.T) {
 }
 
 func TestPreviewRejectsCorruptionBeyondItsVisiblePrefix(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	if err := s.AppendMessage(t.Context(), s.Session().ID, model.Message{Role: "assistant", Content: strings.Repeat("x", 128<<10)}); err != nil {
 		t.Fatal(err)
 	}
@@ -46,11 +38,7 @@ func TestPreviewRejectsCorruptionBeyondItsVisiblePrefix(t *testing.T) {
 }
 
 func TestPreviewSharesRepeatedContentWithinItsPageBudget(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	for range 2 {
 		if err := s.AppendMessage(t.Context(), s.Session().ID, model.Message{Role: "assistant", Content: strings.Repeat("x", 1<<20)}); err != nil {
 			t.Fatal(err)

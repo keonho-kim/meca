@@ -9,6 +9,7 @@ import (
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 type commandTools struct{ agentrequest.Tools }
@@ -22,7 +23,8 @@ func TestCommandsUseExecutionSessionAfterSelectionChanges(t *testing.T) {
 	defer s.Close()
 	owner := s.conversations.conversation
 	owner.Runtime.Tools = commandTools{}
-	s.requests.active = map[string]*request{"task-owned": {task: Task{ID: "task-owned", Session: owner.Runtime.Session.ID, Status: "running"}, conversation: owner}}
+
+	s.requests.register(&request{task: receipt.Task{ID: "task-owned", Session: owner.Runtime.Session.ID, Status: "running"}, conversation: owner})
 	s.conversations.jobs = map[string]*Conversation{owner.Runtime.Session.ID: owner}
 	s.conversations.conversation = &Conversation{Close: func() error { return nil }}
 	values, err := s.Commands(t.Context(), "task-owned")

@@ -21,11 +21,7 @@ func TestToolViewHydratesOnlyItsSelectedSide(t *testing.T) {
 			name = "large-request"
 		}
 		t.Run(name, func(t *testing.T) {
-			store, err := newTestStore(t)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer store.Close()
+			store := testStore(t)
 			content, output := "request body", "result body"
 			if requestLarge {
 				content = strings.Repeat("request-body\n", 10000)

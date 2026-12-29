@@ -24,6 +24,7 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/serverapi/detail"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/storage/filemutations"
@@ -59,7 +60,7 @@ func newFixture(t *testing.T, g model.Generator, concurrency ...int) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledger, err := serverrequests.Open(t.Context(), filepath.Join(state, "requests"), server.ProjectScope(project))
+	ledger, err := serverrequests.Open(t.Context(), filepath.Join(state, "requests"), receipt.ProjectScope(project))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func deadline(t *testing.T) context.Context {
 	return ctx
 }
 
-func waitFinished(t *testing.T, ctx context.Context, app *server.Service, cursor string) server.Task {
+func waitFinished(t *testing.T, ctx context.Context, app *server.Service, cursor string) receipt.Task {
 	t.Helper()
 	for {
 		batch, err := app.Next(ctx, cursor)

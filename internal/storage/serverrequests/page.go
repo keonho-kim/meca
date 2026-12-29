@@ -9,14 +9,14 @@ import (
 	"encoding/hex"
 	"path/filepath"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
-func (l *Ledger) Page(ctx context.Context, session, cursor string, limit int) ([]server.Task, string, error) {
+func (l *Ledger) Page(ctx context.Context, session, cursor string, limit int) ([]receipt.Task, string, error) {
 	if limit < 1 || limit > 100 || session != "" && !sessionstate.ValidID(session) {
 		return nil, "", faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerPageInvalid)
 	}
@@ -38,7 +38,7 @@ func (l *Ledger) Page(ctx context.Context, session, cursor string, limit int) ([
 	if err != nil {
 		return nil, "", err
 	}
-	var values []server.Task
+	var values []receipt.Task
 	for rows.Next() {
 		var id []byte
 		var record stored

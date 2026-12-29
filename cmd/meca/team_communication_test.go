@@ -8,8 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,8 +19,9 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
-	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -102,13 +101,7 @@ func (g *communicatingTeamModel) Generate(ctx context.Context, request modelapi.
 func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
 	configuration, state, catalog := runtimeFixture(t, home, false)
-	store, err := catalog.Create(context.Background(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	vault := &credentials.Vault{State: state}
-	service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
+	store, scope, service := testCollaboration(t, t.Context(), home, state, catalog, project)
 	var names []string
 	for range 2 {
 		member, err := store.CreateTeamAgent(context.Background())
@@ -121,7 +114,7 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	unclaimedRejected := false
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: vault}, Text: "Create a.txt and b.txt together; coordinate separate contributions.", Generator: model}, func(event runrecord.Event) error {
+	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: scope.Vault}, Text: "Create a.txt and b.txt together; coordinate separate contributions.", Generator: model}, func(event runrecord.Event) error {
 		if event.Kind == "tool_interrupted" && event.ErrorCode == "team_work_conflict" {
 			unclaimedRejected = true
 		}

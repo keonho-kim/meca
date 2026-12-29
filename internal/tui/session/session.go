@@ -7,8 +7,8 @@ package session
 import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/commands/conversation"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/provider/setup"
 )
 
 func (a *app) restore() error {
@@ -43,11 +43,7 @@ func (a *app) restore() error {
 		a.chat.output.Append(a.language.Format("Interrupted work: %s\nSend a message to inspect the current state and continue.", a.opts.Vault.Redact(cp.Objective)), false)
 	}
 	a.compose.historyIndex = len(a.compose.inputs)
-	a.connection.selection, err = a.opts.Store.Selection(ctx, a.opts.Session.ID)
-	if err != nil {
-		return err
-	}
-	a.connection.selection, err = a.opts.Config.Model.Resolve(a.connection.selection)
+	a.connection.selection, _, err = conversation.Selection(ctx, a.opts.Store, a.opts.Session.ID, a.opts.Config.Model)
 	if err != nil {
 		return err
 	}
@@ -56,7 +52,7 @@ func (a *app) restore() error {
 		// prevents the terminal event loop from processing cancellation.
 		a.startModelSetup(modelSetupRequest{
 			connection: a.connection.selection.Connection, model: a.connection.selection.Model,
-			defaults: setup.Defaults{ContextLength: a.opts.Config.ContextLength, Thinking: a.opts.Config.Thinking},
+			defaults: conversation.ModelDefaults(a.opts.Config),
 			previous: a.connection.selection,
 		})
 	}

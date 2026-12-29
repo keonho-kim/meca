@@ -82,15 +82,8 @@ func TestConversationSummariesStayScopedAndNoticeWAL(t *testing.T) {
 }
 
 func TestConversationSummariesReleaseDeletionLeases(t *testing.T) {
-	project := t.TempDir()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := catalog.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog, store := testSession(t)
+	project := store.Session().ProjectRoot
 	id := store.Session().ID
 	if err := store.Close(); err != nil {
 		t.Fatal(err)

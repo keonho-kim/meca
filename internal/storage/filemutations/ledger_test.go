@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestReceiptSurvivesRestartWithoutReadmittingEffects(t *testing.T) {
@@ -28,7 +28,7 @@ func TestReceiptSurvivesRestartWithoutReadmittingEffects(t *testing.T) {
 	if err != nil || duplicate || value.State != "pending" {
 		t.Fatalf("admit: %+v %v %v", value, duplicate, err)
 	}
-	final := server.FileMutationResult{State: "applied", Source: "before", Path: "after", ReferencesReady: true, Paths: []string{"not-persisted"}}
+	final := receipt.Mutation{State: "applied", Source: "before", Path: "after", ReferencesReady: true, Paths: []string{"not-persisted"}}
 	if err := ledger.Finish(ctx, "session", "key-one-123", final); err != nil {
 		t.Fatal(err)
 	}

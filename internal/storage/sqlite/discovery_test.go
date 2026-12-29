@@ -74,10 +74,7 @@ func TestDiscoveryOrderOpenAndRemoval(t *testing.T) {
 func TestDiscoveryRejectsRenamedAndSymlinkedDatabase(t *testing.T) {
 	for _, link := range []bool{false, true} {
 		t.Run(map[bool]string{false: "renamed", true: "symlink"}[link], func(t *testing.T) {
-			store, err := newTestStore(t)
-			if err != nil {
-				t.Fatal(err)
-			}
+			store := testStore(t)
 			path := store.path
 			catalog, err := OpenSessions(filepath.Dir(filepath.Dir(path)))
 			if err != nil {

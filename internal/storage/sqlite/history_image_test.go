@@ -17,11 +17,7 @@ import (
 )
 
 func TestHistoryImageReadsInlineAndReferencedBytes(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := testStore(t)
 	// These encoded digits form valid JSON, so Pack writes a string reference.
 	quoted, err := base64.StdEncoding.DecodeString(strings.Repeat("1234", 10000))
 	if err != nil {

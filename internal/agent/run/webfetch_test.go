@@ -26,7 +26,6 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
@@ -52,15 +51,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 
 	ctx := t.Context()
 	project, home := t.TempDir(), t.TempDir()
-	sessions, err := sqlite.OpenSessions(filepath.Join(home, "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := persistedJournal(t, project)
 	id := db.Session().ID
 	if err := db.AppendMessage(ctx, id, modelapi.Message{Role: "user", Content: "Previous topic to compact."}); err != nil {
 		t.Fatal(err)

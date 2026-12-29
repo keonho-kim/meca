@@ -7,7 +7,7 @@ import { Center } from '@astryxdesign/core/Center';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Component, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { nativeJSON } from '@/shared/api';
+import { browserSession } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { captureError, describeError } from '@/shared/lib/errors';
 import {
@@ -26,11 +26,9 @@ export function Recovery() {
     [error, setError] = useState<Error | string>(''),
     [busy, setBusy] = useState(false);
   const probe = async (signal?: AbortSignal) => {
-    const { response, body } = await nativeJSON('/v1/ui/session', { signal });
-    if (!response.ok) return false;
-    if (body && typeof body === 'object' && 'buildId' in body)
-      setChanged(typeof __MECA_UI_BUILD__ !== 'undefined' && body.buildId !== __MECA_UI_BUILD__);
-    return true;
+    const { buildId } = await browserSession(signal);
+    if (buildId && !signal?.aborted)
+      setChanged(typeof __MECA_UI_BUILD__ !== 'undefined' && buildId !== __MECA_UI_BUILD__);
   };
   useEffect(() => {
     const controller = new AbortController();
@@ -51,10 +49,9 @@ export function Recovery() {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  if (await probe()) {
-                    if (draft) discardRecoveryFile();
-                    window.location.reload();
-                  }
+                  await probe();
+                  if (draft) discardRecoveryFile();
+                  window.location.reload();
                 } catch (error) {
                   setError(captureError(error));
                 } finally {

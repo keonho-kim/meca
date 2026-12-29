@@ -17,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
+	"github.com/keonho-kim/meca/internal/commands/conversation"
 	"github.com/keonho-kim/meca/internal/commands/headless"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/commands/startup"
@@ -24,12 +25,11 @@ import (
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/provider/diagnostic"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	"github.com/keonho-kim/meca/internal/runtime/workspace"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
-	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
 func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
@@ -59,21 +59,17 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		return err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
-	if err := store.ClaimSession(); err != nil {
-		return err
-	}
 	id := store.Session().ID
 	if mode.Export {
+		if err := store.ClaimSession(); err != nil {
+			return err
+		}
 		return store.Export(ctx, id, os.Stdout)
 	}
-	if err = restoreConversation(ctx, store, mode.Execution); err != nil {
+	if err = workspace.Claim(ctx, store, mode.Execution); err != nil {
 		return err
 	}
-	selected, err := store.Selection(ctx, id)
-	if err != nil {
-		return err
-	}
-	selected, err = cfg.Model.Resolve(selected)
+	selected, _, err := conversation.Selection(ctx, store, id, cfg.Model)
 	if err != nil {
 		return err
 	}
@@ -81,10 +77,7 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		return faults.Errorf(diagcatalog.MecaSelectAModelWithModelBeforeUsing)
 	}
 	vault := &credentials.Vault{State: state}
-	connections := mcp.New(state, mode.Project, vault)
-	connections.NonInteractive = true
-	defer connections.Close()
-	prepared, err := setup.Prepare(ctx, selected.Connection, "", selected.Model, setup.Defaults{ContextLength: cfg.ContextLength, Thinking: cfg.Thinking}, selected, vault)
+	prepared, err := setup.Prepare(ctx, selected.Connection, "", selected.Model, conversation.ModelDefaults(cfg), selected, vault)
 	if err != nil {
 		return err
 	}
@@ -111,8 +104,10 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		}
 		return err
 	}
-	workspace := workspaceTools{home: home, state: state, vault: vault, connections: connections, web: web}
-	executor, err := workspace.executor(mode.Project, local.Options{})
+	project := workspace.New(mode.Project, home, state, vault, web, nil)
+	project.MCP.NonInteractive = true
+	defer func() { err = errors.Join(err, project.Close()) }()
+	executor, err := project.Tools(nil)
 	if err != nil {
 		return err
 	}
@@ -121,11 +116,11 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if err != nil {
 		return err
 	}
-	options := agentrequest.Options{Runtime: workspace.runtime(store, executor, cfg, selected), Generator: prepared.Client}
+	options := agentrequest.Options{Runtime: project.Runtime(store, executor, cfg, selected), Generator: prepared.Client}
 	options.BindInput(ctx, submission, nil)
 	executionMode, err := store.ExecutionMode(ctx)
 	if err != nil {
 		return err
 	}
-	return headless.Run(ctx, workspace.team(store, executor.Services()), executionMode, options, os.Stdout, mode.Output == "json")
+	return headless.Run(ctx, project.Team(store, executor.Services()), executionMode, options, os.Stdout, mode.Output == "json")
 }

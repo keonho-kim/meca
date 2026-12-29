@@ -10,6 +10,9 @@ import (
 	"os/signal"
 	"syscall"
 	"testing"
+	"time"
+
+	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
 )
 
 var nativeContext = context.Background()
@@ -31,4 +34,24 @@ func nativeTestContext(t *testing.T) context.Context {
 	stop := context.AfterFunc(nativeContext, cancel)
 	t.Cleanup(func() { stop(); cancel() })
 	return ctx
+}
+
+func nativeSession(t *testing.T, redact func(string) string) *Session {
+	t.Helper()
+	agent, chrome := os.Getenv("MECA_BROWSER_NATIVE_AGENT"), os.Getenv("MECA_BROWSER_EXECUTABLE")
+	if agent == "" || chrome == "" {
+		t.Skip("explicit native binary paths required")
+	}
+	session := New(t.TempDir(), t.TempDir(), redact, nil, nil)
+	session.prepare = func(context.Context, string) (runtime.Paths, error) {
+		return runtime.Paths{Agent: agent, Browser: chrome}, nil
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := session.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	return session
 }

@@ -22,8 +22,8 @@ func TestRestoreDesktop(t *testing.T) {
 	if err := first.setTheme("dark"); err != nil {
 		t.Fatal(err)
 	}
-	second.load()
-	if second.Bounds != b || second.theme() != "dark" {
+	first.setNotifications(true)
+	if !second.load() || second.Bounds != b || second.theme() != "dark" {
 		t.Fatal("window preferences lost")
 	}
 	main := &application.Screen{Bounds: application.Rect{Width: 1200, Height: 900}}

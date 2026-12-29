@@ -29,7 +29,8 @@ func Run(ctx context.Context, screen tcell.Screen, opts Options) (action Action,
 	app.chat.output.AutoCollapseThinking = opts.Config.UI.AutoCollapseThinking
 	app.ctx, app.cancel = context.WithCancel(ctx)
 	if opts.MCP != nil {
-		opts.MCP.NotifyInput = func() { _ = app.post(app.ctx, notice{MCPInput: true}) }
+		opts.MCP.SetInputHandler(func() { _ = app.post(app.ctx, notice{MCPInput: true}) })
+		defer opts.MCP.SetInputHandler(nil)
 	}
 	defer app.shutdown()
 	started := time.Now()

@@ -12,18 +12,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-
 	"testing"
 	"time"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/vt"
+
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config"
-
+	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-
+	"github.com/keonho-kim/meca/internal/runtime/workspace"
 	tuisession "github.com/keonho-kim/meca/internal/tui/session"
 )
 
@@ -65,6 +65,8 @@ func TestNewConversationReleasesLeaseAndRetainsGlobalModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer screen.Fini()
+	w := workspace.New(project, home, state, &credentials.Vault{State: state}, nil, nil)
+	defer w.Close()
 	previousID := ""
 	for _, command := range []string{"!new", "!quit"} {
 		store, err := sessions.Create(ctx, project, project)
@@ -90,7 +92,7 @@ func TestNewConversationReleasesLeaseAndRetainsGlobalModel(t *testing.T) {
 		}
 		finished := make(chan result, 1)
 		go func() {
-			action, err := runConversation(ctx, screen, cfg, home, state, sessions, store, nil, initial)
+			action, err := runConversation(ctx, screen, cfg, w, sessions, store, initial)
 			finished <- result{action, err}
 		}()
 		ticker := time.NewTicker(10 * time.Millisecond)

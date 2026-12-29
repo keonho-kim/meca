@@ -42,6 +42,13 @@ func (s *Service) beginOperation(ctx context.Context) (context.Context, func(), 
 }
 
 func (s *Service) beginChange(ctx context.Context) (sessionChange, error) {
+	return s.reserveChange(ctx, nil)
+}
+
+// Task admission additionally owns a queue slot. Transfer it together with
+// the change reservation so every error path releases both.
+func (s *Service) reserveChange(ctx context.Context, gate chan struct{}) (sessionChange, error) {
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -50,10 +57,16 @@ func (s *Service) beginChange(ctx context.Context) (sessionChange, error) {
 	if err := s.requireAvailable(); err != nil {
 		return sessionChange{}, err
 	}
+	if gate != nil && len(s.requests.active) >= s.concurrency() {
+		return sessionChange{}, faults.New(diagcatalog.ResourceExhausted, diagcatalog.ServerTaskCapacity)
+	}
 	s.changing = true
 	ctx, done := s.trackLocked(ctx)
 	return sessionChange{ctx: ctx, conversation: s.conversations.conversation, config: s.currentConfig(), finish: func() {
 		s.endChange()
+		if gate != nil {
+			<-gate
+		}
 		done()
 	}}, nil
 }

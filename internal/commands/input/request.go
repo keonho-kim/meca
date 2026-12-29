@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
+	"github.com/keonho-kim/meca/internal/agent/work"
 )
 
 type Request struct {
@@ -61,4 +62,12 @@ func withPaths(text string, paths []string) string {
 		text += pathReferencesPrefix + strings.Join(paths, "\n")
 	}
 	return text
+}
+
+// ExecutionMode resolves the mode for this action without changing the saved session.
+func (r Request) ExecutionMode(saved work.Mode) work.Mode {
+	if r.CompactOnly {
+		return work.Single
+	}
+	return saved
 }

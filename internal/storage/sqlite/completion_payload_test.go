@@ -7,20 +7,17 @@ package sqlite
 import (
 	"encoding/base64"
 	"encoding/json"
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"math/rand"
 	"strings"
 	"testing"
+
+	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 func TestAsyncCompletionPayloadDuplicates(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	raw := make([]byte, 24<<10)
 	rand.New(rand.NewSource(1)).Read(raw)
 	output, _ := json.Marshal(map[string]any{"Stdout": base64.StdEncoding.EncodeToString(raw), "Status": "exited", "ExitCode": 0})
@@ -40,11 +37,7 @@ func TestAsyncCompletionPayloadDuplicates(t *testing.T) {
 	}
 }
 func TestSmallThinkingCopies(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	text := strings.Repeat("r", 8<<10)
 	event := runrecord.Event{Kind: "thinking", Thinking: text}
 	message := modelapi.Message{Role: "assistant", Content: "done", Reasoning: text}

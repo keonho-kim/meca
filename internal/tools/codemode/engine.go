@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"runtime"
 	"time"
-	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -18,6 +17,7 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tools/codemode/workerd"
 	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
@@ -275,11 +275,7 @@ func (s *session) finish(t turn) error {
 
 func runtimeError(detail string) error {
 	if len(detail) > MaxErrorBytes {
-		end := MaxErrorBytes
-		for end > 0 && !utf8.RuneStart(detail[end]) {
-			end--
-		}
-		detail = detail[:end] + " [message shortened]"
+		detail = textlimit.Prefix(detail, MaxErrorBytes) + " [message shortened]"
 	}
 	return fault.New(diag.ExecutionFailed, diag.CodeRuntime, detail)
 }

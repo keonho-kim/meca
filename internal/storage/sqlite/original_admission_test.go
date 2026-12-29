@@ -17,11 +17,7 @@ import (
 )
 
 func TestOriginalReadAdmissionPrecedesDecoding(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	id := s.Session().ID
 	if err := s.AppendMessage(t.Context(), id, model.Message{Role: "assistant", Content: strings.Repeat("x", 1<<20)}); err != nil {
 		t.Fatal(err)
@@ -43,11 +39,7 @@ func TestOriginalReadAdmissionPrecedesDecoding(t *testing.T) {
 }
 
 func TestToolDetailBudgetIncludesMetadata(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	arguments, err := json.Marshal(map[string]string{"command": strings.Repeat("x", 128<<10)})
 	if err != nil {
 		t.Fatal(err)

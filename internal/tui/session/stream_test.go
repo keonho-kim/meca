@@ -16,8 +16,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/tui/transcript"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -48,17 +46,8 @@ func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	connection, err := modelconn.New(modelconn.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(connection, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(a.connection.client.Close)
+	connectFixture(t, a, server.URL, "streaming-model")
 	t.Cleanup(func() { cancel(); a.workers.Wait() })
-	a.connection.selection = modelconn.Selection{Connection: connection, Model: "streaming-model"}
 	a.chat.historyEnd = true
 	a.chat.output.Append(strings.Repeat("earlier history\n", 40), false)
 	a.scroll(-5, 80, a.chatHeight(80, a.bodyHeight(24)))

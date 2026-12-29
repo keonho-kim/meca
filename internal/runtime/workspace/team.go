@@ -1,8 +1,8 @@
-// Purpose: Wire private team stores, leases and local executors at the executable boundary.
-// Pattern: Composition root.
+// Purpose: Bind peer stores, child leases and per-worker tools to the owning workspace.
+// Pattern: Session-scoped capability factory.
 // Usage: Interactive and restored headless requests use this service when team mode is enabled.
 // Related: internal/commands/teamrequest/request.go, cmd/meca/conversation.go.
-package main
+package workspace
 
 import (
 	"context"
@@ -14,8 +14,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config/prompts"
-	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
@@ -24,20 +22,20 @@ import (
 	teamtools "github.com/keonho-kim/meca/internal/tools/team"
 )
 
-func (w workspaceTools) team(root *sqlite.Store, services *process.Services) *teamrequest.Service {
+func (w *Workspace) Team(root *sqlite.Store, services *process.Services) *teamrequest.Service {
 	return &teamrequest.Service{
 		Repository:   root,
 		StreamReport: root.StreamSwarmReport,
 		Workspace: func() (*filesystem.Boundary, error) {
-			return filesystem.New(root.Session().ProjectRoot, w.home, w.state)
+			return filesystem.New(root.Session().ProjectRoot, w.Home, w.State)
 		},
-		LoadSwarm: func() (prompt.Templates, error) { return prompts.LoadProfile(w.state, prompt.Swarm) },
+		LoadSwarm: func() (prompt.Templates, error) { return prompts.LoadProfile(w.State, prompt.Swarm) },
 		Spawn: func(ctx context.Context, task work.Task) (teamrequest.Worker, error) {
 			child, generation, err := root.OpenSwarmChild(ctx, task)
 			if err != nil {
 				return teamrequest.Worker{}, err
 			}
-			service := w.team(child, services)
+			service := w.Team(child, services)
 			return teamrequest.Worker{Service: service, Store: child, Session: child.Session(),
 				Finish: func(status string) error {
 					// A slow ledger read must not exhaust the separate deadline for publishing the outcome.
@@ -75,19 +73,15 @@ func (w workspaceTools) team(root *sqlite.Store, services *process.Services) *te
 				return nil, err
 			}
 			if options.Host != nil && options.Host.ToolVersion != "" {
-				if w.host == nil {
-					_ = executor.Close()
-					return nil, fault.New(diag.Unavailable, diag.HostUnavailable)
-				}
 				r, err := routing.New(executor, w.host, *options.Host)
 				if err != nil {
-					_ = executor.Close()
+					return nil, errors.Join(err, executor.Close())
 				}
-				return r, err
+				return r, nil
 			}
 			return executor, nil
 		},
-		LoadPrompts: func() (prompt.Templates, error) { return prompts.LoadProfile(w.state, prompt.Team) },
+		LoadPrompts: func() (prompt.Templates, error) { return prompts.LoadProfile(w.State, prompt.Team) },
 		Record: func(ctx context.Context, event runrecord.Event) error {
 			return root.RecordEvent(ctx, root.Session().ID, event)
 		},

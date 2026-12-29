@@ -10,9 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/commands/server"
-	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/keonho-kim/meca/internal/commands/server"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
+	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
 func nativeTransport(t *testing.T, f *fixture, protocol string) *Transport {
@@ -46,7 +48,7 @@ func nativeCommand(t *testing.T, transport *Transport, command *v1.Command) *v1.
 	}
 	return &reply
 }
-func startNativeTask(t *testing.T, f *fixture, key, text string) (server.Task, string) {
+func startNativeTask(t *testing.T, f *fixture, key, text string) (receipt.Task, string) {
 	t.Helper()
 	state, err := f.app.Select(deadline(t), "", true)
 	if err != nil {
@@ -58,7 +60,7 @@ func startNativeTask(t *testing.T, f *fixture, key, text string) (server.Task, s
 	}
 	return task, state.Cursor
 }
-func waitNativeTask(t *testing.T, ctx context.Context, app *server.Service, id, cursor string) server.Task {
+func waitNativeTask(t *testing.T, ctx context.Context, app *server.Service, id, cursor string) receipt.Task {
 	t.Helper()
 	for {
 		batch, err := app.Next(ctx, cursor)

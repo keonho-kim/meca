@@ -9,7 +9,17 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
+
+// Excerpt marks recoverable omissions in a tool result or its history metadata.
+func Excerpt(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return textlimit.Prefix(text, limit) + "\n[excerpt; full record retained]"
+}
 
 // HistoryUsage counts host lookups and encoded response bytes without recording their contents.
 type HistoryUsage struct {

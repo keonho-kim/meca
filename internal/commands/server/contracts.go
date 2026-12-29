@@ -25,6 +25,7 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/storage/history"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
@@ -71,13 +72,15 @@ type PreparedModel struct {
 
 // Ledger commits admission before any model or tool work; duplicates never run again.
 type Ledger interface {
-	Admit(context.Context, string, string, [32]byte) (Task, bool, error)
-	Get(context.Context, string) (Task, error)
-	Finish(context.Context, Task) error
+	// Match verifies a retry without reserving or admitting any new work.
+	Match(context.Context, string, string, [32]byte) (receipt.Task, error)
+	Admit(context.Context, string, string, [32]byte) (receipt.Task, bool, error)
+	Get(context.Context, string) (receipt.Task, error)
+	Finish(context.Context, receipt.Task) error
 }
 
 type Options struct {
-	OnFinished       func(Task)
+	OnFinished       func(receipt.Task)
 	MCP              *mcp.Runtime
 	BindTools        func(context.Context, host.Context, agentrequest.Tools) (agentrequest.Tools, error)
 	Attachments      *AttachmentPool
@@ -110,17 +113,6 @@ type Options struct {
 	Ledger       Ledger
 }
 
-type Task struct {
-	ID, Session, Status, Error, Code, Persistence, Outcome, SessionSummary string
-	HistoryThrough                                                         int64
-}
-
-const (
-	PersistencePending   = "pending"
-	PersistenceConfirmed = "confirmed"
-	PersistenceUncertain = "uncertain"
-)
-
 type Draft struct {
 	Presentation             string
 	StartSequence            uint64
@@ -152,13 +144,13 @@ type Snapshot struct {
 	Language          string
 	NextTask          string
 	TotalTasks        int
-	Tasks             []Task
+	Tasks             []receipt.Task
 	Concurrency       int
 	Executions        []ExecutionState
 	Execution         *ExecutionState
 	Cursor            string
 	Session           sessionstate.Session
-	Task              *Task
+	Task              *receipt.Task
 	Selection         connection.Selection
 	Team              bool
 	Drafts            []Draft

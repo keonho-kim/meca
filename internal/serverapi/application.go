@@ -13,6 +13,7 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/fileview"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
@@ -182,7 +183,7 @@ func (a *API) applicationCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, 
 	return reply, nil
 }
 
-func (a *API) fileMutation(value server.FileMutationResult) *v1.FileMutationResult {
+func (a *API) fileMutation(value receipt.Mutation) *v1.FileMutationResult {
 	result := &v1.FileMutationResult{Key: value.Key, State: value.State, Path: value.Path, Paths: value.Paths, ReferencesReady: value.ReferencesReady}
 	if value.Failure != nil {
 		result.ErrorCode = diag.NativeCode(fault.Code(value.Failure))

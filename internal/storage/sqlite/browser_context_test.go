@@ -19,11 +19,7 @@ import (
 )
 
 func TestBrowserObservationRetiresBeforeRestoration(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	const pages = 128
 	const maxContext = 1 << 20
@@ -100,11 +96,7 @@ func TestBrowserObservationRetiresBeforeRestoration(t *testing.T) {
 }
 
 func TestRejectedCallsKeepObservationAndCommitIndividualReceipts(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	inspect := toolapi.Call{ID: "page", Name: toolapi.BrowserInspect, Arguments: json.RawMessage(`{"view":"text"}`)}
 	edit := toolapi.Call{ID: "edit", Name: "edit_file", Arguments: json.RawMessage(`{"path":"note.txt"}`)}
@@ -150,11 +142,7 @@ func TestRejectedCallsKeepObservationAndCommitIndividualReceipts(t *testing.T) {
 }
 
 func TestBrowserObservationMessageAndEventShareMediumBody(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	result, err := json.Marshal(map[string]string{"next_cursor": "result_test", "text": strings.Repeat("<á😀>\n", 600)})
 	if err != nil {

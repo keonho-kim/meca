@@ -20,37 +20,27 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
-func (s *Service) launch(c *Conversation, task Task, submission input.Request, release func(), hostContext *host.Context) (Task, error) {
+func (s *Service) launch(c *Conversation, task receipt.Task, submission input.Request, release func(), hostContext *host.Context) (receipt.Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
-		return Task{}, faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerShutDownAfterAdmissionQueryThe)
+		return receipt.Task{}, faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerShutDownAfterAdmissionQueryThe)
 	}
 	model, err := c.Model.Borrow()
 	if err != nil {
-		return Task{}, err
+		return receipt.Task{}, err
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	compactOnly := submission.CompactOnly
-	mode := c.Mode
-	if compactOnly {
-		mode = work.Single
-	}
-	r := &request{releaseCapacity: release, mode: mode, compactOnly: compactOnly, originals: make(map[string]*draftOriginal), started: time.Now(), task: task, cancel: cancel, steeringReady: make(chan struct{}, 1), drafts: map[string]*draftState{}, model: model, conversation: c}
+	mode := submission.ExecutionMode(c.Mode)
+	r := &request{releaseCapacity: release, mode: mode, compactOnly: submission.CompactOnly, originals: make(map[string]*draftOriginal), started: time.Now(), task: task, cancel: cancel, steeringReady: make(chan struct{}, 1), drafts: map[string]*draftState{}, model: model, conversation: c}
 	r.meter = usage.New(r.started)
 	r.task.Status = "running"
-	r.task.Persistence = PersistencePending
-	if s.requests.active == nil {
-		s.requests.active = make(map[string]*request)
-	}
-	s.requests.active[r.task.ID] = r
-	if s.requests.bySession == nil {
-		s.requests.bySession = make(map[string]*request)
-	}
-	s.requests.bySession[task.Session] = r
+	r.task.Persistence = receipt.PersistencePending
+	s.requests.register(r)
 	options := agentrequest.Options{Meter: r.meter, Host: hostContext, Runtime: c.Runtime, Generator: model.Generator()}
 	options.BindInput(ctx, submission, nil)
 	options.Config = s.currentConfig()
@@ -80,7 +70,6 @@ func (s *Service) execute(ctx context.Context, r *request, c *Conversation, opti
 	defer releaseWorkspace()
 	defer r.cancel()
 	defer r.model.Close()
-	started := time.Now()
 	ctx = diagnostics.WithRedactor(ctx, options.Vault.Redact)
 	ctx = diagnostics.WithFields(ctx, "component", "server", "task_id", r.task.ID, "session_id", r.task.Session)
 	ctx = host.WithScope(ctx, host.Scope{Workspace: s.options.WorkspaceID, Session: r.task.Session, Task: r.task.ID})
@@ -121,72 +110,7 @@ func (s *Service) execute(ctx context.Context, r *request, c *Conversation, opti
 		result, err = teamrequest.Execute(ctx, c.Team, r.mode, options, emit)
 		return err
 	})
-	s.mu.Lock()
-	if faults.IsPanic(err) {
-		s.executionErr = err
-	}
-	task := r.task
-	task.Status = string(result.Status)
-	task.Outcome = string(result.End.Status)
-	if task.Status == "" || task.Status == "running" {
-		task.Status = diagcatalog.Interrupted
-	}
-	if err != nil {
-		task.Error = clipped(faults.PublicMessage(err, options.Vault.Redact), 4096)
-	}
-	task.Code = faults.Code(err)
-	task.Persistence = PersistencePending
-	s.mu.Unlock()
-	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	saveErr := s.options.Ledger.Finish(flush, task)
-	cancel()
-	saveErr = s.confirmCompletion(ctx, task, saveErr)
-	if saveErr == nil {
-		read, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		task.HistoryThrough, saveErr = c.History.TimelineHead(read, task.Session)
-		stop()
-	}
-	task.Persistence = PersistenceConfirmed
-	if saveErr != nil {
-		task.Persistence = PersistenceUncertain
-		task.Code = diagcatalog.CompletionNotSaved
-	}
-	diagnostics.Log(ctx, diagcatalog.RequestFinished, "status", task.Status, "duration_ms", time.Since(started).Milliseconds(), "error_code", task.Code, "persistence", task.Persistence)
-	if saveErr != nil {
-		diagnostics.Log(ctx, diagcatalog.CompletionSaveFailed, "error_code", diagnostics.Code(saveErr))
-	}
-	s.mu.Lock()
-	if saveErr != nil {
-		task.Error = clipped(diagcatalog.Text(diagcatalog.CompletionUncertain), 4096)
-		s.closeErr = errors.Join(s.closeErr, saveErr)
-		s.completionErr = saveErr
-	}
-	s.requests.last = &task
-	for _, draft := range r.drafts {
-		draft.clearPreviews()
-	}
-	r.steering, r.drafts = nil, nil
-	terminal := eventKind("request_finished")
-	if r.final == nil {
-		f := r.meter.Snapshot(true)
-		r.final = &f
-	}
-	stats := r.statistics()
-	terminal.Statistics = &stats
-	terminal.ErrorCode = task.Code
-	r.releaseCapacity()
-	end := &work.End{Status: result.End.Status, Reason: clipped(options.Vault.Redact(result.End.Reason), 4096)}
-	s.publish(Event{HistoryThrough: task.HistoryThrough, Outcome: end, Session: task.Session, Task: task.ID, Status: task.Status, Error: task.Error, Record: terminal})
-	delete(s.requests.active, task.ID)
-	delete(s.requests.bySession, task.Session)
-	if len(s.requests.active) == 0 {
-		s.requests.active, s.requests.bySession = nil, nil
-	}
-	var retired []*Conversation
-	if !s.changing {
-		retired = s.idleJobs(c)
-	}
-	s.mu.Unlock()
+	task, retired := s.completeRequest(ctx, r, result, err, options.Vault.Redact)
 	if s.options.OnFinished != nil {
 		s.options.OnFinished(task)
 	}

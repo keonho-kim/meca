@@ -12,7 +12,6 @@ import (
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
 type heartbeatBody struct {
@@ -35,15 +34,7 @@ func (*heartbeatBody) Close() error { return nil }
 func TestSemanticIdleRejectsKeepaliveAndEmptyFunctionFragments(t *testing.T) {
 	for _, frame := range []string{": ping\n\n", "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]}}]}\n\n"} {
 		synctest.Test(t, func(t *testing.T) {
-			conn, err := connection.New(connection.VLLM, "http://localhost:8000")
-			if err != nil {
-				t.Fatal(err)
-			}
-			client, err := NewClient(conn, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer client.Close()
+			client := idleClient(t)
 			attempts := 0
 			client.transport.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				attempts++
@@ -52,7 +43,7 @@ func TestSemanticIdleRejectsKeepaliveAndEmptyFunctionFragments(t *testing.T) {
 			request := recoveryRequest()
 			request.IdleTimeout = time.Second
 			started := time.Now()
-			err = client.Generate(t.Context(), request, func(modelapi.Event) error { return nil })
+			err := client.Generate(t.Context(), request, func(modelapi.Event) error { return nil })
 			if err == nil || attempts != 4 || time.Since(started) != 13*time.Second {
 				t.Fatal("no-content connection remained alive", attempts, err)
 			}

@@ -14,6 +14,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
 
@@ -69,7 +70,7 @@ func NewWorkspaces(ctx context.Context, o WorkspaceOptions) (*Workspaces, error)
 		if err != nil {
 			absolute = filepath.Clean(path)
 		}
-		id := "workspace_" + ProjectScope(absolute)
+		id := "workspace_" + receipt.ProjectScope(absolute)
 		if index > 0 && id == w.defaultID {
 			persistedDefault = true
 		}
@@ -123,7 +124,7 @@ func (w *Workspaces) Add(ctx context.Context, path string) (Workspace, error) {
 	if !info.IsDir() {
 		return Workspace{}, fault.New(diag.InvalidArgument, diag.UIWorkspaceInvalid)
 	}
-	value := Workspace{ID: "workspace_" + ProjectScope(path), Path: path, Name: filepath.Base(path)}
+	value := Workspace{ID: "workspace_" + receipt.ProjectScope(path), Path: path, Name: filepath.Base(path)}
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -242,7 +243,7 @@ func (s *Service) workspaceActivity() int {
 func (s *Service) SessionActivity(id string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r := s.sessionRequest(id); r != nil {
+	if r := s.requests.bySession[id]; r != nil {
 		return r.task.ID
 	}
 	return ""

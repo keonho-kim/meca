@@ -21,15 +21,14 @@ import (
 	"time"
 
 	conversationruntime "github.com/keonho-kim/meca/internal/commands/conversation"
-
 	"github.com/keonho-kim/meca/internal/commands/server"
-	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/keonho-kim/meca/internal/storage/serverrequests"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
@@ -98,7 +97,7 @@ func newEngineWorkload(tb testing.TB, ctx context.Context, kind connection.Provi
 	if err != nil {
 		tb.Fatal(err)
 	}
-	ledger, err := serverrequests.Open(ctx, filepath.Join(state, "requests"), server.ProjectScope(project))
+	ledger, err := serverrequests.Open(ctx, filepath.Join(state, "requests"), receipt.ProjectScope(project))
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -111,10 +110,11 @@ func newEngineWorkload(tb testing.TB, ctx context.Context, kind connection.Provi
 	if err := vault.Remember("benchmark-only-key"); err != nil {
 		tb.Fatal(err)
 	}
+	projectStore := projectSessions{workspace: testWorkspace(tb, home, state, project, vault), stores: sessions, project: project, display: project}
 	app, err := server.New(ctx, server.Options{
 		Config: cfg, Ledger: ledger,
 		Open: func(ctx context.Context, id string, create bool, defaults config.Config) (*server.Conversation, error) {
-			c, err := (workspaceTools{home: home, state: state, vault: vault}).openServerSession(ctx, startup.Mode{Project: project, Display: project}, defaults, sessions, nil, id, create)
+			c, err := projectStore.open(ctx, id, create, defaults)
 			if err == nil {
 				c.InheritsModel = false
 				c.Runtime.Selection = selected

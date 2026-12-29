@@ -96,10 +96,7 @@ func TestSessionMigrationRejectsUnknownVersionBeforeChangingOthers(t *testing.T)
 }
 
 func TestSessionMigrationRollsBackCorruptOriginal(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := testStore(t)
 	path := store.path
 	if err := store.AppendMessage(t.Context(), store.Session().ID, model.Message{Role: "user", Content: strings.Repeat("x", 2<<20)}); err != nil {
 		t.Fatal(err)
@@ -120,10 +117,7 @@ func TestSessionMigrationRollsBackCorruptOriginal(t *testing.T) {
 }
 
 func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := testStore(t)
 	id, path, project := store.Session().ID, store.path, store.Session().ProjectRoot
 	for _, message := range []model.Message{
 		{Role: "user", Content: "visible request"},
@@ -195,10 +189,7 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 }
 
 func TestSessionMigrationRejectsChangedRevision(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := testStore(t)
 	path := store.path
 	if _, err := store.db.ExecContext(t.Context(), "UPDATE schema_revisions SET checksum=zeroblob(32)"); err != nil {
 		t.Fatal(err)
@@ -212,10 +203,7 @@ func TestSessionMigrationRejectsChangedRevision(t *testing.T) {
 }
 
 func TestSessionMigrationCancelRollsBackOpenDatabase(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := testStore(t)
 	downgradeSessionTo28(t, store)
 	path := store.path
 	if err := store.Close(); err != nil {

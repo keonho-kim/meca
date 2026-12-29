@@ -1,5 +1,5 @@
 // Purpose: Preserve ordered original records and atomic groups in scripted runtime tests.
-// Pattern: In-memory journal fixture.
+// Pattern: In-memory and SQLite journal fixtures with test-owned lifetimes.
 // Usage: Runtime tests share this journal and its atomic message/event groups.
 // Related: internal/agent/run/run_test.go, internal/agent/run/outcome_commit_test.go.
 package run
@@ -8,9 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
 type journal struct {
@@ -67,4 +69,23 @@ func (j *journal) Commit(ctx context.Context, session string, records []runrecor
 	}
 	j.messages, j.events = copy.messages, copy.events
 	return nil
+}
+
+// persistedJournal exercises the same committed records used by history, recovery and compaction.
+func persistedJournal(t *testing.T, project string) *sqlite.Store {
+	t.Helper()
+	sessions, err := sqlite.OpenSessions(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sessions.Create(t.Context(), project, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return db
 }

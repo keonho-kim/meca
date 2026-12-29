@@ -16,24 +16,16 @@ import (
 )
 
 func TestTimeline(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	s := testStore(t)
 	ctx := context.Background()
 	session := s.Session()
-	if err = s.AppendMessage(ctx, session.ID, modelapi.Message{Role: "user", Content: "fix"}); err != nil {
+	if err := s.AppendMessage(ctx, session.ID, modelapi.Message{Role: "user", Content: "fix"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.RecordEvent(ctx, session.ID, runrecord.Event{Kind: "progress", Text: "Reading file"}); err != nil {
+	if err := s.RecordEvent(ctx, session.ID, runrecord.Event{Kind: "progress", Text: "Reading file"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.AppendMessage(ctx, session.ID, modelapi.Message{Role: "assistant", Content: "done"}); err != nil {
+	if err := s.AppendMessage(ctx, session.ID, modelapi.Message{Role: "assistant", Content: "done"}); err != nil {
 		t.Fatal(err)
 	}
 	rows, cursor, err := s.Timeline(ctx, session.ID, 0, 2)
@@ -47,11 +39,7 @@ func TestTimeline(t *testing.T) {
 }
 
 func TestTimelineHeadMatchesVisibleHistory(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	ctx, session := t.Context(), s.Session().ID
 	if head, err := s.TimelineHead(ctx, session); err != nil || head != 0 {
 		t.Fatalf("empty history boundary: %d, %v", head, err)
@@ -75,11 +63,7 @@ func TestTimelineHeadMatchesVisibleHistory(t *testing.T) {
 }
 
 func TestRegressionImageOnlyVisibleInHistory(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	picture, err := media.New("shot.png", "image/png", "png", 8, 8, []byte("snapshot"))
 	if err != nil {
 		t.Fatal(err)
@@ -94,11 +78,7 @@ func TestRegressionImageOnlyVisibleInHistory(t *testing.T) {
 }
 
 func TestRegressionLargeMessageHistoryPreview(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	if err := s.AppendMessage(t.Context(), s.Session().ID, modelapi.Message{Role: "assistant", Content: strings.Repeat("a", 33<<20)}); err != nil {
 		t.Fatal(err)
 	}
@@ -109,11 +89,7 @@ func TestRegressionLargeMessageHistoryPreview(t *testing.T) {
 }
 
 func TestPresentationSurvivesHistoryProjection(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	id := "request.00000000000000000001"
 	if err := s.Commit(t.Context(), s.Session().ID, []runrecord.Entry{
 		{Event: &runrecord.Event{Kind: "thinking", Thinking: "Reason", Presentation: id}},

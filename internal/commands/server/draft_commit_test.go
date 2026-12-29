@@ -12,6 +12,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
@@ -79,10 +80,10 @@ func TestStoredDraftReleasesMemoryAndPagesMatchingHistory(t *testing.T) {
 	defer s.cancel()
 	s.conversations.conversation.Runtime.Session = store.Session()
 	r := &request{
-		task: Task{ID: "draft-task", Session: s.conversations.conversation.Runtime.Session.ID}, conversation: s.conversations.conversation,
+		task: receipt.Task{ID: "draft-task", Session: s.conversations.conversation.Runtime.Session.ID}, conversation: s.conversations.conversation,
 		drafts: make(map[string]*draftState), originals: make(map[string]*draftOriginal),
 	}
-	s.requests.active = map[string]*request{r.task.ID: r}
+	s.requests.register(r)
 	t.Cleanup(func() { cleanupDraftFixture(t, r) })
 	const agent, presentation = "Hana", "request.00000000000000000001"
 	s.emit(r, record.Event{Kind: "stream", Agent: agent, Presentation: presentation, Text: body})

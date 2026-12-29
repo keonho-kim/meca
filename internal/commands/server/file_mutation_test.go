@@ -13,6 +13,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
@@ -44,7 +45,7 @@ func TestEntryMutationReconcilesReferencesAfterClientCancellation(t *testing.T) 
 	s.conversations.conversation.Runtime.Session = store.Session()
 	s.options.Files = files.Files
 	s.options.References = sqlite.ProjectReferences{Sessions: sessions, Project: project}
-	receipts := &pausedMutationLedger{mutationLedgerFixture: &mutationLedgerFixture{values: make(map[string]FileMutationResult)}, admitted: make(chan struct{}), release: make(chan struct{})}
+	receipts := &pausedMutationLedger{mutationLedgerFixture: &mutationLedgerFixture{values: make(map[string]receipt.Mutation)}, admitted: make(chan struct{}), release: make(chan struct{})}
 	s.options.Mutations = receipts
 	id := store.Session().ID
 	for _, path := range []string{"old/", "old/one.txt", "other.txt"} {
@@ -74,7 +75,7 @@ func TestEntryMutationReconcilesReferencesAfterClientCancellation(t *testing.T) 
 		t.Fatal(err)
 	}
 	type mutationReply struct {
-		value FileMutationResult
+		value receipt.Mutation
 		err   error
 	}
 	replies := make(chan mutationReply, 1)

@@ -7,19 +7,20 @@ package serverrequests
 import (
 	"bytes"
 	"database/sql"
-	"github.com/keonho-kim/meca/internal/commands/server"
 	"os"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
 func TestPreviousRequestSchemaIsRejectedWithoutRecreation(t *testing.T) {
-	directory, scope := t.TempDir(), server.ProjectScope("fixture")
+	directory, scope := t.TempDir(), receipt.ProjectScope("fixture")
 	ledger, err := Open(t.Context(), directory, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := ledger.path
-	if _, _, err := ledger.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "original", server.InputDigest("preserved", nil)); err != nil {
+	if _, _, err := ledger.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "original", fixtureDigest("preserved")); err != nil {
 		t.Fatal(err)
 	}
 	if err := ledger.Close(); err != nil {

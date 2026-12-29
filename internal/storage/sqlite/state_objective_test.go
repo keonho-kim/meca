@@ -15,10 +15,7 @@ import (
 
 func TestCheckpointObjectiveReusesOriginalPayload(t *testing.T) {
 	for _, objective := range []string{strings.Repeat("review source\n", 10000), `{"source":"` + strings.Repeat("x", 100000) + `"}`} {
-		s, err := newTestStore(t)
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := testStore(t)
 		id := s.Session().ID
 		if err := s.AppendMessage(t.Context(), id, modelapi.Message{Role: "user", Content: objective}); err != nil {
 			t.Fatal(err)
@@ -60,11 +57,7 @@ func TestCheckpointObjectiveReusesOriginalPayload(t *testing.T) {
 }
 
 func TestCheckpointObjectiveCacheDoesNotAssumeCommit(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := testStore(t)
 	cp := runrecord.Checkpoint{ID: "run_retry", Objective: strings.Repeat("uncommitted objective\n", 10000), Status: runrecord.Running, Phase: "decision"}
 	event := runrecord.Event{Kind: "run_checkpoint", Checkpoint: &cp}
 	encoder := journalEncoder{store: s, ctx: context.Background(), lookup: s.db}

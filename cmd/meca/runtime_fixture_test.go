@@ -5,14 +5,18 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
+	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/config/prompts"
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/runtime/workspace"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
@@ -43,4 +47,31 @@ func runtimeFixture(t *testing.T, home string, bundledSkills bool) (config.Confi
 		t.Fatal(err)
 	}
 	return cfg, state, sessions
+}
+
+func testWorkspace(t testing.TB, home, state, project string, vault *credentials.Vault) *workspace.Workspace {
+	t.Helper()
+	w := workspace.New(project, home, state, vault, nil, nil)
+	t.Cleanup(func() {
+		if err := w.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return w
+}
+
+// Team and Swarm exercise the same workspace, private journal and credential owner.
+func testCollaboration(t *testing.T, ctx context.Context, home, state string, catalog *sqlite.Sessions, project string) (*sqlite.Store, *workspace.Workspace, *teamrequest.Service) {
+	t.Helper()
+	store, err := catalog.Create(ctx, project, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	scope := testWorkspace(t, home, state, store.Session().ProjectRoot, &credentials.Vault{State: state})
+	return store, scope, scope.Team(store, nil)
 }

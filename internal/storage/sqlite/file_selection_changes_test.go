@@ -11,11 +11,7 @@ import (
 )
 
 func TestFileSelectionChangesReplaceOnceAndKeepFailedBatchUnchanged(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	for _, path := range []string{"a", "b", "keep", "remove/"} {
 		if err := store.SelectFile(ctx, id, path, true); err != nil {

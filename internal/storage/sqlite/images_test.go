@@ -17,11 +17,7 @@ import (
 )
 
 func TestImagePersistenceCompactionAndDisplay(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx, id := context.Background(), store.Session().ID
 	image, err := media.New("shot.png", "image/png", "png", 16, 16, bytes.Repeat([]byte("compressed-original"), 4096))
 	if err != nil {
@@ -79,11 +75,7 @@ func TestImagePersistenceCompactionAndDisplay(t *testing.T) {
 }
 
 func TestImageTextContextSkipsPixelsAndTheirBudget(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	picture, _ := media.New("shot.png", "image/png", "png", 32, 32, bytes.Repeat([]byte{42}, 1<<20))
 	if err := s.AppendMessage(ctx, id, modelapi.Message{Role: "user", Content: "Inspect", Images: []media.Image{picture}}); err != nil {

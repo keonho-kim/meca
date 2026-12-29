@@ -16,8 +16,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestQueuedRequestKeepsReferences(t *testing.T) {
@@ -39,16 +37,7 @@ func TestQueuedRequestKeepsReferences(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer server.Close()
-	conn, err := connection.New(connection.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.connection.client.Close()
-	a.connection.selection = connection.Selection{Connection: conn, Model: "test"}
+	connectFixture(t, a, server.URL, "test")
 	for _, name := range []string{"a.txt", "b.txt"} {
 		if err := os.WriteFile(filepath.Join(a.opts.Session.ProjectRoot, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)

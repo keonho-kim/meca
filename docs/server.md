@@ -22,7 +22,7 @@ Use `--server` for the API and add `--ui` for the embedded WebUI. Pass the proje
 
 ## Authentication and network
 
-MECA prints a new server token at startup and stores it in `~/.meca/server.token` unless you set `--token-file`. Pass `Authorization: Bearer <token>` for HTTP, SSE and RPC. Keep the token private. Authenticated clients can initiate host commands.
+Each standalone server writes a fresh token to `~/.meca/server.token` or the path selected with `--token-file`. An interactive local WebUI prints a [one-time link](#browser-integration). API-only servers, non-loopback listeners and servers with redirected output print the token, so protect their output. Pass `Authorization: Bearer <token>` for HTTP, SSE and RPC. Keep the token private. Authenticated clients can initiate host commands.
 
 Outside loopback, provide both `--tls-cert` and `--tls-key`. Use repeatable `--allow-host` and `--allow-origin` options for exact additional authorities and origins.
 
@@ -203,6 +203,8 @@ The [method catalog](../internal/mcp/methods.go) identifies model-visible and in
 
 The [desktop app](usage.md#desktop-application) starts a private listener on a dynamically assigned loopback port. It does not publish a token file or reuse another server. Its **Open in Browser** command grants a browser session on that listener. The desktop-only endpoint for appearance, file reveal and web links requires a native session.
 
-Open `/ui/` on a server started with `--ui`. Sign in with the current server token. Browser login exchanges it for an HttpOnly cookie. Cookie-authenticated writes require the matching Origin and `X-Meca-UI: 1`. External host calls always require Bearer authentication.
+When `--server --ui` binds to a loopback address and standard output is a terminal, MECA creates independent one-use links for the browser launcher and the terminal. Each expires after one minute. The client removes the fragment from browser history before routing. The server checks the launch secret against the exact origin, the actual peer and local socket addresses, the host and port, and the browser's origin. Forwarding headers disqualify the connection. These checks also apply to subsequent use of a local session. Neither a `localhost` header nor a loopback connection alone grants access.
+
+Open `/ui/` and use the current token for a fresh browser without a launch link, a reverse proxy or a remote connection. Login sets an HttpOnly, SameSite=Strict cookie. Browser sessions expire after eight hours. Native sessions end with logout or process exit. Cookie-authenticated writes require the matching Origin and `X-Meca-UI: 1`. Browser event sockets require the matching Origin. Logout revokes the cookie and closes its observers. External host calls always require Bearer authentication.
 
 [WebUI controls](usage.md#web-interface) · [Configuration](configuration.md)

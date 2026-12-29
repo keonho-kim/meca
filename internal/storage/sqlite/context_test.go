@@ -18,15 +18,7 @@ import (
 )
 
 func TestContextMessagesAfterTimelineAndBudget(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	s := testStore(t)
 	ctx := context.Background()
 	session := s.Session()
 	if err := s.AppendMessage(ctx, session.ID, modelapi.Message{Role: "user", Content: "already compacted"}); err != nil {
@@ -61,17 +53,13 @@ func TestContextMessagesAfterTimelineAndBudget(t *testing.T) {
 }
 
 func TestCurrentContextIncludesTrailingResults(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := testStore(t)
 	ctx := context.Background()
 	id := store.Session().ID
-	if err = store.AddContextTokens(ctx, id, compact.TokenCount{Amount: 100, Kind: "request"}); err != nil {
+	if err := store.AddContextTokens(ctx, id, compact.TokenCount{Amount: 100, Kind: "request"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.AppendMessage(ctx, id, modelapi.Message{Role: "tool", ToolCallID: "read", ToolName: "execute_command", Content: strings.Repeat("x", 300)}); err != nil {
+	if err := store.AppendMessage(ctx, id, modelapi.Message{Role: "tool", ToolCallID: "read", ToolName: "execute_command", Content: strings.Repeat("x", 300)}); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -83,15 +71,7 @@ func TestCurrentContextIncludesTrailingResults(t *testing.T) {
 }
 
 func TestContextAdmissionPrecedesHydration(t *testing.T) {
-	s, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	s := testStore(t)
 	if err := s.AppendMessage(t.Context(), s.Session().ID, modelapi.Message{Role: "user", Content: strings.Repeat("payload", 20<<10)}); err != nil {
 		t.Fatal(err)
 	}

@@ -5,9 +5,8 @@
 package run
 
 import (
-	"unicode/utf8"
-
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 func boundedChangePreview(text string) string {
@@ -15,9 +14,5 @@ func boundedChangePreview(text string) string {
 		return text
 	}
 	const notice = "\n[변경 내용 일부 생략: 표시 한도 16MiB]\n"
-	end := runrecord.MaxChangePreviewBytes - len(notice)
-	for end > 0 && !utf8.RuneStart(text[end]) {
-		end--
-	}
-	return text[:end] + notice
+	return textlimit.Prefix(text, runrecord.MaxChangePreviewBytes-len(notice)) + notice
 }

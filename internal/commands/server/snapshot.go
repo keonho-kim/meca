@@ -11,8 +11,10 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	"github.com/keonho-kim/meca/internal/storage/history"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
 func (s *Service) State() Snapshot {
@@ -54,7 +56,7 @@ func (s *Service) snapshotPage(taskID, after string, limit int) Snapshot {
 		ids = ids[:limit]
 	}
 	if len(ids) > 0 {
-		value.Tasks = make([]Task, 0, len(ids))
+		value.Tasks = make([]receipt.Task, 0, len(ids))
 		value.Executions = make([]ExecutionState, 0, len(ids))
 	}
 	draftBudget, activityBudget := 512<<10, 256<<10
@@ -71,7 +73,7 @@ func (s *Service) snapshotPage(taskID, after string, limit int) Snapshot {
 			d := draft.Draft
 			d.Task = r.task.ID
 			d.TextBytes, d.ThinkingBytes = int64(draft.textBytes), int64(draft.thinkingBytes)
-			d.Text, d.Thinking = prefix(d.Text, min(draftPreviewBytes, draftBudget)), prefix(d.Thinking, min(draftPreviewBytes, max(0, draftBudget-len(d.Text))))
+			d.Text, d.Thinking = textlimit.Prefix(d.Text, min(draftPreviewBytes, draftBudget)), textlimit.Prefix(d.Thinking, min(draftPreviewBytes, max(0, draftBudget-len(d.Text))))
 			draftBudget -= len(d.Text) + len(d.Thinking)
 			d.Truncated = d.Truncated || int64(len(d.Text)) < d.TextBytes || int64(len(d.Thinking)) < d.ThinkingBytes
 			value.Drafts = append(value.Drafts, d)

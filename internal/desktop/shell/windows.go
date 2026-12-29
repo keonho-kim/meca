@@ -33,7 +33,7 @@ func (s *Shell) window(first bool) {
 	}
 	opts := application.WebviewWindowOptions{
 		Title: "MECA", Width: 1200, Height: 820, MinWidth: 400, MinHeight: 420,
-		URL: s.Access.LaunchURL(s.origin, true),
+		URL: s.link(true),
 	}
 	if first {
 		s.prefs.restore(&opts)
@@ -94,7 +94,7 @@ func (s *Shell) menu() {
 		add(m, "Show MECA", s.show)
 		n := add(m, "New Window", func() { s.window(false) })
 		b := add(m, "Open in Browser", func() {
-			if err := s.app.Browser.OpenURL(s.Access.LaunchURL(s.origin, false)); err != nil {
+			if err := s.app.Browser.OpenURL(s.link(false)); err != nil {
 				s.app.Dialog.Warning().SetMessage("Could not open the browser.").Show()
 			}
 		})

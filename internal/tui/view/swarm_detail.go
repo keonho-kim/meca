@@ -7,9 +7,10 @@ package view
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v3"
+
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tui/markdown"
 )
 
@@ -35,13 +36,7 @@ func previewMarkdown(source string) []markdown.Span {
 		return nil
 	}
 	// Bound only the single-row preview. The expanded reader uses the original.
-	if len(source) > 1024 {
-		end := 1024
-		for !utf8.RuneStart(source[end]) {
-			end--
-		}
-		source = source[:end]
-	}
+	source = textlimit.Prefix(source, 1024)
 	first, _, _ := strings.Cut(strings.TrimSpace(source), "\n")
 	// Only the first line is shown. Parse once, independent of the live viewport width.
 	text := strings.ReplaceAll(markdown.SafeText(first), "\t", " ")

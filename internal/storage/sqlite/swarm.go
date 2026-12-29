@@ -1,7 +1,7 @@
 // Purpose: Persist private child identity, completion status and usage in the parent journal.
 // Pattern: SQLite resource owner.
 // Usage: The command composition root opens isolated workers and records their final usage.
-// Related: internal/storage/sqlite/schema.go, cmd/meca/team.go, internal/storage/sqlite/usage.go.
+// Related: internal/storage/sqlite/schema.go, internal/runtime/workspace/team.go, internal/storage/sqlite/usage.go.
 package sqlite
 
 import (

@@ -17,20 +17,24 @@ import (
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/setup"
+	"github.com/keonho-kim/meca/internal/runtime/receipt"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
 type socketWaitingLedger struct{ entered chan struct{} }
 
-func (l socketWaitingLedger) Admit(context.Context, string, string, [32]byte) (server.Task, bool, error) {
-	return server.Task{}, false, nil
+func (l socketWaitingLedger) Match(ctx context.Context, session, key string, _ [32]byte) (receipt.Task, error) {
+	return l.Get(ctx, receipt.TaskID(session, key))
 }
-func (l socketWaitingLedger) Get(ctx context.Context, _ string) (server.Task, error) {
+func (l socketWaitingLedger) Admit(context.Context, string, string, [32]byte) (receipt.Task, bool, error) {
+	return receipt.Task{}, false, nil
+}
+func (l socketWaitingLedger) Get(ctx context.Context, _ string) (receipt.Task, error) {
 	close(l.entered)
 	<-ctx.Done()
-	return server.Task{}, ctx.Err()
+	return receipt.Task{}, ctx.Err()
 }
-func (socketWaitingLedger) Finish(context.Context, server.Task) error { return nil }
+func (socketWaitingLedger) Finish(context.Context, receipt.Task) error { return nil }
 
 func TestSocketRetainsDecodedInputAdmission(t *testing.T) {
 	ctx := deadline(t)

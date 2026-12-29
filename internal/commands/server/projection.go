@@ -7,23 +7,13 @@ package server
 import (
 	"bytes"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/textlimit"
 )
 
-func prefix[T ~string | ~[]byte](value T, limit int) T {
-	if len(value) <= limit {
-		return value
-	}
-	for limit > 0 && !utf8.RuneStart(value[limit]) {
-		limit--
-	}
-	return value[:limit]
-}
-
-func clipped(value string, limit int) string { return strings.Clone(prefix(value, limit)) }
+func clipped(value string, limit int) string { return strings.Clone(textlimit.Prefix(value, limit)) }
 
 // ProjectEvent bounds and detaches visible fields for replay and saved history.
 func ProjectEvent(value Event) Event {
@@ -56,7 +46,7 @@ func ProjectEvent(value Event) Event {
 		p.Reference = &copy
 	}
 	if e.Call != nil {
-		p.Call = &tool.Call{ExecutionID: clipped(e.Call.ExecutionID, 128), ParentExecutionID: clipped(e.Call.ParentExecutionID, 128), BatchID: clipped(e.Call.BatchID, 128), ID: clipped(e.Call.ID, 128), Name: clipped(e.Call.Name, 128), Arguments: bytes.Clone(prefix(e.Call.Arguments, maxTextBytes))}
+		p.Call = &tool.Call{ExecutionID: clipped(e.Call.ExecutionID, 128), ParentExecutionID: clipped(e.Call.ParentExecutionID, 128), BatchID: clipped(e.Call.BatchID, 128), ID: clipped(e.Call.ID, 128), Name: clipped(e.Call.Name, 128), Arguments: bytes.Clone(textlimit.Prefix(e.Call.Arguments, maxTextBytes))}
 		value.Truncated = value.Truncated || len(e.Call.Arguments) > maxTextBytes
 	}
 

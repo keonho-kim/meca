@@ -6,7 +6,6 @@ package run
 
 import (
 	"context"
-	"unicode/utf8"
 
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	"github.com/keonho-kim/meca/internal/agent/inference"
@@ -18,16 +17,6 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-func excerpt(text string, limit int) string {
-	if len(text) <= limit {
-		return text
-	}
-	end := limit
-	for end > 0 && !utf8.RuneStart(text[end]) {
-		end--
-	}
-	return text[:end] + "\n[excerpt; full record retained]"
-}
 func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	if err := s.reserveContext(s.context.historyBytes); err != nil {
 		return modelapi.Request{}, err

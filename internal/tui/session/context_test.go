@@ -19,8 +19,6 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestConversationContextIncludesAllBeforeCompaction(t *testing.T) {
@@ -30,9 +28,6 @@ func TestConversationContextIncludesAllBeforeCompaction(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		a.workers.Wait()
-		if a.connection.client != nil {
-			a.connection.client.Close()
-		}
 	})
 	long := strings.Repeat("long history ", 500) + "old detail preserved"
 	for i := 0; i < 1002; i++ {
@@ -102,15 +97,7 @@ func TestConversationContextIncludesAllBeforeCompaction(t *testing.T) {
 		fmt.Fprint(w, string(encoded))
 	}))
 	t.Cleanup(server.Close)
-	connection, err := modelconn.New(modelconn.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(connection, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.selection = modelconn.Selection{Connection: connection, Model: "context-model"}
+	connectFixture(t, a, server.URL, "context-model")
 	for _, question := range []string{"new question", "different question"} {
 		a.chat.stream, a.chat.thinking = "stale answer", "stale thinking"
 		a.startRequest(requestinput.Capture(question, a.selectedPaths()))

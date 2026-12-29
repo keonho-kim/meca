@@ -16,8 +16,6 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestGreetingNeedsOneCall(t *testing.T) {
@@ -39,17 +37,8 @@ func TestGreetingNeedsOneCall(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	conn, err := connection.New(connection.OpenRouter, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(a.connection.client.Close)
+	connectFixture(t, a, server.URL, "test-model")
 	t.Cleanup(func() { cancel(); a.workers.Wait() })
-	a.connection.selection = connection.Selection{Connection: conn, Model: "test-model"}
 	a.startRequest(requestinput.Capture("Hello", a.selectedPaths()))
 	drainTask(t, a)
 	var output strings.Builder

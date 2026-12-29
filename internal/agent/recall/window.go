@@ -2,7 +2,7 @@
 // Pattern: Single-pass UTF-8 window, with a separate path for complete JSON.
 // Usage: Only publish results after the journal and mask revision checks.
 // Related: internal/agent/run/code_history.go, internal/storage/content/evidence.go.
-package run
+package recall
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/redaction"
+	"github.com/keonho-kim/meca/internal/textlimit"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
@@ -26,7 +27,7 @@ const (
 	maxTextPage = codemode.MaxResultBytes / 2
 )
 
-type historyWindow struct {
+type window struct {
 	name              string
 	position          tool.HistoryPosition
 	redact            func(string) string
@@ -39,11 +40,11 @@ type historyWindow struct {
 	text, full        bool
 }
 
-func (w *historyWindow) Position() *tool.HistoryPosition { return &w.position }
-func (w *historyWindow) ResumeText()                     { w.size = w.start }
-func (w *historyWindow) Ready() bool                     { return !w.full && w.sent > 0 && w.space < max(1, w.capacity/8) }
+func (w *window) Position() *tool.HistoryPosition { return &w.position }
+func (w *window) ResumeText()                     { w.size = w.start }
+func (w *window) Ready() bool                     { return !w.full && w.sent > 0 && w.space < max(1, w.capacity/8) }
 
-func (w *historyWindow) ResetText() {
+func (w *window) ResetText() {
 	w.space = w.capacity
 	w.size, w.sent = 0, 0
 	w.data.Reset()
@@ -53,7 +54,7 @@ func (w *historyWindow) ResetText() {
 
 // Whole values use the same JSON redaction as the live tool. If a
 // continuation was requested, stay in text mode even with a larger budget.
-func (w *historyWindow) WriteJSON(name string, b []byte) error {
+func (w *window) WriteJSON(name string, b []byte) error {
 	if w.start > 0 || len(b) > w.budget {
 		return io.ErrShortBuffer
 	}
@@ -73,9 +74,9 @@ func (w *historyWindow) WriteJSON(name string, b []byte) error {
 	return nil
 }
 
-func (w *historyWindow) Write(b []byte) (int, error) { return w.WriteString(string(b)) }
+func (w *window) Write(b []byte) (int, error) { return w.WriteString(string(b)) }
 
-func (w *historyWindow) WriteString(b string) (int, error) {
+func (w *window) WriteString(b string) (int, error) {
 	n := len(b)
 	skip := min(n, max(0, w.start-w.size))
 	w.size += n
@@ -95,7 +96,7 @@ func (w *historyWindow) WriteString(b string) (int, error) {
 	w.scratch = quoted
 	if len(quoted)-2 > w.space {
 		w.full = true
-		end := jsonStringPrefix([]byte(b), w.space)
+		end := textlimit.JSONPrefixLen([]byte(b), w.space)
 		if end == 0 {
 			return n, nil
 		}
@@ -111,7 +112,7 @@ func (w *historyWindow) WriteString(b string) (int, error) {
 	return n, nil
 }
 
-func (w *historyWindow) finish(prefix string) ([]byte, error) {
+func (w *window) finish(prefix string) ([]byte, error) {
 	if !w.text {
 		if w.start != 0 || w.data.Len() == 0 {
 			return nil, fault.Errorf(diag.HistoryCursor)

@@ -6,14 +6,15 @@
 import { VStack } from '@astryxdesign/core/Layout';
 import { lazy, Suspense, startTransition, useEffect, useState } from 'react';
 import { establishSession, useServerSession } from '@/entities/server-session';
-import { hasBrowserSession } from '@/features/server-access';
+import { useDesktopWindow } from '@/features/server-access';
 import { ConnectionLoading, Login } from '@/pages/connect';
-import { call, queries } from '@/shared/api';
+import { browserSession, call, queries } from '@/shared/api';
 import { Recovery } from '@/shared/ui/recovery';
 
 const loadWorkspace = () => import('@/pages/workspace');
 const LazyWorkspace = lazy(loadWorkspace);
 export function App() {
+  useDesktopWindow();
   const connected = useServerSession((s) => s.connected);
   const [restored, setRestored] = useState<Awaited<ReturnType<typeof loadWorkspace>>>();
   const WorkspaceShell = restored?.default ?? LazyWorkspace;
@@ -24,22 +25,19 @@ export function App() {
   }, [connected]);
   useEffect(() => {
     const controller = new AbortController();
-    void hasBrowserSession(controller.signal)
-      .then((authenticated) => {
-        if (!authenticated || controller.signal.aborted) return null;
+    void browserSession(controller.signal)
+      .then(async ({ authenticated, desktopTheme }) => {
+        if (!authenticated || controller.signal.aborted) return;
         setStartup('preparing');
         // Mount the resolved component directly so restoration never suspends a second time.
-        return Promise.all([
+        const [workspace, reply] = await Promise.all([
           loadWorkspace().catch(() => ({ default: Recovery })),
           call('', { capabilities: {} }, controller.signal),
         ]);
-      })
-      .then((result) => {
-        if (!result || controller.signal.aborted) return;
-        const [workspace, reply] = result;
+        controller.signal.throwIfAborted();
         setRestored(workspace);
         queries.setQueryData(['capabilities'], reply.capabilities);
-        return establishSession(reply.capabilities.language ?? 'auto');
+        return establishSession(reply.capabilities.language ?? 'auto', desktopTheme);
       })
       .catch(() => {})
       .finally(() => {
