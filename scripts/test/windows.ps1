@@ -23,7 +23,7 @@ if ($Suite -in 'Project', 'Win32') {
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     Invoke-MecaCheck $compiler @('/nologo', '/target:winexe', '/platform:x64',
         '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
-        "/out:$env:MECA_TEST_DESKTOP_APP", 'scripts/test/desktop-window.cs')
+        "/out:$env:MECA_TEST_DESKTOP_APP", (Join-Path $PSScriptRoot 'desktop-window.cs'))
     Write-Host "Mode=$env:MECA_DESKTOP Interactive=$([Environment]::UserInteractive) Session=$((Get-Process -Id $PID).SessionId)"
     Invoke-MecaCheck go @('test', '-v', '-parallel=2', '-count=1', '-timeout=3m', './internal/tools/desktop')
 } elseif ($Suite -eq 'Install') {
