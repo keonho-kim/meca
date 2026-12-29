@@ -26,7 +26,7 @@ import (
 // before preparation, creation and execution.
 func bindDirectory(values tool.Values, key, base string) (string, bool) {
 	path, _ := values[key].(string)
-	if !platform.ValidPath(path) {
+	if !platform.ValidTarget(base, path) {
 		return "", false
 	}
 	path = filepath.FromSlash(path)

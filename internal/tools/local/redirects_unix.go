@@ -8,11 +8,10 @@ package local
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/agent/tool"
-
 	"path/filepath"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -73,15 +72,24 @@ func (e *Executor) shellOutputs(_ context.Context, calls []tool.Call, simpleOnly
 		if c.Name != "execute_command" {
 			continue
 		}
-		_, in, err := e.parsedCall(c)
+		parsed, err := e.cachedArguments(c)
 		if err != nil {
 			continue
 		}
-		paths, ok := e.literalOutputs(in.Command, simpleOnly)
+		// Simple ownership checks can differ from a whole script's scheduling
+		// hints. Reuse the latter only across matching scheduler passes.
+		if !simpleOnly && parsed.outputs != nil {
+			plans[i] = *parsed.outputs
+			continue
+		}
+		paths, ok := e.literalOutputs(parsed.input.Command, simpleOnly)
 		if ok {
 			plans[i].Paths = paths
 		} else if !simpleOnly {
 			plans[i].Unknown = true
+		}
+		if !simpleOnly && (len(paths) > 0 || !ok) {
+			e.arguments.rememberOutputs(c, plans[i])
 		}
 	}
 	return plans, nil

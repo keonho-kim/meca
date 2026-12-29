@@ -22,11 +22,14 @@ func Resolve(project, home string, scope Scope, path string) (string, string, er
 	if !filepath.IsAbs(project) || !filepath.IsAbs(home) {
 		return "", "", faults.Errorf(diagcatalog.PolicyProjectAndHomeRootsMustBeAbsolute)
 	}
-	if !platform.ValidPath(path) || len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) {
+	if !platform.ValidTarget(project, path) || len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) {
 		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
 	}
 	path = Expand(project, home, path)
 	path = filepath.Clean(path)
+	if !platform.ValidTarget(project, path) {
+		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
+	}
 	root := project
 	if scope == System {
 		root = filepath.VolumeName(path) + string(filepath.Separator)

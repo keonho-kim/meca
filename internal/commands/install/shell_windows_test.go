@@ -6,9 +6,8 @@ package install
 
 import (
 	"os"
+	"testing"
 )
-
-import "testing"
 
 func TestWindowsPathOwnership(t *testing.T) {
 	dir := "C:\\Users\\name with space\\.local\\bin"

@@ -5,13 +5,13 @@
 package session
 
 import (
-	"github.com/keonho-kim/meca/internal/tui/input"
+	"context"
+	"strings"
 	"time"
 
-	"context"
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/tui/clipboard"
-	"strings"
+	"github.com/keonho-kim/meca/internal/tui/input"
 )
 
 func windowsCopy(ctx context.Context, text string) error { return clipboard.WriteText(ctx, text) }

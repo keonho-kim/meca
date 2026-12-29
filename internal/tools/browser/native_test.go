@@ -71,11 +71,14 @@ func TestNativeBrowser(t *testing.T) {
 	if changed.Unchanged || !strings.Contains(changed.Text, "Second status") || changed.id == snapshot.id {
 		t.Fatal("native snapshot failed to reflect changed state", changed)
 	}
-	large := invoke(Request{View: "text", Selector: "main"})
-	if len(large.Text) > 8192 || large.NextCursor == "" {
-		t.Fatal("unbounded or missing next page", large)
+	// Request a deliberately small page. Without an explicit limit the
+	// decision budget can fit the entire fixture.
+	const pageLimit = 8192
+	large := invoke(Request{View: "text", Selector: "main", Limit: pageLimit})
+	if len(large.Text) > pageLimit || large.NextCursor == "" {
+		t.Fatalf("browser page: %d bytes, continuation=%t", len(large.Text), large.NextCursor != "")
 	}
-	page := invoke(Request{Cursor: large.NextCursor})
+	page := invoke(Request{Cursor: large.NextCursor, Limit: pageLimit})
 	if page.Text == "" || page.NextCursor == large.NextCursor {
 		t.Fatal(page)
 	}

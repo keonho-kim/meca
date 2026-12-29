@@ -16,6 +16,13 @@ import (
 )
 
 func TestWindowsShell(t *testing.T) {
+	t.Run("preferred", checkWindowsShell)
+	t.Run("inbox", func(t *testing.T) {
+		t.Setenv("PATH", filepath.Join(os.Getenv("SystemRoot"), "System32"))
+		checkWindowsShell(t)
+	})
+}
+func checkWindowsShell(t *testing.T) {
 	project := filepath.Join(t.TempDir(), "한글 project")
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)

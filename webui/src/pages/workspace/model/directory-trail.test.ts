@@ -36,3 +36,11 @@ test('Windows server paths stop at a drive root and preserve Unix entry names', 
   ]);
   expect(directoryTrail('a\\b')).toEqual([{ label: 'a\\b', path: 'a\\b' }]);
 });
+
+test('share navigation stops at the selected volume', () => {
+  expect(parentDirectory('\\\\host\\share\\project')).toBe('//host/share');
+  expect(parentDirectory('//host/share')).toBeUndefined();
+  expect(directoryTrail('//host/share/특수 경로')).toEqual([
+    { label: '특수 경로', path: '//host/share/특수 경로' },
+  ]);
+});

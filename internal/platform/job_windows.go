@@ -6,8 +6,8 @@ package platform
 
 import (
 	"errors"
-	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -36,20 +36,22 @@ func StartJob(cmd *exec.Cmd) (func() error, error) {
 		cmd.SysProcAttr = new(syscall.SysProcAttr)
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW
+	// os/exec can cancel immediately after Start. Wait for assignment before
+	// terminating the job. The job owns the root too, so a second Process.Kill
+	// can race process teardown and report a spurious access-denied error.
+	ready := make(chan struct{})
 	if cmd.Cancel != nil {
-		cmd.Cancel = func() error {
-			// Cancellation can arrive before assignment. Stop the root in that case too.
-			e := windows.TerminateJobObject(job, 1)
-			if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-				return errors.Join(e, err)
-			}
-			return e
-		}
+		cmd.Cancel = sync.OnceValue(func() error {
+			<-ready
+			return windows.TerminateJobObject(job, 1)
+		})
 	}
 	if err = cmd.Start(); err != nil {
 		return nil, errors.Join(err, windows.CloseHandle(job))
 	}
-	if err = joinAndResume(job, uint32(cmd.Process.Pid)); err != nil {
+	err = joinAndResume(job, uint32(cmd.Process.Pid))
+	close(ready)
+	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		return nil, errors.Join(err, windows.CloseHandle(job))

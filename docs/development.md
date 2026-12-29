@@ -17,7 +17,7 @@ go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 
 ### Native Windows development
 
-Use a normal Windows account, a local NTFS checkout, Go and Bun. Run these commands from PowerShell. The script builds the embedded WebUI and the current architecture's tools locally. It does not install MECA, change your registry, or publish a release.
+Use a normal Windows account, a local NTFS checkout, Go and Bun. Run these commands from PowerShell. The script builds the embedded WebUI and the Windows AMD64 tools locally. It does not install MECA, change your registry, or publish a release.
 
 ```powershell
 .\scripts\build.ps1 -Test
@@ -29,6 +29,8 @@ Omit `-Test` for a build only. The checks cover real PowerShell launches, cancel
 
 Windows supports AMD64 only. To cross-build on another host, first generate the native Windows inputs with `go -C devtools run ./cmd/tsbundle -target windows_amd64`. Then use `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags=godbus_no_tcp -o bin/meca.exe ./cmd/meca` after building the embedded UI. Each of TS7, workerd, RTK, ripgrep, ast-grep and the optional browser helper has its own Windows x64 executable. The `-all` generator still targets only the three published platforms.
 
+[Windows verification](../.github/workflows/windows.yml) runs independently of distribution builds. It runs the source checks on a Windows x64 runner. Only the hosted runner opts into clipboard writes and [desktop integration checks](../scripts/test/windows.ps1), which install a disposable copy, verify startup and PATH ownership, remove that copy and exercise the managed browser. No Windows executable is published.
+
 ### Operating system boundaries
 
 The CLI, TUI, server, Single, Team and Swarm use the same request and action contracts. The host running MECA chooses the adapters, including for a remote WebUI client.
@@ -37,8 +39,8 @@ The CLI, TUI, server, Single, Team and Swarm use the same request and action con
 | --- | --- | --- |
 | Command execution | `/bin/sh -c` in a process group | `pwsh.exe` or inbox Windows PowerShell without profiles. A suspended child joins a kill-on-close Job Object before running. |
 | Command inputs | UTF-8, `$MECA_SCRATCH` | UTF-16 encoded command, UTF-8 streams, `$env:MECA_SCRATCH`. Long scripts use a private file and preserve stdin. |
-| Runtime and search | Native worker binaries, Unix socket for workerd | Verified PE files, authenticated loopback WebSocket over an inherited Winsock listener. Stdio MCP servers receive a limited Windows environment. |
-| Workspace and claims | Native path identity and descriptor-relative access | Drive-aware roots, case-insensitive claims, resolved aliases, device/stream rejection and handle-relative renames. Search queries stay case-sensitive. |
+| Runtime and search | Native worker binaries, Unix socket for workerd | Verified x64 PE executables. Workerd chooses a loopback port and reports it through its control pipe. The WebSocket requires a per-process secret. Stdio MCP servers receive a limited Windows environment. |
+| Workspace and claims | Native path identity and descriptor-relative access | Drive and selected UNC workspace roots, case-insensitive claims, resolved aliases, device and stream rejection, and handle-relative renames. Search queries stay case-sensitive. |
 | Private data | Owner and mode checks, flock, unlinked spill files | Owner and DACL checks, LockFileEx leases and exclusive delete-on-close spill files. State locks use volume and directory identity in the user cache. |
 | Durability | Flush file and parent directory | Flush file before publishing the name. Windows has no equivalent directory flush in this path. |
 | Resource accounting | Native process and memory counters | Working sets, process snapshots, available physical memory and free disk space. |

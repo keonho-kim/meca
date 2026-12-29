@@ -37,6 +37,43 @@ func ValidPath(path string) bool {
 	} else if strings.HasPrefix(path, "\\") {
 		return false
 	}
+	return validElements(path)
+}
+
+// ValidWorkspacePath additionally accepts an explicit UNC disk share. Clipboard
+// data and device namespaces never qualify as a workspace selection.
+func ValidWorkspacePath(path string) bool {
+	if runtime.GOOS != "windows" {
+		return true
+	}
+	p := filepath.FromSlash(path)
+	if !strings.HasPrefix(p, "\\\\") {
+		return ValidPath(path)
+	}
+	server, rest, ok := strings.Cut(p[2:], "\\")
+	if !ok || server == "" || server == "." || server == ".." || strings.ContainsAny(server, "@?") {
+		return false
+	}
+	share, _, _ := strings.Cut(rest, "\\")
+	if share == "" || share == "." || share == ".." || strings.EqualFold(share, "IPC$") || strings.EqualFold(share, "pipe") || strings.EqualFold(share, "mailslot") {
+		return false
+	}
+	return filepath.IsAbs(p) && validElements(p[2:])
+}
+
+// ValidTarget permits network file operations only inside an already selected
+// UNC workspace. Check the lexical target before any I/O and again after resolution.
+func ValidTarget(project, path string) bool {
+	if runtime.GOOS != "windows" {
+		return true
+	}
+	if !strings.HasPrefix(filepath.FromSlash(path), "\\\\") {
+		return ValidPath(path)
+	}
+	return strings.HasPrefix(filepath.FromSlash(project), "\\\\") && ValidWorkspacePath(path) && Contains(project, path)
+}
+
+func validElements(path string) bool {
 	for name := range strings.SplitSeq(path, "\\") {
 		if name == "" || name == "." || name == ".." {
 			continue

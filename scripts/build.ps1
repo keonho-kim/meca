@@ -43,19 +43,20 @@ try {
                 [Environment]::SetEnvironmentVariable($key, $profileDir, 'Process')
             }
             $cases = @(
-                '^Test(Windows|ResidentBytes)',
+                '^Test(Windows|ResidentBytes|RowsRecoverableText)',
                 '^Test(OfflineCompiler|TypeScriptComposes|UnicodeInIsolatedWorker|RuntimeHasNoAmbient)',
                 '^Test(WorkspaceEntryMutations|IncrementalFilePublication|PreparedEdit|ProjectSearch)',
                 '^Test(ClipboardProcessCancellation|ImageSnapshotAndLocal|ComposerReturn|HistoryModifiers|EventLoopPaste)',
                 '^Test(ImmutablePrivateKey|RejectsUnsafeOrDamaged|KeyDatabaseCrashRecovery|PublicationRecovery)',
                 '^Test(SessionHistorySurvives|SessionFilesAre|DocumentOwnsPrivate|TokenPrivateAtomic|TokenFileLease)'
             )
-            Invoke-MecaBuildStep go @('test', '-short', '-count=1', '-tags=godbus_no_tcp', '-run', ($cases -join '|'),
+            Invoke-MecaBuildStep go @('test', '-short', '-p', '2', '-count=1', '-tags=godbus_no_tcp', '-run', ($cases -join '|'),
                 './internal/platform', './internal/processmemory', './internal/mcp', './internal/commands/install', './internal/tools/local',
-                './internal/tools/local/process', './internal/tools/team', './internal/tools/codemode', './internal/tools/codemode/tscompiler',
+                './internal/tools/local/process', './internal/tools/rtk', './internal/tools/team', './internal/tools/codemode', './internal/tools/codemode/tscompiler',
                 './internal/tools/browser/runtime', './internal/tui/clipboard', './internal/tui/session',
                 './internal/storage/credentialkeys', './internal/storage/privatedb', './internal/storage/content',
                 './internal/storage/sqlite', './internal/serverapi')
+            Invoke-MecaBuildStep go @('test', '-count=1', '-tags=godbus_no_tcp', '-run', '^TestHeadlessExecutable$', './cmd/meca')
         } finally {
             foreach ($key in $saved.Keys) {
                 [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process')

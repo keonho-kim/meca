@@ -7,11 +7,9 @@ package session
 import (
 	"errors"
 	"io"
-
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
-
 	"github.com/keonho-kim/meca/internal/tui/input"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )

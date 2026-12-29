@@ -54,7 +54,7 @@ func (e *Executor) shellOutputs(ctx context.Context, calls []tool.Call, _ bool) 
 		result := outputs[i]
 		paths := result.Paths[:0]
 		for _, name := range result.Paths {
-			if !platform.ValidPath(name) {
+			if !platform.ValidTarget(e.project, name) {
 				result.Unknown = true
 				continue
 			}
@@ -65,24 +65,6 @@ func (e *Executor) shellOutputs(ctx context.Context, calls []tool.Call, _ bool) 
 		e.arguments.rememberOutputs(calls[index], result)
 	}
 	return plans, nil
-}
-
-// Reuse only the exact validated call and charge its paths to the existing allowance.
-func (c *argumentCache) rememberOutputs(call tool.Call, result shellOutput) {
-	size := 64 + cap(result.Paths)*16
-	for _, name := range result.Paths {
-		size += len(name)
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	key := argumentKey{call.Name, call.ID}
-	known, ok := c.values[key]
-	if !ok || known.outputs != nil || !bytes.Equal(known.raw, call.Arguments) || size > argumentCacheBytes-c.bytes || !argumentSpace.TryAcquire(int64(size)) {
-		return
-	}
-	c.bytes += size
-	known.outputs = &result
-	c.values[key] = known
 }
 
 func bindOutputs(ctx context.Context, scripts []string) ([]shellOutput, error) {

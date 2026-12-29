@@ -6,9 +6,9 @@ package local
 
 import (
 	"context"
-	"github.com/keonho-kim/meca/internal/platform"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 type shellOutput struct {

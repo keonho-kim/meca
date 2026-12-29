@@ -12,7 +12,7 @@ On macOS and native Linux the terminal uses the read-only `ReadImage` extension 
 | --- | --- |
 | macOS | Lazy framework initialization, typed NSString conversion through purego and private pasteboard access |
 | Linux | X11 INCR support, bounded authority and metadata reads, rejection of nonregular authority files and release of Wayland descriptors |
-| Windows | Terminal paste first. Forwarded paste keys use Unicode clipboard text. Alt+V reads a typed image or a local file through Windows PowerShell. No WSL or X11 dependency. |
+| Windows | Terminal paste first. For forwarded keys, Win32 handles Unicode copy and paste. Alt+V reads a local file drop, PNG or bitmap directly. Clipboard work runs off the event loop. A stale read cannot overwrite a changed draft. |
 | WSL | Windows host bridge for captured pixels, even with a Linux display connected. Only pasted drive paths use `wslpath`. |
 
 ## Updating the dependency

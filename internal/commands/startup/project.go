@@ -14,7 +14,7 @@ import (
 )
 
 func ResolveProject(path, cwd string) (string, string, error) {
-	if !platform.ValidPath(path) {
+	if !platform.ValidWorkspacePath(path) {
 		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
 	}
 	if !filepath.IsAbs(path) {
@@ -28,7 +28,7 @@ func ResolveProject(path, cwd string) (string, string, error) {
 	if err != nil {
 		return "", "", faults.Errorf(diagcatalog.StartupProjectDirectory, err)
 	}
-	if !platform.ValidPath(real) {
+	if !platform.ValidWorkspacePath(real) {
 		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
 	}
 	file, err := os.Open(real)

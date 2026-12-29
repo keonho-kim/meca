@@ -19,3 +19,23 @@ func TestWindowsPaths(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWindowsExplicitShare(t *testing.T) {
+	base := "\\\\server\\share\\design"
+	if !ValidWorkspacePath(base) || !ValidTarget(base, "//SERVER/share/design/file.go") || ValidPath(base) {
+		t.Fatal("selected share boundary")
+	}
+	for _, path := range []string{"\\\\other\\data\\x", "//server/share/design/../elsewhere", "//server/share/design2/key"} {
+		if ValidTarget(base, path) || ValidTarget("D:\\work", path) {
+			t.Fatal(path)
+		}
+	}
+	for _, path := range []string{"\\\\server", "\\\\.\\pipe\\input", "//?/UNC/s/share", "//server/IPC$/test", "//server/share/a:stream", "//server/pipe/service"} {
+		if ValidWorkspacePath(path) {
+			t.Fatal(path)
+		}
+	}
+	if got := FileURL(base).String(); got != "file://server/share/design" {
+		t.Fatal(got)
+	}
+}

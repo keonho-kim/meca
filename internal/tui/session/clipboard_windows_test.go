@@ -7,7 +7,6 @@ package session
 import (
 	"context"
 	"os"
-
 	"testing"
 
 	"github.com/gdamore/tcell/v3"

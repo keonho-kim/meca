@@ -5,10 +5,9 @@
 package runtime
 
 import (
-	"os/exec"
-
 	"encoding/json"
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 )

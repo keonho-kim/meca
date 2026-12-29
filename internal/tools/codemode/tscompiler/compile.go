@@ -61,8 +61,8 @@ func run(ctx context.Context, path, code, types string) (*wire.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	child, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+	child, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	cmd := exec.CommandContext(child, path)
 	cmd.Dir = filepath.Dir(path)
 	cmd.Env = []string{"GOMAXPROCS=1", "GOGC=200", "GOMEMLIMIT=64MiB", "GOTRACEBACK=none"}
@@ -70,13 +70,17 @@ func run(ctx context.Context, path, code, types string) (*wire.Result, error) {
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	if err = cmd.Start(); err == nil {
+		// A cold launch can include OS image checks, especially on Windows.
+		// Start the compiler watchdog only once the process exists.
+		deadline := time.AfterFunc(10*time.Second, func() { cancel(context.DeadlineExceeded) })
 		release := processmemory.Track(cmd.Process)
 		err = cmd.Wait()
+		deadline.Stop()
 		release()
 	}
 	if err != nil {
 		if child.Err() != nil {
-			return nil, child.Err()
+			return nil, context.Cause(child)
 		}
 		return nil, fault.Errorf(diag.CompilerExecution, err)
 	}

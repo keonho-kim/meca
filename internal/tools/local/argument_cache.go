@@ -8,10 +8,9 @@ import (
 	"bytes"
 	"sync"
 
-	"golang.org/x/sync/semaphore"
-
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	toolcatalog "github.com/keonho-kim/meca/internal/tools/local/catalog"
+	"golang.org/x/sync/semaphore"
 )
 
 const argumentCacheBytes = 8 << 20
@@ -110,3 +109,21 @@ func (e *Executor) cachedArguments(call toolapi.Call) (parsedArguments, error) {
 
 // ReleaseArguments drops all validated calls once the dispatch workers have joined.
 func (e *Executor) ReleaseArguments() { e.arguments.clear() }
+
+// Reuse only the exact validated call and charge its paths to the existing allowance.
+func (c *argumentCache) rememberOutputs(call toolapi.Call, result shellOutput) {
+	size := 64 + cap(result.Paths)*16
+	for _, name := range result.Paths {
+		size += len(name)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := argumentKey{call.Name, call.ID}
+	known, ok := c.values[key]
+	if !ok || known.outputs != nil || !bytes.Equal(known.raw, call.Arguments) || size > argumentCacheBytes-c.bytes || !argumentSpace.TryAcquire(int64(size)) {
+		return
+	}
+	c.bytes += size
+	known.outputs = &result
+	c.values[key] = known
+}

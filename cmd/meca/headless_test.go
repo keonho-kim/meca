@@ -104,7 +104,7 @@ func TestHeadlessExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	configure := exec.CommandContext(ctx, binary, "config", "--provider", "openrouter", "--endpoint", server.URL, "--model", "fixture", "--api-key", secret)
-	configure.Env = append(os.Environ(), "HOME="+home, "MECA_CREDENTIAL_KEYRING=0")
+	configure.Env = append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "MECA_CREDENTIAL_KEYRING=0")
 	if out, err := configure.CombinedOutput(); err != nil || bytes.Contains(out, []byte(secret)) {
 		t.Fatalf("CLI configuration failed or exposed the key: %v", err)
 	}

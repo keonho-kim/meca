@@ -44,7 +44,7 @@ func selectedFolder(path string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	if !platform.ValidPath(path) || len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) {
+	if !platform.ValidWorkspacePath(path) || len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) {
 		return "", fault.New(diag.Internal, diag.FolderPickerFailed)
 	}
 	path = filepath.Clean(path)

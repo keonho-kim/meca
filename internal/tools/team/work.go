@@ -10,6 +10,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
 
@@ -26,6 +27,9 @@ func (e *Executor) canonicalPaths(paths []string, declaration bool) ([]string, e
 	for _, path := range paths {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(e.Project, path)
+		}
+		if !platform.ValidTarget(e.Project, path) {
+			return nil, faults.Errorf(diagcatalog.PolicyInvalidPath)
 		}
 		path, err := filesystem.Canonical(path)
 		if err != nil {

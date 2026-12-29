@@ -62,7 +62,7 @@ Use the visible signature directly when it answers your question. To inspect a g
 
 ## Script environment
 
-A local Cloudflare workerd process runs the emitted JavaScript in V8. It supports `Intl.Segmenter`, `TextEncoder` and `TextDecoder`. MECA supplies tools over a private Unix socket. The worker has no direct outbound network access or inherited environment. The compiler uses an in-memory program and bundled declarations. Access project files through the tools.
+A local Cloudflare workerd process runs the emitted JavaScript in V8. It supports `Intl.Segmenter`, `TextEncoder` and `TextDecoder`. On Unix, MECA supplies tools over a private Unix socket. On Windows AMD64, the worker binds an ephemeral loopback port and accepts the private WebSocket using a fresh capability. The worker has no direct outbound network access and receives no provider credentials. The compiler uses an in-memory program and bundled declarations. Access project files through the tools.
 
 OpenAI Responses accepts the script as raw TypeScript when supported. If the provider explicitly rejects the custom tool type before streaming, MECA retries with a JSON function and remembers that format on the connection for the selected model. The JSON input has one field, `code`.
 
@@ -142,7 +142,7 @@ Each `tools.command({action:"run", command})` starts a fresh shell in `project_r
 | macOS, Linux and WSL | POSIX `/bin/sh` | `cd src && pwd` |
 | Native Windows | PowerShell 7 when on PATH, otherwise Windows PowerShell | `Set-Location -LiteralPath 'src' -ErrorAction Stop; Get-Location` |
 
-Use `cmd.exe /d /c` explicitly for a Windows batch command. PowerShell profiles are disabled. Prefer forward slashes for file action paths, such as `src/app.ts`. Quote Windows command paths containing spaces. Tools reject drive-relative paths, alternate streams, device paths and UNC shares. Use a local drive for a project or system-scope file.
+Use `cmd.exe /d /c` explicitly for a Windows batch command. PowerShell profiles are disabled. Prefer forward slashes for file action paths, such as `src/app.ts`. Quote Windows command paths containing spaces. File tools reject drive-relative paths, alternate streams and device paths. Network paths must belong to an explicitly opened UNC workspace. Pasting a path never opens a network share.
 
 ```typescript
 const { status, value } = await tools.command({action:"run", command:"python3 -", stdin: 'print("hello")\n'});
@@ -154,6 +154,12 @@ The command returns a `ToolResult<CommandValue>`. The streams belong to `value` 
 An exited command can have `status: "ok"` and a nonzero exit code. Inspect the exit code and output. Launch, interruption, cleanup and capture failures are separate errors. MECA records masked output. Live status checks use small excerpts. A settled command can use more of the decision’s available space, shared between stdout and stderr. Larger captures retain their log paths.
 
 Use `"$MECA_SCRATCH"` on POSIX shells and `$env:MECA_SCRATCH` on PowerShell for temporary files. MECA creates a private directory on demand and removes it when the run ends. Keep deliverables in the working directory.
+
+### Coordinating shell writes
+
+For Windows command batches and Team work, MECA uses the local PowerShell parser and parameter binder to identify literal destinations before execution. It handles quoted paths, argument order, pipelines and redirection. The parser receives scripts as data. Unresolved write targets require exclusive project access. The runtime rechecks known paths against current ownership when a queued command can start.
+
+An arbitrary program or script can still make changes that are invisible to syntax analysis. Use file actions for precise changes and declare overlapping Team work before invoking external programs.
 
 ### Command lifetime
 

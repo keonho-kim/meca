@@ -6,17 +6,19 @@ package team
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/keonho-kim/meca/internal/agent/record"
 	room "github.com/keonho-kim/meca/internal/agent/team"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local"
-	"os"
-	"path/filepath"
-	"testing"
 )
 
 func TestWindowsTeamWrites(t *testing.T) {
-	e, _ := admissionPair(t, room.Options{}, "")
+	e, _ := admissionPair(t, room.Options{Emit: func(record.Event) error { return nil }}, "")
 	home := t.TempDir()
 	native, err := local.NewExecutor(e.Project, home, filepath.Join(home, ".meca"), func(s string) string { return s }, local.Options{})
 	if err != nil {

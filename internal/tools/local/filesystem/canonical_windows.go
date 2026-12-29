@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/platform"
 	"golang.org/x/sys/windows"
 )
 
@@ -30,6 +31,9 @@ func physicalPath(path string) (string, error) {
 		if n < uint32(len(buf)) {
 			result := strings.TrimPrefix(windows.UTF16ToString(buf[:n]), "\\\\?\\")
 			if strings.HasPrefix(result, "UNC\\") {
+				result = "\\\\" + strings.TrimPrefix(result, "UNC\\")
+			}
+			if !platform.ValidWorkspacePath(result) {
 				return "", os.ErrPermission
 			}
 			return result, nil

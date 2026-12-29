@@ -16,6 +16,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/distribution"
+	"github.com/keonho-kim/meca/internal/nativeruntime"
 )
 
 var cliBuild struct {
@@ -49,7 +50,7 @@ func testExecutable(t *testing.T) string {
 		if cliBuild.err != nil {
 			return
 		}
-		cliBuild.path = filepath.Join(cliBuild.dir, "meca")
+		cliBuild.path = filepath.Join(cliBuild.dir, "meca"+nativeruntime.Suffix)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		tags := "godbus_no_tcp"

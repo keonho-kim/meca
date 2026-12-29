@@ -20,7 +20,7 @@ func Within(parent, path string) bool {
 	return err == nil && (relative == "." || filepath.IsLocal(relative))
 }
 func Canonical(path string) (string, error) {
-	if !platform.ValidPath(path) || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
+	if !platform.ValidWorkspacePath(path) || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 		return "", faults.Errorf(diagcatalog.FilesystemExpectedAbsoluteFilesystemPath)
 	}
 	path = filepath.Clean(path)
@@ -52,9 +52,15 @@ func Canonical(path string) (string, error) {
 	}
 }
 func (b *Boundary) ReadTarget(path string) (string, error) {
+	if !platform.ValidTarget(b.project, path) {
+		return "", faults.Errorf(diagcatalog.PolicyInvalidPath)
+	}
 	absolute, err := Canonical(path)
 	if err != nil {
 		return "", err
+	}
+	if !platform.ValidTarget(b.project, absolute) {
+		return "", faults.Errorf(diagcatalog.PolicyInvalidPath)
 	}
 	for _, secret := range b.protected {
 		if Within(secret, absolute) {

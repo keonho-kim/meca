@@ -2,12 +2,13 @@
 // Pattern: Pure file-navigation projection.
 // Usage: The directory listing and folder tree navigate the same server paths.
 // Related: webui/src/pages/workspace/ui/files/directory-breadcrumbs.tsx, webui/src/pages/workspace/ui/files/folder-dialog.tsx.
-// Only a drive-qualified native path may use backslashes as separators.
+// Drive paths and explicit Windows shares use native or portable separators.
 // Backslashes in a relative Unix entry are valid filename characters.
 export function directoryPath(path: string) {
   const drive = /^[a-zA-Z]:[\\/]/.test(path);
-  const native = drive ? path.replaceAll('\\', '/') : path;
-  const root = drive ? native.slice(0, 3) : native.startsWith('/') ? '/' : '.';
+  const native = drive || path.startsWith('\\\\') ? path.replaceAll('\\', '/') : path;
+  const share = /^\/\/[^/]+\/[^/]+/.exec(native)?.[0];
+  const root = share ?? (drive ? native.slice(0, 3) : native.startsWith('/') ? '/' : '.');
   const trimmed = native.replace(/\/+$/, '');
   const current = !trimmed || (drive && trimmed.length === 2) ? root : trimmed;
   return { current, root };
