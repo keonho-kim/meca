@@ -34,10 +34,10 @@ import { useLocale } from '@/shared/i18n';
 const Screens = lazy(() => import('@/pages/workspace/ui/chat/live-views'));
 function ViewControl({ target }: { target: Target }) {
   const t = useLocale();
-  const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState<string>();
   const local = useServerSession((s) => s.views && s.connected);
-  const running = useWorkspaceStore((s) => !!activeTask(target, s.tasks));
-  if (!local || !running) return null;
+  const task = useWorkspaceStore((s) => activeTask(target, s.tasks)?.id);
+  if (!local || !task) return null;
   return (
     <>
       <IconButton
@@ -46,11 +46,17 @@ function ViewControl({ target }: { target: Target }) {
         icon={<Icon icon={MonitorPlay} />}
         size="sm"
         variant="ghost"
-        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          // WebKit may leave focus in the composer on a pointer click.
+          // Give the dialog its real opener before the lazy import resolves.
+          event.currentTarget.focus({ preventScroll: true });
+          setViewing(task);
+        }}
       />
-      {open && (
+      {viewing === task && (
         <Suspense fallback={null}>
-          <Screens target={target} close={() => setOpen(false)} />
+          <Screens target={target} close={() => setViewing(undefined)} />
         </Suspense>
       )}
     </>

@@ -3,7 +3,14 @@
 // Usage: Run through the Playwright browser suite.
 // Related: internal/serverapi/ui_observer.go, webui/src/shared/ui/recovery/index.tsx.
 import { expect } from '@playwright/test';
-import { authenticateBrowser, connectBrowser, create, historyPage, test } from '#e2e/fixture';
+import {
+  authenticateBrowser,
+  connectBrowser,
+  create,
+  historyPage,
+  test,
+  transcriptViewport,
+} from '#e2e/fixture';
 
 test('a delayed login module keeps loading feedback and then accepts authentication', async ({
   page,
@@ -168,39 +175,24 @@ test('focused tool rows stay mounted while distant history is visible', async ({
   });
   await connectBrowser(page, fixture);
   await create(page);
-  await expect
-    .poll(() =>
-      page
-        .locator('[data-testid="workspace-body"]')
-        .evaluate((node) => node.scrollHeight > node.clientHeight)
-    )
-    .toBe(true);
-  const trigger = page.locator('[data-testid="tool-disclosure"] > button').first();
-  const name = await trigger.evaluate((node) => {
-    node.focus();
-    return node.textContent;
+  const { scroller, gap, scrollUpFromEnd } = transcriptViewport(page);
+  await expect(page.getByTestId('tool-entry').first()).toBeVisible();
+  // The first mounted row changes while the transcript settles. Move to a
+  // known command and retain its identity across both scroll gestures.
+  await scrollUpFromEnd(await scroller.evaluate((node) => node.scrollHeight));
+  const retained = page.getByTestId('tool-entry').filter({ hasText: /focus_tool_0$/ });
+  const trigger = retained.getByRole('button');
+  await expect(trigger).toBeInViewport();
+  await trigger.focus();
+  await expect(trigger).toBeFocused();
+  await scroller.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
   });
-  await trigger.evaluate((node) => {
-    let parent = node.parentElement;
-    while (
-      parent &&
-      !(
-        parent.scrollHeight > parent.clientHeight &&
-        /auto|scroll/.test(getComputedStyle(parent).overflowY)
-      )
-    )
-      parent = parent.parentElement;
-    if (!parent) throw Error('Missing scroll owner');
-    parent.scrollTop = parent.scrollHeight;
-  });
-  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe(name);
-  const retained = page.locator('[data-testid="tool-entry"]').filter({ hasText: name });
+  await expect.poll(gap).toBeLessThan(2);
   await expect(retained).toHaveCount(1);
   await expect(retained).not.toBeInViewport();
+  await expect(trigger).toBeFocused();
   await page.keyboard.press('Control+o');
-  await expect(retained.locator('[data-testid="tool-disclosure"] > button')).toHaveAttribute(
-    'aria-expanded',
-    'false'
-  );
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId('tool-content').first()).toBeAttached();
 });
