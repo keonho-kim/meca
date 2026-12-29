@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"syscall"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -31,7 +30,7 @@ func (op *imageOperation) viewImage(ctx context.Context) (out toolapi.Result, er
 	if !info.Mode().IsRegular() {
 		return out, faults.Errorf(diagcatalog.LocalImageMustBeARegularFile)
 	}
-	file, before, err := filemeta.Inspect(op.source.root.OpenFile(op.source.relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0))
+	file, before, err := filemeta.Inspect(filemeta.OpenLeaf(op.source.root, op.source.relative, os.O_RDONLY, 0))
 	if err != nil {
 		return out, err
 	}

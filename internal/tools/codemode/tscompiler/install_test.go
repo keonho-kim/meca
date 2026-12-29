@@ -7,10 +7,12 @@ package tscompiler
 import (
 	"os"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestOfflineCompilerRejectsChangedExecutable(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	t.Setenv("PATH", "")
 	const api = "type MecaTools = {}; type ToolPaths = {};"
 	result, err := Compile(t.Context(), "return 1", api)

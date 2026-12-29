@@ -8,7 +8,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,30 +24,32 @@ import (
 )
 
 type Executor struct {
-	scoped                  bool
-	mcp                     *mcp.Runtime
-	browser                 *browser.Session
-	arguments               argumentCache
-	observed                fileObservations
-	lastRead                atomic.Pointer[recentFile]
-	skills                  *skills.Reader
-	skillImageInput         atomic.Bool
-	retained                artifactRetention
-	imageReads              chan struct{}
-	redactionVersion        func() int
-	redactRange             func(string, int, int) (string, error)
-	newChunkMask            func() func(string, bool) string
-	liveOutputs             liveCaptures
-	Files                   *fileview.Reader
-	commands                process.Registry
-	ownedServices           process.Services
-	commandWait             time.Duration
-	project, home           string
-	artifacts               string
-	artifactLease           *os.File
-	projectRoot, systemRoot *os.Root
-	redact                  func(string) string
-	boundary                *filesystem.Boundary
+	scoped           bool
+	mcp              *mcp.Runtime
+	browser          *browser.Session
+	arguments        argumentCache
+	observed         fileObservations
+	lastRead         atomic.Pointer[recentFile]
+	skills           *skills.Reader
+	skillImageInput  atomic.Bool
+	retained         artifactRetention
+	imageReads       chan struct{}
+	redactionVersion func() int
+	redactRange      func(string, int, int) (string, error)
+	newChunkMask     func() func(string, bool) string
+	liveOutputs      liveCaptures
+	Files            *fileview.Reader
+	commands         process.Registry
+	ownedServices    process.Services
+	commandWait      time.Duration
+	project, home    string
+	artifacts        string
+	artifactLease    *os.File
+	projectRoot      *os.Root
+	volumeMu         sync.Mutex
+	volumes          map[string]*os.Root
+	redact           func(string) string
+	boundary         *filesystem.Boundary
 }
 
 type Options struct {
@@ -75,11 +77,7 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 	if err != nil {
 		return nil, err
 	}
-	system, err := os.OpenRoot(filepath.VolumeName(project) + string(filepath.Separator))
-	if err != nil {
-		return nil, errors.Join(err, root.Close())
-	}
-	executor := &Executor{scoped: options.Scoped, mcp: options.MCP, imageReads: options.Images, project: project, home: home, projectRoot: root, systemRoot: system, redact: redact, boundary: boundary, commandWait: process.InitialWait}
+	executor := &Executor{scoped: options.Scoped, mcp: options.MCP, imageReads: options.Images, project: project, home: home, projectRoot: root, redact: redact, boundary: boundary, commandWait: process.InitialWait}
 	if executor.imageReads == nil {
 		executor.imageReads = make(chan struct{}, 1)
 	}
@@ -120,14 +118,17 @@ func (executor *Executor) Close() error {
 	defer cancel()
 	observationErr := executor.EndObservations(cleanup)
 	executor.StopCommands()
-	err := errors.Join(observationErr, executor.projectRoot.Close(), executor.systemRoot.Close())
-	if executor.artifacts != "" {
-		err = errors.Join(err, os.RemoveAll(executor.artifacts))
+	err := errors.Join(observationErr, executor.projectRoot.Close())
+	for _, root := range executor.volumes {
+		err = errors.Join(err, root.Close())
 	}
 	executor.retained.clear()
 	if executor.artifactLease != nil {
 		err = errors.Join(err, executor.artifactLease.Close())
 		executor.artifactLease = nil
+	}
+	if executor.artifacts != "" {
+		err = errors.Join(err, os.RemoveAll(executor.artifacts))
 	}
 	return err
 }

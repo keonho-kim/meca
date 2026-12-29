@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -60,6 +61,10 @@ func pipe(ctx context.Context, text string) string {
 	cmd := exec.CommandContext(child, path, "pipe")
 	cmd.Dir = filepath.Dir(path)
 	cmd.Env = []string{"HOME=/var/empty", "RTK_TELEMETRY_DISABLED=1", "RTK_DB_PATH=:memory:", "RTK_TEE=0", "RTK_RECALL=0", "RTK_NO_TOML=1"}
+	if runtime.GOOS == "windows" {
+		cmd.Env[0] = "HOME=" + cmd.Dir
+		cmd.Env = append(cmd.Env, "USERPROFILE="+cmd.Dir, "LOCALAPPDATA="+cmd.Dir, "APPDATA="+cmd.Dir)
+	}
 	cmd.Stdin = strings.NewReader(text)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {

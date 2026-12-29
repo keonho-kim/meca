@@ -14,10 +14,11 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestCompletionPreview(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	runner, _, _, _ := historyRunner(t)
 	var paths strings.Builder
 	for i := range 200 {

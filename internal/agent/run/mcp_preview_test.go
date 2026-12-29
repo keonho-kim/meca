@@ -13,6 +13,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
 
@@ -76,7 +77,7 @@ func TestMCPDistinctContent(t *testing.T) {
 }
 
 func TestMCPTextPreviewPreservesOriginal(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	r, _, _, _ := historyRunner(t)
 	var paths strings.Builder
 	for i := range 200 {

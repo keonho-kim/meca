@@ -1,0 +1,54 @@
+# Purpose: Exercise Windows source builds on both native runner architectures without publishing.
+# Pattern: Read-only host verification matrix.
+# Usage: Push to the Windows work branch or dispatch a validation run.
+# Related: scripts/build.ps1, docs/development.md.
+name: Windows verification
+
+on:
+  push:
+    branches: [feat/windows-support]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: amd64
+          - os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          architecture: ${{ matrix.arch == 'amd64' && 'x64' || matrix.arch }}
+          cache-dependency-path: |
+            go.sum
+            devtools/go.sum
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: webui/package.json
+      - name: Build and run the Windows contracts
+        shell: pwsh
+        run: |
+          go version
+          if ((go env GOHOSTARCH) -ne '${{ matrix.arch }}') { throw 'Unexpected Go host architecture' }
+          ./scripts/build.ps1 -Test

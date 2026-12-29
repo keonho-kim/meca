@@ -11,26 +11,28 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
-	native "golang.design/x/clipboard"
 )
 
-func readProcess(ctx context.Context, cmd *exec.Cmd) (native.Image, error) {
+func readProcess(ctx context.Context, cmd *exec.Cmd) (imageSnapshot, error) {
 	cmd.WaitDelay = time.Second
 	// WSL forwards an interrupt through its interop channel. An immediate
 	// SIGKILL can destroy only the proxy and strand the Windows process.
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	}
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
-		return native.Image{}, err
+		return imageSnapshot{}, err
 	}
 	defer pipe.Close()
 	if err = cmd.Start(); err != nil {
-		return native.Image{}, err
+		return imageSnapshot{}, err
 	}
 	// WSL's host process can outlive its Linux proxy and retain stdout. Closing
 	// our read end on cancellation makes frame reads independent of that proxy.
@@ -54,60 +56,60 @@ func readProcess(ctx context.Context, cmd *exec.Cmd) (native.Image, error) {
 		<-aborted
 	}
 	if ctx.Err() != nil {
-		return native.Image{}, ctx.Err()
+		return imageSnapshot{}, ctx.Err()
 	}
 	var failure *faults.Error
 	if errors.As(readErr, &failure) {
-		return native.Image{}, readErr
+		return imageSnapshot{}, readErr
 	}
-	if errors.Is(readErr, native.ErrImageLimit) || errors.Is(readErr, native.ErrNoData) {
-		return native.Image{}, readErr
+	if errors.Is(readErr, errImageLimit) || errors.Is(readErr, errNoData) {
+		return imageSnapshot{}, readErr
 	}
 	if waitErr != nil {
-		return native.Image{}, waitErr
+		return imageSnapshot{}, waitErr
 	}
 	return value, readErr
 }
 
-func readFrame(r io.Reader, reserve func(int) error) (native.Image, error) {
+func readFrame(r io.Reader, reserve func(int) error) (imageSnapshot, error) {
 	var header [9]byte
 	if _, err := io.ReadFull(r, header[:]); err != nil {
-		return native.Image{}, err
+		return imageSnapshot{}, err
 	}
 	n := binary.BigEndian.Uint64(header[1:])
 	if header[0] == workerEmpty && n == 0 {
-		return native.Image{}, native.ErrNoData
+		return imageSnapshot{}, errNoData
 	}
 	if header[0] == workerLimit && n == 0 {
-		return native.Image{}, native.ErrImageLimit
+		return imageSnapshot{}, errImageLimit
 	}
 	limit := uint64(media.MaxBytes)
 	if header[0] == 1 {
 		limit = 8192
 	} else if header[0] != 0 {
-		return native.Image{}, native.ErrUnsupported
+		return imageSnapshot{}, errUnsupported
 	}
 	if n == 0 {
-		return native.Image{}, native.ErrNoData
+		return imageSnapshot{}, errNoData
 	}
 	if n > limit {
-		return native.Image{}, native.ErrImageLimit
+		return imageSnapshot{}, errImageLimit
 	}
 	if reserve != nil {
 		if err := reserve(int(n)); err != nil {
-			return native.Image{}, err
+			return imageSnapshot{}, err
 		}
 	}
 	data := make([]byte, int(n))
 	if _, err := io.ReadFull(r, data); err != nil {
-		return native.Image{}, err
+		return imageSnapshot{}, err
 	}
 	var extra [1]byte
 	if n, err := r.Read(extra[:]); n != 0 || !errors.Is(err, io.EOF) {
-		return native.Image{}, native.ErrUnsupported
+		return imageSnapshot{}, errUnsupported
 	}
 	if header[0] == 1 {
-		return native.Image{FileURL: string(data)}, nil
+		return imageSnapshot{FileURL: string(data)}, nil
 	}
-	return native.Image{Data: data}, nil
+	return imageSnapshot{Data: data}, nil
 }

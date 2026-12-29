@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestSpillPreservesRingAndRemovesEncryptedFile(t *testing.T) {
@@ -30,7 +32,7 @@ func TestSpillPreservesRingAndRemovesEncryptedFile(t *testing.T) {
 	}
 	path := output.spill.archive.file.Name()
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || !filemeta.Private(path, info) {
 		t.Fatalf("private file: %v, %v", info, err)
 	}
 	frame := captureBlock + output.spill.archive.aead.NonceSize() + output.spill.archive.aead.Overhead()

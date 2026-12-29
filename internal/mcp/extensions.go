@@ -7,10 +7,10 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"slices"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/platform"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -157,7 +157,7 @@ func (r *Runtime) newClient(e entry, c *connection) (*sdk.Client, error) {
 	client := sdk.NewClient(&sdk.Implementation{Name: "MECA", Version: "1"}, opts)
 	if e.Roots {
 		//lint:ignore SA1019 The opted-in project root remains available to servers negotiating legacy roots.
-		client.AddRoots(&sdk.Root{URI: (&url.URL{Scheme: "file", Path: r.project}).String()})
+		client.AddRoots(&sdk.Root{URI: platform.FileURL(r.project).String()})
 	}
 	for name := range extensionMethods {
 		if err := sdk.AddSendingCustomMethod[*extensionParams, *extensionResult](client, name); err != nil {

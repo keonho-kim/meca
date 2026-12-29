@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Locate Windows PowerShell when WSL's imported Windows PATH is absent.
 // Pattern: Bounded mount-table path discovery.
 // Usage: Clipboard input and desktop folder selection share this Windows host discovery.

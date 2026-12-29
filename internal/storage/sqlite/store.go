@@ -9,12 +9,14 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	recordcontent "github.com/keonho-kim/meca/internal/storage/content"
 	"github.com/keonho-kim/meca/internal/storage/privatedb"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
@@ -86,7 +88,16 @@ func connect(ctx context.Context, path string, readOnly bool) (*sql.DB, error) {
 	pragmas := []string{"foreign_keys(1)"}
 	if !readOnly {
 		mode = privatedb.Immediate
-		if err := os.Chmod(path, 0600); err != nil {
+		if runtime.GOOS == "windows" {
+			if !filemeta.Own(path, info) {
+				return nil, os.ErrPermission
+			}
+			if !filemeta.Private(path, info) {
+				if err := filemeta.Protect(path, false); err != nil {
+					return nil, err
+				}
+			}
+		} else if err := os.Chmod(path, 0600); err != nil {
 			return nil, err
 		}
 		// SQLite enforces the main-file ceiling atomically across all handles.

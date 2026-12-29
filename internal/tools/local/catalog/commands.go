@@ -5,6 +5,8 @@
 package catalog
 
 import (
+	"runtime"
+
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
 )
@@ -25,15 +27,19 @@ func commandWait(description string) toolapi.Parameter {
 }
 
 func commandSpecifications() []operation {
+	shell, example := "POSIX", "pwd"
+	if runtime.GOOS == "windows" {
+		shell, example = "PowerShell", "Get-Location"
+	}
 	command := commandShape()
 	id := toolapi.Parameter{Name: "command_id", Description: "Use value.id from run or a key of value from list. Never an OS PID.", Kind: toolapi.Text, Required: true, MaxBytes: 128}
 	return []operation{
 		{"Running", toolapi.Definition{
 			Name: "execute_command", Effect: policy.Command, Returns: command,
-			Description: "POSIX in project_root. Prefer file actions for edits. Check value.exitCode on exit. Service runs temporary servers without workspace writes.",
-			Example:     "const {status,value}=await " + toolapi.NativeCall("execute_command", `command:"pwd"`) + "; return [status,value.exitCode,value.stdout,value.stderr];",
+			Description: shell + " in project_root. Prefer file actions for edits. Check value.exitCode on exit. Service runs temporary servers without workspace writes.",
+			Example:     "const {status,value}=await " + toolapi.NativeCall("execute_command", `command:"`+example+`"`) + "; return [status,value.exitCode,value.stdout,value.stderr];",
 			Parameters: []toolapi.Parameter{
-				textField("command", "Complete POSIX shell command. Quote literal paths.", false),
+				textField("command", "Complete "+shell+" command. Quote literal paths.", false),
 				{Name: "stdin", Kind: toolapi.Text, AllowEmpty: true, MaxBytes: toolapi.MaxArgumentsBytes, Description: "Text to send to standard input."},
 				{Name: "service", Kind: toolapi.Boolean, Description: "Background returns immediately. Stop temporary services by id."},
 				commandWait("Initial observation only. Zero returns immediately. Omit for the default window."),

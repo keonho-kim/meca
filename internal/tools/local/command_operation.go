@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -27,7 +28,7 @@ func (op *commandOperation) Execute(ctx context.Context) (toolapi.Result, error)
 	if err := op.claim(ctx); err != nil {
 		return toolapi.Result{}, err
 	}
-	if strings.Contains(op.input.Command, "MECA_SCRATCH") || strings.Contains(op.input.Stdin, "MECA_SCRATCH") {
+	if runtime.GOOS == "windows" || strings.Contains(op.input.Command, "MECA_SCRATCH") || strings.Contains(op.input.Stdin, "MECA_SCRATCH") {
 		dir := filepath.Join(op.executor.artifacts, "scratch")
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return toolapi.Result{}, err
@@ -50,6 +51,9 @@ func (op *commandOperation) prepareCommand() {
 	}
 	op.environment = slices.DeleteFunc(os.Environ(), func(item string) bool {
 		name, _, _ := strings.Cut(item, "=")
+		if runtime.GOOS == "windows" {
+			name = strings.ToUpper(name)
+		}
 		return name == "MECA_SCRATCH" || connection.IsProviderKey(name)
 	})
 }

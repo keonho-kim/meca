@@ -110,7 +110,7 @@ func TestCancellationRemovesStage(t *testing.T) {
 	}
 }
 func TestPlatformSelection(t *testing.T) {
-	for _, goos := range []string{"linux", "darwin"} {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
 		for _, arch := range []string{"amd64", "arm64"} {
 			a, err := agentAsset(goos, arch, false)
 			if err != nil || len(a.digest) != 64 {

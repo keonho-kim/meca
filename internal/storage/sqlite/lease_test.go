@@ -1,7 +1,7 @@
 // Purpose: Verify two terminal processes cannot own the same resumed session concurrently.
 // Pattern: Repository lifecycle tests.
 // Usage: go test ./internal/storage/sqlite -run TestSessionLease.
-// Related: internal/storage/sqlite/locks_unix.go.
+// Related: internal/storage/sqlite/locks.go.
 package sqlite
 
 import (

@@ -8,11 +8,11 @@ import (
 	"errors"
 	"io"
 	"os"
-
 	"sync"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
 
@@ -24,7 +24,6 @@ var draftDisk struct {
 const draftDiskBytes int64 = 512 << 20
 
 type draftText struct {
-	path            string
 	memory          []byte
 	file            *os.File
 	total, charged  int64
@@ -60,17 +59,12 @@ func (t *draftText) append(value string) {
 			t.fail(err)
 			return
 		}
-		file, err := os.CreateTemp("", "meca-draft-*")
+		file, err := filemeta.Scratch("meca-draft-")
 		if err != nil {
 			t.fail(err)
 			return
 		}
-		t.file, t.path = file, file.Name()
-		if err := os.Remove(t.path); err != nil {
-			t.fail(err)
-			return
-		}
-		t.path = ""
+		t.file = file
 		t.clearMemory()
 		previous = 0
 	}
@@ -120,14 +114,6 @@ func (t *draftText) release() error {
 	if t.file != nil {
 		err = t.file.Close()
 		t.file = nil
-	}
-	if t.path != "" {
-		removeErr := os.Remove(t.path)
-		if removeErr == nil || errors.Is(removeErr, os.ErrNotExist) {
-			t.path = ""
-		} else {
-			err = errors.Join(err, removeErr)
-		}
 	}
 	draftDisk.Lock()
 	draftDisk.used -= t.charged

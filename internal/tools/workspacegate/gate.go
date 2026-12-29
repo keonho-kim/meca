@@ -8,13 +8,13 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
 
@@ -244,19 +244,13 @@ func (g *Gate) blocker(owner *lease, ticket *waiter, group string) (*lease, *wai
 	return nil, nil
 }
 
-// BindPaths has already validated canonical absolute Unix paths.
-func contains(root, path string) bool {
-	return root == path || len(root) < len(path) && strings.HasPrefix(path, root) &&
-		(len(root) == 1 || path[len(root)] == filepath.Separator)
-}
-
 func overlaps(first, second []string) bool {
 	if len(first) == 0 || len(second) == 0 {
 		return true
 	}
 	for _, a := range first {
 		for _, b := range second {
-			if contains(a, b) || contains(b, a) {
+			if platform.Contains(a, b) || platform.Contains(b, a) {
 				return true
 			}
 		}

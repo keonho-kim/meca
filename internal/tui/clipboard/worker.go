@@ -13,8 +13,6 @@ import (
 	"os/exec"
 	"strconv"
 	"time"
-
-	native "golang.design/x/clipboard"
 )
 
 const workerArgument = "__meca_clipboard_image__"
@@ -41,10 +39,10 @@ func RunWorker(args []string) (bool, int) {
 	value, err := nativeSelection(ctx)
 	if err != nil {
 		status := byte(workerFailed)
-		if errors.Is(err, native.ErrNoData) {
+		if errors.Is(err, errNoData) {
 			status = workerEmpty
 		}
-		if errors.Is(err, native.ErrImageLimit) {
+		if errors.Is(err, errImageLimit) {
 			status = workerLimit
 		}
 		var header [9]byte
@@ -60,16 +58,16 @@ func RunWorker(args []string) (bool, int) {
 	return true, 0
 }
 
-func readNativeWorker(ctx context.Context) (native.Image, error) {
+func readNativeWorker(ctx context.Context) (imageSnapshot, error) {
 	executable, err := os.Executable()
 	if err != nil {
-		return native.Image{}, err
+		return imageSnapshot{}, err
 	}
 	cmd := exec.CommandContext(ctx, executable, workerArgument, strconv.Itoa(os.Getpid()))
 	return readProcess(ctx, cmd)
 }
 
-func writeFrame(out io.Writer, value native.Image) error {
+func writeFrame(out io.Writer, value imageSnapshot) error {
 	data := value.Data
 	var header [9]byte
 	if value.FileURL != "" {

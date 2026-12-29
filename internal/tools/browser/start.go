@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -57,7 +58,11 @@ func (s *Session) start(ctx context.Context) (err error) {
 		return err
 	}
 	// Unix socket names must stay short even when macOS TMPDIR has a long prefix.
-	sockets, err := os.MkdirTemp("/tmp", "meca-b-")
+	socketDir := "/tmp"
+	if runtime.GOOS == "windows" {
+		socketDir = ""
+	}
+	sockets, err := os.MkdirTemp(socketDir, "meca-b-")
 	if err != nil {
 		os.RemoveAll(work)
 		return err

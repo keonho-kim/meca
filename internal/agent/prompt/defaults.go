@@ -6,6 +6,7 @@ package prompt
 
 import (
 	_ "embed"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -20,7 +21,7 @@ const MaxTemplateBytes = 16 * 1024 * 1024
 var common string
 
 //go:embed defaults/system.md
-var worker string
+var workerTemplate string
 
 //go:embed defaults/compaction.md
 var compactionDefault string
@@ -32,7 +33,18 @@ var teamSupplement string
 var parent string
 
 //go:embed defaults/child.md
-var Delegated string
+var delegatedTemplate string
+
+// Translate the placeholder only in shipped templates, leaving user edits untouched.
+func hostPrompt(source string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ReplaceAll(source, "$MECA_SCRATCH", "$env:MECA_SCRATCH")
+	}
+	return source
+}
+
+var worker = hostPrompt(workerTemplate)
+var Delegated = hostPrompt(delegatedTemplate)
 
 var systemDefault = common + "\n" + worker
 var teamDefault = systemDefault + "\n" + teamSupplement

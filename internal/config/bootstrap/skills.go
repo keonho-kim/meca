@@ -49,7 +49,7 @@ func bootstrapSkills(ctx context.Context, root *os.Root, refresh bool) (err erro
 	if err != nil {
 		return err
 	}
-	locked, err := lease.Stat()
+	locked, err := directory.Stat(".")
 	if err != nil {
 		return err
 	}

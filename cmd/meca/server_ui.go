@@ -9,18 +9,16 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
+	"os"
+
 	"github.com/keonho-kim/meca/internal/desktop/folderpicker"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/keonho-kim/meca/internal/webui"
 	"golang.org/x/term"
-	"net"
-	"net/url"
-	"os"
-	"os/exec"
-	"runtime"
-	"time"
 )
 
 func configureUI(options *serverapi.Options, enabled bool) (func(context.Context) (string, error), error) {
@@ -38,16 +36,10 @@ func configureUI(options *serverapi.Options, enabled bool) (func(context.Context
 func announceUI(ctx context.Context, address string) {
 	fmt.Fprintln(os.Stdout, diag.Text(diag.UIReady, address+"/ui/"))
 	u, err := url.Parse(address)
-	if err != nil || !net.ParseIP(u.Hostname()).IsLoopback() || !term.IsTerminal(int(os.Stdout.Fd())) {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !net.ParseIP(u.Hostname()).IsLoopback() || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return
 	}
-	name := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		name = "open"
-	}
-	launch, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := exec.CommandContext(launch, name, address+"/ui/").Run(); err != nil && ctx.Err() == nil {
+	if err := openUI(ctx, address+"/ui/"); err != nil && ctx.Err() == nil {
 		diagnostics.Log(ctx, diag.BrowserLaunchFailed, "component", "browser", "operation", "open")
 	}
 }

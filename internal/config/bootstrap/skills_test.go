@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
@@ -103,7 +104,7 @@ func checkPrivateDefaultSkill(t *testing.T, home string) {
 		"skills": 0700, "skills/create-skill": 0700, "skills/create-skill/SKILL.md": 0600,
 	} {
 		info, err := os.Lstat(filepath.Join(home, ".meca", name))
-		if err != nil || info.Mode().Perm() != mode || info.IsDir() != (mode == 0700) {
+		if err != nil || !filemeta.Private(filepath.Join(home, ".meca", name), info) || info.IsDir() != (mode == 0700) {
 			t.Fatalf("%s: %v %v", name, info, err)
 		}
 	}

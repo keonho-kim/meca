@@ -5,11 +5,9 @@
 package runtime
 
 import (
-	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -60,35 +58,5 @@ func TestBrowserAvailabilityRequiresHelperAndBrowser(t *testing.T) {
 	}
 	if Available(state) {
 		t.Fatal("the tool catalog retained a removed browser")
-	}
-}
-
-func TestManagedBrowserAvailabilityUsesPublishedSelection(t *testing.T) {
-	directory := t.TempDir()
-	provider := &stableTransport{version: "157.0.8103.78"}
-	client := &http.Client{Transport: provider}
-	now := time.Now()
-	if availableManagedChrome(directory, "linux", "arm64") {
-		t.Fatal("a missing managed browser was advertised")
-	}
-	if _, err := managedChrome(t.Context(), client, directory, "linux", "arm64", now, false); fault.Code(err) != string(diag.FailedPrecondition) {
-		t.Fatalf("opening without a managed browser should report missing dependencies: %v", err)
-	}
-	if provider.metadata != 0 || provider.archives != 0 {
-		t.Fatal("opening attempted to provision a missing managed browser")
-	}
-	use, err := managedChrome(t.Context(), client, directory, "linux", "arm64", now, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer use.close()
-	if !availableManagedChrome(directory, "linux", "arm64") {
-		t.Fatal("the installed managed browser was not advertised")
-	}
-	if err := os.Remove(use.path); err != nil {
-		t.Fatal(err)
-	}
-	if availableManagedChrome(directory, "linux", "arm64") {
-		t.Fatal("the tool catalog retained a removed managed browser")
 	}
 }

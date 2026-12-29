@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !windows && !darwin && !linux
 
 // Purpose: Reject isolated Chromium rendering on unsupported host platforms.
 // Pattern: Build-selected platform boundary.

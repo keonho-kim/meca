@@ -6,7 +6,6 @@ package session
 
 import (
 	"github.com/gdamore/tcell/v3"
-
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands"
 	"github.com/keonho-kim/meca/internal/tui/input"
@@ -22,6 +21,9 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 		return
 	}
 	e = input.NormalizeKey(e)
+	if a.windowsPaste(e) {
+		return
+	}
 	if a.question != nil {
 		a.inputMCPKey(e)
 		return

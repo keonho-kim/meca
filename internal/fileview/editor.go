@@ -12,11 +12,11 @@ import (
 	"errors"
 	"io"
 	"os"
-	"syscall"
 	"unicode/utf8"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -40,7 +40,7 @@ func (e *Reader) editSource(ctx context.Context, scope policy.Scope, path string
 	if err != nil {
 		return t, nil, nil, err
 	}
-	f, err := t.Root.OpenFile(t.Relative, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := filemeta.OpenLeaf(t.Root, t.Relative, os.O_RDONLY, 0)
 	if err != nil {
 		return t, nil, nil, err
 	}
@@ -88,7 +88,11 @@ func (e *Reader) Edit(ctx context.Context, scope policy.Scope, path string) (Doc
 	if err != nil {
 		return Document{}, err
 	}
-	doc := Document{Path: e.redact(t.Absolute), WatchRevision: MetadataRevision(info)}
+	tag, err := MetadataRevision(t.Root, t.Relative, info)
+	if err != nil {
+		return Document{}, err
+	}
+	doc := Document{Path: e.redact(t.Absolute), WatchRevision: tag}
 	if body == nil || !utf8.Valid(body) || bytes.IndexByte(body, 0) >= 0 {
 		doc.Reason = diag.Text(diag.UIEditorReadOnly)
 		return doc, nil

@@ -64,10 +64,10 @@ func (r *Runtime) connect(ctx context.Context, e entry, c *connection) (*sdk.Cli
 		cmd := exec.Command(e.Target, e.Args...)
 		cmd.Dir = r.project
 		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "LANG=" + os.Getenv("LANG")}
+		transport = commandTransport(cmd)
 		if e.Env != "" && token != "" {
 			cmd.Env = append(cmd.Env, e.Env+"="+token)
 		}
-		transport = &sdk.CommandTransport{Command: cmd, TerminateDuration: time.Second, MaxLineLength: 4 << 20}
 	} else {
 		c.http = newHTTPTransport()
 		httpTransport := &sdk.StreamableClientTransport{Endpoint: e.Target, MaxRetries: -1, HTTPClient: &http.Client{Transport: authenticated{token, c.http}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}

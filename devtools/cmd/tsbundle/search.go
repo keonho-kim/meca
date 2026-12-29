@@ -29,12 +29,23 @@ var targets = map[string]searchTarget{
 	"linux_amd64":  {"x86_64-unknown-linux-musl", "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0", "d45e3e09868fe7feda84a8d3ea507529c651b5a251e4a39b628a4030180b02e1"},
 }
 
+// Windows is an explicit source build, outside the release matrix.
+var windowsTargets = map[string]searchTarget{
+	"windows_amd64": {"x86_64-pc-windows-msvc", "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931", "815abb95d923b4468dc5cae419b8e5af337de2622711cff51545539294114295"},
+	"windows_arm64": {"aarch64-pc-windows-msvc", "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a", "6b7802e86c7a954222471320ddcceea1937d8f1932667bec2e0a0dbd815d9de5"},
+}
+
 func nativeFiles(target string) []asset {
 	t := targets[target]
+	ext := ".tar.gz"
+	if win, ok := windowsTargets[target]; ok {
+		t = win
+		ext = ".zip"
+	}
 	astTarget := strings.Replace(t.triple, "-linux-musl", "-linux-gnu", 1)
 	return []asset{
 		workerdFile(target), rtkFile(target),
-		{searchDir, "rg", target, "BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-" + t.triple + ".tar.gz", t.rg},
+		{searchDir, "rg", target, "BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-" + t.triple + ext, t.rg},
 		{searchDir, "ast", target, "ast-grep/ast-grep/releases/download/0.51.4/app-" + astTarget + ".zip", t.ast},
 	}
 }
@@ -47,7 +58,7 @@ func fetch(a asset) error {
 	if a.name == "worker" {
 		return replace(a.path(), func(w io.Writer) error { _, err := w.Write(raw); return err })
 	}
-	file, err := executable(raw, a.name)
+	file, err := executable(raw, a)
 	if err != nil {
 		return err
 	}
@@ -87,18 +98,25 @@ func archive(url, digest string) ([]byte, error) {
 	return raw, nil
 }
 
-func executable(raw []byte, name string) (io.ReadCloser, error) {
-	if name == "ast" {
+func executable(raw []byte, a asset) (io.ReadCloser, error) {
+	name := a.name
+	if strings.HasSuffix(a.url, ".zip") {
+		if name == "ast" {
+			name = "ast-grep"
+		}
+		if _, win := windowsTargets[a.target]; win {
+			name += ".exe"
+		}
 		z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 		if err != nil {
 			return nil, err
 		}
 		for _, f := range z.File {
-			if f.Name == "ast-grep" && f.Mode().IsRegular() {
+			if filepath.Base(f.Name) == name && f.Mode().IsRegular() {
 				return f.Open()
 			}
 		}
-		return nil, fmt.Errorf("missing ast-grep in release")
+		return nil, fmt.Errorf("missing %s in release", name)
 	}
 	gz, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func historyRunner(t *testing.T) (Runner, string, *sqlite.Store, *redaction.Registry) {
@@ -41,7 +42,7 @@ func historyRunner(t *testing.T) (Runner, string, *sqlite.Store, *redaction.Regi
 }
 
 func TestShellPreviewKeepsOriginal(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	runner, root, _, registry := historyRunner(t)
 	var files strings.Builder
 	for i := range 250 {

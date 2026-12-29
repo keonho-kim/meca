@@ -29,6 +29,7 @@ const (
 	UpgradeReleaseInstallationFailed                    Message = "release %s installation failed: %w: %s"
 	UpgradeReleaseResponseExceedsItsSizeLimit           Message = "release response exceeds its size limit"
 	UpgradeTooManyReleaseDownloadRedirects              Message = "too many release download redirects"
+	UpgradeWindowsSource                                Message = "Windows is source-only. Build a new copy and run .\\meca.exe install from the build directory."
 	UpgradeUnsupportedReleasePlatform                   Message = "unsupported release platform"
 	UpgradeUnsupportedReleaseVersion                    Message = "unsupported release version"
 	UpgradeUpgradeRequiresAnInstalledRegularMECABinary  Message = "upgrade requires an installed regular MECA binary; run meca install first"

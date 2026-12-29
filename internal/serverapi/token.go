@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -49,21 +48,22 @@ func PublishToken(path, token string) (resultErr error) {
 	} else if err != nil {
 		return err
 	}
-	if !before.Mode().IsRegular() || before.Mode().Perm()&0077 != 0 {
+	if !before.Mode().IsRegular() || !filemeta.Private(path, before) {
 		return faults.Errorf(diagcatalog.ServerapiTokenFileMustBeAPrivateRegular)
 	}
-	if stat, ok := before.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
+	if !filemeta.Own(path, before) {
 		return faults.Errorf(diagcatalog.ServerapiTokenFileMustBeOwnedByThe)
 	}
 	file, after, err := filemeta.Inspect(root.Open(name))
 	if err != nil {
 		return err
 	}
-	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
+
 	if !os.SameFile(before, after) {
-		return faults.Errorf(diagcatalog.ServerapiTokenFileChangedWhileOpening)
+		return errors.Join(faults.Errorf(diagcatalog.ServerapiTokenFileChangedWhileOpening), file.Close())
 	}
 	body, err := io.ReadAll(io.LimitReader(file, 258))
+	err = errors.Join(err, file.Close())
 	if err != nil {
 		return err
 	}

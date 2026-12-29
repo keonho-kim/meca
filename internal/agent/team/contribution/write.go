@@ -7,6 +7,7 @@ package contribution
 import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 // BeginWrite grants one short lease without changing the member's declared scope.
@@ -44,7 +45,7 @@ func (s *State) check(member string, paths []string, seen int64, mkdir bool) err
 	own := s.scopes[member]
 	for _, path := range paths {
 		conflicts := func(other string) bool {
-			return contains(other, path) || !mkdir && contains(path, other)
+			return platform.Contains(other, path) || !mkdir && platform.Contains(path, other)
 		}
 		for owner, scope := range s.scopes {
 			for _, held := range scope.Paths {
@@ -55,7 +56,7 @@ func (s *State) check(member string, paths []string, seen int64, mkdir bool) err
 		}
 		covered := s.writers[path] == member
 		for _, held := range own.Paths {
-			if contains(held, path) || mkdir && contains(path, held) {
+			if platform.Contains(held, path) || mkdir && platform.Contains(path, held) {
 				covered = true
 				break
 			}

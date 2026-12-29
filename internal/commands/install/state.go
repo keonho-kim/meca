@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-
 	"io"
 	"os"
 	"path/filepath"
@@ -17,10 +16,11 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/nativeruntime"
 )
 
 const receiptName = "installation.json"
-const binaryName = ".local/bin/meca"
+const binaryName = ".local/bin/meca" + nativeruntime.Suffix
 const maxFileBytes = 16 * 1024 * 1024
 
 type registration struct {

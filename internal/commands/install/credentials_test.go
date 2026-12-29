@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestInstallLocalCredentials(t *testing.T) {
@@ -20,7 +21,7 @@ func TestInstallLocalCredentials(t *testing.T) {
 	state := filepath.Join(o.Home, ".meca")
 	keys := filepath.Join(state, "credential-keys")
 	info, err := os.Stat(keys)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+	if err != nil || !info.IsDir() || !filemeta.Private(keys, info) {
 		t.Fatalf("installation did not prepare private local keys: %v", err)
 	}
 	v := &credentials.Vault{State: state}

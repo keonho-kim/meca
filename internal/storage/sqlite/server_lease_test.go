@@ -1,7 +1,7 @@
 // Purpose: Reject a second server owner for the same canonical project while allowing other projects.
 // Pattern: Process-shared ownership contract test.
 // Usage: go test ./internal/storage/sqlite -run TestServerLease.
-// Related: internal/storage/sqlite/locks_unix.go, cmd/meca/server.go.
+// Related: internal/storage/sqlite/locks.go, cmd/meca/server.go.
 package sqlite
 
 import (

@@ -7,6 +7,7 @@ package filesystem
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
@@ -44,7 +45,11 @@ func New(project, home, private string) (*Boundary, error) {
 		return nil, faults.Errorf(diagcatalog.FilesystemProjectRootMustBeADirectory)
 	}
 	b := &Boundary{project: project, original: original, home: home, projectInfo: info, protected: []string{private}}
-	for _, name := range []string{statefs.DirectoryName, ".v", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".colima", ".orbstack", ".config/gcloud", ".config/gh", ".config/op", ".netrc", "Library/Keychains"} {
+	names := []string{statefs.DirectoryName, ".v", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".colima", ".orbstack", ".config/gcloud", ".config/gh", ".config/op", ".netrc", "Library/Keychains"}
+	if runtime.GOOS == "windows" {
+		names = append(names, "AppData/Local/MECA", "AppData/Local/Microsoft/Credentials", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/GitHub CLI", "AppData/Roaming/Microsoft/Protect")
+	}
+	for _, name := range names {
 		target := filepath.Join(home, name)
 		if target == privatePath {
 			continue

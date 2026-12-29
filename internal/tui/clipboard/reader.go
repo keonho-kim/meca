@@ -9,16 +9,12 @@ import (
 	"errors"
 	"runtime"
 
-	native "golang.design/x/clipboard"
-
-	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/host/wsl"
 )
 
 func readLocalImage(ctx context.Context) ([]byte, error) {
-	var value native.Image
+	var value imageSnapshot
 	var err error
 	switch {
 	case runtime.GOOS == "darwin":
@@ -38,25 +34,18 @@ func readLocalImage(ctx context.Context) ([]byte, error) {
 	return value.Data, nil
 }
 
-func nativeSelection(ctx context.Context) (native.Image, error) {
-	if wsl.Available() {
-		return readWSL(ctx)
-	}
-	return native.ReadImage(ctx, media.MaxBytes)
-}
-
 func clipboardError(err error) error {
 	var failure *faults.Error
 	if errors.As(err, &failure) {
 		return err
 	}
-	if errors.Is(err, native.ErrNoData) {
+	if errors.Is(err, errNoData) {
 		return faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
-	if errors.Is(err, native.ErrImageLimit) {
+	if errors.Is(err, errImageLimit) {
 		return faults.New(diag.InvalidArgument, diag.ClipboardImageTooLarge)
 	}
-	if errors.Is(err, native.ErrUnavailable) || errors.Is(err, native.ErrUnsupported) {
+	if errors.Is(err, errUnavailable) || errors.Is(err, errUnsupported) {
 		return faults.New(diag.Unavailable, diag.ClipboardImageNativeUnavailable)
 	}
 	return faults.New(diag.Unavailable, diag.ClipboardImageReadFailed)

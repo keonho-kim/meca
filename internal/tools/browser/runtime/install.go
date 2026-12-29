@@ -126,6 +126,14 @@ func findBrowser() (string, error) {
 	if runtime.GOOS == "linux" {
 		candidates = []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable"}
 	}
+	if runtime.GOOS == "windows" {
+		candidates = nil
+		for _, base := range []string{"ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"} {
+			if dir := os.Getenv(base); filepath.IsAbs(dir) {
+				candidates = append(candidates, filepath.Join(dir, "Google", "Chrome", "Application", "chrome.exe"), filepath.Join(dir, "Microsoft", "Edge", "Application", "msedge.exe"))
+			}
+		}
+	}
 	for _, path := range candidates {
 		if !filepath.IsAbs(path) {
 			resolved, err := exec.LookPath(path)

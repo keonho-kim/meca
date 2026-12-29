@@ -15,10 +15,11 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestReturnedRows(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	r, root, _, _ := historyRunner(t)
 	var text strings.Builder
 	for i := range 80 {

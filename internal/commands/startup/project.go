@@ -10,9 +10,13 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 func ResolveProject(path, cwd string) (string, string, error) {
+	if !platform.ValidPath(path) {
+		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
+	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(cwd, path)
 	}
@@ -23,6 +27,9 @@ func ResolveProject(path, cwd string) (string, string, error) {
 	real, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
 		return "", "", faults.Errorf(diagcatalog.StartupProjectDirectory, err)
+	}
+	if !platform.ValidPath(real) {
+		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
 	}
 	file, err := os.Open(real)
 	if err != nil {

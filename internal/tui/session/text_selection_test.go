@@ -19,6 +19,9 @@ type clipboardScreen struct {
 func (s *clipboardScreen) HasClipboard() bool       { return true }
 func (s *clipboardScreen) SetClipboard(body []byte) { s.copied = string(body) }
 func TestTextSelectionCopyDoesNotExit(t *testing.T) {
+	if localWindows() {
+		t.Setenv("SSH_CONNECTION", "fixture")
+	}
 	for _, key := range []*tcell.EventKey{tcell.NewEventKey(tcell.KeyCtrlC, "", 0), tcell.NewEventKey(tcell.KeyRune, "c", tcell.ModMeta)} {
 		a := screenFixture(t)
 		screen := &clipboardScreen{Screen: a.screen}

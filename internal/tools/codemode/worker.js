@@ -11,7 +11,9 @@ const encoder = new TextEncoder();
 const bytes = encoder.encode.bind(encoder);
 
 export default {
-  fetch() {
+  fetch(request, env) {
+    if (env?.channel && request.headers.get("X-Meca-Channel") !== env.channel)
+      return new Response(null, { status: 403 });
     const [client, server] = Object.values(new WebSocketPair());
     server.accept();
     const send = server.send.bind(server);

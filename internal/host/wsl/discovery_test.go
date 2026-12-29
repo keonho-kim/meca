@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify WSL mount-based discovery without requiring a Windows host.
 // Pattern: Pure path selection contracts.
 // Usage: go test ./internal/host/wsl -run TestPowerShell.

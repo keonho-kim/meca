@@ -15,6 +15,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
@@ -48,7 +49,7 @@ func TestDevelopExecutable(t *testing.T) {
 
 func checkDevelopAgentCommand(t *testing.T, home string) {
 	t.Helper()
-	t.Setenv("HOME", home)
+	testfs.Home(t, home)
 	t.Setenv("PATH", filepath.Join(home, ".local/bin")+":/usr/bin:/bin")
 	for _, name := range []string{"ENV", "BASH_ENV", "SHELLOPTS", "BASHOPTS", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"} {
 		t.Setenv(name, "")

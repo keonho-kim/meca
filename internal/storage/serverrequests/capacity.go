@@ -10,11 +10,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
 
@@ -38,7 +38,8 @@ func (l *Ledger) reserve(ctx context.Context) (*capacity.Reservation, error) {
 						continue
 					}
 					path := filepath.Join(l.directory, entry.Name(), Filename)
-					u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
+					u := platform.FileURL(path)
+					u.RawQuery = "mode=ro"
 					db, err := sql.Open("sqlite", u.String())
 					if err != nil {
 						return 0, err

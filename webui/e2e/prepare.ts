@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 
 export default async function prepare() {
   const directory = await mkdtemp(join(tmpdir(), 'meca-browser-tests-'));
-  const binary = join(directory, 'meca.test');
+  const binary = join(directory, process.platform === 'win32' ? 'meca.test.exe' : 'meca.test');
   try {
     await promisify(execFile)(
       'go',

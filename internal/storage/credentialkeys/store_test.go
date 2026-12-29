@@ -13,9 +13,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func fixture(t *testing.T) (Store, string, string) {
@@ -42,7 +44,7 @@ func TestImmutablePrivateKeySurvivesConcurrentPublication(t *testing.T) {
 	}
 	for _, path := range []string{store.Directory, filepath.Join(store.Directory, Filename)} {
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm()&0077 != 0 {
+		if err != nil || !filemeta.Private(path, info) {
 			t.Fatal("encryption material is not private", err)
 		}
 	}
@@ -56,7 +58,7 @@ func TestImmutablePrivateKeySurvivesConcurrentPublication(t *testing.T) {
 }
 
 func TestRejectsUnsafeOrDamagedKeyFiles(t *testing.T) {
-	for _, problem := range []string{"public", "symlink", "fifo", "corrupt", "oversized", "directory symlink", "public directory"} {
+	for _, problem := range append([]string{"corrupt", "oversized"}, unsafeFiles...) {
 		t.Run(problem, func(t *testing.T) {
 			store, ref, value := fixture(t)
 			if err := store.Set(t.Context(), ref, value); err != nil {
@@ -66,19 +68,10 @@ func TestRejectsUnsafeOrDamagedKeyFiles(t *testing.T) {
 			var err error
 			switch problem {
 			case "public":
-				err = os.Chmod(path, 0644)
-			case "symlink", "fifo":
-				if err = os.Remove(path); err != nil {
-					t.Fatal(err)
-				}
-				if problem == "fifo" {
-					err = syscall.Mkfifo(path, 0600)
-				} else {
-					target := filepath.Join(t.TempDir(), "outside-key")
-					if err = os.WriteFile(target, []byte(value), 0600); err != nil {
-						t.Fatal(err)
-					}
-					err = os.Symlink(target, path)
+				err = testfs.Expose(path, false)
+			case "symlink", "fifo", "directory":
+				if err = os.Remove(path); err == nil {
+					err = replaceKey(t, path, value, problem)
 				}
 			case "corrupt":
 				err = os.WriteFile(path, []byte(strings.Repeat("!", 44)), 0600)
@@ -89,7 +82,7 @@ func TestRejectsUnsafeOrDamagedKeyFiles(t *testing.T) {
 				err = os.Symlink(store.Directory, alias)
 				store.Directory = alias
 			case "public directory":
-				err = os.Chmod(store.Directory, 0755)
+				err = testfs.Expose(store.Directory, true)
 			}
 			if err != nil {
 				t.Fatal(err)

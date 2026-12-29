@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !windows && !linux && !darwin
 
 // Purpose: Report unavailable resident-memory measurement on unsupported operating systems.
 // Pattern: Explicit platform boundary.

@@ -12,11 +12,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	session "github.com/keonho-kim/meca/internal/storage/session"
 )
 
@@ -53,13 +53,13 @@ func (c *titleCache) read(first conversationFile) {
 	directory := filepath.Dir(first.path)
 	c.directory = directory
 	c.rows = make(map[string]titleHint)
-	file, err := os.OpenFile(filepath.Join(directory, hintFile), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	file, err := filemeta.OpenLeaf(nil, filepath.Join(directory, hintFile), os.O_RDONLY, 0)
 	if err != nil {
 		return
 	}
 	defer file.Close()
 	stat, err := file.Stat()
-	if err != nil || !stat.Mode().IsRegular() || stat.Size() > maxHintBytes || stat.Mode().Perm()&0077 != 0 {
+	if err != nil || !stat.Mode().IsRegular() || stat.Size() > maxHintBytes || !filemeta.Private(file.Name(), stat) {
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, maxHintBytes+1))

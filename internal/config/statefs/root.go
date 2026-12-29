@@ -1,7 +1,7 @@
 // Purpose: Open and verify the private application directory owned by the current user.
 // Pattern: Filesystem trust boundary.
 // Usage: Used by config, prompts, bootstrap and SQLite session-directory discovery under ~/.meca.
-// Related: internal/config/statefs/files.go, internal/config/statefs/owner_unix.go, internal/config/config.go.
+// Related: internal/config/statefs/files.go, internal/config/statefs/owner.go, internal/config/config.go.
 package statefs
 
 import (
@@ -27,14 +27,14 @@ func Open(directory string) (*os.Root, error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, faults.Errorf(diagcatalog.InstallApplicationStateMustBeARealDirectory)
 	}
-	if err := CheckOwner(info); err != nil {
+	if err := CheckOwner(directory, info); err != nil {
 		return nil, err
 	}
 	return OpenVerified(directory, info, func(dir *os.File, current os.FileInfo) error {
-		if err := CheckOwner(current); err != nil {
+		if err := CheckOwner(directory, current); err != nil {
 			return err
 		}
-		return dir.Chmod(0700)
+		return ProtectDirectory(dir)
 	})
 }
 

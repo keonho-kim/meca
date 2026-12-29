@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
-	"syscall"
 
 	"github.com/keonho-kim/meca/internal/filemeta"
 )
@@ -16,8 +15,8 @@ import (
 func resourceRevision(info os.FileInfo, version int) string {
 	var device, inode uint64
 	var changed int64
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		device, inode = uint64(stat.Dev), stat.Ino
+	if dev, ino, ok := filemeta.Identity(info); ok {
+		device, inode = dev, ino
 		changed = filemeta.ChangedAt(info)
 	}
 	identity := fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d", device, inode, info.Size(), info.ModTime().UnixNano(), changed, info.Mode(), version)

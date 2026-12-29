@@ -7,7 +7,6 @@ package install
 import (
 	"context"
 	"errors"
-
 	"os"
 	"syscall"
 
@@ -52,6 +51,12 @@ func Uninstall(ctx context.Context, home string) (err error) {
 	if err := lease.lockState(); err != nil {
 		return err
 	}
+	// The lease is independent of the directory handle. Closing the latter
+	// lets Windows remove the tree while both maintenance locks remain held.
+	if err := lease.State.Close(); err != nil {
+		return err
+	}
+	lease.State = nil
 	if exists {
 		return finishRemoval(ctx, root, pending)
 	}

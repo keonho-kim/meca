@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -36,7 +37,7 @@ func rotationDue(root *os.Root, directory string, row credentialVersion, now tim
 	if err != nil {
 		return false, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 128 {
+	if !info.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), name), info) || info.Size() > 128 {
 		return false, faults.Errorf(diagcatalog.CredentialstoreRotationScheduleMustBeASmallPrivate)
 	}
 	file, current, err := filemeta.Inspect(root.Open(name))
@@ -44,7 +45,7 @@ func rotationDue(root *os.Root, directory string, row credentialVersion, now tim
 		return false, err
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	if !os.SameFile(info, current) || !current.Mode().IsRegular() || current.Mode().Perm()&0077 != 0 {
+	if !os.SameFile(info, current) || !current.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), name), current) {
 		return false, faults.Errorf(diagcatalog.CredentialstoreRotationScheduleChangedWhileOpening)
 	}
 	body, err := io.ReadAll(io.LimitReader(file, 129))

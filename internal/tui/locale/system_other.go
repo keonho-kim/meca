@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !windows && !darwin
 
 // Purpose: Use the standard locale environment on platforms without a native fallback reader.
 // Pattern: Platform adapter.

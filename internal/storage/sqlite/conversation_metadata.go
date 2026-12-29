@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/filemeta"
@@ -97,8 +96,8 @@ func (c *conversationMetadata) put(path, stamp string, result conversationResult
 }
 
 func metadataVersion(info os.FileInfo) string {
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return fmt.Sprintf("%d/%d/%d/%d/%d", stat.Dev, stat.Ino, filemeta.ChangedAt(info), info.ModTime().UnixNano(), info.Size())
+	if dev, ino, ok := filemeta.Identity(info); ok {
+		return fmt.Sprintf("%d/%d/%d/%d/%d", dev, ino, filemeta.ChangedAt(info), info.ModTime().UnixNano(), info.Size())
 	}
 	return fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 // LocalPaste excludes remote and shared sessions from implicit clipboard or file reads.
@@ -39,7 +40,9 @@ func PastedImagePath(text string) string {
 		s = localFilePath(s)
 	case !filepath.IsAbs(s) && !windowsDrivePath(s):
 		return ""
-	case filepath.IsAbs(s) && !quoted && strings.Contains(s, "\\"):
+	case runtime.GOOS == "windows" && !windowsDrivePath(s):
+		return ""
+	case runtime.GOOS != "windows" && filepath.IsAbs(s) && !quoted && strings.Contains(s, "\\"):
 		var path strings.Builder
 		for i := 0; i < len(s); i++ {
 			if s[i] == '\\' {
@@ -54,7 +57,7 @@ func PastedImagePath(text string) string {
 		}
 		s = path.String()
 	}
-	if len(s) > 4096 || strings.ContainsAny(s, "\x00\r\n") || strings.HasPrefix(s, "//") {
+	if !platform.ValidPath(s) || len(s) > 4096 || strings.ContainsAny(s, "\x00\r\n") || strings.HasPrefix(s, "//") {
 		return ""
 	}
 	switch strings.ToLower(filepath.Ext(s)) {
@@ -65,7 +68,7 @@ func PastedImagePath(text string) string {
 }
 
 func windowsDrivePath(s string) bool {
-	if runtime.GOOS != "linux" || len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
+	if (runtime.GOOS != "linux" && runtime.GOOS != "windows") || len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
 		return false
 	}
 	drive := s[0]

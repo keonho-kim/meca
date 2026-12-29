@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestSessionFilesAreDiscoveredWithoutIndex(t *testing.T) {
@@ -46,7 +47,7 @@ func TestSessionFilesAreDiscoveredWithoutIndex(t *testing.T) {
 	}
 	for _, id := range []string{firstID, secondID} {
 		info, err := os.Stat(filepath.Join(group, id+".db"))
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err != nil || !filemeta.Private(filepath.Join(group, id+".db"), info) {
 			t.Fatalf("session DB: %v %v", info, err)
 		}
 	}

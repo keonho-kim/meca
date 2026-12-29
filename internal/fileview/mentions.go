@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -50,7 +51,7 @@ func (r *Reader) Suggestions(ctx context.Context, query string) ([]Entry, error)
 		return nil, err
 	}
 	defer root.Close()
-	query = strings.TrimSuffix(query, "/")
+	query = strings.TrimSuffix(filepath.ToSlash(query), "/")
 
 	search := mentionSearch{reader: r, root: root, query: query, dependencies: strings.Contains(query, "node_modules"), hits: make([]hit, 0, mentionLimit+1)}
 	if err = search.walk(ctx, ".", ""); err != nil {

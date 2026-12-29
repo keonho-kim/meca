@@ -16,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
@@ -142,11 +143,9 @@ func (s *Sessions) Create(ctx context.Context, project, display string) (store *
 	}
 	path := temporary.Name()
 	defer func() {
-		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			err = errors.Join(err, removeErr)
-			if store != nil {
-				err = errors.Join(err, store.Close())
-				store = nil
+		if path != "" {
+			if e := os.Remove(path); e != nil && !errors.Is(e, os.ErrNotExist) {
+				err = errors.Join(err, e)
 			}
 		}
 	}()
@@ -181,11 +180,17 @@ func (s *Sessions) Create(ctx context.Context, project, display string) (store *
 	if err := os.Link(path, filepath.Join(directory, id+".db")); err != nil {
 		return nil, err
 	}
+	// Remove the staging link before SQLite opens the published name. A
+	// Windows connection can deny deletion of every link to the same file.
+	if err := os.Remove(path); err != nil {
+		return nil, err
+	}
+	path = ""
 	directoryFile, err := os.Open(directory)
 	if err != nil {
 		return nil, err
 	}
-	if err := errors.Join(directoryFile.Sync(), directoryFile.Close()); err != nil {
+	if err := errors.Join(filemeta.SyncDir(directoryFile), directoryFile.Close()); err != nil {
 		return nil, err
 	}
 	return s.Open(ctx, project, id)

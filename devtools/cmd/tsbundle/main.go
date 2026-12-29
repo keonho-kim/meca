@@ -35,7 +35,9 @@ func main() {
 func generate(list []string, keysOnly bool) error {
 	for _, target := range list {
 		if _, ok := targets[target]; !ok {
-			return fmt.Errorf("unsupported target %q", target)
+			if _, ok := windowsTargets[target]; !ok {
+				return fmt.Errorf("unsupported target %q", target)
+			}
 		}
 	}
 	for _, group := range []string{"native", "compiler"} {

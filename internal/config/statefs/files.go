@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"github.com/keonho-kim/meca/internal/atomicfile"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func Write(directory, name string, content []byte) (err error) {
@@ -23,7 +24,13 @@ func Write(directory, name string, content []byte) (err error) {
 
 // Replace publishes one complete private file relative to an already-owned root.
 func Replace(root *os.Root, name string, content []byte) (err error) {
-	return atomicfile.Publish(root, ".pending-", 0600, atomicfile.Bytes(content), func(tmp string) error {
+	return atomicfile.Publish(root, ".pending-", 0600, func(f *os.File) error {
+		if err := filemeta.Protect(f.Name(), false); err != nil {
+			return err
+		}
+		_, err := f.Write(content)
+		return err
+	}, func(tmp string) error {
 		if err := root.Rename(tmp, name); err != nil {
 			return err
 		}

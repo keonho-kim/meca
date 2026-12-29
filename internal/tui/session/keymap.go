@@ -35,7 +35,11 @@ func (a *app) screenShortcuts() []view.Shortcut {
 	}
 	focus := a.focus()
 	if a.textSelection.Active() {
-		keys := []view.Shortcut{{Key: platformKey("Ctrl+C", "Cmd+C"), Label: "Copy"}, {Key: "Esc", Label: "Clear selection"}}
+		copyKey := platformKey("Ctrl+C", "Cmd+C")
+		if localWindows() {
+			copyKey = "Ctrl+C / Ctrl+Ins"
+		}
+		keys := []view.Shortcut{{Key: copyKey, Label: "Copy"}, {Key: "Esc", Label: "Clear selection"}}
 		if _, _, ok := a.selectedInputRange(); ok {
 			keys = append(keys, view.Shortcut{Key: "Backspace/Delete", Label: "Delete selection"})
 		}

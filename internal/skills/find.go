@@ -116,6 +116,7 @@ func (r *Reader) searchBatch(ctx context.Context, entries []catalogEntry, scope 
 				if err != nil {
 					return err
 				}
+				path = filepath.ToSlash(path)
 				if path == "SKILL.md" || !validResourcePath(path) || strings.ContainsAny(path, "\r\n\t") || r.clean(path) != path {
 					return nil
 				}

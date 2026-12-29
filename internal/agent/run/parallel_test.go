@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keonho-kim/meca/internal/agent/modeltest"
-
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
@@ -250,7 +250,7 @@ func TestIndependentFileWritesOverlap(t *testing.T) {
 }
 
 func TestParallelProjectSearch(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	r, _, project, _, _ := realBatchRunner(t, nil)
 	if err := os.WriteFile(filepath.Join(project, "main.ts"), []byte("// run(1)\nrun(2)\n"), 0600); err != nil {
 		t.Fatal(err)

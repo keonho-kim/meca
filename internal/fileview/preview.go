@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -38,7 +37,7 @@ func (e *Reader) Preview(ctx context.Context, scope policy.Scope, path string) (
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	file, info, err := filemeta.Inspect(target.Root.OpenFile(target.Relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0))
+	file, info, err := filemeta.Inspect(filemeta.OpenLeaf(target.Root, target.Relative, os.O_RDONLY, 0))
 	if err != nil {
 		return result, err
 	}

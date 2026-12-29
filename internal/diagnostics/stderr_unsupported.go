@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !windows && !linux && !darwin
 
 // Purpose: Reject diagnostic output on unsupported runtime platforms.
 // Pattern: Explicit platform boundary.

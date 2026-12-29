@@ -11,12 +11,12 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/tools/observation"
@@ -98,7 +98,7 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 		return page, err
 	}
 	op.resolved = target.absolute
-	f, err := target.root.OpenFile(target.relative, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := filemeta.OpenLeaf(target.root, target.relative, os.O_RDONLY, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		if cursor.Revision != "" {
 			page.Status = "changed"
@@ -120,7 +120,10 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 		page.Status = "not_file"
 		return page, nil
 	}
-	revision := fileview.MetadataRevision(info)
+	revision, err := fileview.MetadataRevision(target.root, target.relative, info)
+	if err != nil {
+		return page, err
+	}
 	size := info.Size()
 	in := op.input
 	if cursor.Revision != "" && cursor.Revision != revision {
@@ -239,10 +242,11 @@ func (op *inspection) confirm(path string, target target, info os.FileInfo, revi
 	if err != nil {
 		return false, err
 	}
-	if current.absolute != target.absolute || !os.SameFile(info, now) || fileview.MetadataRevision(now) != revision {
+	if current.absolute != target.absolute || !os.SameFile(info, now) {
 		return false, nil
 	}
-	return true, nil
+	next, err := fileview.MetadataRevision(current.root, current.relative, now)
+	return next == revision, err
 }
 
 func (e *Executor) maskInterval(text string, lo, hi int) (string, error) {

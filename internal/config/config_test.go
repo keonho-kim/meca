@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestPrivateConfigurationRoundTrip(t *testing.T) {
@@ -33,7 +34,7 @@ func TestPrivateConfigurationRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if !filemeta.Private(filepath.Join(directory, Filename), info) {
 		t.Fatalf("configuration permissions: %v", info.Mode())
 	}
 }

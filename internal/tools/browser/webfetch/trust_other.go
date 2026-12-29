@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !windows && !darwin
 
 // Purpose: Use Go's certificate verification against the host trust store on Linux.
 // Pattern: Build-selected TLS transport policy.

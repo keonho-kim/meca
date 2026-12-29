@@ -31,6 +31,9 @@ export async function withBrowserServer(
     env: {
       ...process.env,
       TMPDIR: directory,
+      ...(process.platform === 'win32'
+        ? { USERPROFILE: directory, LOCALAPPDATA: directory, TEMP: directory, TMP: directory }
+        : {}),
       MECA_UI_DESCRIPTOR: descriptor,
       MECA_UI_ARCHIVE: options.archive ? '1' : '0',
       MECA_UI_SKILLS: options.bundledSkills ? '1' : '0',

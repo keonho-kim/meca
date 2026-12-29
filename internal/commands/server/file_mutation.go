@@ -56,7 +56,7 @@ func (s *Service) mutateEntry(ctx context.Context, session, key string, change f
 	if mutationErr != nil && path == "" && !change.Remove {
 		return FileMutationResult{}, mutationErr
 	}
-	result := FileMutationResult{Key: key, Path: path, Source: strings.TrimSuffix(source.Path, "/"), Failure: fileMutationFailure(mutationErr)}
+	result := FileMutationResult{Key: key, Path: filepath.ToSlash(path), Source: strings.TrimSuffix(source.Path, "/"), Failure: fileMutationFailure(mutationErr)}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	err = s.reconcileFileReferences(cleanup, session, settings, &result)

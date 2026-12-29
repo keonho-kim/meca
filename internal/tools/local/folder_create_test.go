@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -33,7 +34,7 @@ func TestExplicitFolderCreation(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+	if err != nil || !info.IsDir() || !filemeta.Private(path, info) {
 		t.Fatal("new directory was not created privately", err)
 	}
 	if _, err := executor.Files.CreateDirectory(t.Context(), settings, home, "새 프로젝트"); err == nil {

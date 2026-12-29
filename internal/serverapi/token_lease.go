@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 // Purpose: Reserve one server publisher for a token path without locking unrelated application state.
 // Pattern: Caller-owned process-shared file lease.
@@ -14,6 +14,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func LeaseTokenFile(path string) (*os.File, error) {
@@ -21,7 +22,15 @@ func LeaseTokenFile(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := root.OpenFile(filepath.Base(path)+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	name := filepath.Base(path) + ".lock"
+	file, err := filemeta.OpenLeaf(root, name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if errors.Is(err, os.ErrExist) {
+		file, err = filemeta.OpenLeaf(root, name, os.O_RDWR, 0600)
+	} else if err == nil {
+		if err = filemeta.Protect(file.Name(), false); err != nil {
+			return nil, errors.Join(err, file.Close(), root.Close())
+		}
+	}
 	if err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
@@ -32,11 +41,10 @@ func LeaseTokenFile(path string) (*os.File, error) {
 	if err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || !ok || stat.Uid != uint32(os.Geteuid()) {
+	if !info.Mode().IsRegular() || !filemeta.Private(file.Name(), info) || !filemeta.Own(file.Name(), info) {
 		return nil, errors.Join(fault.New(diag.FailedPrecondition, diag.ServerTokenLeasePrivate), file.Close())
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := filemeta.Lock(file, true, false); err != nil {
 		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 			return nil, errors.Join(fault.New(diag.Conflict, diag.ServerTokenPublisherOwned), file.Close())
 		}

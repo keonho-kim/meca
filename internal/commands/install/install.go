@@ -9,7 +9,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
@@ -58,7 +60,12 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 		return result, err
 	}
 	binary := BinaryPath(options.Home)
-	pathMissing := !slices.Contains(filepath.SplitList(options.Path), filepath.Dir(binary))
+	pathMissing := !slices.ContainsFunc(filepath.SplitList(options.Path), func(entry string) bool {
+		if runtime.GOOS == "windows" {
+			return strings.EqualFold(filepath.Clean(entry), filepath.Dir(binary))
+		}
+		return entry == filepath.Dir(binary)
+	})
 	var names []string
 	for _, r := range previous.Profiles {
 		names = append(names, r.Name)

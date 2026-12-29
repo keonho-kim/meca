@@ -8,14 +8,13 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -66,7 +65,7 @@ func readDirectoryEntries(ctx context.Context, path Target) (entries []Entry, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	file, err := path.Root.OpenFile(path.Relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	file, err := filemeta.OpenDirectory(path.Root, path.Relative)
 	if err != nil {
 		return nil, err
 	}

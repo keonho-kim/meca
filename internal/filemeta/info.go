@@ -7,7 +7,6 @@ package filemeta
 import (
 	"errors"
 	"os"
-	"syscall"
 )
 
 // Inspect takes ownership of an open result. Only a successful caller owns a file to close.
@@ -26,12 +25,4 @@ func Inspect(file *os.File, err error) (*os.File, os.FileInfo, error) {
 // content equality also compare the digest or a stronger revision.
 func SameSnapshot(a, b os.FileInfo) bool {
 	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
-}
-
-func ChangedAt(info os.FileInfo) int64 {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return 0
-	}
-	return changedAt(stat)
 }

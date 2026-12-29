@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !windows && !linux && !darwin
 
 // Purpose: Reject private state access on unsupported platforms.
 // Pattern: Platform boundary.
@@ -17,6 +17,8 @@ func Lease(*os.Root, bool) (*os.File, error) {
 	return nil, faults.Errorf(diagcatalog.StatefsApplicationStateLeasesRequireLinuxOrMacOS)
 }
 
-func CheckOwner(os.FileInfo) error {
+func CheckOwner(string, os.FileInfo) error {
 	return faults.Errorf(diagcatalog.StatefsPrivateStateIsSupportedOnlyOnLinux)
 }
+
+func ProtectDirectory(*os.File) error { return os.ErrPermission }

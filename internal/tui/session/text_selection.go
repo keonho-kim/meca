@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
-
 	"github.com/keonho-kim/meca/internal/tui/input"
 )
 
@@ -73,6 +72,10 @@ func (a *app) selectionMouse(e *tcell.EventMouse) bool {
 	return false
 }
 func commandCopy(e *tcell.EventKey) bool {
+	if localWindows() && (e.Key() == tcell.KeyInsert && e.Modifiers() == tcell.ModCtrl ||
+		e.Modifiers() == tcell.ModCtrl|tcell.ModShift && (e.Key() == tcell.KeyCtrlC || e.Key() == tcell.KeyRune && (strings.EqualFold(e.Str(), "c") || e.Physical() == tcell.KeyC))) {
+		return true
+	}
 	return e.Key() == tcell.KeyRune && e.Modifiers()&tcell.ModMeta != 0 && (strings.EqualFold(e.Str(), "c") || e.Physical() == tcell.KeyC)
 }
 

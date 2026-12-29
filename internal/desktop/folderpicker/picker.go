@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 func Pick(ctx context.Context) (string, error) {
@@ -42,7 +44,7 @@ func selectedFolder(path string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	if len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) {
+	if !platform.ValidPath(path) || len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) {
 		return "", fault.New(diag.Internal, diag.FolderPickerFailed)
 	}
 	path = filepath.Clean(path)
@@ -66,7 +68,9 @@ func (out *pathOutput) Write(value []byte) (int, error) {
 func run(ctx context.Context, name string, arguments ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, arguments...)
 	cmd.WaitDelay = time.Second
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	}
 	// WSL's desktop process monitors this pipe, so it cannot outlive its proxy.
 	input, err := cmd.StdinPipe()
 	if err != nil {

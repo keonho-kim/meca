@@ -17,8 +17,6 @@ import (
 	"path/filepath"
 	"sync"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -32,26 +30,6 @@ type Binary struct {
 	verified           identity
 }
 
-// The kernel change time catches modifications
-// even when a replacement restores the original size and modification time.
-type identity struct {
-	path   string
-	device uint64
-	inode  uint64
-	change unix.Timespec
-}
-
-func identify(path string) (identity, error) {
-	var stat unix.Stat_t
-	if err := unix.Lstat(path, &stat); err != nil {
-		return identity{}, err
-	}
-	if stat.Mode&unix.S_IFMT != unix.S_IFREG || stat.Mode&0777 != 0700 || stat.Uid != uint32(os.Geteuid()) {
-		return identity{}, fault.New(diag.RuntimeIntegrityFailed, diag.RuntimeIntegrity)
-	}
-	return identity{path, uint64(stat.Dev), stat.Ino, stat.Ctim}, nil
-}
-
 func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -60,7 +38,7 @@ func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
 	}
 	dir := filepath.Join(home, statefs.DirectoryName, "runtime")
 	name := b.Name + "-" + b.Digest
-	path := filepath.Join(dir, name, b.File)
+	path := filepath.Join(dir, name, b.File+Suffix)
 	if b.verified.path == path {
 		if current, err := identify(path); err == nil && current == b.verified {
 			return path, nil
@@ -91,14 +69,14 @@ func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
 		}
 	} else if err != nil {
 		return "", err
-	} else if !info.IsDir() || info.Mode().Perm()&0022 != 0 {
+	} else if !trustedDirectory(filepath.Join(dir, name), info) {
 		return "", fault.New(diag.RuntimeIntegrityFailed, diag.RuntimeIntegrity)
 	}
 	current, err := identify(path)
 	if err != nil {
 		return "", err
 	}
-	file, err := root.Open(name + "/" + b.File)
+	file, err := root.Open(name + "/" + b.File + Suffix)
 	if err != nil {
 		return "", err
 	}
@@ -131,7 +109,7 @@ func (b *Binary) install(ctx context.Context, root *os.Root, name string) error 
 		return err
 	}
 	defer reader.Close()
-	out, err := root.OpenFile(temp+"/"+b.File, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	out, err := root.OpenFile(temp+"/"+b.File+Suffix, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
 	if err != nil {
 		return err
 	}

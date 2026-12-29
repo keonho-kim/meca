@@ -80,8 +80,11 @@ func (l *Lease) lockState() error {
 
 func (l *Lease) Close() error {
 	var err error
+	if l.stateLock != nil {
+		err = l.stateLock.Close()
+	}
 	if l.State != nil {
-		err = errors.Join(l.stateLock.Close(), l.State.Close())
+		err = errors.Join(err, l.State.Close())
 	}
 	return errors.Join(err, l.homeLock.Close(), l.Home.Close())
 }

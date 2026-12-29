@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestBootstrap(t *testing.T) {
@@ -58,7 +59,7 @@ func TestBootstrapCreatesPrivateSessionDirectory(t *testing.T) {
 	}
 	root := filepath.Join(home, ".meca")
 	info, err := os.Lstat(filepath.Join(root, "sessions"))
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+	if err != nil || !info.IsDir() || !filemeta.Private(filepath.Join(root, "sessions"), info) {
 		t.Fatalf("session directory: %v %v", info, err)
 	}
 	if err := os.Remove(filepath.Join(root, "sessions")); err != nil {

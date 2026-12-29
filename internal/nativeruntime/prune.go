@@ -34,7 +34,7 @@ func (b *Binary) Prune(state *os.Root) {
 			continue
 		}
 		if b.owned(root, entry.Name(), digest) {
-			_ = root.Remove(entry.Name() + "/" + b.File)
+			_ = root.Remove(entry.Name() + "/" + b.File + Suffix)
 			for file := range b.Notices {
 				_ = root.Remove(entry.Name() + "/" + file)
 			}
@@ -54,11 +54,11 @@ func (b *Binary) owned(root *os.Root, name, digest string) bool {
 		return false
 	}
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || entry.Name() != b.File && b.Notices[entry.Name()] == nil {
+		if !entry.Type().IsRegular() || entry.Name() != b.File+Suffix && b.Notices[entry.Name()] == nil {
 			return false
 		}
 	}
-	f, err := dir.Open(b.File)
+	f, err := dir.Open(b.File + Suffix)
 	if err != nil {
 		return false
 	}

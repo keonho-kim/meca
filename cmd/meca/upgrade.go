@@ -8,12 +8,17 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/keonho-kim/meca/internal/commands/upgrade"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 func upgradeCurrent(ctx context.Context, home string) error {
+	if runtime.GOOS == "windows" {
+		return fault.Errorf(catalog.UpgradeWindowsSource)
+	}
 	fmt.Fprintln(os.Stdout, catalog.Text(catalog.UpgradeCheckingDistribution))
 	client, err := upgrade.NewClient(upgrade.Credential(ctx))
 	if err != nil {

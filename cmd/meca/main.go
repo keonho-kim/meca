@@ -63,7 +63,7 @@ func main() {
 }
 func start(ctx context.Context) (err error) {
 	started := time.Now()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return faults.Errorf(diagcatalog.MecaMECACurrentlySupportsLinuxAndMacOS)
 	}
 	cwd, err := os.Getwd()

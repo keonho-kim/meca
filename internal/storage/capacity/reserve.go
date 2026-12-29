@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -63,7 +64,7 @@ func readCount(root *os.Root) (count int64, resultErr error) {
 	if err != nil {
 		return 0, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32 {
+	if !info.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), "allocated"), info) || info.Size() > 32 {
 		return 0, faults.Errorf(diagcatalog.CapacityInvalidPrivateAllocationCounterContentsPreserved)
 	}
 	file, current, err := filemeta.Inspect(root.Open("allocated"))

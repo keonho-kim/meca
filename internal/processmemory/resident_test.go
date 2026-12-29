@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 // Purpose: Verify a native query returns the current process resident memory.
 // Pattern: Native OS boundary test.

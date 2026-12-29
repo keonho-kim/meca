@@ -6,7 +6,6 @@ package prompts
 
 import (
 	"errors"
-
 	"io"
 	"os"
 	"path/filepath"
@@ -57,7 +56,7 @@ func prepareDirectory(root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(directory.Chmod(0700), directory.Close())
+	return errors.Join(statefs.ProtectDirectory(directory), directory.Close())
 }
 func Load(directory string) (prompt.Templates, error) { return LoadProfile(directory, prompt.Single) }
 
@@ -122,5 +121,5 @@ func prepareProfile(root *os.Root, profile prompt.Profile) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(directory.Chmod(0700), directory.Close())
+	return errors.Join(statefs.ProtectDirectory(directory), directory.Close())
 }

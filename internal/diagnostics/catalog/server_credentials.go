@@ -1,7 +1,7 @@
 // Purpose: Own public credential-publication and browser-session diagnostics.
 // Pattern: Central diagnostic catalog.
 // Usage: Server startup and credential file ownership use these messages.
-// Related: internal/serverapi/token_lease_unix.go, cmd/meca/server.go.
+// Related: internal/serverapi/token_lease.go, cmd/meca/server.go.
 package catalog
 
 const (

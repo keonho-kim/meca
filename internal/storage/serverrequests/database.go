@@ -18,6 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/storage/privatedb"
 )
 
@@ -72,7 +73,7 @@ func Open(ctx context.Context, directory, scope string) (ledger *Ledger, resultE
 	if err != nil {
 		return nil, err
 	}
-	if err := errors.Join(ancestor.Sync(), ancestor.Close()); err != nil {
+	if err := errors.Join(filemeta.SyncDir(ancestor), ancestor.Close()); err != nil {
 		return nil, err
 	}
 	lease, err := statefs.Lock(ctx, parent)

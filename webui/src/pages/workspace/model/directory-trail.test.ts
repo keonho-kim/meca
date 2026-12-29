@@ -25,3 +25,14 @@ test('absolute and relative trails retain navigable ancestors and complete Unico
   ]);
   expect(directoryTrail('.')).toEqual([]);
 });
+
+test('Windows server paths stop at a drive root and preserve Unix entry names', () => {
+  expect(parentDirectory('D:\\My Documents\\한글')).toBe('D:/My Documents');
+  expect(parentDirectory('D:/My Documents')).toBe('D:/');
+  expect(parentDirectory('D:\\')).toBeUndefined();
+  expect(directoryTrail('C:\\src\\한글')).toEqual([
+    { label: 'src', path: 'C:/src' },
+    { label: '한글', path: 'C:/src/한글' },
+  ]);
+  expect(directoryTrail('a\\b')).toEqual([{ label: 'a\\b', path: 'a\\b' }]);
+});

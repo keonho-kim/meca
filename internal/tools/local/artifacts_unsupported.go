@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !windows && !unix
 
 // Purpose: Report that captured-output leases require the supported Unix platforms.
 // Pattern: Platform boundary.

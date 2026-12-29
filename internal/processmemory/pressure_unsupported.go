@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !windows && !darwin && !linux
 
 // Purpose: Reject unobservable browser memory admission on unsupported systems.
 // Pattern: Explicit platform boundary.

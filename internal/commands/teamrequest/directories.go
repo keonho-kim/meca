@@ -16,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
@@ -25,6 +26,10 @@ import (
 // before preparation, creation and execution.
 func bindDirectory(values tool.Values, key, base string) (string, bool) {
 	path, _ := values[key].(string)
+	if !platform.ValidPath(path) {
+		return "", false
+	}
+	path = filepath.FromSlash(path)
 	if filepath.IsAbs(path) {
 		if !filepath.IsAbs(base) || filepath.Clean(path) != strings.TrimRight(path, string(filepath.Separator)) {
 			return "", false
@@ -105,7 +110,8 @@ func relativeDirectory(path string) bool {
 	if path == "" {
 		return true
 	}
-	if !filepath.IsLocal(path) || strings.HasPrefix(path, "~") {
+	path = filepath.FromSlash(path)
+	if !platform.ValidPath(path) || !filepath.IsLocal(path) || strings.HasPrefix(path, "~") {
 		return false
 	}
 	for part := range strings.SplitSeq(path, string(filepath.Separator)) {

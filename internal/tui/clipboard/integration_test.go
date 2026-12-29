@@ -1,3 +1,5 @@
+//go:build linux
+
 // Purpose: Verify real native Linux and simulated Windows clipboard paths against an explicit fixture.
 // Pattern: Opt-in isolated display and subprocess integration tests.
 // Usage: Set MECA_CLIPBOARD_FIXTURE only inside the private Linux display test container.

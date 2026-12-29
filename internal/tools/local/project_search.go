@@ -11,12 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
@@ -74,6 +74,7 @@ func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
 		if budget <= 0 {
 			return io.EOF
 		}
+		hit.Path = filepath.Clean(hit.Path)
 		if current == nil || current.Name() != hit.Path {
 			if current != nil {
 				current.Close()
@@ -92,7 +93,7 @@ func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
 			if err != nil || !filepath.IsLocal(name) {
 				return fault.Errorf(diag.SearchOutput)
 			}
-			f, err := e.projectRoot.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+			f, err := filemeta.OpenLeaf(e.projectRoot, name, os.O_RDONLY, 0)
 			if err != nil {
 				page.Truncated = true
 				return nil
@@ -104,7 +105,7 @@ func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
 				return nil
 			}
 			current = f
-			relative = e.redact(name)
+			relative = e.redact(filepath.ToSlash(name))
 		}
 		text, clipped, err := e.searchExcerpt(current, hit, scratch)
 		if err != nil {

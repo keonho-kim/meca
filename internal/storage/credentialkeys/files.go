@@ -7,7 +7,6 @@ package credentialkeys
 import (
 	"errors"
 	"os"
-	"syscall"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -23,11 +22,11 @@ func (s Store) root(create bool) (*os.Root, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.IsDir() || !private(info) {
+	if !info.IsDir() || !filemeta.Private(s.Directory, info) || !filemeta.Own(s.Directory, info) {
 		return nil, fault.Errorf(diag.LocalKeysPrivateDirectory)
 	}
 	return statefs.OpenVerified(s.Directory, info, func(_ *os.File, current os.FileInfo) error {
-		if !private(current) {
+		if !filemeta.Private(s.Directory, current) || !filemeta.Own(s.Directory, current) {
 			return fault.Errorf(diag.LocalKeysPrivateDirectory)
 		}
 		return nil
@@ -35,17 +34,13 @@ func (s Store) root(create bool) (*os.Root, error) {
 }
 
 func privateFile(root *os.Root, name string) (resultErr error) {
-	file, info, err := filemeta.Inspect(root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0))
+	file, info, err := filemeta.Inspect(filemeta.OpenLeaf(root, name, os.O_RDONLY, 0))
 	if err != nil {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	if !info.Mode().IsRegular() || !private(info) {
+	if !info.Mode().IsRegular() || !filemeta.Private(file.Name(), info) || !filemeta.Own(file.Name(), info) {
 		return fault.Errorf(diag.LocalKeysPrivateFile)
 	}
 	return nil
-}
-
-func private(info os.FileInfo) bool {
-	return info.Mode().Perm()&0077 == 0 && statefs.CheckOwner(info) == nil
 }

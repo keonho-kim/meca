@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"syscall"
 
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -26,7 +25,7 @@ func (e *Executor) ProjectInstructions(ctx context.Context) (text string, err er
 	if err != nil {
 		return "", err
 	}
-	file, info, err := filemeta.Inspect(path.root.OpenFile(path.relative, os.O_RDONLY|syscall.O_NONBLOCK, 0))
+	file, info, err := filemeta.Inspect(path.root.OpenFile(path.relative, os.O_RDONLY|filemeta.Nonblock, 0))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}

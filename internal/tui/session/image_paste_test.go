@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
-
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 	"github.com/keonho-kim/meca/internal/provider/connection"
@@ -62,52 +61,6 @@ func TestImagePasteRejectsStaleDraft(t *testing.T) {
 	a.receiveImagePaste(&imagePasteNotice{Images: []media.Image{image}, Epoch: 0})
 	if len(a.compose.images) != 0 {
 		t.Fatal("stale paste crossed into a different draft")
-	}
-}
-
-func TestLocalClipboardControlKey(t *testing.T) {
-	a := screenFixture(t)
-	image, _ := media.New("clipboard.png", "image/png", "png", 1, 1, []byte("snapshot"))
-	a.opts.ReadImage = func(context.Context) (media.Image, error) { return image, nil }
-	a.modifiers = func() tcell.ModMask { return tcell.ModAlt }
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "√", 0))
-	a.receive(<-a.events)
-	a.workers.Wait()
-	if len(a.compose.images) != 1 {
-		t.Fatal("Option+V did not attach")
-	}
-	a.clearDraftImages()
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModCtrl))
-	if a.imagePasteBusy {
-		a.receive(<-a.events)
-		a.workers.Wait()
-	}
-	if (len(a.compose.images) > 0) != localMac() || a.compose.editor.String() != "" {
-		t.Fatal("unexpected Ctrl+V behavior")
-	}
-}
-
-func TestForwardedPasteKeysDoNotReadClipboardOrTypeV(t *testing.T) {
-	a := screenFixture(t)
-	a.compose.editor.Set("draft")
-	a.opts.ReadImage = func(context.Context) (media.Image, error) {
-		t.Error("a forwarded shortcut read the clipboard")
-		return media.Image{}, nil
-	}
-	for _, key := range []*tcell.EventKey{
-		tcell.NewEventKey(tcell.KeyRune, "V", tcell.ModCtrl|tcell.ModShift),
-		tcell.NewEventKey(tcell.KeyRune, "v", tcell.ModMeta),
-	} {
-		a.keyEvent(key)
-		if a.imagePasteBusy || a.compose.editor.String() != "draft" {
-			t.Fatalf("shortcut changed draft before receiving a paste: %s", key.Name())
-		}
-	}
-	a.pasteBoundary(true)
-	typeInput(a, " vV")
-	a.pasteBoundary(false)
-	if a.imagePasteBusy || a.compose.editor.String() != "draft vV" {
-		t.Fatal("ordinary paste did not preserve the supplied text")
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 // Publish calls commit only after the sibling file is synced and closed.
@@ -43,5 +45,5 @@ func SyncDirectory(root *os.Root, path string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(dir.Sync(), dir.Close())
+	return errors.Join(filemeta.SyncDir(dir), dir.Close())
 }

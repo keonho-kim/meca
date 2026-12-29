@@ -13,6 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/config/prompts"
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestPromptBootstrap(t *testing.T) {
@@ -27,7 +28,7 @@ func TestPromptBootstrap(t *testing.T) {
 		for name := range defaults.Files() {
 			path := filepath.Join(directory, "prompts", string(profile), name)
 			info, err := os.Stat(path)
-			if err != nil || info.Mode().Perm() != 0600 {
+			if err != nil || !filemeta.Private(path, info) {
 				t.Fatalf("prompt permissions for %s: %v %v", path, info, err)
 			}
 		}

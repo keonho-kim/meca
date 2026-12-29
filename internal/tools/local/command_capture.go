@@ -12,7 +12,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"syscall"
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -108,7 +107,7 @@ func appendCapture(ctx context.Context, dst io.Writer, path string, expected int
 	if expected < 0 || expected > maxArtifactBytes {
 		return faults.Errorf(diagcatalog.LocalInvalidCapturedLogSize)
 	}
-	file, info, err := filemeta.Inspect(os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0))
+	file, info, err := filemeta.Inspect(filemeta.OpenLeaf(nil, path, os.O_RDONLY, 0))
 	if err != nil {
 		return err
 	}

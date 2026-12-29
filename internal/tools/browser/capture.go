@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	goruntime "runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -140,9 +141,12 @@ func environment(sockets string) []string {
 	var env []string
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if allowed[key] {
+		if allowed[strings.ToUpper(key)] {
 			env = append(env, entry)
 		}
+	}
+	if goruntime.GOOS == "windows" {
+		env = append(env, "TEMP="+sockets, "TMP="+sockets, "USERPROFILE="+sockets, "LOCALAPPDATA="+sockets, "APPDATA="+sockets)
 	}
 	return append(env, "AGENT_BROWSER_SOCKET_DIR="+sockets, "AGENT_BROWSER_DEFAULT_TIMEOUT=10000")
 }

@@ -1,8 +1,8 @@
-//go:build !linux && !darwin
+//go:build !windows && !linux && !darwin
 
 // Purpose: Reject command execution on platforms without a verified process adapter.
 // Pattern: Process Adapter.
-// Usage: Selected by Go build constraints outside Linux and macOS.
+// Usage: Selected by Go build constraints outside Linux, macOS and Windows.
 // Related: internal/tools/local/process/run_unix.go, internal/tools/local/process/output.go.
 
 package process

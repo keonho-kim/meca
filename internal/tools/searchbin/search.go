@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -28,7 +29,11 @@ type executable struct {
 }
 
 func command(b *nativeruntime.Binary) executable {
-	return executable{b, regexp.MustCompile(`\b` + regexp.QuoteMeta(b.File) + `\b`)}
+	prefix := ""
+	if runtime.GOOS == "windows" {
+		prefix = "(?i)"
+	}
+	return executable{b, regexp.MustCompile(prefix + `\b` + regexp.QuoteMeta(b.File) + `\b`)}
 }
 
 var ripgrep = command(&nativeruntime.Binary{Name: "ripgrep", File: "rg", Digest: rgDigest, Compressed: rgData})
@@ -37,7 +42,7 @@ var commands = []executable{ripgrep, astGrep}
 
 func IsSearch(name string) bool {
 	for _, cmd := range commands {
-		if name == cmd.File {
+		if strings.EqualFold(name, cmd.File+nativeruntime.Suffix) {
 			return true
 		}
 	}
@@ -70,7 +75,7 @@ func Shell(ctx context.Context, home, source, stdin string, env []string) ([]str
 		return env, false, nil
 	}
 	for n, s := range env {
-		if path, ok := strings.CutPrefix(s, "PATH="); ok {
+		if key, path, ok := strings.Cut(s, "="); ok && strings.EqualFold(key, "PATH") {
 			dirs = append(dirs, filepath.SplitList(path)...)
 			env[n] = "PATH=" + strings.Join(dirs, string(filepath.ListSeparator))
 			return env, true, nil
@@ -109,7 +114,7 @@ func stream(ctx context.Context, path string, args []string, split bufio.SplitFu
 	defer cancel()
 	cmd := exec.CommandContext(child, path, args...)
 	cmd.Env = []string{}
-	cmd.Dir = string(filepath.Separator)
+	cmd.Dir = filepath.VolumeName(path) + string(filepath.Separator)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

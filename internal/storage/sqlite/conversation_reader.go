@@ -9,12 +9,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"time"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
@@ -92,7 +92,7 @@ func (r *conversationReader) Read(ctx context.Context, file conversationFile) (c
 	if err := r.open(ctx); err != nil {
 		return value, err
 	}
-	endpoint := url.URL{Scheme: "file", Path: file.path}
+	endpoint := platform.FileURL(file.path)
 	query := endpoint.Query()
 	query.Set("mode", "ro")
 	endpoint.RawQuery = query.Encode()

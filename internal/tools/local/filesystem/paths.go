@@ -6,13 +6,13 @@ package filesystem
 
 import (
 	"errors"
-
 	"os"
 	"path/filepath"
 	"strings"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 func Within(parent, path string) bool {
@@ -20,7 +20,7 @@ func Within(parent, path string) bool {
 	return err == nil && (relative == "." || filepath.IsLocal(relative))
 }
 func Canonical(path string) (string, error) {
-	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
+	if !platform.ValidPath(path) || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 		return "", faults.Errorf(diagcatalog.FilesystemExpectedAbsoluteFilesystemPath)
 	}
 	path = filepath.Clean(path)

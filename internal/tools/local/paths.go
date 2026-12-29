@@ -6,6 +6,8 @@ package local
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/keonho-kim/meca/internal/policy"
 )
@@ -41,7 +43,19 @@ func (executor *Executor) resolveTarget(scope policy.Scope, path string) (target
 	}
 	root := executor.projectRoot
 	if scope == policy.System {
-		root = executor.systemRoot
+		volume := strings.ToUpper(filepath.VolumeName(absolute))
+		executor.volumeMu.Lock()
+		defer executor.volumeMu.Unlock()
+		if root = executor.volumes[volume]; root == nil {
+			root, err = os.OpenRoot(volume + string(filepath.Separator))
+			if err != nil {
+				return target{}, err
+			}
+			if executor.volumes == nil {
+				executor.volumes = make(map[string]*os.Root)
+			}
+			executor.volumes[volume] = root
+		}
 	}
 	return target{requested: requested, absolute: absolute, relative: relative, root: root}, nil
 }

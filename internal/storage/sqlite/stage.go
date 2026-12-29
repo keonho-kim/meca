@@ -8,9 +8,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"errors"
 	"os"
 
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 	"github.com/keonho-kim/meca/internal/storage/content"
@@ -55,13 +55,9 @@ func (b *stagedBlocks) put(_ int, body []byte) error {
 		if err := capacity.CheckFree(os.TempDir(), 1<<30+uint64(len(body))); err != nil {
 			return err
 		}
-		f, err := os.CreateTemp("", "meca-journal-*")
+		f, err := filemeta.Scratch("meca-journal-")
 		if err != nil {
 			return err
-		}
-		// Never write sensitive content to a named temporary file.
-		if err := os.Remove(f.Name()); err != nil {
-			return errors.Join(err, f.Close())
 		}
 		s.file = f
 	}

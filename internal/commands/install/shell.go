@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Add or remove only MECA-owned PATH blocks in shell configuration.
 // Pattern: Shell configuration adapter.
 // Usage: Install plans registrations; Uninstall removes exact recorded blocks.
@@ -7,7 +9,6 @@ package install
 import (
 	"bytes"
 	"errors"
-
 	"os"
 	"path/filepath"
 	"strings"

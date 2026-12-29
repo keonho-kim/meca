@@ -61,5 +61,9 @@ func (o *fileObservations) matches(t target, v version, execution string) bool {
 	if prior.revision == "" {
 		return !v.exists
 	}
-	return v.exists && fileview.MetadataRevision(v.info) == prior.revision
+	if !v.exists {
+		return false
+	}
+	revision, err := fileview.MetadataRevision(t.root, t.relative, v.info)
+	return err == nil && revision == prior.revision
 }

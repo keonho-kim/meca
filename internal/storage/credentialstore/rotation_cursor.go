@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
@@ -25,7 +26,7 @@ func rotationCursor(root *os.Root) (cursor string, resultErr error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 256 {
+	if !info.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), "cursor"), info) || info.Size() > 256 {
 		return "", faults.Errorf(diagcatalog.CredentialstoreInvalidPrivateRotationCursorContentsPreserved)
 	}
 	file, current, err := filemeta.Inspect(root.Open("cursor"))

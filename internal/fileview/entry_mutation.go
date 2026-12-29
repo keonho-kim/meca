@@ -14,6 +14,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -23,7 +24,7 @@ type EntryMutation struct {
 }
 
 func validEntryName(name string) bool {
-	return len(name) <= 255 && utf8.ValidString(name) && strings.TrimSpace(name) != "" &&
+	return platform.ValidPath(name) && len(name) <= 255 && utf8.ValidString(name) && strings.TrimSpace(name) != "" &&
 		name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00\r\n")
 }
 
@@ -157,7 +158,16 @@ func (e *Reader) checkMutationDirectory(ctx context.Context, scope policy.Scope,
 	if err != nil {
 		return err
 	}
-	if current.Absolute != target.Absolute || !os.SameFile(actual, pinned) || revision != "" && MetadataRevision(actual) != revision {
+	if revision != "" {
+		tag, err := MetadataRevision(current.Root, current.Relative, actual)
+		if err != nil {
+			return err
+		}
+		if revision != tag {
+			return fault.New(diag.Conflict, diag.UIFileMutationChanged)
+		}
+	}
+	if current.Absolute != target.Absolute || !os.SameFile(actual, pinned) {
 		return fault.New(diag.Conflict, diag.UIFileMutationChanged)
 	}
 	return ctx.Err()

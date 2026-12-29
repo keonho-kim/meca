@@ -16,7 +16,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Folder } from 'lucide-react';
 import { useState } from 'react';
 import { directoryPageSize, folderPage } from '@/pages/workspace/api/directory';
-import { directoryTrail, parentDirectory } from '@/pages/workspace/model/directory-trail';
+import {
+  directoryPath,
+  directoryTrail,
+  parentDirectory,
+} from '@/pages/workspace/model/directory-trail';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import type { DirectoryEntry } from '@/pages/workspace/ui/files/entry-row';
 import { useLocale } from '@/shared/i18n';
@@ -55,7 +59,7 @@ export default function FolderDialog({
     setWindowIndex(0);
     setRevision('');
   };
-  const current = (folder.data?.path || path).replace(/\/$/, '') || '/';
+  const { current, root } = directoryPath(folder.data?.path || path);
   const title = entry ? t('moveEntry') : t('folderTree');
   const blocked = (value: string) =>
     !!entry && (value === entry.path || value.startsWith(`${entry.path}/`));
@@ -74,7 +78,6 @@ export default function FolderDialog({
       onClick: () => navigate(next),
     });
   }
-  const root = current.startsWith('/') ? '/' : '.';
   const parent = parentDirectory(current);
   const trail = [{ path: root, label: root }, ...directoryTrail(current)];
   // Keep deep paths usable on small screens. The parent and path controls reach earlier ancestors.

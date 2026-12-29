@@ -30,13 +30,11 @@ func (e *Reader) Reference(ctx context.Context, scope policy.Scope, path string)
 		return Reference{}, err
 	}
 	relative, err := filepath.Rel(e.project, t.Absolute)
-	if err != nil {
-		return Reference{}, err
-	}
-	if relative == ".." || strings.HasPrefix(relative, "../") {
+	if err != nil || !filepath.IsLocal(relative) {
 		relative = t.Absolute
 	}
-	if info.IsDir() {
+	relative = filepath.ToSlash(relative)
+	if info.IsDir() && !strings.HasSuffix(relative, "/") {
 		relative += "/"
 	}
 	return Reference{Path: relative, Directory: info.IsDir()}, nil

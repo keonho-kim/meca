@@ -11,18 +11,19 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/host/wsl"
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 func localFilePath(location string) string {
 	u, err := url.Parse(location)
-	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) {
+	if err != nil || u.Scheme != "file" || (u.Host != "" && u.Host != "localhost") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, "/") {
 		return ""
 	}
 	// A drive URL has an extra leading slash, e.g. file:///D:/Photos/a.png.
@@ -36,24 +37,24 @@ func snapshotFile(ctx context.Context, path string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") || strings.HasPrefix(path, "//") {
+	if !platform.ValidPath(path) || len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") || strings.HasPrefix(path, "//") {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
-	if windowsDrivePath(path) && wsl.Available() {
-		resolved, err := wslImagePath(ctx, path)
+	if windowsDrivePath(path) {
+		resolved, err := nativeDrivePath(ctx, path)
 		if err != nil {
 			return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 		}
 		path = resolved
 	}
-	if !filepath.IsAbs(path) {
+	if !filepath.IsAbs(path) || runtime.GOOS == "windows" && !windowsDrivePath(path) {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	f, err := filemeta.OpenLeaf(nil, path, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}

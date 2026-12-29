@@ -135,7 +135,14 @@ MECA detects literal `rg` and `ast-grep` names in the submitted command or stdin
 
 ### Running commands
 
-Each `tools.command({action:"run", command})` starts a new POSIX shell in `project_root`. To run in a subdirectory, put `cd` and the operation in the same command, for example `cd src && pwd`. The next command starts back at the root. Use `stdin` to pass text without shell quoting or an extra newline.
+Each `tools.command({action:"run", command})` starts a fresh shell in `project_root`. Use `stdin` to pass literal text, independently of the script. The next call starts back at the root.
+
+| MECA host | Shell | Example command |
+| --- | --- | --- |
+| macOS, Linux and WSL | POSIX `/bin/sh` | `cd src && pwd` |
+| Native Windows | PowerShell 7 when on PATH, otherwise Windows PowerShell | `Set-Location -LiteralPath 'src' -ErrorAction Stop; Get-Location` |
+
+Use `cmd.exe /d /c` explicitly for a Windows batch command. PowerShell profiles are disabled. Prefer forward slashes for file action paths, such as `src/app.ts`. Quote Windows command paths containing spaces. Tools reject drive-relative paths, alternate streams, device paths and UNC shares. Use a local drive for a project or system-scope file.
 
 ```typescript
 const { status, value } = await tools.command({action:"run", command:"python3 -", stdin: 'print("hello")\n'});
@@ -146,7 +153,7 @@ The command returns a `ToolResult<CommandValue>`. The streams belong to `value` 
 
 An exited command can have `status: "ok"` and a nonzero exit code. Inspect the exit code and output. Launch, interruption, cleanup and capture failures are separate errors. MECA records masked output. Live status checks use small excerpts. A settled command can use more of the decision’s available space, shared between stdout and stderr. Larger captures retain their log paths.
 
-Use `"$MECA_SCRATCH"` for temporary shell files. MECA creates a private directory on demand and removes it when the run ends. Keep deliverables in the working directory.
+Use `"$MECA_SCRATCH"` on POSIX shells and `$env:MECA_SCRATCH` on PowerShell for temporary files. MECA creates a private directory on demand and removes it when the run ends. Keep deliverables in the working directory.
 
 ### Command lifetime
 

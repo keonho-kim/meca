@@ -11,6 +11,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 const AgentVersion = "0.45.1"
@@ -31,6 +32,9 @@ func agentAsset(goos, arch string, musl bool) (asset, error) {
 			target = "linux-musl-x64"
 		}
 	}
+	if goos == "windows" && (arch == "amd64" || arch == "arm64") {
+		return asset{name: "agent-browser-" + AgentVersion + "-win32-x64", url: "https://github.com/vercel-labs/agent-browser/releases/download/v" + AgentVersion + "/agent-browser-win32-x64.exe", digest: "a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29", executable: "agent-browser.exe"}, nil
+	}
 	hashes := map[string]string{
 		"darwin-arm64":     "2d066f18d715ef7e89eb5bd4026cd2a266e9532c9e1dcd07fe018bdf87183fc7",
 		"darwin-x64":       "8bedfd15ffc822f171ea835272d2afb0524489ecbf1204ea4d52d8c8dcf17e7b",
@@ -47,7 +51,7 @@ func agentAsset(goos, arch string, musl bool) (asset, error) {
 }
 
 func chromeAsset(goos, arch, version string) (asset, error) {
-	platform := map[string]string{"darwin/arm64": "mac-arm64", "darwin/amd64": "mac-x64", "linux/amd64": "linux64", "linux/arm64": "linux-arm64"}[goos+"/"+arch]
+	platform := map[string]string{"darwin/arm64": "mac-arm64", "darwin/amd64": "mac-x64", "linux/amd64": "linux64", "linux/arm64": "linux-arm64", "windows/amd64": "win64", "windows/arm64": "win64"}[goos+"/"+arch]
 	if platform == "" {
 		return asset{}, fault.Errorf(diag.BrowserUnsupported, goos+"/"+arch)
 	}
@@ -55,6 +59,9 @@ func chromeAsset(goos, arch, version string) (asset, error) {
 		return asset{}, fault.Errorf(diag.BrowserStableMetadata)
 	}
 	executable := "chrome-" + platform + "/chrome"
+	if goos == "windows" {
+		executable += ".exe"
+	}
 	if goos == "darwin" {
 		executable = "chrome-" + platform + "/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
 	}
@@ -67,5 +74,5 @@ func hostAgent() (asset, error) {
 }
 func executable(path string) bool {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0
+	return err == nil && filemeta.Executable(info)
 }

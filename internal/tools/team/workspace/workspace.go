@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/runtime/admission"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
@@ -45,14 +46,10 @@ func canonical(path string) target {
 	info, _ := os.Stat(path)
 	return target{path, info}
 }
-func containsPath(parent, child string) bool {
-	return parent == child || len(child) > len(parent) && child[:len(parent)] == parent && (parent == string(filepath.Separator) || child[len(parent)] == filepath.Separator)
-}
-
 func conflicts(left, right []target) bool {
 	for _, a := range left {
 		for _, b := range right {
-			if containsPath(a.path, b.path) || containsPath(b.path, a.path) ||
+			if platform.Contains(a.path, b.path) || platform.Contains(b.path, a.path) ||
 				(a.info != nil && b.info != nil && os.SameFile(a.info, b.info)) {
 				return true
 			}

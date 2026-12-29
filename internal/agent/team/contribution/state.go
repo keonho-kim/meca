@@ -5,13 +5,12 @@
 package contribution
 
 import (
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/team/source"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 type Scope struct {
@@ -44,16 +43,13 @@ type State struct {
 	discardedThrough int64
 }
 
-func contains(parent, path string) bool {
-	return parent == path || strings.HasPrefix(path, parent+string(filepath.Separator))
-}
-func Overlaps(a, b string) bool { return contains(a, b) || contains(b, a) }
+func Overlaps(a, b string) bool { return platform.Contains(a, b) || platform.Contains(b, a) }
 
 // Owner returns the current writer for a canonical file or parent directory.
 func (s *State) Owner(path string) (string, int64) {
 	for member, scope := range s.scopes {
 		for _, held := range scope.Paths {
-			if contains(held, path) {
+			if platform.Contains(held, path) {
 				return member, scope.Sequence
 			}
 		}

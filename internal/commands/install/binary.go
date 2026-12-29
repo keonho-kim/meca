@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/keonho-kim/meca/internal/atomicfile"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -28,7 +27,7 @@ func BinaryPath(home string) string { return filepath.Join(home, binaryName) }
 // streamBinary checks the open file before reading and bounds growth during copying.
 // Installation verifies the bytes it actually published against the earlier digest.
 func streamBinary(path string, destination io.Writer) (digest string, err error) {
-	file, info, err := filemeta.Inspect(os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0))
+	file, info, err := filemeta.Inspect(os.OpenFile(path, os.O_RDONLY|filemeta.Nonblock, 0))
 	if err != nil {
 		return "", err
 	}
@@ -76,6 +75,11 @@ func checkInstalledBinary(root *os.Root, expected string) error {
 }
 
 func copyBinary(root *os.Root, source, expected string) (err error) {
+	if info, err := root.Lstat(binaryName); err == nil {
+		if src, err := os.Stat(source); err == nil && os.SameFile(info, src) {
+			return nil
+		}
+	}
 	if err := root.MkdirAll(".local/bin", 0755); err != nil {
 		return err
 	}

@@ -20,7 +20,7 @@ const (
 	LocalUnknownPreparedTool                                  Message = "unknown prepared tool"
 	LocalViewTheIntendedImageAgain                            Message = "View the intended image again."
 	MecaBootstrapConfiguration                                Message = "bootstrap configuration: %w"
-	MecaMECACurrentlySupportsLinuxAndMacOS                    Message = "MECA currently supports Linux and macOS"
+	MecaMECACurrentlySupportsLinuxAndMacOS                    Message = "MECA supports Windows, Linux and macOS"
 	MecaMECALOGLEVELMustBeDebugInfo                           Message = "MECA_LOG_LEVEL must be debug, info, warn or error"
 	MecaNoninteractiveModeRequiresAPromptOrStdin              Message = "noninteractive mode requires a prompt or stdin"
 	MecaOpenPrivateDiagnosticLog                              Message = "open private diagnostic log: %w"

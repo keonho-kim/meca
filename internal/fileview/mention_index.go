@@ -10,11 +10,11 @@ import (
 	"io/fs"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"golang.org/x/sync/semaphore"
 )
 
@@ -22,6 +22,7 @@ import (
 // The cache never owns a file handle, file contents or permission decisions.
 type namePage struct {
 	info  fs.FileInfo
+	stamp int64
 	names string
 	cost  int
 }
@@ -54,7 +55,7 @@ func (m *mentionIndex) release() {
 }
 
 func unchanged(a, b fs.FileInfo) bool {
-	return os.SameFile(a, b) && a.ModTime() == b.ModTime() && a.Mode() == b.Mode() && directoryIdentity(a) == directoryIdentity(b)
+	return os.SameFile(a, b) && a.ModTime() == b.ModTime() && a.Mode() == b.Mode()
 }
 
 const nameBudget = 2 << 20
@@ -67,8 +68,12 @@ func (m *mentionIndex) directory(ctx context.Context, root *os.Root, dir string,
 	if err != nil || !info.IsDir() {
 		return err
 	}
+	stamp, err := filemeta.ChangeStamp(root, dir, info)
+	if err != nil {
+		return err
+	}
 	old, ok := m.pages[dir]
-	if ok && unchanged(info, old.info) {
+	if ok && old.stamp == stamp && unchanged(info, old.info) {
 		for item := range strings.SplitSeq(old.names, "\x00") {
 			if item == "" {
 				continue
@@ -84,7 +89,7 @@ func (m *mentionIndex) directory(ctx context.Context, root *os.Root, dir string,
 		delete(m.pages, dir)
 		m.bytes -= old.cost
 	}
-	file, err := root.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	file, err := filemeta.OpenDirectory(root, dir)
 	if err != nil {
 		return err
 	}
@@ -127,10 +132,13 @@ func (m *mentionIndex) directory(ctx context.Context, root *os.Root, dir string,
 		if after, err := file.Stat(); err != nil || !unchanged(info, after) {
 			return err
 		}
+		if next, err := filemeta.ChangeStamp(root, dir, info); err != nil || next != stamp {
+			return err
+		}
 		if m.pages == nil {
 			m.pages = make(map[string]namePage)
 		}
-		m.pages[strings.Clone(dir)] = namePage{info, names.String(), cost}
+		m.pages[strings.Clone(dir)] = namePage{info, stamp, names.String(), cost}
 		m.bytes += cost
 	}
 	return nil

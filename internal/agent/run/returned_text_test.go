@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func receiptPaths() string {
@@ -30,7 +31,7 @@ type returnedPreview struct {
 }
 
 func TestReturnedTextMixedResult(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	r, _, _, _ := historyRunner(t)
 	paths := receiptPaths()
 	raw, _ := json.Marshal(map[string]any{"content": []any{map[string]string{"type": "text", "text": paths}}})
@@ -75,7 +76,7 @@ return [{source:value, count:text.trim().split("\n").length, revised:text.replac
 }
 
 func TestReturnedTextFile(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	r, root, _, _ := historyRunner(t)
 	if err := os.WriteFile(filepath.Join(root, "manifest"), []byte(receiptPaths()), 0600); err != nil {
 		t.Fatal(err)
@@ -93,7 +94,7 @@ func TestReturnedTextFile(t *testing.T) {
 }
 
 func TestReturnedTextCommandStreams(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	r, root, _, _ := historyRunner(t)
 	paths := receiptPaths()
 	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(paths), 0600); err != nil {

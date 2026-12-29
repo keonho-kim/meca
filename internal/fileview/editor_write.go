@@ -41,7 +41,8 @@ func (e *Reader) Save(ctx context.Context, scope policy.Scope, path, text, revis
 		return doc, fault.New(diag.PermissionDenied, diag.UIEditorReadOnly)
 	}
 	if text == original {
-		return Document{Path: e.redact(t.Absolute), Revision: revision, WatchRevision: MetadataRevision(info), Editable: true}, nil
+		tag, err := MetadataRevision(t.Root, t.Relative, info)
+		return Document{Path: e.redact(t.Absolute), Revision: revision, WatchRevision: tag, Editable: true}, err
 	}
 	parent := filepath.Dir(t.Relative)
 	var written os.FileInfo
@@ -79,7 +80,7 @@ func (e *Reader) Save(ctx context.Context, scope policy.Scope, path, text, revis
 	// temporary inode's pre-rename metadata. Concurrent external replacement
 	// leaves no metadata shortcut; the next probe verifies the actual contents.
 	if published, err := t.Root.Stat(t.Relative); err == nil && os.SameFile(written, published) && written.Size() == published.Size() && written.ModTime().Equal(published.ModTime()) {
-		watchRevision = MetadataRevision(published)
+		watchRevision, _ = MetadataRevision(t.Root, t.Relative, published)
 	}
 	return Document{Path: e.redact(t.Absolute), Text: text, Revision: documentRevision([]byte(text)), WatchRevision: watchRevision, Editable: true}, nil
 }

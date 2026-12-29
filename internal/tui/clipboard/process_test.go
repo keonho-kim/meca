@@ -12,17 +12,17 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
-	native "golang.design/x/clipboard"
 )
 
 func TestFrameRejectsExcessTruncationAndTrailingBytes(t *testing.T) {
 	var good bytes.Buffer
-	if err := writeFrame(&good, native.Image{Data: fixturePNG(t)}); err != nil {
+	if err := writeFrame(&good, imageSnapshot{Data: fixturePNG(t)}); err != nil {
 		t.Fatal(err)
 	}
 	value, err := readFrame(bytes.NewReader(good.Bytes()), nil)
@@ -31,7 +31,7 @@ func TestFrameRejectsExcessTruncationAndTrailingBytes(t *testing.T) {
 	}
 	large := make([]byte, 9)
 	binary.BigEndian.PutUint64(large[1:], media.MaxBytes+1)
-	if _, err := readFrame(bytes.NewReader(large), nil); !errors.Is(err, native.ErrImageLimit) {
+	if _, err := readFrame(bytes.NewReader(large), nil); !errors.Is(err, errImageLimit) {
 		t.Fatal(err)
 	}
 	for _, data := range [][]byte{good.Bytes()[:len(good.Bytes())-1], append(bytes.Clone(good.Bytes()), 'x')} {
@@ -43,7 +43,7 @@ func TestFrameRejectsExcessTruncationAndTrailingBytes(t *testing.T) {
 
 func TestFrameReservesDeclaredBytesBeforeReading(t *testing.T) {
 	var frame bytes.Buffer
-	if err := writeFrame(&frame, native.Image{Data: []byte("pixels")}); err != nil {
+	if err := writeFrame(&frame, imageSnapshot{Data: []byte("pixels")}); err != nil {
 		t.Fatal(err)
 	}
 	denied := errors.New("capacity unavailable")
@@ -61,10 +61,10 @@ func TestClipboardProcessHelper(t *testing.T) {
 	}
 	switch mode {
 	case "frame":
-		_ = writeFrame(os.Stdout, native.Image{Data: []byte("pixels")})
+		_ = writeFrame(os.Stdout, imageSnapshot{Data: []byte("pixels")})
 		os.Exit(0)
 	case "png":
-		_ = writeFrame(os.Stdout, native.Image{Data: fixturePNG(t)})
+		_ = writeFrame(os.Stdout, imageSnapshot{Data: fixturePNG(t)})
 		os.Exit(0)
 	case "empty":
 		_, _ = os.Stdout.Write(makeStatusFrame(workerEmpty))
@@ -106,16 +106,18 @@ func TestClipboardProcessFramesAndSizeFailure(t *testing.T) {
 	if err != nil || string(value.Data) != "pixels" {
 		t.Fatal(value, err)
 	}
-	if _, err := readProcess(t.Context(), helperCommand(t, t.Context(), "empty")); !errors.Is(err, native.ErrNoData) {
+	if _, err := readProcess(t.Context(), helperCommand(t, t.Context(), "empty")); !errors.Is(err, errNoData) {
 		t.Fatal(err)
 	}
-	if _, err := readProcess(t.Context(), helperCommand(t, t.Context(), "limit")); !errors.Is(err, native.ErrImageLimit) {
+	if _, err := readProcess(t.Context(), helperCommand(t, t.Context(), "limit")); !errors.Is(err, errImageLimit) {
 		t.Fatal(err)
 	}
 }
 
 func TestClipboardProcessCancellationJoins(t *testing.T) {
-	t.Run("interrupt", func(t *testing.T) { verifyProcessCancellation(t, "blocked", true) })
+	if runtime.GOOS != "windows" {
+		t.Run("interrupt", func(t *testing.T) { verifyProcessCancellation(t, "blocked", true) })
+	}
 	t.Run("force", func(t *testing.T) { verifyProcessCancellation(t, "ignore", false) })
 }
 
@@ -151,6 +153,10 @@ func verifyProcessCancellation(t *testing.T, mode string, graceful bool) {
 		case <-stopped:
 		default:
 			t.Fatal("helper was killed without receiving the interrupt")
+		}
+	} else if runtime.GOOS == "windows" {
+		if cmd.ProcessState.Success() {
+			t.Fatal("clipboard helper was not stopped")
 		}
 	} else if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || status.Signal() != syscall.SIGKILL {
 		t.Fatal("unresponsive helper was not forcibly terminated", cmd.ProcessState)

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/skills"
 )
 
@@ -52,7 +53,7 @@ func TestReinstallRefreshesBuiltinSkills(t *testing.T) {
 			t.Fatalf("reinstall did not publish the current bundled %s: %v", name, err)
 		}
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err != nil || !filemeta.Private(path, info) {
 			t.Fatalf("refreshed skill permissions: %v %v", info, err)
 		}
 	}

@@ -6,12 +6,13 @@ package local
 
 import (
 	"errors"
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/storage/capacity"
 	"io"
 	"os"
-	"syscall"
+
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
 
 func (e *Executor) appendArtifact(id, path string, body []byte, expected int64) (*os.File, error) {
@@ -34,7 +35,7 @@ func (e *Executor) appendArtifact(id, path string, body []byte, expected int64) 
 	if err := capacity.CheckFree(e.artifacts, 1<<30+uint64(len(body))); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+	file, err := filemeta.OpenLeaf(nil, path, os.O_RDWR|os.O_APPEND, 0600)
 	if err != nil {
 		return nil, err
 	}

@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify managed browser update and retirement respect concurrent session ownership.
 // Pattern: Deterministic fake Stable endpoint with real private version directories.
 // Usage: go test -race ./internal/tools/browser/runtime -run 'TestManagedChrome'.

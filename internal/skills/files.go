@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"syscall"
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -65,7 +64,7 @@ func (r *Reader) openRoot(ctx context.Context, path string) (*os.Root, string, e
 }
 
 func openRegular(root *os.Root, name string, limit int64) (*os.File, os.FileInfo, error) {
-	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	file, err := root.OpenFile(name, os.O_RDONLY|filemeta.Nonblock, 0)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -5,6 +5,7 @@
 package prompt
 
 import (
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -20,6 +21,9 @@ func Compose(base, instructions string) (string, error) {
 	}
 	if err := CheckTemplate(base); err != nil {
 		return "", err
+	}
+	if runtime.GOOS == "windows" {
+		base += "\n\nNative Windows host. Use PowerShell and forward slashes in code paths."
 	}
 	if strings.TrimSpace(instructions) == "" {
 		return base, nil

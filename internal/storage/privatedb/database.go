@@ -13,9 +13,10 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/platform"
+	_ "modernc.org/sqlite"
 )
 
 // Format owns the database identity. Session databases have a separate migration
@@ -37,7 +38,7 @@ func PrivateFile(invalid error) func(*os.Root, string) error {
 		if err != nil {
 			return err
 		}
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		if !info.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), name), info) {
 			return invalid
 		}
 		return nil
@@ -95,7 +96,7 @@ const (
 // Connect opens one existing SQLite file. Store owners validate paths and supply
 // the schema-specific settings, including limits on WAL and database size.
 func Connect(ctx context.Context, path string, mode Access, pragmas ...string) (*sql.DB, error) {
-	u := url.URL{Scheme: "file", Path: path}
+	u := platform.FileURL(path)
 	q := url.Values{"mode": {"rw"}}
 	if mode == ReadOnly {
 		q.Set("mode", "ro")
@@ -128,6 +129,9 @@ func (f Format) publish(ctx context.Context, root *os.Root, seed func(*sql.DB) e
 	}
 	defer func() { err = errors.Join(err, root.Remove(name)) }()
 	info, statErr := file.Stat()
+	if statErr == nil {
+		statErr = filemeta.Protect(file.Name(), false)
+	}
 	if err := errors.Join(statErr, file.Close()); err != nil {
 		return err
 	}
@@ -137,7 +141,7 @@ func (f Format) publish(ctx context.Context, root *os.Root, seed func(*sql.DB) e
 	if err != nil {
 		return err
 	}
-	if !os.SameFile(info, current) || !current.Mode().IsRegular() || current.Mode().Perm()&0077 != 0 {
+	if !os.SameFile(info, current) || !current.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), name), current) {
 		return f.Unsupported
 	}
 	db, err := f.connect(ctx, root, name)

@@ -16,6 +16,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -112,7 +113,7 @@ func prepareRefresh(state *os.Root) (*skillRefresh, error) {
 	if !filemeta.SameSnapshot(info, now) {
 		return nil, fault.Errorf(diag.BootstrapChangedDuringInitialization, manifestName)
 	}
-	if bytes.Equal(data, plan.encoded) && info.Mode().Perm() == 0600 {
+	if bytes.Equal(data, plan.encoded) && filemeta.Private(filepath.Join(state.Name(), manifestName), info) {
 		plan.previous = current
 		plan.encoded = nil
 		return plan, nil
@@ -141,8 +142,7 @@ func (p *skillRefresh) refresh(root *os.Root, name, relative string, read func(s
 			return err
 		}
 		if hash == p.current.Files[relative] {
-			const permissions = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
-			if info.Mode()&permissions == 0600 {
+			if filemeta.Private(filepath.Join(root.Name(), name), info) {
 				return nil
 			}
 		} else if hash != p.previous.Files[relative] {

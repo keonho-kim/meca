@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestLogFileRotationAndLiveOwnerPreservation(t *testing.T) {
@@ -35,7 +37,7 @@ func TestLogFileRotationAndLiveOwnerPreservation(t *testing.T) {
 			t.Fatal(err)
 		}
 		bytes += info.Size()
-		if info.Mode().Perm()&0077 != 0 {
+		if !filemeta.Private(filepath.Join(dir, first.name, e.Name()), info) {
 			t.Fatal("non-private log file")
 		}
 	}

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"syscall"
 	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -36,9 +35,14 @@ type directorySnapshots struct {
 	bytes   int
 }
 
-func MetadataRevision(info os.FileInfo) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%d/%d", directoryIdentity(info), info.Size(), info.ModTime().UnixNano(), info.Mode())))
-	return fmt.Sprintf("%x", sum)
+// MetadataRevision validates the current file identity and includes native change time.
+func MetadataRevision(root *os.Root, name string, info os.FileInfo) (string, error) {
+	stamp, err := filemeta.ChangeStamp(root, name, info)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%d/%d", directoryIdentity(info, stamp), info.Size(), info.ModTime().UnixNano(), info.Mode())))
+	return fmt.Sprintf("%x", sum), nil
 }
 func (c *directorySnapshots) load(ctx context.Context, target Target, expected string) ([]Entry, string, error) {
 	for {
@@ -52,7 +56,10 @@ func (c *directorySnapshots) load(ctx context.Context, target Target, expected s
 		if !info.IsDir() {
 			return nil, "", fault.Errorf(diag.FileviewInvalidDirectoryPage)
 		}
-		revision := MetadataRevision(info)
+		revision, err := MetadataRevision(target.Root, target.Relative, info)
+		if err != nil {
+			return nil, "", err
+		}
 		if expected != "" && expected != revision {
 			return nil, "", fault.New(diag.Conflict, diag.ServerReadRevision)
 		}
@@ -89,7 +96,11 @@ func (c *directorySnapshots) load(ctx context.Context, target Target, expected s
 		if err == nil {
 			var after os.FileInfo
 			after, err = target.Root.Stat(target.Relative)
-			if err == nil && MetadataRevision(after) != revision {
+			var next string
+			if err == nil {
+				next, err = MetadataRevision(target.Root, target.Relative, after)
+			}
+			if err == nil && next != revision {
 				err = fault.New(diag.Conflict, diag.ServerReadRevision)
 			}
 		}
@@ -132,9 +143,9 @@ func (c *directorySnapshots) retain(path, revision string, entries []Entry, now 
 	c.bytes += bytes
 }
 
-func directoryIdentity(info os.FileInfo) string {
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return fmt.Sprintf("%d/%d/%d", stat.Dev, stat.Ino, filemeta.ChangedAt(info))
+func directoryIdentity(info os.FileInfo, stamp int64) string {
+	if dev, ino, ok := filemeta.Identity(info); ok {
+		return fmt.Sprintf("%d/%d/%d", dev, ino, stamp)
 	}
 	return info.Name()
 }

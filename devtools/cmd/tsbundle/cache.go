@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"debug/elf"
 	"debug/macho"
+	"debug/pe"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -112,7 +113,30 @@ func (a asset) record(key string) (string, error) {
 	if _, err := io.ReadFull(io.TeeReader(gz, hash), header[:]); err != nil {
 		return "", err
 	}
-	if !matchesTarget(header, a.target) {
+	if _, win := windowsTargets[a.target]; win {
+		// The upstream Windows worker and RTK ship as x64, including on Windows on Arm.
+		machine := uint16(pe.IMAGE_FILE_MACHINE_AMD64)
+		if a.target == "windows_arm64" && a.name != "worker" && a.name != "rtk" {
+			machine = pe.IMAGE_FILE_MACHINE_ARM64
+		}
+		var dos [64]byte
+		copy(dos[:], header[:])
+		in := io.TeeReader(gz, hash)
+		if _, err = io.ReadFull(in, dos[len(header):]); err != nil {
+			return "", err
+		}
+		offset := binary.LittleEndian.Uint32(dos[60:])
+		if string(dos[:2]) != "MZ" || offset < 64 || offset > 1<<20 {
+			return "", fmt.Errorf("invalid DOS header for %s", a.path())
+		}
+		if _, err = io.CopyN(io.Discard, in, int64(offset)-64); err != nil {
+			return "", err
+		}
+		var sig [6]byte
+		if _, err = io.ReadFull(in, sig[:]); err != nil || string(sig[:4]) != "PE\x00\x00" || binary.LittleEndian.Uint16(sig[4:]) != machine {
+			return "", fmt.Errorf("unexpected PE target for %s", a.path())
+		}
+	} else if !matchesTarget(header, a.target) {
 		return "", fmt.Errorf("unexpected executable platform for %s", a.path())
 	}
 	if _, err := io.Copy(hash, gz); err != nil {

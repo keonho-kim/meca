@@ -10,6 +10,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
 
@@ -55,13 +56,8 @@ func (s *Document) Write(body []byte) (int, error) {
 			s.disable(err)
 			return len(body), nil
 		}
-		file, err := os.CreateTemp("", "meca-original-*")
+		file, err := filemeta.Scratch("meca-original-")
 		if err != nil {
-			s.disable(err)
-			return len(body), nil
-		}
-		if err := os.Remove(file.Name()); err != nil {
-			s.cleanupErr = errors.Join(file.Close(), os.Remove(file.Name()))
 			s.disable(err)
 			return len(body), nil
 		}

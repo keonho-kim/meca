@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !windows && !linux && !darwin
 
 // Purpose: Refuse allocation without a supported native filesystem capacity check.
 // Pattern: Platform boundary.

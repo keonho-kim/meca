@@ -8,13 +8,24 @@ package statefs
 
 import (
 	"errors"
-
 	"os"
 	"syscall"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
+
+func ProtectDirectory(dir *os.File) error {
+	info, err := dir.Stat()
+	if err != nil {
+		return err
+	}
+	const bits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
+	if info.Mode()&bits == 0700 {
+		return nil
+	}
+	return dir.Chmod(0700)
+}
 
 func Lease(root *os.Root, exclusive bool) (*os.File, error) {
 	file, err := root.Open(".")

@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !windows && !darwin
 
 // Purpose: Retain resolved native paths on platforms without macOS case and firmlink normalization.
 // Pattern: Platform path projection.

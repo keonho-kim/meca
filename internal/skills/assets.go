@@ -11,11 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
 func validResourcePath(path string) bool {
-	return filepath.IsLocal(path) && !strings.ContainsRune(path, 0) && len(path) <= 4096
+	return platform.ValidPath(path) && filepath.IsLocal(path) && !strings.ContainsRune(path, 0) && len(path) <= 4096
 }
 
 func (r *Reader) resourceRoot(ctx context.Context, id, path string) (*os.Root, string, error) {

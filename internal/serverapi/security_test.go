@@ -16,8 +16,10 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/coder/websocket"
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func idleGenerator(_ context.Context, _ model.Request, emit func(model.Event) error) error {
@@ -128,10 +130,10 @@ func TestTokenPrivateAtomicAndRotates(t *testing.T) {
 		t.Fatal("published credential does not match this startup", err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || !filemeta.Private(path, info) {
 		t.Fatal("published credential is not private", err)
 	}
-	if err := os.Chmod(path, 0644); err != nil {
+	if err := testfs.Expose(path, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := PublishToken(path, NewToken()); err == nil {

@@ -7,14 +7,12 @@ package bootstrap
 import (
 	"context"
 	"errors"
-
 	"os"
 	"path/filepath"
 
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/prompts"
 	"github.com/keonho-kim/meca/internal/config/statefs"
-
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/pelletier/go-toml/v2"
@@ -106,10 +104,7 @@ func openPrivateDirectory(parent *os.Root, name string) (*os.Root, bool, error) 
 	if err != nil || !os.SameFile(before, after) {
 		return nil, created, errors.Join(faults.Errorf(diagcatalog.BootstrapChangedDuringInitialization, name), err, file.Close(), directory.Close())
 	}
-	const permissionBits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
-	if after.Mode()&permissionBits != 0700 {
-		err = file.Chmod(0700)
-	}
+	err = statefs.ProtectDirectory(file)
 	if err := errors.Join(err, file.Close()); err != nil {
 		return nil, created, errors.Join(err, directory.Close())
 	}

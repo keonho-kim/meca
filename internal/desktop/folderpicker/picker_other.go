@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !windows && !darwin && !linux
 
 // Purpose: Explicitly fall back to the server folder browser on unsupported desktops.
 // Pattern: Platform adapter.
@@ -8,6 +8,7 @@ package folderpicker
 
 import (
 	"context"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )

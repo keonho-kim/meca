@@ -11,6 +11,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 // ReserveDirectory serializes sibling mkdir calls only when they would
@@ -52,7 +53,7 @@ func (l *Lease) Check(paths []string, directory string) error {
 		actual := canonical(path)
 		covered := false
 		for _, key := range held {
-			if actual.path == key.path || directory != "" && containsPath(key.path, actual.path) && containsPath(actual.path, directory) {
+			if actual.path == key.path || directory != "" && platform.Contains(key.path, actual.path) && platform.Contains(actual.path, directory) {
 				covered = true
 				break
 			}

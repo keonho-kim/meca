@@ -1,7 +1,7 @@
 // Purpose: Verify server token file validation and ownership.
 // Pattern: Feature-level behavior tests.
 // Usage: go test ./internal/serverapi.
-// Related: internal/serverapi/token_lease_unix.go, cmd/meca/server.go, internal/serverapi/token.go.
+// Related: internal/serverapi/token_lease.go, cmd/meca/server.go, internal/serverapi/token.go.
 package serverapi
 
 import (

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func TestSessionHistorySurvivesRestart(t *testing.T) {
@@ -51,7 +52,7 @@ func TestSessionHistorySurvivesRestart(t *testing.T) {
 		t.Fatalf("history: %+v, %v", history, err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || !filemeta.Private(path, info) {
 		t.Fatalf("database permissions: %v, %v", info, err)
 	}
 	other, err := catalog.Create(ctx, t.TempDir(), "other")

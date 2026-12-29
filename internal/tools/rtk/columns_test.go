@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestRowsPreserveValues(t *testing.T) {
@@ -59,7 +61,7 @@ func TestRowsPreserveValues(t *testing.T) {
 }
 
 func TestRowsRecoverableText(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testfs.Home(t, t.TempDir())
 	var in []string
 	for n := 0; n < 80; n++ {
 		in = append(in, fmt.Sprintf("%c/workspace/source/%06x-final.pdf", 'a'+n%4, n*137))

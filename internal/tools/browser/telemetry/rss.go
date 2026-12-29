@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Sample the private browser tree without reading process arguments or page data.
 // Pattern: Optional debug observation over a bounded host process snapshot.
 // Usage: Document and interactive controllers pass their owned browser or helper PID.

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 const removalName = ".meca-uninstall"
@@ -29,7 +31,7 @@ func pendingRemoval(root *os.Root) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() != 65 {
+	if !info.Mode().IsRegular() || !filemeta.Private(filepath.Join(root.Name(), removalName), info) || info.Size() != 65 {
 		return "", false, faults.Errorf(diagcatalog.InstallInvalidPrivateRemovalMarker)
 	}
 	body, _, _, err := readFile(root, removalName)
@@ -52,7 +54,13 @@ func publishRemoval(root *os.Root, digest string) (resultErr error) {
 	if digest == "" {
 		digest = strings.Repeat("0", 64)
 	}
-	return atomicfile.Publish(root, ".meca-uninstall-", 0600, atomicfile.Bytes([]byte(digest+"\n")), func(tmp string) error {
+	return atomicfile.Publish(root, ".meca-uninstall-", 0600, func(f *os.File) error {
+		if err := filemeta.Protect(f.Name(), false); err != nil {
+			return err
+		}
+		_, err := f.WriteString(digest + "\n")
+		return err
+	}, func(tmp string) error {
 		if err := root.Link(tmp, removalName); err != nil {
 			return err
 		}
@@ -112,7 +120,7 @@ func removeStateDirectory(root *os.Root) (resultErr error) {
 	}
 	// The mounted filesystem must persist its deletions before the home
 	// filesystem clears the pending-removal marker.
-	return directory.Sync()
+	return filemeta.SyncDir(directory)
 }
 
 func checkNoPending(root *os.Root) error {

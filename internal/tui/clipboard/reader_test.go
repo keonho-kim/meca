@@ -10,7 +10,6 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 func fixturePNG(t *testing.T) []byte {
@@ -39,7 +39,7 @@ func TestImageSnapshotAndLocalCopiedFile(t *testing.T) {
 	if err = os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	u := url.URL{Scheme: "file", Path: path}
+	u := platform.FileURL(path)
 	got, err := snapshotFile(t.Context(), localFilePath(u.String()))
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatal(err)

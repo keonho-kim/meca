@@ -15,6 +15,39 @@ sh scripts/build-ui.sh
 go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 ```
 
+### Native Windows development
+
+Use a normal Windows account, a local NTFS checkout, Go and Bun. Run these commands from PowerShell. The script builds the embedded WebUI and the current architecture's tools locally. It does not install MECA, change your registry, or publish a release.
+
+```powershell
+.\scripts\build.ps1 -Test
+.\bin\meca.exe --help
+.\bin\meca.exe 'D:\Work\Sample app'
+```
+
+Omit `-Test` for a build only. The checks cover real PowerShell launches, cancellation, temporary and persisted data, the terminal, file operations, TS7 and workerd. Windows must allow the test account to create symbolic links for alias fixtures. Use Developer Mode on a test machine if needed. Keep the agent itself unelevated.
+
+Use `go -C devtools run ./cmd/tsbundle -target windows_amd64` or `-target windows_arm64` to cross-compile the matching assets from a different host. Then set `GOOS=windows`, `GOARCH=amd64` or `arm64` and `CGO_ENABLED=0` for the product build. Do not set the cross target while running the generator. Windows ARM64 uses native MECA, TS7, ripgrep and ast-grep. The pinned workerd, RTK, agent-browser and managed Chrome binaries use Windows 11 x64 emulation there. Windows is a source target only. `-all` continues to cover the three published targets.
+
+### Operating system boundaries
+
+The CLI, TUI, server, Single, Team and Swarm use the same request and action contracts. The host running MECA chooses the adapters, including for a remote WebUI client.
+
+| Area | Linux and macOS | Native Windows |
+| --- | --- | --- |
+| Command execution | `/bin/sh -c` in a process group | `pwsh.exe` or inbox Windows PowerShell without profiles. A suspended child joins a kill-on-close Job Object before running. |
+| Command inputs | UTF-8, `$MECA_SCRATCH` | UTF-16 encoded command, UTF-8 streams, `$env:MECA_SCRATCH`. Long scripts use a private file and preserve stdin. |
+| Runtime and search | Native worker binaries, Unix socket for workerd | Verified PE files, authenticated loopback WebSocket over an inherited Winsock listener. Stdio MCP servers receive a limited Windows environment. |
+| Workspace and claims | Native path identity and descriptor-relative access | Drive-aware roots, case-insensitive claims, resolved aliases, device/stream rejection and handle-relative renames. Search queries stay case-sensitive. |
+| Private data | Owner and mode checks, flock, unlinked spill files | Owner and DACL checks, LockFileEx leases and exclusive delete-on-close spill files. State locks use volume and directory identity in the user cache. |
+| Durability | Flush file and parent directory | Flush file before publishing the name. Windows has no equivalent directory flush in this path. |
+| Resource accounting | Native process and memory counters | Working sets, process snapshots, available physical memory and free disk space. |
+| Terminal and desktop | Terminal paste, local platform clipboard and folder picker, `open` or `xdg-open` | Windows Terminal, Unicode text and image clipboard, user locale, native folder dialog and the default URL handler. |
+| Browser and WebFetch | Chromium pipes and local system trust | Inherited debugging pipe handles, Chrome or Edge discovery, PE version checks and offline Windows certificate-chain verification. |
+| Installation | Shell startup files | Per-user `Path` registration and `meca.exe`. See [CLI maintenance](cli.md#installation). |
+
+WSL runs the Linux binary and Linux command shell. Its Windows clipboard and path bridge stays separate from native Windows execution. For a desktop smoke test, copy and paste non-ASCII text, attach a screenshot with Alt+V, navigate a project on a second drive, cancel a running child and check that a separate process survives. Exercise the optional browser through `install --ext browser` only when network access and a desktop are available.
+
 ### Bundled runtimes
 
 Run [tsbundle](../devtools/cmd/tsbundle/main.go) before building. It checks existing files by content, so an unchanged checkout can reuse them. The source installer and test runner call the same generator. The default target is the host. Use `-target linux_arm64` for one cross-build or `-all` for every release target.
