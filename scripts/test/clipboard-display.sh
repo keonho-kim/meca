@@ -1,5 +1,5 @@
 #!/bin/sh
-# Purpose: Own a private X11 display and PNG selection provider for Linux clipboard tests.
+# Purpose: Own a private X11 display for native image reads and Unicode text copy checks.
 # Pattern: Joined fixture processes with bounded readiness and signal cleanup.
 # Usage: The Linux integration container runs this script with read-only inputs under /case.
 # Related: scripts/test/integration_linux.py, internal/tui/clipboard/integration_test.go.
@@ -38,4 +38,4 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ "$ready" = 1 ] || { cat /tmp/xclip.log; exit 1; }
 /case/clipboard.test -test.v -test.timeout=60s \
-    -test.run '^TestFixture(Native|WSL)Clipboard$'
+    -test.run '^TestFixture((Native|WSL)Clipboard|TextCopy)$'

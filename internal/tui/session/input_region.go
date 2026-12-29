@@ -27,7 +27,9 @@ func (r inputRegion) contains(x, y int) bool {
 func (a *app) captureChatSources(lines []viewport.Line, count, top int) {
 	a.chat.chatVisible = lines[:min(len(lines), count)]
 	for i := 0; i < len(lines) && i < count; i++ {
-		a.selectionSources[top+i] = lines[i].Copy
+		if fragment := lines[i].Copy; fragment.Source != "" {
+			a.selectionSources[top+i] = fragment
+		}
 	}
 }
 
@@ -88,6 +90,7 @@ func (r inputRegion) position(offset int) (int, int, bool) {
 }
 
 func (a *app) clearSelection() {
+	a.clipboard.visible, a.clipboard.feedback = nil, ""
 	a.textSelection.Clear()
 	a.selectionInput = inputRegion{}
 	a.chat.selectedTranscript = nil

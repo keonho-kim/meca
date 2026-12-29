@@ -22,11 +22,12 @@ import (
 )
 
 type imageXConn struct {
-	c    net.Conn
-	r    *bufio.Reader
-	win  uint32
-	seq  uint16
-	stop func() bool
+	c          net.Conn
+	r          *bufio.Reader
+	win        uint32
+	seq        uint16
+	maxRequest int
+	stop       func() bool
 }
 
 func openImageX11(ctx context.Context) (*imageXConn, error) {
@@ -66,6 +67,7 @@ func openImageX11(ctx context.Context) (*imageXConn, error) {
 	if err != nil {
 		return nil, ErrUnavailable
 	}
+	x.maxRequest = int(setup.MaxReqLen) * 4
 	x.win = wire.NewIDGen(setup).Next()
 	if _, err = x.send(wire.CreateWindow(x.win, setup.Root)); err != nil {
 		return nil, err

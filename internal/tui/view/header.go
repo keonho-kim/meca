@@ -13,9 +13,14 @@ type Status struct {
 	Language locale.Language
 	Value    string
 	Label    string
+	Notice   string
 }
 
 func statusLine(screen tcell.Screen, status Status, y, w int) {
+	if status.Notice != "" {
+		Text(screen, 0, y, w, status.Notice, panelColor(2).Bold(true))
+		return
+	}
 	label := status.Value
 	if label == "" {
 		label = status.Language.Text("no-model")

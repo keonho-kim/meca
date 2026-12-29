@@ -745,6 +745,10 @@ func wlWriteAll(sel selection, items []Item, loops int) (<-chan struct{}, error)
 	if err != nil {
 		return nil, err
 	}
+	return w.publishSelection(managerID, deviceID, sel, mimes, data, loops)
+}
+
+func (w *wlConn) publishSelection(managerID, deviceID uint32, sel selection, mimes []string, data map[string][]byte, loops int) (<-chan struct{}, error) {
 	if sel == selPrimary && !w.supportsPrimary() {
 		w.Close()
 		return nil, errUnsupported

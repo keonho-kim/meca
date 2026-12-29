@@ -22,7 +22,7 @@ type Selection struct {
 	cells                      [][]cell
 	width, height, top, bottom int
 	start, end                 point
-	dragging, selected         bool
+	dragging, selected, moved  bool
 }
 
 func (s *Selection) Sources(sources map[int]textlayout.Fragment) {
@@ -82,13 +82,19 @@ func (s *Selection) Move(x, y int) {
 	}
 	s.end = point{max(0, min(s.width-1, x)), max(s.top, min(s.bottom, y))}
 	s.selected = s.start != s.end
+	s.moved = s.moved || s.selected
 }
-func (s *Selection) Release() {
+
+// Release distinguishes a click from a selection dragged back to its anchor.
+func (s *Selection) Release() bool {
+	clicked := s.dragging && !s.moved
 	s.dragging = false
 	if !s.selected {
 		s.Clear()
 	}
+	return clicked
 }
+
 func (s *Selection) bounds() (point, point) {
 	a, b := s.start, s.end
 	if a.y > b.y || a.y == b.y && a.x > b.x {

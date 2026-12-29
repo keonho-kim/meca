@@ -559,6 +559,10 @@ func x11WriteAll(sel selection, payloads []x11Payload, loops int) (<-chan struct
 		return nil, errUnavailable
 	}
 
+	return x.publishSelection(sel, payloads, loops)
+}
+
+func (x *x11conn) publishSelection(sel selection, payloads []x11Payload, loops int) (<-chan struct{}, error) {
 	selAtom, e1 := x.intern(x11SelectionAtom(sel))
 	targets, e2 := x.intern("TARGETS")
 	if e1 != nil || e2 != nil {

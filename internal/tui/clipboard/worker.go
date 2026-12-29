@@ -1,6 +1,6 @@
 // Purpose: Isolate synchronous macOS pasteboard calls in the current executable with bounded IPC.
 // Pattern: Private executable worker and owned cancellable subprocess.
-// Usage: main dispatches RunWorker before startup; TUI paste starts it only on macOS.
+// Usage: main dispatches RunWorker before startup. The macOS TUI sends text over stdin.
 // Related: cmd/meca/main.go, internal/tui/clipboard/reader.go, internal/tui/clipboard/process.go.
 package clipboard
 
@@ -11,11 +11,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"time"
 )
 
-const workerArgument = "__meca_clipboard_image__"
+const workerArgument = "__meca_clipboard__"
 const (
 	workerEmpty  = 20
 	workerLimit  = 21
@@ -27,15 +28,21 @@ func RunWorker(args []string) (bool, int) {
 	if len(args) < 2 || args[1] != workerArgument {
 		return false, 0
 	}
-	if len(args) != 3 {
+	if len(args) != 3 && len(args) != 4 {
 		return true, workerFailed
 	}
 	parent, err := strconv.Atoi(args[2])
-	if err != nil || parent != os.Getppid() || remoteTerminal() {
+	if err != nil || parent != os.Getppid() || !LocalDesktop() {
 		return true, workerFailed
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if len(args) == 4 {
+		if args[3] != "copy" || runtime.GOOS != "darwin" || !LocalPaste() {
+			return true, workerFailed
+		}
+		return true, copyFromInput(ctx)
+	}
 	value, err := nativeSelection(ctx)
 	if err != nil {
 		status := byte(workerFailed)
@@ -58,12 +65,16 @@ func RunWorker(args []string) (bool, int) {
 	return true, 0
 }
 
+func clipboardWorker(ctx context.Context, exe string) *exec.Cmd {
+	return exec.CommandContext(ctx, exe, workerArgument, strconv.Itoa(os.Getpid()))
+}
+
 func readNativeWorker(ctx context.Context) (imageSnapshot, error) {
 	executable, err := os.Executable()
 	if err != nil {
 		return imageSnapshot{}, err
 	}
-	cmd := exec.CommandContext(ctx, executable, workerArgument, strconv.Itoa(os.Getpid()))
+	cmd := clipboardWorker(ctx, executable)
 	return readProcess(ctx, cmd)
 }
 

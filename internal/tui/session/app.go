@@ -13,6 +13,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/tui/clipboard"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -38,8 +39,10 @@ func Run(ctx context.Context, screen tcell.Screen, opts Options) (action Action,
 		return Exit, err
 	}
 	diagnostics.Phase(ctx, "session_restore", started)
+	if clipboard.LocalPaste() {
+		app.clipboard.write = clipboard.WriteText
+	}
 	if localMac() {
-		app.copyOnSelect = true
 		app.modifiers = desktopModifiers
 	}
 	screen.EnableMouse(tcell.MouseDragEvents)

@@ -28,6 +28,9 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 		a.inputMCPKey(e)
 		return
 	}
+	if (a.configPanel == nil && a.pendingDeleteKey(e)) || a.selectionKey(e) {
+		return
+	}
 	if a.configPanel != nil {
 		if input.ExitKey(e) {
 			a.requestExit()
@@ -36,9 +39,6 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 		} else {
 			a.configKey(e.Key())
 		}
-		return
-	}
-	if a.pendingDeleteKey(e) || a.selectionKey(e) || commandCopy(e) {
 		return
 	}
 	if a.page == "chat" && a.team.mode == work.Swarm && (a.team.hud.BoardFocused() || a.focus() == focusChat) && !input.ExitKey(e) {

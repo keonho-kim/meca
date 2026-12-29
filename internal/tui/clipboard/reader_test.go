@@ -51,8 +51,11 @@ func TestImageSnapshotAndLocalCopiedFile(t *testing.T) {
 	}
 }
 
-func TestRemoteClipboardIsNeverRead(t *testing.T) {
+func TestRemoteClipboardIsolation(t *testing.T) {
 	t.Setenv("SSH_CONNECTION", "remote")
+	if err := WriteText(t.Context(), "remote"); !errors.Is(err, os.ErrPermission) {
+		t.Fatal("remote write should be denied", err)
+	}
 	if _, err := ReadImage(t.Context()); err == nil {
 		t.Fatal("remote clipboard was accessed")
 	}

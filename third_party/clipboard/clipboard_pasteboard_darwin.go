@@ -82,6 +82,10 @@ func clipboard_read_image() []byte {
 func clipboard_write_all(items []darwinItem) bool {
 	defer newAutoreleasePool()()
 
+	return writePasteboard(objc.ID(class_NSPasteboard).Send(sel_generalPasteboard), items)
+}
+
+func writePasteboard(pasteboard objc.ID, items []darwinItem) bool {
 	type entry struct{ typ, data, plist objc.ID }
 	entries := make([]entry, 0, len(items))
 	for _, it := range items {
@@ -98,7 +102,6 @@ func clipboard_write_all(items []darwinItem) bool {
 		entries = append(entries, e)
 	}
 
-	pasteboard := objc.ID(class_NSPasteboard).Send(sel_generalPasteboard)
 	pasteboard.Send(sel_clearContents)
 	for _, e := range entries {
 		if e.plist != 0 {

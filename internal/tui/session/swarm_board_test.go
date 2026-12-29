@@ -41,6 +41,18 @@ func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
 		}
 		t.Fatalf("missing %q on the Swarm board", label)
 	}
+	screen := &clipboardScreen{Screen: a.screen}
+	a.screen = screen
+	for y, row := range screenRows(a, 30) {
+		if strings.Contains(row, "Review") {
+			drag(a, 0, y, 86, y)
+			break
+		}
+	}
+	if !strings.Contains(screen.copied, "Review") || a.team.hud.BoardFocused() {
+		t.Fatal("drag opened assignment instead of copying the row")
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
 	click("Review")
 	a.keyEvent(tcell.NewEventKey(tcell.KeyF2, "", 0))
 	a.render()

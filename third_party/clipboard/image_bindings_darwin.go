@@ -1,8 +1,8 @@
 //go:build darwin && !ios
 
-// Purpose: Load upstream AppKit bindings only when image input is requested.
+// Purpose: Load AppKit bindings only when a pasteboard operation is requested.
 // Pattern: Lazy native framework binding.
-// Usage: ReadImage and the upstream Init share one immutable symbol table.
+// Usage: PublishText, ReadImage and the upstream Init share one immutable symbol table.
 // Related: third_party/clipboard/clipboard_darwin.go, third_party/clipboard/image_darwin.go, third_party/clipboard/LICENSE.
 package clipboard
 

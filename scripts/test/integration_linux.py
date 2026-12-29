@@ -65,5 +65,5 @@ def linux(commands, resources):
         "--user", "1000:1000", "--tmpfs", "/tmp:rw,exec,mode=1777,size=256m",
         "--mount", f"type=bind,src={case},dst=/case,readonly", name, "sh", "/case/run.sh",
     ], timeout=120)
-    require_passes(output, ["TestFixtureNativeClipboard", "TestFixtureWSLClipboard"])
+    require_passes(output, ["TestFixtureNativeClipboard", "TestFixtureWSLClipboard", "TestFixtureTextCopy"])
     commands.run(["sh", "scripts/install/test-linux.sh"], timeout=300)

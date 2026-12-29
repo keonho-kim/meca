@@ -67,8 +67,7 @@ type app struct {
 	inputRegion, selectionInput   inputRegion
 	footerRows                    int
 	selectionSources              map[int]textlayout.Fragment
-	clipboardBusy, copyOnSelect   bool
-	clipboardNext                 string
+	clipboard                     selectionClipboard
 	modifiers                     func() tcell.ModMask
 	imagePasteBusy, textPasteBusy bool
 	selectionPage                 string

@@ -14,8 +14,6 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/input"
 )
 
-func windowsCopy(ctx context.Context, text string) error { return clipboard.WriteText(ctx, text) }
-
 func windowsPasteKey(e *tcell.EventKey) bool {
 	mod := e.Modifiers() & (tcell.ModCtrl | tcell.ModAlt | tcell.ModShift | tcell.ModMeta)
 	return e.Key() == tcell.KeyInsert && mod == tcell.ModShift ||

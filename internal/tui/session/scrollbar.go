@@ -22,10 +22,6 @@ func (a *app) scrollbarMouse(e *tcell.EventMouse) bool {
 		return false
 	}
 	state := &a.scrollbar
-	if e.Buttons()&(tcell.WheelUp|tcell.WheelDown) != 0 {
-		state.dragging = false
-		return false
-	}
 	if !state.dragging && a.textSelection.Dragging() {
 		return false
 	}
@@ -42,13 +38,10 @@ func (a *app) scrollbarMouse(e *tcell.EventMouse) bool {
 		}
 		return true
 	}
-	if e.Buttons()&tcell.Button1 == 0 || (x < state.x || x > state.x+1) || y < state.y || y >= state.y+state.bar.Height {
+	if !state.bar.Visible() || e.Buttons()&tcell.Button1 == 0 || (x < state.x || x > state.x+1) || y < state.y || y >= state.y+state.bar.Height {
 		return false
 	}
 	a.clearSelection()
-	if !state.bar.Visible() {
-		return true
-	}
 	row := y - state.y
 	if row >= state.bar.ThumbTop && row < state.bar.ThumbTop+state.bar.ThumbRows {
 		state.dragging, state.grab = true, row-state.bar.ThumbTop

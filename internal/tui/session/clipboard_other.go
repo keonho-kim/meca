@@ -1,17 +1,11 @@
 //go:build !windows
 
-// Purpose: Leave ordinary paste and copy to existing terminal and macOS backends.
+// Purpose: Leave ordinary paste to the terminal outside native Windows.
 // Pattern: Build-selected platform adapter.
-// Usage: Native clipboard shortcuts are bound only in local Windows sessions.
+// Usage: The key dispatcher calls this before processing regular input.
 // Related: internal/tui/session/clipboard.go.
 package session
 
-import (
-	"context"
-	"os"
+import "github.com/gdamore/tcell/v3"
 
-	"github.com/gdamore/tcell/v3"
-)
-
-func windowsCopy(context.Context, string) error  { return os.ErrInvalid }
 func (a *app) windowsPaste(*tcell.EventKey) bool { return false }

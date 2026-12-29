@@ -160,17 +160,7 @@ func (a *app) receive(n notice) {
 		return
 	}
 	if n.Clipboard {
-		a.clipboardBusy = false
-		if next := a.clipboardNext; next != "" {
-			a.clipboardNext = ""
-			a.copySelection(next)
-			return
-		}
-		if n.Err != nil {
-			a.stopNotice = a.language.Text("Clipboard copy failed: ") + a.opts.Vault.Redact(n.Err.Error())
-		} else {
-			a.stopNotice = a.language.Text("Copied")
-		}
+		a.finishCopy(n.Err)
 		return
 	}
 	if n.PreviewRevision > 0 {

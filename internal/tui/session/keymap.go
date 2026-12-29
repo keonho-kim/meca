@@ -5,6 +5,8 @@
 package session
 
 import (
+	"runtime"
+
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands"
 	"github.com/keonho-kim/meca/internal/tui/view"
@@ -26,6 +28,21 @@ func (a *app) shortcuts() []view.Shortcut {
 }
 
 func (a *app) screenShortcuts() []view.Shortcut {
+	if a.textSelection.Active() {
+		// Show the binding available to the app even if the terminal owns Cmd+C.
+		copyKey := "Ctrl+C"
+		switch {
+		case localWindows():
+			copyKey = "Ctrl+C / Ctrl+Ins"
+		case runtime.GOOS == "linux":
+			copyKey = "Ctrl+Shift+C"
+		}
+		keys := []view.Shortcut{{Key: copyKey, Label: "Copy"}, {Key: "Esc", Label: "Clear selection"}}
+		if _, _, ok := a.selectedInputRange(); ok {
+			keys = append(keys, view.Shortcut{Key: "Backspace/Delete", Label: "Delete selection"})
+		}
+		return keys
+	}
 	if p := a.configPanel; p != nil {
 		if p.usage != nil {
 			width, _ := a.screen.Size()
@@ -34,17 +51,6 @@ func (a *app) screenShortcuts() []view.Shortcut {
 		return p.shortcuts()
 	}
 	focus := a.focus()
-	if a.textSelection.Active() {
-		copyKey := platformKey("Ctrl+C", "Cmd+C")
-		if localWindows() {
-			copyKey = "Ctrl+C / Ctrl+Ins"
-		}
-		keys := []view.Shortcut{{Key: copyKey, Label: "Copy"}, {Key: "Esc", Label: "Clear selection"}}
-		if _, _, ok := a.selectedInputRange(); ok {
-			keys = append(keys, view.Shortcut{Key: "Backspace/Delete", Label: "Delete selection"})
-		}
-		return keys
-	}
 	if a.page == "chat" && a.team.hud.BoardFocused() {
 		return a.team.hud.BoardShortcuts()
 	}

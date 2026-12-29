@@ -15,14 +15,15 @@ import (
 )
 
 func ReadImage(ctx context.Context) (media.Image, error) {
-	if remoteTerminal() {
+	if !LocalDesktop() {
 		return media.Image{}, faults.New(diagcatalog.FailedPrecondition, diagcatalog.ClipboardImageRemote)
 	}
 	return readImage(ctx, readLocalImage)
 }
 
-func remoteTerminal() bool {
-	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" || os.Getenv("SSH_CLIENT") != ""
+// LocalDesktop excludes SSH sessions even when they have access to a server display.
+func LocalDesktop() bool {
+	return os.Getenv("SSH_CONNECTION") == "" && os.Getenv("SSH_TTY") == "" && os.Getenv("SSH_CLIENT") == ""
 }
 
 func readImage(ctx context.Context, read func(context.Context) ([]byte, error)) (media.Image, error) {

@@ -18,7 +18,7 @@ import (
 
 // LocalPaste excludes remote and shared sessions from implicit clipboard or file reads.
 func LocalPaste() bool {
-	return !remoteTerminal() && os.Getenv("TMUX") == "" && os.Getenv("STY") == ""
+	return LocalDesktop() && os.Getenv("TMUX") == "" && os.Getenv("STY") == ""
 }
 
 // PastedImagePath parses a single candidate without doing I/O on the event loop.

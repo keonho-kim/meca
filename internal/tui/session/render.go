@@ -30,7 +30,7 @@ func (a *app) render() {
 	if page == "model" && a.connection.modelForm == nil {
 		a.initializeModelForm()
 	}
-	if a.selectionPage != a.page {
+	if a.selectionPage != a.page || a.question != nil {
 		a.clearSelection()
 	}
 	a.inputRegion = inputRegion{}
@@ -60,12 +60,14 @@ func (a *app) render() {
 		// Keep three body rows and a keyboard hint even at 12×4.
 		if h == 4 {
 			a.renderConfig(w, 3)
+			a.textSelection.Draw(a.screen)
 			view.LayoutKeymap(a.shortcuts(), w, 1).Draw(a.screen, 3)
 			a.footerRows = 1
 		} else {
 			footer := view.LayoutFooter(a.shortcuts(), w, h-1)
 			a.footerRows = footer.Rows()
 			a.renderConfig(w, h-a.footerRows)
+			a.textSelection.Draw(a.screen)
 			footer.Draw(a.screen, a.footerStatus(), h-a.footerRows)
 		}
 		a.screen.Show()
@@ -106,6 +108,8 @@ func (a *app) render() {
 func (a *app) footerStatus() view.Status {
 	status := view.Status{Language: a.language, Value: a.footerModel()}
 	switch {
+	case a.textSelection.Active() && a.clipboard.feedback != "":
+		status.Notice = a.clipboard.feedback
 	case a.configPanel != nil && a.configPanel.details != nil && a.opts.Session.DisplayRoot != "":
 		status.Label = "Project"
 		status.Value = a.opts.Vault.Redact(a.opts.Session.DisplayRoot)

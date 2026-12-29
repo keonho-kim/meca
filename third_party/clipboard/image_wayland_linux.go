@@ -19,60 +19,8 @@ func imageWayland(ctx context.Context, limit int) (Image, error) {
 		return Image{}, err
 	}
 	defer w.close()
-	registry := w.newID()
-	arg := make([]byte, 4)
-	binary.LittleEndian.PutUint32(arg, registry)
-	if err = w.request(wlDisplayID, dispOpcodeGetRegistry, arg); err != nil {
-		return Image{}, err
-	}
-	first, err := w.sync()
+	_, device, err := w.bindDevice()
 	if err != nil {
-		return Image{}, err
-	}
-	globals := map[string]wlGlobal{}
-	for {
-		obj, op, body, err := w.next()
-		if err != nil {
-			return Image{}, err
-		}
-		if obj == wlDisplayID && op == 0 {
-			return Image{}, wlDisplayError(body)
-		}
-		if obj == registry && op == 0 && len(body) >= 4 {
-			name, offset, e := wlString(body, 4)
-			if e != nil || offset+4 > len(body) {
-				return Image{}, ErrUnavailable
-			}
-			if name == "wl_seat" || name == dataControlManagers[0] || name == dataControlManagers[1] {
-				globals[name] = wlGlobal{name: binary.LittleEndian.Uint32(body), version: binary.LittleEndian.Uint32(body[offset:])}
-			}
-		}
-		if obj == first && op == 0 {
-			break
-		}
-	}
-	iface, manager, ok := dataControlManager(globals)
-	if !ok {
-		return Image{}, ErrUnavailable
-	}
-	seat, ok := globals["wl_seat"]
-	if !ok {
-		return Image{}, ErrUnavailable
-	}
-	version, _ := dataControlBind(iface, manager.version)
-	managerID, err := w.bind(registry, manager.name, iface, version)
-	if err != nil {
-		return Image{}, err
-	}
-	seatID, err := w.bind(registry, seat.name, "wl_seat", 1)
-	if err != nil {
-		return Image{}, err
-	}
-	device := w.newID()
-	arg = make([]byte, 8)
-	binary.LittleEndian.PutUint32(arg, device)
-	binary.LittleEndian.PutUint32(arg[4:], seatID)
-	if err = w.request(managerID, mgrOpcodeGetDataDevice, arg); err != nil {
 		return Image{}, err
 	}
 	second, err := w.sync()
@@ -155,4 +103,65 @@ func (w *imageWLConn) receive(ctx context.Context, offer uint32, mime string, li
 		return nil, ErrImageLimit
 	}
 	return data, err
+}
+
+// bindDevice bounds registry negotiation for both text publication and image requests.
+func (w *imageWLConn) bindDevice() (uint32, uint32, error) {
+	registry := w.newID()
+	arg := make([]byte, 4)
+	binary.LittleEndian.PutUint32(arg, registry)
+	if err := w.request(wlDisplayID, dispOpcodeGetRegistry, arg); err != nil {
+		return 0, 0, err
+	}
+	first, err := w.sync()
+	if err != nil {
+		return 0, 0, err
+	}
+	globals := map[string]wlGlobal{}
+	for {
+		obj, op, body, err := w.next()
+		if err != nil {
+			return 0, 0, err
+		}
+		if obj == wlDisplayID && op == 0 {
+			return 0, 0, wlDisplayError(body)
+		}
+		if obj == registry && op == 0 && len(body) >= 4 {
+			name, offset, e := wlString(body, 4)
+			if e != nil || offset+4 > len(body) {
+				return 0, 0, ErrUnavailable
+			}
+			if name == "wl_seat" || name == dataControlManagers[0] || name == dataControlManagers[1] {
+				globals[name] = wlGlobal{name: binary.LittleEndian.Uint32(body), version: binary.LittleEndian.Uint32(body[offset:])}
+			}
+		}
+		if obj == first && op == 0 {
+			break
+		}
+	}
+	iface, manager, ok := dataControlManager(globals)
+	if !ok {
+		return 0, 0, ErrUnavailable
+	}
+	seat, ok := globals["wl_seat"]
+	if !ok {
+		return 0, 0, ErrUnavailable
+	}
+	version, _ := dataControlBind(iface, manager.version)
+	managerID, err := w.bind(registry, manager.name, iface, version)
+	if err != nil {
+		return 0, 0, err
+	}
+	seatID, err := w.bind(registry, seat.name, "wl_seat", 1)
+	if err != nil {
+		return 0, 0, err
+	}
+	device := w.newID()
+	arg = make([]byte, 8)
+	binary.LittleEndian.PutUint32(arg, device)
+	binary.LittleEndian.PutUint32(arg[4:], seatID)
+	if err = w.request(managerID, mgrOpcodeGetDataDevice, arg); err != nil {
+		return 0, 0, err
+	}
+	return managerID, device, nil
 }

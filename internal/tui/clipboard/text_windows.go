@@ -108,6 +108,9 @@ func ReadText(ctx context.Context, limit int) (text string, err error) {
 	return
 }
 
+// Windows writes directly from its existing UI worker.
+func copyFromInput(context.Context) int { return workerFailed }
+
 // WriteText transfers ownership only after a complete, terminated string is ready.
 func WriteText(ctx context.Context, text string) error {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
