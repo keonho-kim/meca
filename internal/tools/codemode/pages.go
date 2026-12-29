@@ -32,14 +32,6 @@ func continuationFields(d *tool.Definition) []string {
 	return fields
 }
 
-func writeReturnType(out catalogWriter, d *tool.Definition) {
-	if d.ResultType == "" {
-		out.WriteString("ToolResult<Record<string,unknown>>")
-		return
-	}
-	out.WriteString(d.ResultType)
-}
-
 const resultTypes = `type ToolResult<V extends object,S extends string="ok">={status:S;value:V};
 type Entries<T>={entries:T[]};
 type TextValue={text:string};
@@ -49,14 +41,11 @@ func (r Role) resultTypes() string {
 	if !r.hasHistory() {
 		return resultTypes
 	}
-	return resultTypes + pageTypes + historyTypes
+	return workerResultTypes
 }
 
 const pageTypes = `type Page<V extends object,I,S extends string="ok">={status:S;value:V & {truncated:boolean;nextCursor:string}} & AsyncIterable<I>;
 type DirectoryEntry={name:string;directory:boolean};
-`
-const historyTypes = `type HistoryEntry={ref:string;tool:string;action?:string;title?:string;target?:string;author?:string;task?:number;status?:string;isReply?:boolean};
-type SavedValue={text?:string;entries?:unknown[];path?:string;changed?:boolean;lineCount?:number;characters?:number;stdout?:string;stderr?:string;state?:string;exitCode?:number;[key:string]:unknown};
 `
 
 // Native and saved pages use the same lazy iterator. A resumed page is raw

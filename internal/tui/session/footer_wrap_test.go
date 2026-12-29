@@ -28,7 +28,7 @@ func TestFooterWrapKeepsDraftAndShortcutsVisible(t *testing.T) {
 		}
 		if width >= 100 {
 			keys := footerKeyText(a)
-			for _, key := range []string{"Enter", "Shift+Enter", "Ctrl+↑/↓", "Ctrl+G", "PgUp/PgDn", "!"} {
+			for _, key := range []string{"Enter", "Shift+Enter", platformKey("Ctrl+↑/↓", "Opt+↑/↓"), "Ctrl+G", "PgUp/PgDn", "!"} {
 				if !strings.Contains(keys, key) {
 					t.Fatalf("missing hint %s: %s", key, keys)
 				}

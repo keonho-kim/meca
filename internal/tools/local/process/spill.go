@@ -7,14 +7,13 @@ package process
 import (
 	"errors"
 	"io"
-	"os"
 	"strings"
 )
 
 const memoryCaptureBytes = 1024 * 1024
 
 type spillCapture struct {
-	file              *captureFile
+	archive           *captureFile
 	head, tail, start int
 	truncated         bool
 }
@@ -24,9 +23,9 @@ func openSpill(directory string, head []byte) (*spillCapture, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &spillCapture{file: file}
+	s := &spillCapture{archive: file}
 	if err = s.write(head); err != nil {
-		return nil, errors.Join(err, s.close())
+		return nil, errors.Join(err, s.archive.Close())
 	}
 	return s, nil
 }
@@ -34,7 +33,7 @@ func openSpill(directory string, head []byte) (*spillCapture, error) {
 func (s *spillCapture) write(content []byte) error {
 	n := min(len(content), captureHalf-s.head)
 	if n > 0 {
-		if _, err := s.file.WriteAt(content[:n], int64(s.head)); err != nil {
+		if _, err := s.archive.WriteAt(content[:n], int64(s.head)); err != nil {
 			return err
 		}
 		s.head += n
@@ -42,13 +41,13 @@ func (s *spillCapture) write(content []byte) error {
 	}
 	if len(content) >= captureHalf {
 		s.truncated = s.truncated || len(content) > captureHalf || s.tail > 0
-		_, err := s.file.WriteAt(content[len(content)-captureHalf:], captureHalf)
+		_, err := s.archive.WriteAt(content[len(content)-captureHalf:], captureHalf)
 		s.tail, s.start = captureHalf, 0
 		return err
 	}
 	n = min(len(content), captureHalf-s.tail)
 	if n > 0 {
-		if _, err := s.file.WriteAt(content[:n], int64(captureHalf+s.tail)); err != nil {
+		if _, err := s.archive.WriteAt(content[:n], int64(captureHalf+s.tail)); err != nil {
 			return err
 		}
 		s.tail += n
@@ -59,10 +58,10 @@ func (s *spillCapture) write(content []byte) error {
 	}
 	s.truncated = true
 	n = min(len(content), captureHalf-s.start)
-	if _, err := s.file.WriteAt(content[:n], int64(captureHalf+s.start)); err != nil {
+	if _, err := s.archive.WriteAt(content[:n], int64(captureHalf+s.start)); err != nil {
 		return err
 	}
-	if _, err := s.file.WriteAt(content[n:], captureHalf); err != nil {
+	if _, err := s.archive.WriteAt(content[n:], captureHalf); err != nil {
 		return err
 	}
 	s.start = (s.start + len(content)) % captureHalf
@@ -76,7 +75,7 @@ func (s *spillCapture) snapshot() (string, error) {
 		if count == 0 {
 			return nil
 		}
-		_, err := io.CopyN(&out, io.NewSectionReader(s.file, int64(at), int64(count)), int64(count))
+		_, err := io.CopyN(&out, io.NewSectionReader(s.archive, int64(at), int64(count)), int64(count))
 		return err
 	}
 	if err := copySection(0, s.head); err != nil {
@@ -93,5 +92,3 @@ func (s *spillCapture) snapshot() (string, error) {
 	}
 	return out.String(), nil
 }
-
-func (s *spillCapture) close() error { return errors.Join(s.file.Close(), os.Remove(s.file.Name())) }

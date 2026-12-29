@@ -5,7 +5,11 @@
 
 package connection
 
-import "github.com/keonho-kim/meca/internal/provider/identity"
+import (
+	"slices"
+
+	"github.com/keonho-kim/meca/internal/provider/identity"
+)
 
 type Capabilities struct {
 	Reasoning bool `json:"reasoning"`
@@ -44,6 +48,23 @@ type Selection struct {
 	Model             string           `json:"model"`
 	Thinking          *bool            `json:"thinking,omitempty"`
 	ThinkingSupported bool             `json:"thinking_supported"`
+}
+
+// Redacted detaches the display metadata before masking it. The provider
+// can retain its own discovery snapshot for the lifetime of the client.
+func (s Selection) Redacted(redact func(string) string) Selection {
+	if s.Details != nil {
+		details := *s.Details
+		details.Notice = redact(details.Notice)
+		s.Details = &details
+	}
+	if s.Identity != nil {
+		report := *s.Identity
+		report.Facts = slices.Clone(report.Facts)
+		report.Redact(redact)
+		s.Identity = &report
+	}
+	return s
 }
 
 // InheritsDefault excludes explicit selections whose provider is no longer available.

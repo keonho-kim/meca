@@ -15,6 +15,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/provider/setup"
 )
 
 func TestSavedModelReusedWithSessionPrecedence(t *testing.T) {
@@ -44,7 +45,12 @@ func TestSavedModelReusedWithSessionPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.connect(conn, "", "test-model", true)
+	a.startModelSetup(modelSetupRequest{
+		connection: conn, model: "test-model",
+		remember: true,
+		defaults: setup.Defaults{ContextLength: a.opts.Config.ContextLength, Thinking: a.opts.Config.Thinking},
+		previous: a.connection.selection,
+	})
 	drainTask(t, a)
 	cfg, err := config.Load(a.opts.State)
 	if err != nil || cfg.Model == nil || cfg.Model.Name != "test-model" {

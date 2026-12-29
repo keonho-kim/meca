@@ -10,9 +10,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	_ "modernc.org/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/privatedb"
 )
 
 const Filename = "requests.db"
@@ -57,10 +55,11 @@ func Open(ctx context.Context, directory, scope string) (ledger *Ledger, resultE
 	if len(scope) != 64 {
 		return nil, faults.Errorf(diagcatalog.ServerrequestsRequestStorageRequiresAProjectScope)
 	}
-	if _, err := hex.DecodeString(scope); err != nil || strings.ToLower(scope) != scope {
+	expected, err := hex.DecodeString(scope)
+	if err != nil || strings.ToLower(scope) != scope {
 		return nil, faults.Errorf(diagcatalog.ServerrequestsInvalidProjectScope)
 	}
-	directory, err := filepath.Abs(directory)
+	directory, err = filepath.Abs(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -95,40 +94,20 @@ func Open(ctx context.Context, directory, scope string) (ledger *Ledger, resultE
 			resultErr = errors.Join(resultErr, root.Close())
 		}
 	}()
-	dir, err := parent.Open(".")
+	if err := statefs.SyncDirectory(parent); err != nil {
+		return nil, err
+	}
+	db, err := requestsFormat.Open(ctx, root, true, func(db *sql.DB) error {
+		_, err := db.ExecContext(ctx, "INSERT INTO project(singleton,scope) VALUES(1,?)", expected)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(folder, Filename)
-	if _, err := root.Lstat(Filename); errors.Is(err, os.ErrNotExist) {
-		if err := publish(ctx, root, folder, scope); err != nil {
-			return nil, err
-		}
-	} else if err != nil {
-		return nil, err
-	}
-	db, err := connect(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	var version, application int
-	err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version)
-	if err == nil {
-		err = db.QueryRowContext(ctx, "PRAGMA application_id").Scan(&application)
-	}
-	if err == nil && (version != 4 || application != 1296388689) {
-		err = faults.Errorf(diagcatalog.ServerrequestsUnsupportedRequestDatabaseExistingContentsPreserved)
-	}
-	if err == nil {
-		var storedScope []byte
-		err = db.QueryRowContext(ctx, "SELECT scope FROM project WHERE singleton=1").Scan(&storedScope)
-		expected, _ := hex.DecodeString(scope)
-		if err == nil && !bytes.Equal(storedScope, expected) {
-			err = faults.Errorf(diagcatalog.ServerrequestsRequestDatabaseBelongsToAnotherProjectOriginal)
-		}
+	var storedScope []byte
+	err = db.QueryRowContext(ctx, "SELECT scope FROM project WHERE singleton=1").Scan(&storedScope)
+	if err == nil && !bytes.Equal(storedScope, expected) {
+		err = faults.Errorf(diagcatalog.ServerrequestsRequestDatabaseBelongsToAnotherProjectOriginal)
 	}
 	if err == nil {
 		_, err = db.ExecContext(ctx, "PRAGMA journal_mode=WAL")
@@ -139,66 +118,15 @@ func Open(ctx context.Context, directory, scope string) (ledger *Ledger, resultE
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	return &Ledger{db: db, root: root, directory: directory, path: path}, nil
+	return &Ledger{db: db, root: root, directory: directory, path: filepath.Join(folder, Filename)}, nil
 }
 func (l *Ledger) Close() error { return errors.Join(l.db.Close(), l.root.Close()) }
 
-func connect(ctx context.Context, path string) (*sql.DB, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, faults.Errorf(diagcatalog.ServerrequestsRequestDatabaseMustBeAPrivateRegular)
-	}
-	u := url.URL{Scheme: "file", Path: path}
-	q := u.Query()
-	q.Set("mode", "rw")
-	q.Set("_txlock", "immediate")
-	for _, pragma := range []string{"busy_timeout(5000)", "synchronous(FULL)", "wal_autocheckpoint(256)", "journal_size_limit(16777216)"} {
-		q.Add("_pragma", pragma)
-	}
-	u.RawQuery = q.Encode()
-	db, err := sql.Open("sqlite", u.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if err := db.PingContext(ctx); err != nil {
-		return nil, errors.Join(err, db.Close())
-	}
-	return db, nil
-}
-func publish(ctx context.Context, root *os.Root, directory, scope string) (resultErr error) {
-	file, err := os.CreateTemp(directory, ".pending-requests-*.db")
-	if err != nil {
-		return err
-	}
-	name := filepath.Base(file.Name())
-	defer func() { resultErr = errors.Join(resultErr, root.Remove(name)) }()
-	if err := file.Close(); err != nil {
-		return err
-	}
-	db, err := connect(ctx, file.Name())
-	if err != nil {
-		return err
-	}
-	_, writeErr := db.ExecContext(ctx, requestSchema)
-	if writeErr == nil {
-		digest, _ := hex.DecodeString(scope)
-		_, writeErr = db.ExecContext(ctx, "INSERT INTO project(singleton,scope) VALUES(1,?)", digest)
-	}
-	if err := errors.Join(writeErr, db.Close()); err != nil {
-		return err
-	}
-	if err := root.Link(name, Filename); err != nil {
-		return err
-	}
-	dir, err := root.Open(".")
-	if err != nil {
-		return err
-	}
-	return errors.Join(dir.Sync(), dir.Close())
+var requestsFormat = privatedb.Format{
+	Filename: Filename, Schema: requestSchema, ApplicationID: 1296388689, Version: 4, Access: privatedb.Immediate,
+	Pragmas:     []string{"synchronous(FULL)", "wal_autocheckpoint(256)", "journal_size_limit(16777216)"},
+	CheckFile:   privatedb.PrivateFile(faults.Errorf(diagcatalog.ServerrequestsRequestDatabaseMustBeAPrivateRegular)),
+	Unsupported: faults.Errorf(diagcatalog.ServerrequestsUnsupportedRequestDatabaseExistingContentsPreserved),
 }
 
 func rejectLegacy(root *os.Root) (resultErr error) {

@@ -13,8 +13,8 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-func (sources originals) projectConsole(ctx context.Context, raw []byte, parts []codemode.StdoutSegment, redact func(string) string) []byte {
-	if len(parts) == 0 || len(sources) == 0 || ctx.Err() != nil {
+func (v resultView) projectConsole(ctx context.Context, raw []byte, parts []codemode.StdoutSegment) []byte {
+	if len(parts) == 0 || len(v.sources) == 0 || ctx.Err() != nil {
 		return nil
 	}
 	lease := processmemory.NewPayloadLease()
@@ -38,10 +38,10 @@ func (sources originals) projectConsole(ctx context.Context, raw []byte, parts [
 		}
 		arg := []byte(log.Stdout[part.Start:part.End])
 		var preview []byte
-		if src := sources[fingerprint{hash: sha256.Sum256(arg)}]; src != nil {
-			preview = src.replace(ctx, false, arg, redact)
+		if src := v.sources[fingerprint{hash: sha256.Sum256(arg)}]; src != nil {
+			preview = v.replace(ctx, src, fingerprint{}, arg)
 		} else if json.Valid(arg) {
-			preview = sources.project(ctx, arg, redact)
+			preview = v.project(ctx, arg)
 		}
 		if len(preview) == 0 {
 			continue
@@ -53,7 +53,7 @@ func (sources originals) projectConsole(ctx context.Context, raw []byte, parts [
 	if pos == 0 {
 		return nil
 	}
-	log.Stdout = redact(string(append(out, log.Stdout[pos:]...)))
+	log.Stdout = v.redact(string(append(out, log.Stdout[pos:]...)))
 	short, err := json.Marshal(log)
 	if err != nil || len(short) >= len(raw) {
 		return nil

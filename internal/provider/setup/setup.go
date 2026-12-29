@@ -12,7 +12,6 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/diagnostic"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/provider/selection"
 )
@@ -84,13 +83,13 @@ func Prepare(ctx context.Context, connectionValue connection.Connection, key, mo
 	}
 	selected.Details = &info
 	options := connection.ReasoningOptions(connectionValue.Kind, &info)
-	selected.ThinkingSupported = diagnostic.ThinkingControl(connectionValue.Kind, &info)
+	selected.ThinkingSupported = options.Toggleable()
 	selected.Thinking = defaults.Thinking
 	if previous.Connection.ID == connectionValue.ID && previous.Model == model {
 		selected.Thinking = previous.Thinking
 		selected.ReasoningEffort = previous.ReasoningEffort
 	}
-	if selected.Thinking != nil && (*selected.Thinking && !options.Enabled() || !*selected.Thinking && !options.Off) {
+	if !options.Supports(selected.Thinking) {
 		return prepared, faults.Errorf(diagcatalog.SetupSavedThinkingChoiceIsUnavailableConnectUsing)
 	}
 	if err := options.CheckEffort(selected.Effort()); err != nil {

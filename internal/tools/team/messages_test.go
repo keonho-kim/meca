@@ -34,7 +34,7 @@ func TestTeamMessages(t *testing.T) {
 	reply := channel.Message{Sequence: 7, From: "Hana", Text: "answer", Note: &record.TeamNote{ReplyTo: 4,
 		Work: &record.TeamWork{Revision: 16, Domains: []source.WorkDomain{{Domain: "api", WorkRef: 5}}},
 	}}
-	result, err := script.Run(t.Context(), catalog.Definitions(), func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
+	result, err := script.Run(t.Context(), catalog.Extend(nil), func(_ context.Context, calls []codemode.Call, deliver codemode.Deliver) error {
 		for len(calls) > 0 {
 			c := calls[0]
 			selected, err := catalog.Parse(tool.Call{Name: c.Name, Arguments: c.Arguments})

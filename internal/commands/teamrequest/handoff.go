@@ -69,7 +69,7 @@ func (s *Service) childInput(ctx context.Context, t assignment, scope, name stri
 		message.WriteString(". ")
 	}
 	if len(t.recipients) > 0 {
-		fmt.Fprintf(&message, "Send required input early via tools.swarm({action:\"share\",task,message}) to tasks %v. Continue your own work. ", t.recipients)
+		fmt.Fprintf(&message, "Share required input early with tasks %v. Continue your own work. ", t.recipients)
 	}
 	message.WriteString(objective)
 	for _, h := range t.inputs {

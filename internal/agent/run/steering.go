@@ -60,32 +60,43 @@ func (s *execution) applyInstructions(ctx context.Context, messages []string) er
 			return err
 		}
 		s.instructionRevision++
-		s.commandReview = ""
-		s.checkpoint.Objective = s.runner.Redact(text)
-		s.context.webFetchUserInput = s.checkpoint.Objective
-		if err := s.emit(runrecord.Event{Presentation: position, Kind: "user_message", Text: s.checkpoint.Objective}); err != nil {
-			return err
-		}
-		if err := s.readMentions(ctx, text); err != nil {
+		if err := s.activateInstruction(ctx, text, position); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *execution) continueSteered(ctx context.Context, reply modelapi.Response, observedThrough int) (bool, error) {
-	if s.runner.PollSteering == nil {
-		return false, nil
+// The Team inbox already published the user's message. Only direct steering
+// supplies a presentation position for a new event.
+func (s *execution) activateInstruction(ctx context.Context, text, position string) error {
+	s.commandReview = ""
+	s.checkpoint.Objective = s.runner.Redact(text)
+	s.context.webFetchUserInput = s.checkpoint.Objective
+	if position != "" {
+		if err := s.emit(runrecord.Event{Presentation: position, Kind: "user_message", Text: s.checkpoint.Objective}); err != nil {
+			return err
+		}
 	}
-	messages := s.runner.PollSteering()
-	if len(messages) == 0 {
+	return s.readMentions(ctx, text)
+}
+
+// Commit peer observations with their cursor first. For private input, save
+// the preceding assistant response before appending the incoming user text.
+func (s *execution) continueInstructions(ctx context.Context, reply modelapi.Response, observedThrough int) (bool, error) {
+	reconsider, err := s.admitContext(ctx, reply.Text)
+	if err != nil {
+		return false, err
+	}
+	var messages []string
+	if !reconsider && s.runner.PollSteering != nil {
+		messages = s.runner.PollSteering()
+	}
+	if !reconsider && len(messages) == 0 {
 		return false, nil
 	}
 	if reply.Text != "" {
-		if err := s.saveDecision(ctx, reply, observedThrough); err != nil {
-			return false, err
-		}
-		if err := s.emit(runrecord.Event{Kind: "progress", Text: reply.Text}); err != nil {
+		if err := s.saveProgress(ctx, reply, observedThrough); err != nil {
 			return false, err
 		}
 	}

@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/board"
-
 	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -157,15 +156,11 @@ func (s *Store) reconcileChild(ctx context.Context, id int, childID, generation 
 	if err != nil {
 		return out, err
 	}
-	child, err := catalog.Open(ctx, s.session.ProjectRoot, childID)
+	child, err := catalog.OpenWriter(ctx, s.session.ProjectRoot, childID)
 	if err != nil {
 		return out, err
 	}
-	lease, err := child.LeaseSession()
-	if err != nil {
-		return out, errors.Join(err, child.Close())
-	}
-	defer func() { err = errors.Join(err, child.Close(), lease.Close()) }()
+	defer func() { err = errors.Join(err, child.Close()) }()
 	child.boardRoot = s
 	if err = child.resumeEvidence(ctx); err != nil {
 		return out, err
@@ -180,10 +175,8 @@ func (s *Store) reconcileChild(ctx context.Context, id int, childID, generation 
 	if err != nil {
 		return out, err
 	}
-	status := "suspended"
-	if stopped {
-		status = "cancelled"
-	} else if report > 0 {
+	status := work.InterruptedState(stopped)
+	if !stopped && report > 0 {
 		status = "completed"
 		out = work.Task{ID: id, State: status, Report: report}
 	}

@@ -24,11 +24,9 @@ func (s *Sessions) Branch(ctx context.Context, from session.Conversation, back i
 		return result, err
 	}
 	defer func() { err = errors.Join(err, source.Close()) }()
-	lease, err := source.LeaseSession()
-	if err != nil {
+	if err := source.ClaimSession(); err != nil {
 		return result, err
 	}
-	defer lease.Close()
 	memory, err := source.Memory(ctx, from.ID)
 	if err != nil {
 		return result, err
@@ -68,11 +66,9 @@ func (s *Sessions) Branch(ctx context.Context, from session.Conversation, back i
 		return result, err
 	}
 	defer func() { err = errors.Join(err, branch.Close()) }()
-	writer, err := branch.LeaseSession()
-	if err != nil {
+	if err := branch.ClaimSession(); err != nil {
 		return result, err
 	}
-	defer writer.Close()
 	if err := branch.Commit(ctx, branch.session.ID, entries); err != nil {
 		return result, err
 	}

@@ -35,15 +35,15 @@ func (e *Executor) projectIncrementalCapture(id, stream string, previous liveCap
 	next = liveCapture{revision: update.Revision, version: version, rawBytes: update.Total, incremental: true, bytes: previous.bytes + len(text), path: previous.path}
 	if !update.Append {
 		var err error
-		next.excerpt = commandExcerpt(text)
-		next.path, err = e.projectCaptureFile(id, stream, text)
+		next.excerpt = commandExcerpt(text, outputExcerptBytes)
+		next.path, err = e.projectCaptureFile(id, stream, text, outputExcerptBytes)
 		return next, err
 	}
 	if previous.path == "" {
 		text = previous.excerpt + text
-		next.excerpt = commandExcerpt(text)
+		next.excerpt = commandExcerpt(text, outputExcerptBytes)
 		var err error
-		next.path, err = e.projectCaptureFile(id, stream, text)
+		next.path, err = e.projectCaptureFile(id, stream, text, outputExcerptBytes)
 		return next, err
 	}
 	file, err := e.appendArtifact(id, previous.path, []byte(text), int64(previous.bytes))
@@ -73,7 +73,7 @@ func (e *Executor) projectIncrementalCapture(id, stream string, previous liveCap
 	if next.bytes <= outputExcerptBytes {
 		next.excerpt = string(head[:count])
 	} else {
-		next.excerpt = commandExcerpt(string(head[:count]) + string(tail[:count]))
+		next.excerpt = commandExcerpt(string(head[:count])+string(tail[:count]), outputExcerptBytes)
 	}
 	return next, nil
 }

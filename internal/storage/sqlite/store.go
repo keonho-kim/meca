@@ -8,7 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/url"
 	"os"
 	"strconv"
 	"sync"
@@ -17,8 +16,8 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	recordcontent "github.com/keonho-kim/meca/internal/storage/content"
+	"github.com/keonho-kim/meca/internal/storage/privatedb"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
-	_ "modernc.org/sqlite"
 )
 
 type Store struct {
@@ -26,6 +25,7 @@ type Store struct {
 	closeOnce     sync.Once
 	closeErr      error
 	deletionLease *SessionLease
+	writerLease   *SessionLease
 	teamContent   teamContentCache
 	latestEvent   atomic.Int64
 	room          *Store
@@ -43,9 +43,22 @@ type Store struct {
 }
 
 func (s *Store) Session() sessionstate.Session { return s.session }
+
+// ClaimSession binds the writer to this store until Close. Acquire it before
+// publishing the store or starting any worker.
+func (s *Store) ClaimSession() error {
+	lease, err := s.LeaseSession()
+	if err == nil {
+		s.writerLease = lease
+	}
+	return err
+}
 func (s *Store) Close() error {
 	s.closeOnce.Do(func() {
 		s.closeErr = errors.Join(s.db.Close(), s.codec.Close())
+		if s.writerLease != nil {
+			s.closeErr = errors.Join(s.closeErr, s.writerLease.Close())
+		}
 		if s.deletionLease != nil {
 			s.closeErr = errors.Join(s.closeErr, s.deletionLease.Close())
 		}
@@ -69,37 +82,21 @@ func connect(ctx context.Context, path string, readOnly bool) (*sql.DB, error) {
 	if !info.Mode().IsRegular() {
 		return nil, faults.Errorf(diagcatalog.SqliteSessionDatabaseMustBeARegularFile, path)
 	}
-	endpoint := url.URL{Scheme: "file", Path: path}
-	query := endpoint.Query()
-	query.Set("mode", "rw")
-	if readOnly {
-		query.Set("mode", "ro")
-	} else if err := os.Chmod(path, 0600); err != nil {
-		return nil, err
-	}
-	query.Add("_pragma", "busy_timeout(5000)")
-	query.Add("_pragma", "foreign_keys(1)")
+	mode := privatedb.ReadOnly
+	pragmas := []string{"foreign_keys(1)"}
 	if !readOnly {
-		query.Set("_txlock", "immediate")
+		mode = privatedb.Immediate
+		if err := os.Chmod(path, 0600); err != nil {
+			return nil, err
+		}
 		// SQLite enforces the main-file ceiling atomically across all handles.
 		pages, err := sessionPageLimit(path)
 		if err != nil {
 			return nil, err
 		}
-		query.Add("_pragma", "max_page_count("+strconv.FormatInt(pages, 10)+")")
-		query.Add("_pragma", "journal_size_limit(16777216)")
-		query.Add("_pragma", "wal_autocheckpoint(256)")
+		pragmas = append(pragmas, "max_page_count("+strconv.FormatInt(pages, 10)+")", "journal_size_limit(16777216)", "wal_autocheckpoint(256)")
 	}
-	endpoint.RawQuery = query.Encode()
-	db, err := sql.Open("sqlite", endpoint.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if err := db.PingContext(ctx); err != nil {
-		return nil, errors.Join(err, db.Close())
-	}
-	return db, nil
+	return privatedb.Connect(ctx, path, mode, pragmas...)
 }
 
 func checkSchema(ctx context.Context, db *sql.DB) error {

@@ -10,8 +10,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/model"
 )
 
-const workBudget = 256 << 10
-
 type cacheObservation uint8
 
 const (
@@ -24,13 +22,21 @@ const (
 // start or missing telemetry. Once the provider reuses a prefix, preserve it
 // for this projection even if a later call occasionally misses.
 func (p *Projection) ObserveCache(u *model.TokenUsage) {
-	if u == nil || p.work.text == "" || p.cache == cacheUsed {
+	if u == nil || p.cache == cacheUsed {
 		return
 	}
 	if u.CacheRead > 0 || u.CacheWrite > 0 {
 		p.cache = cacheUsed
-	} else if p.UnchangedMessages > 0 && u.Breakdown.MeasuredInput > 0 {
+	} else if p.cache != cacheMiss && p.UnchangedMessages > 0 && u.Breakdown.MeasuredInput > 0 {
 		p.cache = cacheMiss
+		// Reprice only decisions that kept the full body for prefix savings.
+		// A missing reading is not a measured zero.
+		for i := p.archived; i < len(p.entries); i++ {
+			e := &p.entries[i]
+			if e.condensed != "" && e.condensed == e.message.Content {
+				e.condensed = ""
+			}
+		}
 	}
 }
 
@@ -70,11 +76,11 @@ func (p *Projection) appendWork(input Input, messages []model.Message, prefix, a
 		p.workThrough = end
 	}
 	text := p.observations(input)
-	if p.updateBytes+len(text) > min(workBudget, available) {
+	if p.updateBytes+len(text) > available {
 		p.dropSteps()
 		text = p.work.full
 	}
-	if len(text) > workBudget {
+	if len(text) > available {
 		p.work = workSnapshot{}
 	}
 	// Move each interval once. A frozen step may reuse its verified wire

@@ -7,16 +7,19 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"time"
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
+
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/tools/codemode/workerd"
+	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
 type session struct {
@@ -64,11 +67,11 @@ func (b *Bindings) Run(ctx context.Context, p Program, dispatch Dispatch) (resul
 	}()
 	w.SetReadLimit(4 * MaxArgumentBytes)
 	s := session{worker: w, observe: p.Observe, defs: defs, result: &result, remaining: MaxEvaluationTime, active: make(map[int]bool),
-		handlers: map[string]func([]any) (any, error){"catalog": lookup(defs, p.Role)}}
+		handlers: map[string]func([]any) (any, error){"catalog": b.catalog.lookup()}}
 	if p.Role.hasHistory() {
 		s.handlers["history"] = p.History.binding(ctx, &result.History)
 	}
-	if p.Channel != nil {
+	if p.Role != 0 {
 		s.handlers["swarm"] = p.Channel.binding(ctx, p.Role)
 	}
 	s.output.redact = p.Redact
@@ -76,7 +79,11 @@ func (b *Bindings) Run(ctx context.Context, p Program, dispatch Dispatch) (resul
 		result.Console = s.output.encode(MaxResultBytes - len(result.Value))
 		result.StdoutSegments = s.output.segments
 	}()
-	calls, err := s.advance(ctx, b.options(p))
+	calls, err := s.advance(ctx, options{
+		Bindings: b.entries, Shared: b.catalog.Shared != 0, History: b.catalog.Shared.hasHistory(),
+		Limit: MaxResultBytes, Pending: MaxPending, Console: maxConsoleBytes, Preview: rtk.MinBytes,
+		Platform: runtime.GOOS, Arch: runtime.GOARCH, Directory: p.Directory, Agent: p.AgentName,
+	})
 	if err != nil || s.done {
 		return result, err
 	}

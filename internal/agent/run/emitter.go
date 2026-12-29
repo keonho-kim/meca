@@ -1,7 +1,7 @@
 // Purpose: Attach request provenance and committed references at the ordered event publication boundary.
 // Pattern: Request-owned event adapter.
 // Usage: Runtime startup binds this emitter once; successful delivery then emits central diagnostics.
-// Related: internal/agent/run/start.go, internal/agent/run/logging.go, internal/agent/run/record.go.
+// Related: internal/agent/run/start.go, internal/agent/run/logging.go, internal/agent/run/journal.go.
 package run
 
 import (
@@ -23,8 +23,7 @@ func newRunEmitter(ctx context.Context, journal Journal, session, runID string, 
 		if references, ok := journal.(interface {
 			LatestEventReference(context.Context) (*runrecord.EventReference, error)
 		}); ok && event.Reference == nil {
-			switch event.Kind {
-			case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished", "skill_loaded":
+			if runrecord.ToolReturned(event.Kind) || event.Kind == "skill_loaded" {
 				flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 				reference, err := references.LatestEventReference(flush)
 				cancel()

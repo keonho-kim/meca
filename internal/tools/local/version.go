@@ -13,6 +13,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	fileops "github.com/keonho-kim/meca/internal/tools/local/file"
 )
 
@@ -23,16 +24,12 @@ type version struct {
 }
 
 func snapshot(path target) (captured version, err error) {
-	captured, _, err = capture(path, false)
+	captured, _, err = capture(path, false, 0)
 	return captured, err
 }
 
 // capture owns its source bytes; version-only checks retain only a bounded hash buffer.
-func capture(path target, keepContent bool) (captured version, content []byte, err error) {
-	return captureWithSpace(path, keepContent, 0)
-}
-
-func captureWithSpace(path target, keepContent bool, extra int) (captured version, content []byte, err error) {
+func capture(path target, keepContent bool, extra int) (captured version, content []byte, err error) {
 	info, err := path.root.Stat(path.relative)
 	if errors.Is(err, os.ErrNotExist) {
 		return version{}, nil, nil
@@ -51,11 +48,8 @@ func captureWithSpace(path target, keepContent bool, extra int) (captured versio
 		return captured, nil, faults.Errorf(diagcatalog.LocalFileExceedsModificationSizeLimit)
 	}
 	file, err := path.root.Open(path.relative)
-	if errors.Is(err, os.ErrNotExist) {
-		return captured, nil, staleFile()
-	}
 	if err != nil {
-		return captured, nil, err
+		return captured, nil, versionError(err)
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var read int64
@@ -83,16 +77,20 @@ func captureWithSpace(path target, keepContent bool, extra int) (captured versio
 		return captured, nil, err
 	}
 	current, err := path.root.Stat(path.relative)
-	if errors.Is(err, os.ErrNotExist) {
-		return captured, nil, staleFile()
-	}
 	if err != nil {
-		return captured, nil, err
+		return captured, nil, versionError(err)
 	}
-	if !os.SameFile(info, after) || !os.SameFile(after, current) || info.Size() != after.Size() || after.Size() != current.Size() || !info.ModTime().Equal(after.ModTime()) || !after.ModTime().Equal(current.ModTime()) {
+	if !filemeta.SameSnapshot(info, after) || !filemeta.SameSnapshot(after, current) {
 		return captured, nil, staleFile()
 	}
 	return captured, content, nil
+}
+
+func versionError(err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return staleFile()
+	}
+	return err
 }
 
 func sameVersion(left, right version) bool {
@@ -102,7 +100,7 @@ func sameVersion(left, right version) bool {
 	if !left.exists {
 		return true
 	}
-	return os.SameFile(left.info, right.info) && left.info.Mode() == right.info.Mode() && left.info.Size() == right.info.Size() && left.info.ModTime().Equal(right.info.ModTime()) && left.digest == right.digest
+	return filemeta.SameSnapshot(left.info, right.info) && left.info.Mode() == right.info.Mode() && left.digest == right.digest
 }
 
 func versionValue(v version) string {

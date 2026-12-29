@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-
 	"io"
 	"os"
 	"path/filepath"
@@ -54,11 +53,8 @@ func (s *Sessions) projectDirectory(project string, create bool) (directory, can
 
 func (s *Sessions) walkDatabases(ctx context.Context, project string, visit func(string, string, string) error) error {
 	if project != "" {
-		directory, _, err := s.projectDirectory(project, false)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
+		directory, err := s.existingProject(project)
+		if err != nil || directory == "" {
 			return err
 		}
 		return walkDatabaseDirectory(ctx, directory, visit)
@@ -127,4 +123,14 @@ func walkDirectory(ctx context.Context, path string, visit func(os.DirEntry) err
 			return readErr
 		}
 	}
+}
+
+// An absent project is an empty collection for enumeration and idempotent deletion.
+// Direct session opens still distinguish a missing directory from an empty one.
+func (s *Sessions) existingProject(project string) (string, error) {
+	directory, _, err := s.projectDirectory(project, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return directory, err
 }

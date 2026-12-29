@@ -1,7 +1,7 @@
 // Purpose: Preserve current credentials when the durable key-store allocation ceiling is exhausted.
 // Pattern: Capacity failure injection at the publication boundary.
 // Usage: go test ./internal/storage/credentialstore -run TestKeyCapacity.
-// Related: internal/storage/credentialstore/capacity.go, internal/storage/credentialstore/crypto.go.
+// Related: internal/storage/credentialstore/crypto.go.
 package credentialstore
 
 import (

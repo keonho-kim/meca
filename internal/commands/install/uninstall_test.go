@@ -162,6 +162,12 @@ func TestUninstallPermissionRecovery(t *testing.T) {
 	if body, err := os.ReadFile(file); err != nil || string(body) != "fixture" {
 		t.Fatalf("blocked state changed: %q %v", body, err)
 	}
+	for _, open := range []func(string) (*Lease, error){OpenRuntime, OpenSkills} {
+		if lease, err := open(o.Home); err == nil {
+			lease.Close()
+			t.Fatal("startup accepted incomplete removal")
+		}
+	}
 	if _, err := Install(t.Context(), o); err == nil {
 		t.Fatal("reinstall accepted incomplete removal")
 	}

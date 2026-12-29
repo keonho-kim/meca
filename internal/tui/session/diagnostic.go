@@ -30,8 +30,7 @@ func (a *app) diagnoseModel() {
 	go func() {
 		defer a.workers.Done()
 		defer cancel()
-		nativeOn := selection.Details != nil && selection.Details.Reasoning != nil && selection.Details.Reasoning.Enabled()
-		_, err := diagnostic.Check(ctx, client, selection.Model, selection.ThinkingSupported, nativeOn, &settings)
+		_, err := diagnostic.Check(ctx, client, selection, &settings)
 		if err == nil && selection.Effort() != "" {
 			err = diagnostic.Effort(ctx, client, selection.Model, selection.Effort(), &settings)
 		}

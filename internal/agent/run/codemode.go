@@ -33,11 +33,12 @@ type codeObservation struct {
 	sequence int64
 	Ref      string `json:"ref,omitempty"`
 	operationLabel
-	readPath string
-	readKey  [32]byte
-	Saved    string          `json:"saved_output,omitempty"`
-	Value    json.RawMessage `json:"response"`
-	Source   *source.Public  `json:"source,omitempty"`
+	readPath   string
+	readKey    [32]byte
+	sourceSlot int
+	Saved      string          `json:"saved_output,omitempty"`
+	Value      json.RawMessage `json:"response"`
+	Source     *source.Public  `json:"source,omitempty"`
 }
 
 type codeExecution struct {

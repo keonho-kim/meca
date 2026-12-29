@@ -78,7 +78,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 		Next string `json:"nextCursor"`
 		Text string `json:"text"`
 	}
-	var pending string
+	var pending, system, contract string
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		step++
 		phase := step
@@ -134,6 +134,12 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 		}
 		switch phase {
 		case 1:
+			if len(req.Tools) != 1 || len(req.Messages) == 0 {
+				t.Error("missing generation contract")
+				w.WriteHeader(400)
+				return
+			}
+			system, contract = req.Messages[0].Content, string(req.Tools[0])
 			call(toolapi.BrowserInspect, map[string]any{"view": "text", "selector": "#proof"})
 		case 2:
 			if err := json.Unmarshal(codeOutput(toolResult, "web"), &pinned); err != nil || !strings.Contains(pinned.Text, "PAGE_ONE_BODY") || pinned.Next == "" {
@@ -158,6 +164,9 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 			}
 			answer("Continue the browser inspection.")
 		case 5:
+			if len(req.Tools) != 1 || string(req.Tools[0]) != contract || len(req.Messages) == 0 || req.Messages[0].Content != system {
+				t.Error("provider system prompt or tool definition changed after compaction")
+			}
 			if req.Max <= 0 || toolResult != pending {
 				t.Error("lost or changed the pending page or output policy")
 			}

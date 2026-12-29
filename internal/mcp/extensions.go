@@ -96,7 +96,7 @@ func (r *Runtime) record(c *connection, kind string, params any) {
 		for clock := range c.active {
 			if clock != nil && clock.waiting == 0 && clock.token != "" && p.ProgressToken == clock.token && (!clock.seen || p.Progress > clock.progress) {
 				clock.progress, clock.seen = p.Progress, true
-				clock.arm()
+				clock.Activity()
 			}
 		}
 	}

@@ -87,6 +87,8 @@ The terminal and WebUI fold consecutive Code Mode calls by the same agent into o
 | Browser, images, skills and history | The summary describes the observation or action. A recorded skill name identifies the guidance loaded. |
 | Shell and external tools | Shell execution and nonzero exit codes appear separately. Skipped or interrupted actions remain distinct from failures. External applications keep their own result details. |
 
+While the model streams tool arguments, an animated status shows that input is being prepared. No partial arguments are executed. During execution, **Running 1 | Completed 1/2** identifies one pending and one completed command. A background launch is a recorded event. The process can finish later, with its own result.
+
 A mixed group highlights up to three distinct outcomes and indicates how many more are available. Expand it to inspect individual requests and results. Older history may omit the number or target when it was never recorded.
 
 - Click a summary to open or close just that group. In the WebUI, open an individual command for its request and result.
@@ -95,9 +97,9 @@ A mixed group highlights up to three distinct outcomes and indicates how many mo
 
 ## Session information
 
-Open `!config` in the terminal for the current session, model and mode, response speed, memory, storage and connections. Scroll with the mouse wheel, arrows or Page Up and Page Down. Home and End jump to either end. Enter or Esc closes the panel.
+Open `!config` for the session, model, mode, speed, memory, storage and connections. The top row lists interface languages. Use **Left** or **Right** to change the highlighted choice, then **Enter** to save or **Esc** to discard the change. Wait for active work to finish before saving. Scroll the session details with the wheel, Up, Down or Page Up and Page Down. Esc closes the panel when no change is pending.
 
-To change the terminal language, press **Tab** or **Right** in `!config`. Select a language or the system default with Up and Down, then press **Enter** to save. Esc or Left cancels the change. The check mark identifies the saved language. Wait for active work to finish before saving. In the WebUI, use the header language menu or **Settings → General**.
+In the WebUI, use the header language menu or **Settings → General**.
 
 For costs by provider or model, use [`!usage`](#usage-dashboard).
 
@@ -105,7 +107,12 @@ In the WebUI, `!config` opens execution settings. Select Swarm to enable the min
 
 ### Reading the counters
 
-The terminal header and the WebUI composer show conversation totals. The completion line covers one request, including Team peers, Swarm children, retries and context compaction. Resuming a child counts only its new calls toward the current request.
+The terminal header and WebUI composer separate two measurements.
+
+- **CTX** is the input of the latest completed agent call divided by that agent’s serving window. An estimate carries `≈`. The percentage is absent when the window is unknown. In Team it follows the last peer to complete a model call. In Swarm it tracks the parent. Each worker and peer has its own [compaction trigger](configuration.md#resource-limits).
+- **Σ** marks conversation totals. Each reported call contributes its input once, including cached input. Two requests that each send 50,000 tokens contribute 100,000 input tokens even if most of the second request was cached. Repeated updates during one call replace the earlier counters.
+
+Open `!config` in the terminal for the last input count, serving window and compaction threshold when available. The completion line covers one request, including Team peers, Swarm children, retries and context compaction. Resuming a child counts only its new calls toward the current request.
 
 - **Model queue** measures time spent acquiring generation slots. **Request prep** includes context assembly and provider request preparation. The terminal’s `!config` panel sums these intervals across calls. Parallel calls can overlap, so their sum may exceed elapsed time. A provider cooldown or retry delay releases the model slot. A waiting call reacquires a slot before sending again. Provider admission waits do not count as idle streaming time.
 - **Memory** shows the current RSS of MECA plus tracked workers for TypeScript, workerd, native search and RTK previews. Short tasks can finish between samples. Model servers, browsers and unrelated shell processes are excluded. Shared pages may count toward more than one process.
@@ -151,10 +158,14 @@ Compare the total cost of completed work alongside elapsed time. Parallel worker
 
 The bottom shortcut bar follows keyboard focus. In Swarm, F2 toggles the [board](#swarm-board) and F3 switches focus between the board and the draft.
 
-In the terminal, press Enter to send or Shift+Enter for a new line. During execution, Enter steers the current request at the next safe point. A text message wakes a waiting Swarm parent even if no child has finished. A pending preview stays by the composer until the instruction enters the conversation. Tab queues a follow-up. Messages with images join the queue.
+During context compaction, a temporary indicator appears over the conversation. The draft and reading position stay in place. The indicator clears when the work finishes or stops.
+
+In the terminal, press Enter to send. Shift+Enter, Alt+Enter and Ctrl+J insert a new line. Use Ctrl+J if the terminal sends identical input for Return and Shift+Return. During execution, Enter steers the current request at the next safe point. A text message wakes a waiting Swarm parent even if no child has finished. A pending preview stays by the composer until the instruction enters the conversation. Tab queues a follow-up. Messages with images join the queue.
 
 - Shift+Up or Shift+Left edits the last queued request. Enter saves, Esc cancels the edit and Ctrl+Backspace removes the item.
-- Alt+V [attaches a clipboard image](#attaching-images) in the composer. Regular paste follows the terminal’s own key bindings.
+- Press Option+Up or Option+Down on macOS to recall a draft. Ctrl+Up and Ctrl+Down also work when the terminal forwards them. Plain arrows navigate the current text.
+- Drag to select text in the conversation. A local Mac copies the selection to the clipboard on release because the terminal can consume Cmd+C. A forwarded Cmd+C or Ctrl+C copies the selection. Without a selection, Ctrl+C exits.
+- Use [direct image paste](#attaching-images) in the composer. Regular paste follows the terminal’s own key bindings.
 - Ctrl+U clears the entire active field in settings, searches, MCP prompts and conversation titles. In chat drafts and queued messages, it deletes only the text before the cursor.
 - Esc closes a foreground menu or stops active work. Check for partial effects before retrying.
 - Ctrl+G toggles **Fold thinking** in Single and Swarm. When folding is off, the Swarm parent's reasoning appears as the provider streams it, including before the first assignment. Use `!model` for reasoning settings.
@@ -195,8 +206,8 @@ Open `!dir` in the terminal to browse columns, preview documents or select sever
 
 Choose an image-capable model in `!model`. In the terminal, check for `[IMAGE:1]` before submitting. This marker belongs to the composer. Typing it or mentioning a file with `@` does not attach pixels. Backspace at the beginning of the draft or Alt+Backspace anywhere removes the last image.
 
-- **Regular paste.** Use your terminal’s normal paste command. MECA inserts ordinary text and recognizes pasted image paths or encoded images. On an empty bracketed paste, it checks the local clipboard for an image. A key event alone never triggers this automatic check. If the terminal sends nothing, use Alt+V.
-- **Direct image paste.** Press Alt+V (Option+V on macOS) in the composer to read an image directly from the clipboard. The terminal must forward the shortcut. On WSL, copy a screenshot with Win+Shift+S or choose **Copy** in Edge and then press Alt+V. No saved file is required.
+- **Regular paste.** Use your terminal’s normal paste command. MECA inserts ordinary text and recognizes pasted image paths or encoded images. On an empty bracketed paste, it checks the local clipboard for an image. A key event alone never triggers this automatic check. If the terminal sends nothing, use direct image paste.
+- **Direct image paste.** Use Ctrl+V on a local Mac or Alt+V on Linux and WSL. Option+V also works when forwarded as Alt+V or when MECA detects the local Option modifier. If the terminal consumes a shortcut, use another binding or paste a file path. On WSL, copy a screenshot with Win+Shift+S or choose **Copy** in Edge and then press Alt+V. No saved file is required.
 - **Paths.** Paste one absolute path or local `file://` URL. WSL also accepts `"C:\My Photos\shot.png"`, `D:/Pictures/shot.png` and `file:///C:/My%20Photos/shot.png`. Unreadable paths stay as text. Automatic file and clipboard reads are disabled over SSH, tmux and screen.
 - **Encoded images.** The terminal recognizes standalone Base64 raster images and `data:image/…;base64,…` URLs, including wrapped data. Separate images and captions with blank lines. If a recognized image fails validation, the composer keeps the caption and reports the error without inserting the encoded payload. Paste inside a fenced code block to keep a path or Base64 literal. The 16 MiB editor limit applies before decoding. Use direct paste or a file for large images.
 - **WebUI.** Use the browser’s paste command for text or images. Alt+V reads an image directly while the composer has focus. If the browser denies clipboard access, drop the image or choose it from the composer menu. Messages with images join the queue during an active task.

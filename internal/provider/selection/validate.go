@@ -46,10 +46,10 @@ func Validate(selected connection.Selection) error {
 		}
 	}
 	options := connection.ReasoningOptions(selected.Connection.Kind, selected.Details)
-	if selected.ThinkingSupported && (!options.Enabled() || !options.Off) {
+	if selected.ThinkingSupported && !options.Toggleable() {
 		return faults.Errorf(diagcatalog.SelectionInvalidONOFFRequestCapability)
 	}
-	if selected.Thinking != nil && (*selected.Thinking && !options.Enabled() || !*selected.Thinking && !options.Off) {
+	if !options.Supports(selected.Thinking) {
 		return faults.Errorf(diagcatalog.SelectionUnsupportedThinkingChoice)
 	}
 	if selected.Effort() != "" && selected.Thinking == nil {

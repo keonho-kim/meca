@@ -7,7 +7,6 @@ package capacity
 import (
 	"context"
 	"errors"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -34,22 +33,17 @@ func (r *Reservation) Close() (resultErr error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	root, err := statefs.Open(r.directory)
+	locked, err := statefs.OpenLocked(ctx, r.directory)
 	if err != nil {
 		return err
 	}
-	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	lease, err := statefs.Lock(ctx, root)
-	if err != nil {
-		return err
-	}
-	defer func() { resultErr = errors.Join(resultErr, lease.Close()) }()
-	count, err := readCount(root)
+	defer func() { resultErr = errors.Join(resultErr, locked.Close()) }()
+	count, err := readCount(locked.Root)
 	if err != nil {
 		return err
 	}
 	if count < 1 {
 		return faults.Errorf(diagcatalog.CapacityInvalidAllocationCountContentsPreserved)
 	}
-	return statefs.Write(r.directory, "allocated", []byte("v1\n"+strconv.FormatInt(count-1, 10)+"\n"))
+	return writeCount(locked.Root, count-1)
 }

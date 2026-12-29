@@ -26,3 +26,41 @@
   [data-astryx-theme="meca"] { --meca-glass-filter: none; --meca-glass-surface: var(--color-background-card); --meca-glass-edge: none; }
  }
 }
+
+@layer utilities {
+  [data-slot="work-indicator"] {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: var(--spacing-3);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    width: max-content;
+    max-width: calc(100% - var(--spacing-6));
+    overflow-wrap: anywhere;
+  }
+  [data-slot="work-indicator"][data-phase] {
+    padding: var(--spacing-2) var(--spacing-4);
+    background: var(--color-background-popover);
+    color: var(--color-text-primary);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-container);
+    box-shadow: var(--shadow-md);
+  }
+  [data-slot="work-indicator"][data-phase="compacting"] {
+    inset-block-start: 42%;
+    transform: translate(-50%, -50%);
+    flex-direction: column;
+    padding-block: var(--spacing-5);
+    padding-inline: min(6vw, var(--spacing-8));
+  }
+  [data-slot="phase-art"], [data-slot="phase-dots"] { color: var(--color-accent); white-space: pre; }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="phase-dots"] { animation: meca-dots 1.2s steps(3, end) infinite; }
+    @keyframes meca-dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  }
+  @media (max-height: 30rem) {
+    [data-slot="work-indicator"][data-phase="compacting"] { flex-direction: row; padding-block: var(--spacing-2); }
+    [data-slot="phase-art"] { display: none; }
+  }
+}

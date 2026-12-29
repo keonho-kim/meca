@@ -55,7 +55,6 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 		}
 	}
 	request.IdleTimeout = s.modelIdleTimeout()
-	request.AutoOutput = s.output
 	if tail != nil && tail.priorInput > 0 {
 		request.EstimatedInput = tail.priorInput + 256
 	}
@@ -73,6 +72,9 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 	}
 	if err = d.wire.Resize(size); err != nil {
 		d.close()
+		if s.reclaimReceipts() > 0 {
+			return s.prepareProjection(ctx, tail, d)
+		}
 		if s.context.skillCatalog != "" {
 			s.context.skillCatalog = ""
 			return s.prepareProjection(ctx, tail, d)
@@ -161,11 +163,14 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 	s.traceSwarm(ctx, "request_prepared", "duration_ms", time.Since(started).Milliseconds())
 	if err == nil {
 		current, cause := s.preparedCurrent(ctx, *d)
-		if cause != nil || !current || s.dropOptionalCatalog(d.prepared.Budget) {
+		budget := d.prepared.Budget
+		// Avoid rebuilding the catalog prefix on an ordinary compaction.
+		overflow := budget.Window > 0 && budget.InputTokens > 0 && budget.OutputTokens > budget.Window-budget.InputTokens
+		if cause != nil || !current || (overflow && s.shedOptionalContext()) {
 			return reply, true, cause
 		}
 		if !retry.compacted && !retry.refitted {
-			err = s.compactMemory(ctx, d.prepared.Budget, nil, func() { retry.compacted = true; release() })
+			err = s.compactMemory(ctx, budget, nil, func() { retry.compacted = true; release() })
 			if err != nil || retry.compacted {
 				return reply, true, err
 			}
@@ -173,7 +178,7 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 		if retry.growFrom > 0 && retry.revision != s.instructionRevision {
 			retry.growFrom, retry.limit = 0, nil
 		}
-		if retry.growFrom > 0 && d.prepared.Budget.OutputTokens <= retry.growFrom {
+		if retry.growFrom > 0 && budget.OutputTokens <= retry.growFrom {
 			return reply, false, retry.limit
 		}
 		if tail := draft.continuation; tail != nil {

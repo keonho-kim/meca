@@ -9,11 +9,27 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/transcript"
 )
 
+func (a *app) liveFormatter() transcript.Formatter {
+	return transcript.Formatter{
+		Language: a.language, Redact: a.opts.Vault.Redact, RedactionVersion: a.opts.Vault.RedactionVersion,
+	}
+}
+
+func (a *app) showInstruction(text string, team bool) {
+	a.compose.acknowledgeSteering()
+	a.chat.output.AppendBlock((transcript.Formatter{Language: a.language}).User(a.opts.Vault.Redact(text), team))
+	a.compose.rememberInput(text)
+}
+
 func (a *app) receiveRuntime(e *runrecord.Event) {
 	if e.Kind == "stream" && (e.Text != "" || e.Thinking != "") && !a.sentAt.IsZero() {
 		a.outputPaint = true
 	}
 	if e.Kind == "model_activity" {
+		return
+	}
+	a.work.observeIndicator(e)
+	if e.Kind == "tool_input_started" {
 		return
 	}
 	a.updateRetryNotice(e)
@@ -23,6 +39,7 @@ func (a *app) receiveRuntime(e *runrecord.Event) {
 	}
 	if e.Agent != "" {
 		a.receiveTeam(e)
+		a.toolIndicator()
 		return
 	}
 	switch e.Kind {
@@ -31,37 +48,37 @@ func (a *app) receiveRuntime(e *runrecord.Event) {
 		a.status = a.language.Text("Image input is unavailable for this connection")
 		return
 	case "user_message":
-		a.compose.acknowledgeSteering()
-		a.chat.output.AppendBlock((transcript.Formatter{Language: a.language}).User(a.opts.Vault.Redact(e.Text), false))
-		a.compose.rememberInput(e.Text)
+		a.showInstruction(e.Text, false)
 		return
 
-	case "compaction_started":
-		a.startCompression()
-		return
-	case "compaction_finished", "compaction":
-		a.stopCompression()
+	case "compaction_started", "compaction_finished", "compaction":
 		return
 	}
 	if e.Kind == "tool_proposed" {
 		return
 	}
+	formatter := transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact}
 	if e.Statistics != nil {
-		a.chat.receiveTranscript(e, transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact})
+		a.chat.receiveTranscript(e, formatter)
 		return
 	}
 	if e.Kind == "retry" {
 		return
 	}
-	switch e.Kind {
-	case "tool_started":
-		a.startToolActivity(e)
+	if e.Kind == "tool_started" {
+		if e.Call != nil && !a.work.state.stopping() {
+			a.chat.toolActivity.start(e, formatter)
+		}
+		a.toolIndicator()
 		a.status = ""
 		return
-	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
-		a.finishToolActivity(e)
+	}
+	if runrecord.ToolReturned(e.Kind) {
+		a.chat.toolActivity.finish(e)
+		a.updateCommandActivity()
+		a.toolIndicator()
 		a.status = ""
-		for _, block := range (transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact}).Event(*e) {
+		for _, block := range formatter.Event(*e) {
 			a.chat.output.AppendBlock(block)
 		}
 		if !a.chat.toolActivity.hasDetails() {
@@ -69,5 +86,5 @@ func (a *app) receiveRuntime(e *runrecord.Event) {
 		}
 		return
 	}
-	a.chat.receiveTranscript(e, transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact})
+	a.chat.receiveTranscript(e, formatter)
 }

@@ -23,11 +23,11 @@ func TestKeymapRolesInputOmitsCursorHint(t *testing.T) {
 			a.compose.editor.Set("first\nsecond")
 			a.render()
 			labels := keymapLabels(t, a)
-			if labels["↑/↓"] != "" || labels["Ctrl+↑/↓"] != "입력 기록" {
+			if labels["↑/↓"] != "" || labels[platformKey("Ctrl+↑/↓", "Opt+↑/↓")] != "입력 기록" {
 				t.Fatal(labels)
 			}
 			footer := screenLine(a.screen, 23, 240)
-			if strings.Contains(footer, "줄 이동") || !strings.Contains(footer, "Ctrl+↑/↓") {
+			if strings.Contains(footer, "줄 이동") || !strings.Contains(footer, platformKey("Ctrl+↑/↓", "Opt+↑/↓")) {
 				t.Fatalf("input footer: %q", footer)
 			}
 		})

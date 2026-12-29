@@ -1,7 +1,7 @@
-// Purpose: Verify ordinary response completion and paired Thinking behavior through a model generator.
-// Pattern: Diagnostic use case.
-// Usage: Explicit TUI and headless diagnostics call Check without executing local tools.
-// Related: internal/provider/diagnostic/chat.go, internal/provider/diagnostic/control.go, internal/provider/diagnostic/effort.go.
+// Purpose: Verify the selected provider, thinking setting and supported effort.
+// Pattern: Explicit diagnostic request sequence.
+// Usage: Terminal and headless diagnostics issue model probes without local tools.
+// Related: internal/provider/diagnostic/chat.go, internal/provider/connection/reasoning_options.go.
 package diagnostic
 
 import (
@@ -14,7 +14,9 @@ import (
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
 )
 
-func Check(ctx context.Context, client modelapi.Generator, model string, supported, nativeOn bool, settings *inference.Settings) (modelconn.Capabilities, error) {
+func Check(ctx context.Context, client modelapi.Generator, selected modelconn.Selection, settings *inference.Settings) (modelconn.Capabilities, error) {
+	model, supported := selected.Model, selected.ThinkingSupported
+	nativeOn := selected.Details != nil && selected.Details.Reasoning != nil && selected.Details.Reasoning.Enabled()
 	caps := modelconn.Capabilities{}
 	var thinking *bool
 	parameters, err := inference.Resolve(settings, inference.Diagnostic)
@@ -49,4 +51,47 @@ func Check(ctx context.Context, client modelapi.Generator, model string, support
 	}
 	caps.Thinking = supported && caps.Reasoning
 	return caps, nil
+}
+
+func probeThinking(ctx context.Context, c modelapi.Generator, model, effort string, on bool, settings *inference.Settings) (bool, error) {
+	parameters, err := inference.Resolve(settings, inference.Diagnostic)
+	if err != nil {
+		return false, err
+	}
+	reasoning, answer, done := false, false, false
+	probe := parameters.Apply(modelapi.Request{
+		ModelID: model, Thinking: &on, ReasoningEffort: effort,
+		Messages: []modelapi.Message{{Role: "user", Content: "Think briefly through 17 times 23, then answer with only the result."}},
+	})
+	err = c.Generate(ctx, probe, func(event modelapi.Event) error {
+		if event.Retry != nil {
+			reasoning, answer, done = false, false, false
+			return ctx.Err()
+		}
+		if event.ReplaceOutput {
+			reasoning, answer = false, false
+		}
+		reasoning = reasoning || event.Thinking != ""
+		answer = answer || event.Delta != ""
+		done = done || event.Done
+		return ctx.Err()
+	})
+	if err == nil && (!answer || !done) {
+		err = faults.Errorf(diagcatalog.DiagnosticThinkingDiagnosticDidNotProduceAComplete)
+	}
+	return reasoning, err
+}
+
+func Effort(ctx context.Context, c modelapi.Generator, model, effort string, settings *inference.Settings) error {
+	if effort == "" {
+		return ctx.Err()
+	}
+	supported, err := probeThinking(ctx, c, model, effort, true, settings)
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return faults.Errorf(diagcatalog.DiagnosticThinkingEffortDiagnosticDidNotProduceA)
+	}
+	return nil
 }

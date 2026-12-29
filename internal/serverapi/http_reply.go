@@ -8,12 +8,13 @@ import (
 	"mime"
 	"net/http"
 
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 const binaryMedia = "application/protobuf"
@@ -62,7 +63,7 @@ func (t *Transport) writeControlReply(w http.ResponseWriter, r *http.Request, re
 	}
 	status := 0
 	if reply.GetError() != nil {
-		status = errorStatus(reply.GetError().Code)
+		status = diagcatalog.HTTPStatus(reply.GetError().Code)
 	}
 	reply = nil
 	writeReplyBody(w, r, body, status)

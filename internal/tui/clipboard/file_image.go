@@ -32,10 +32,6 @@ func localFilePath(location string) string {
 	return u.Path
 }
 
-func readClipboardFile(ctx context.Context, location string) ([]byte, error) {
-	return snapshotFile(ctx, localFilePath(location))
-}
-
 func snapshotFile(ctx context.Context, path string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

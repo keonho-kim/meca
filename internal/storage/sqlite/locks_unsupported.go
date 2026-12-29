@@ -13,20 +13,24 @@ import (
 
 type SessionLease struct{}
 
+func unsupportedLock() (*SessionLease, error) {
+	return nil, faults.Errorf(diagcatalog.SqliteSessionLockingRequiresLinuxOrMacOS)
+}
+
 func (*Sessions) LeaseServer(string) (*SessionLease, error) {
 	return nil, faults.Errorf(diagcatalog.SqliteServerLockingRequiresLinuxOrMacOS)
 }
 
 func (*Store) LeaseSession() (*SessionLease, error) {
-	return nil, faults.Errorf(diagcatalog.SqliteSessionLockingRequiresLinuxOrMacOS)
+	return unsupportedLock()
 }
 func (*SessionLease) Close() error {
 	return faults.Errorf(diagcatalog.SqliteSessionLockingRequiresLinuxOrMacOS)
 }
 
 func openConversationDeletionLock(string) (*SessionLease, error) {
-	return nil, faults.Errorf(diagcatalog.SqliteSessionLockingRequiresLinuxOrMacOS)
+	return unsupportedLock()
 }
 func openConversationReadLock(string) (*SessionLease, error) {
-	return nil, faults.Errorf(diagcatalog.SqliteSessionLockingRequiresLinuxOrMacOS)
+	return unsupportedLock()
 }

@@ -1,7 +1,7 @@
 // Purpose: Create one explicitly named directory under a freshly checked, pinned parent.
 // Pattern: Guarded filesystem write adapter.
 // Usage: Server folder creation calls this while holding its shared workspace effect lease.
-// Related: internal/commands/server/folder.go, internal/fileview/reader.go, internal/tools/local/paths.go.
+// Related: internal/commands/server/editor.go, internal/fileview/reader.go, internal/tools/local/paths.go.
 package fileview
 
 import (
@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
@@ -65,11 +66,7 @@ func (e *Reader) CreateDirectory(ctx context.Context, scope policy.Scope, parent
 		}
 		return "", err
 	}
-	handle, err := directory.Open(".")
-	if err != nil {
-		return "", err
-	}
-	if err := errors.Join(handle.Sync(), handle.Close()); err != nil {
+	if err := atomicfile.SyncDirectory(directory, "."); err != nil {
 		return "", err
 	}
 	createdTarget, err := e.resolve(scope, child.Absolute)

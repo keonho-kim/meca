@@ -8,13 +8,17 @@ import (
 	"unicode/utf8"
 )
 
+// Live polling keeps a small rolling window. A settled command can use
+// the decision's allowance. Bound both search and shell projections so
+// worst-case JSON expansion still fits the native reply channel.
 const outputExcerptBytes = 32 * 1024
+const maxProjectedText = 1 << 20
 
-func commandExcerpt(text string) string {
-	if len(text) <= outputExcerptBytes {
+func commandExcerpt(text string, limit int) string {
+	if len(text) <= limit {
 		return text
 	}
-	head, tail := outputExcerptBytes/2, len(text)-outputExcerptBytes/2
+	head, tail := limit/2, len(text)-limit/2
 	for head > 0 && !utf8.RuneStart(text[head]) {
 		head--
 	}

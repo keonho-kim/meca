@@ -3,7 +3,7 @@
 // Usage: Run through the Playwright browser suite.
 // Related: webui/e2e/fixture.ts, cmd/meca/ui_provider_test.go, cmd/meca/ui_burst_provider_test.go.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, rpc, send, test } from '#e2e/fixture';
+import { connectBrowser, create, rpc, send, test, transcriptViewport } from '#e2e/fixture';
 
 test.beforeEach(async ({ page, server: fixture }) => {
   await connectBrowser(page, fixture);
@@ -53,11 +53,10 @@ test('long live Markdown follows the newest output after durable history has set
     .toBe(true);
   await expect(page.getByRole('log')).toContainText('LONG_STREAM_FIXTURE');
   await expect(page.locator('[data-testid="live-output"]')).toContainText('Fixture');
-  const scroller = page.locator('[data-testid="workspace-body"]');
+  const { scroller, gap } = transcriptViewport(page);
   await scroller.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  const gap = () => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
   await expect.poll(gap).toBeLessThan(30);
   await page.request.post(`${fixture.provider}/test/expand-stream`);
   await expect(page.locator('[data-testid="live-output"]')).toContainText('Streaming paragraph');

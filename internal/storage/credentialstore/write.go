@@ -14,20 +14,17 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
 
+const maxCredentials = 256
+
 func (s *Store) write(ctx context.Context, apply func() error) (resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	root, err := statefs.Open(filepath.Join(s.directory, "credential-write"))
+	locked, err := statefs.OpenLocked(ctx, filepath.Join(s.directory, "credential-write"))
 	if err != nil {
 		return err
 	}
-	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	lease, err := statefs.Lock(ctx, root)
-	if err != nil {
-		return err
-	}
-	defer func() { resultErr = errors.Join(resultErr, lease.Close()) }()
+	defer func() { resultErr = errors.Join(resultErr, locked.Close()) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

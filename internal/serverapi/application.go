@@ -171,8 +171,7 @@ func (a *API) applicationCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, 
 		}
 		reply.Result = &v1.Reply_Skills{Skills: page}
 	case *v1.Command_DiagnoseModel:
-		r := op.DiagnoseModel
-		value, err := a.Service.Diagnose(ctx, server.ModelSettings{External: hostReference(r.GetExternal()), Session: r.GetSessionId(), Provider: r.GetProvider(), Endpoint: r.GetEndpoint(), Name: r.GetModel(), Credential: r.GetCredential()})
+		value, err := a.Service.Diagnose(ctx, modelSettings(op.DiagnoseModel))
 		if err != nil {
 			return nil, err
 		}

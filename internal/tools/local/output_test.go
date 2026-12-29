@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
@@ -24,7 +25,7 @@ func TestCommandOutputArchiveAndCleanup(t *testing.T) {
 	})
 	e, _ := testExecutor(t)
 	source := strings.Repeat("한글 출력\n", 10000)
-	projected, err := e.projectLiveCapture("cmd_test", "stdout", liveCapture{}, process.Capture{Revision: 1, Text: source})
+	projected, err := e.projectCapture("cmd_test", "stdout", liveCapture{}, process.Capture{Revision: 1, Text: source}, outputExcerptBytes)
 	excerpt, path := projected.excerpt, projected.path
 	if err != nil || path == "" || len(excerpt) > outputExcerptBytes+150 {
 		t.Fatalf("size=%d path=%s err=%v", len(excerpt), path, err)
@@ -72,5 +73,23 @@ func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 	observed, err := read.Execute(context.Background())
 	if err != nil || !strings.Contains(string(observed.Content), "[redacted] row") {
 		t.Fatalf("capture cannot be reread: %s %v", observed.Content, err)
+	}
+}
+
+func TestSettledCommandUsesDecisionRoom(t *testing.T) {
+	e, _ := testExecutor(t)
+	ctx := tool.WithDecision(t.Context(), 256<<10, "")
+	op, err := e.Prepare(ctx, policy.System, call("execute_command", `{"command":"printf '%60000s' start; printf end"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tool.Release(op)
+	result, err := op.Execute(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output process.Output
+	if err := json.Unmarshal(result.Content, &output); err != nil || len(output.Stdout) != 60003 || !strings.HasSuffix(output.Stdout, "startend") || output.StdoutPath != "" {
+		t.Fatal("unused command space or redundant output spill", len(output.Stdout), err)
 	}
 }

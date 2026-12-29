@@ -13,9 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-const inlineOutputBytes = tool.InlineOutputBytes
-
-func (c *codeExecution) projectResult(m *model.Message, body []byte, status string, cause error) {
+func (c *codeExecution) projectResult(m *model.Message, body []byte, allowance int, status string, cause error) {
 	if cause != nil || c.lastFailure != nil || len(c.commandAlerts) > 0 {
 		return
 	}
@@ -27,7 +25,7 @@ func (c *codeExecution) projectResult(m *model.Message, body []byte, status stri
 		return
 	}
 	// An explicit return or console output is the script's selected evidence.
-	// Raw automatic observations and images last until the next completed decision.
+	// Only transient pages and images expire at the next completed decision.
 	explicit := c.returnStatus == "value" || len(c.console) > 0
 	if explicit {
 		// Only known original spans may be replaced inside a selected result.
@@ -37,10 +35,10 @@ func (c *codeExecution) projectResult(m *model.Message, body []byte, status stri
 	if len(c.written) == 0 || c.paged && len(c.sources) > 0 {
 		c.retireAfterDecision(m)
 	}
-	if len(body) <= inlineOutputBytes || c.observedBytes <= inlineOutputBytes {
+	if len(body) <= allowance || c.observedBytes <= allowance {
 		return
 	}
-	short, err := c.receipt(false, resultPreview(body))
+	short, err := c.receipt(false, resultPreview(body, allowance))
 	if err == nil && len(short) < len(body) {
 		m.Content = short
 	}
@@ -63,11 +61,11 @@ func (c *codeExecution) retireAfterDecision(m *model.Message) {
 	}
 }
 
-func resultPreview(body []byte) string {
-	if len(body) <= inlineOutputBytes {
+func resultPreview(body []byte, allowance int) string {
+	if len(body) <= allowance {
 		return string(body)
 	}
-	return codemode.PreviewEdges(body, body, inlineOutputBytes/8)
+	return codemode.PreviewEdges(body, body, allowance/8)
 }
 
 // Only a complete, pure read batch is eligible. Include the final selected
@@ -97,14 +95,29 @@ func (c *codeExecution) identifyRead(value []byte) {
 	if c.returnStatus == "value" && len(value) <= tool.InlineEvidenceBytes || c.returnStatus == "undefined" && c.fallback.held <= tool.InlineEvidenceBytes {
 		return
 	}
+	var parts [][32]byte
+	if c.returnStatus == "value" && len(pending) > 1 && len(pending) == len(c.invocationRefs) {
+		parts = make([][32]byte, len(pending))
+	}
 	h := sha256.New()
 	for i := range pending {
 		r := &pending[i]
 		if r.readPath == "" || r.Saved == "" {
 			return
 		}
-		h.Write(r.readKey[:])
+		if parts != nil {
+			if r.sourceSlot < 0 || r.sourceSlot >= len(parts) {
+				return
+			}
+			parts[r.sourceSlot] = r.readKey
+		} else {
+			h.Write(r.readKey[:])
+		}
 	}
+	for i := range parts {
+		h.Write(parts[i][:])
+	}
+	c.evidence.ReadParts = parts
 	h.Write([]byte(c.returnStatus))
 	h.Write(value)
 	key := new([32]byte)

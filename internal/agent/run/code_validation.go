@@ -5,11 +5,37 @@
 package run
 
 import (
+	"context"
+	"errors"
+
+	"github.com/keonho-kim/meca/internal/agent/model"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
+
+// Reconcile the original decision with any instructions received during generation.
+// Only admitted code obtains a result allowance or reaches the executor.
+func (s *execution) handleToolDecision(ctx context.Context, d *decisionRequest, reply model.Response) error {
+	s.commandReview = ""
+	if err := s.checkInstructions(ctx, d.instructionRevision); err != nil {
+		var failure *faults.Failure
+		if errors.As(err, &failure) && failure.Code == diag.InstructionChanged {
+			s.traceSwarm(ctx, "superseded")
+			return s.returnToolFeedback(ctx, reply, "An instruction changed before execution. Nothing in this response executed. Reconsider the candidates using the latest instructions.", nil)
+		}
+		return err
+	}
+	call, problem := s.validateModelCall(reply.Calls, d.request.Tools)
+	if problem != nil {
+		return s.rejectInvalidCall(ctx, reply, problem)
+	}
+	if s.context.resultAllowance >= 0 {
+		ctx = toolapi.WithDecision(ctx, s.context.resultAllowance, s.context.webFetchUserInput)
+	}
+	return s.executeModelCall(ctx, reply, call, d.supplied)
+}
 
 func (s *execution) validateModelCall(calls []toolapi.Call, offered []toolapi.Definition) (validatedCall, error) {
 	if len(calls) != 1 {

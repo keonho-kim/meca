@@ -5,11 +5,13 @@
 package run
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
 )
@@ -103,5 +105,37 @@ func TestMCPTextPreviewPreservesOriginal(t *testing.T) {
 	}
 	if !strings.Contains(latestCodeOutput(g.requests[3]), "source-201.txt") || tools.executed != 1 {
 		t.Fatal("lost or repeated resource read")
+	}
+}
+
+func TestStructuredReturnUnderPressure(t *testing.T) {
+	r, _, _, _ := historyRunner(t)
+	payload := make(map[string]int)
+	for i := range 4000 {
+		payload[fmt.Sprintf("field%d", i)] = i
+	}
+	raw, _ := json.Marshal(map[string]any{"content": []any{}, "structuredContent": payload})
+	tools := mcpTools{&executor{outcomes: []tool.Result{{Content: raw}}}}
+	r.Tools = tools
+	g := &generator{replies: []string{codeCall(`const {value}=await tools.mcp({action:"tools/call",server:"sample",params:{name:"tickets"}})
+ const data=value.structuredContent as Record<string,number>;return {raw:data,chosen:data.field2222}`), "done"}}
+	r.Generator = boundaryModel(func(ctx context.Context, req model.Request, emit func(model.Event) error) error {
+		if err := emit(model.Event{InputBudget: &model.InputBudget{Window: 65536, InputTokens: 40000, OutputTokens: 8192}}); err != nil {
+			return err
+		}
+		return g.Generate(ctx, req, emit)
+	})
+	if _, err := r.Run(t.Context(), "check", emit); err != nil {
+		t.Fatal(err)
+	}
+	body := latestCodeOutput(g.requests[1])
+	var view struct {
+		Result struct {
+			Raw    returnedPreview
+			Chosen int
+		}
+	}
+	if json.Unmarshal([]byte(body), &view) != nil || view.Result.Chosen != 2222 || !view.Result.Raw.Truncated || view.Result.Raw.Saved == "" || len(body) >= len(raw) {
+		t.Fatalf("expected a saved object plus the calculated field: %.170s", body)
 	}
 }

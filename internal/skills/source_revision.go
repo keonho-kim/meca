@@ -7,6 +7,8 @@ package skills
 import (
 	"errors"
 	"os"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 type sourceRevision [3]os.FileInfo
@@ -35,7 +37,7 @@ func sameSourceRevision(a, b sourceRevision) bool {
 			}
 			continue
 		}
-		if !os.SameFile(before, after) || before.Mode() != after.Mode() || !before.ModTime().Equal(after.ModTime()) || resourceChangedAt(before) != resourceChangedAt(after) {
+		if !os.SameFile(before, after) || before.Mode() != after.Mode() || !before.ModTime().Equal(after.ModTime()) || filemeta.ChangedAt(before) != filemeta.ChangedAt(after) {
 			return false
 		}
 	}

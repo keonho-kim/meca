@@ -15,6 +15,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
@@ -101,14 +102,7 @@ func (r *Reader) resolve(ctx context.Context, selected instruction.Selector) (st
 		if len(path) > 4096 || strings.ContainsRune(path, 0) {
 			return "", "", ErrInvalid
 		}
-		if path == "~" {
-			path = r.home
-		} else if strings.HasPrefix(path, "~/") {
-			path = filepath.Join(r.home, path[2:])
-		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(r.project, path)
-		}
+		path = policy.Expand(r.project, r.home, path)
 		if filepath.Base(path) == "SKILL.md" {
 			path = filepath.Dir(path)
 		}

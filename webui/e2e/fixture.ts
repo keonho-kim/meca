@@ -40,6 +40,21 @@ export async function connectBrowser(page: Page, fixture: BrowserFixture) {
 }
 
 export const input = (page: Page) => page.getByLabel('작업 입력', { exact: true });
+export function transcriptViewport(page: Page) {
+  const scroller = page.locator('[data-testid="workspace-body"]');
+  const jump = page.locator('.astryx-chat-layout-scroll-button');
+  const gap = () =>
+    scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+  // A visible tail can still be moving. Check both ends of the actual wheel gesture.
+  async function scrollUpFromEnd(distance: number) {
+    await expect.poll(gap).toBeLessThan(2);
+    await scroller.hover();
+    await page.mouse.wheel(0, -distance);
+    await expect.poll(gap).toBeGreaterThan(100);
+  }
+  return { scroller, gap, jump, scrollUpFromEnd };
+}
+
 // Active-task badges extend the accessible name; the visible workspace label stays stable.
 export const workspaceButton = (page: Page, name: string) =>
   page

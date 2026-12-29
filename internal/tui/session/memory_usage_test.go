@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
@@ -34,12 +35,13 @@ func TestMemoryCounterPlacementAcrossScreens(t *testing.T) {
 		a.page = page
 		a.render()
 		line := screenLine(a.screen, 0, 80)
-		if !strings.Contains(line, "MEM 42.0 MiB · 입력 0 · 출력 0") {
+		if !strings.Contains(line, "MEM 42.0 MiB · Σ 입력 0 · 출력 0") {
 			t.Fatalf("%s header=%q", page, line)
 		}
 	}
 	a.page = "chat"
-	a.work.state, a.work.compressing = workerAgent, true
+	a.work.state = workerAgent
+	a.receiveRuntime(&runrecord.Event{Kind: "compaction_started"})
 	a.render()
 	if line := screenLine(a.screen, 0, 80); !strings.Contains(line, a.language.Text("Compress Memory")) || !strings.Contains(line, "MEM 42.0 MiB") {
 		t.Fatalf("compression or memory disappeared: %q", line)
@@ -49,7 +51,8 @@ func TestMemoryCounterPlacementAcrossScreens(t *testing.T) {
 	if line := screenLine(a.screen, 0, 32); !strings.Contains(line, a.language.Text("Compress Memory")) || strings.Contains(line, "MEM.") {
 		t.Fatalf("narrow header lost the compression indicator: %q", line)
 	}
-	a.work.state, a.work.compressing = workerIdle, false
+	a.work.state = workerIdle
+	a.resetIndicators()
 	a.render()
 	if line := screenLine(a.screen, 0, 32); !strings.HasSuffix(line, "입력 0 · 출력 0") || strings.Contains(line, "MEM.") {
 		t.Fatalf("narrow header overlapped existing counters: %q", line)

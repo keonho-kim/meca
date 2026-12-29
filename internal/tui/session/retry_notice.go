@@ -31,9 +31,11 @@ func (a *app) updateRetryNotice(event *runrecord.Event) {
 		if event.Text == "" && event.Thinking == "" {
 			return
 		}
-	case "progress", "team_progress", "tool_started", "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
+	case "progress", "team_progress", "tool_started":
 	default:
-		return
+		if !runrecord.ToolReturned(event.Kind) {
+			return
+		}
 	}
 	if a.status == notice.text {
 		a.status = ""

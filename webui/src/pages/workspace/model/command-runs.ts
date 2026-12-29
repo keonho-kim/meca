@@ -3,7 +3,7 @@
 // Usage: Both timelines join only uninterrupted runs from the same execution and author.
 // Related: webui/src/pages/workspace/model/history-rows.ts, webui/src/pages/workspace/model/live-timeline.ts.
 import type { HistoryMessageItem, HistoryRowValue } from '@/pages/workspace/model/history-rows';
-import { toolStatus } from '@/pages/workspace/model/tool-status';
+import { advancesTool, toolStatus } from '@/pages/workspace/model/tool-status';
 import type { EventJson } from '@/shared/api';
 import { type CopyKey, isCopyKey } from '@/shared/i18n';
 
@@ -123,9 +123,18 @@ export function commandCounts(events: EventJson[]) {
     skipped: 0,
     interrupted: 0,
   };
+  // Groups already share an agent and run. A late start cannot reopen a
+  // completed operation, including across history and stream handoff.
+  const latest = new Map<string, EventJson>();
+  for (const event of events) {
+    const id = event.tool?.executionId;
+    if (!id || event.kind === 'tool_proposed') continue;
+    if (advancesTool(latest.get(id), event)) latest.set(id, event);
+  }
   const children = new Map<string, boolean>();
   const settled = new Map<string, NonNullable<EventJson['tool']>['effect']>();
   for (const e of events) {
+    if (e.tool?.executionId && latest.get(e.tool.executionId) !== e) continue;
     if (
       e.tool?.executionId &&
       ['reports', 'waitEnded', 'stopped'].includes(e.tool.effect?.kind ?? '')
@@ -135,6 +144,7 @@ export function commandCounts(events: EventJson[]) {
     if (parent) children.set(parent, !!children.get(parent) || toolStatus(e) === 'error');
   }
   for (const e of events) {
+    if (e.tool?.executionId && latest.get(e.tool.executionId) !== e) continue;
     if (e.kind === 'tool_proposed') continue;
     const state = toolStatus(e);
     const id = e.tool?.executionId;
@@ -150,7 +160,7 @@ export function commandCounts(events: EventJson[]) {
       (state !== 'error' || children.get(id))
     )
       continue;
-    if (state === 'complete' && kind) {
+    if (kind && (state === 'complete' || kind === 'processStarted')) {
       const key = `effect_${kind}`;
       if (isCopyKey(key)) {
         const target = effect.target ?? '';

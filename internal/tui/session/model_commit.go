@@ -6,7 +6,6 @@ package session
 
 import (
 	"context"
-	"slices"
 
 	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	"github.com/keonho-kim/meca/internal/config"
@@ -40,18 +39,7 @@ func commitPreparedModel(ctx context.Context, opts Options, n notice) notice {
 	if n.Err != nil || n.Selection == nil || n.Selection.Model == "" || n.Client == nil {
 		return n
 	}
-	next := *n.Selection
-	if next.Details != nil {
-		value := *next.Details
-		value.Notice = opts.Vault.Redact(value.Notice)
-		next.Details = &value
-	}
-	if next.Identity != nil {
-		value := *next.Identity
-		value.Facts = slices.Clone(value.Facts)
-		value.Redact(opts.Vault.Redact)
-		next.Identity = &value
-	}
+	next := n.Selection.Redacted(opts.Vault.Redact)
 	var remember func(connection.Selection) error
 	if n.RememberModel {
 		remember = func(selected connection.Selection) error {

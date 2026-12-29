@@ -21,6 +21,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
@@ -163,7 +164,7 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 	if err != nil {
 		return doc, err
 	}
-	if !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || resourceChangedAt(before) != resourceChangedAt(after) {
+	if !filemeta.SameSnapshot(before, after) || filemeta.ChangedAt(before) != filemeta.ChangedAt(after) {
 		return doc, faults.Errorf(diagcatalog.SkillsSKILLMdChangedDuringRead, ErrInvalid)
 	}
 	meta, start, err := frontmatter(body[:min(len(body), MaxMetadataBytes)])

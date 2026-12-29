@@ -103,10 +103,7 @@ func (s *Store) SuspendedTasks(ctx context.Context) ([]work.Task, error) {
 		if err = rows.Scan(&t.ID, &t.Legacy, &t.Session, &t.Objective, &t.Members, &t.State, &t.Predecessor); err != nil {
 			return nil, err
 		}
-		t.Mode = "single"
-		if t.Members >= 2 {
-			t.Mode = "team"
-		}
+		t.Mode = work.ChildMode(t.Members)
 		t.State = work.RestoredState(t.State)
 		tasks = append(tasks, t)
 	}
@@ -123,7 +120,7 @@ func (s *Store) LastTaskID(ctx context.Context) (int, error) {
 func (s *Store) LoadTask(ctx context.Context, id int) (work.Task, error) {
 	var t work.Task
 	var refs string
-	err := s.db.QueryRowContext(ctx, `SELECT t.id,t.legacy,coalesce(t.child,''),coalesce(j.mode,CASE WHEN t.members>=2 THEN 'team' ELSE 'single' END),
+	err := s.db.QueryRowContext(ctx, `SELECT t.id,t.legacy,coalesce(t.child,''),coalesce(j.mode,''),
  coalesce(t.pending,j.objective,''),t.scope,t.members,t.attempt,
  t.shared,coalesce(t.predecessor,0),t.after_report,coalesce(t.handoff,0),t.grants,
  coalesce((SELECT p.body FROM channel_grants g JOIN board_posts p ON p.sequence=g.post WHERE g.recipient=? AND p.tool='contract'),''),`+taskState+`,
@@ -133,6 +130,9 @@ func (s *Store) LoadTask(ctx context.Context, id int) (work.Task, error) {
 		err = fault.Errorf(diag.SwarmStale)
 	}
 	if err == nil {
+		if t.Mode == "" {
+			t.Mode = work.ChildMode(t.Members)
+		}
 		err = json.Unmarshal([]byte(refs), &t.Share)
 	}
 	return t, err

@@ -21,7 +21,7 @@ func TestLanguagePreservesLiteralOutput(t *testing.T) {
 		original := bytes.Clone(content)
 		event := runrecord.Event{Kind: "tool_succeeded", Call: &tool.Call{Name: "execute_command", Arguments: json.RawMessage(`{"command":"printf literal"}`)}, Output: content}
 		f := Formatter{Language: lang, Redact: func(text string) string { return text }}
-		shown := f.Tool(event)
+		shown := f.ToolBlock(event, true).Text
 		if !strings.Contains(shown, lang.Text("Output")) || !strings.Contains(shown, "Thinking Output 추론") {
 			t.Fatal(shown)
 		}

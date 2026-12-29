@@ -14,7 +14,7 @@ export const layoutComponents = {
   center: {
     base: {
       minWidth: '0',
-      ':is([data-slot="message-window"])': { flex: '1 1 0%', minHeight: '0' },
+      ':is([data-slot="message-window"])': { flex: '1 1 0%', minHeight: '0', position: 'relative' },
     },
   },
   stack: {

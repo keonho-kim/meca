@@ -21,10 +21,7 @@ type fileOperation struct {
 }
 
 func (op *fileOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return toolapi.Result{}, err
-	}
-	if err := op.mutable(); err != nil {
+	if err := op.claimMutation(ctx); err != nil {
 		return toolapi.Result{}, err
 	}
 	if op.preparation.Unchanged {

@@ -83,13 +83,6 @@ func (b *batch) planDirectories(values tool.Values, tasks []tool.Values) error {
 	return nil
 }
 
-// Identical instructions in disjoint workspaces are independent.
-func (t *assignment) matches(key [32]byte, directory string) bool {
-	return t.key == key && (t.Directory == "" || directory == "" || contribution.Overlaps(t.Directory, directory))
-}
-
-// Overlap is temporary. Let the normal completion queue wake the next
-// owner. Only explicit after dependencies propagate a predecessor failure.
 func (c *coordinator) directoryBusy(t *assignment) bool {
 	if t.Directory == "" {
 		return false

@@ -63,8 +63,7 @@ func New(options Options) (*Sink, error) {
 	return s, nil
 }
 
-func (s *Sink) logger() *slog.Logger { return slog.New(&handler{sink: s}) }
-func (s *Sink) Dropped() uint64      { return s.dropped.Load() }
+func (s *Sink) Dropped() uint64 { return s.dropped.Load() }
 
 func (s *Sink) accept(level slog.Level, message string) bool {
 	s.mu.Lock()

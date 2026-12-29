@@ -53,11 +53,26 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 	if memory == "" {
 		memory = "—"
 	}
+	context, ratio := "—", 0.0
+	if c := stats.LastContext; c != nil {
+		context = a.language.Format("%d", c.Input)
+		if c.Source == "estimate" {
+			context = "≈" + context
+		}
+		if c.Window > 0 {
+			context += " / " + a.language.Format("%d", c.Window)
+			ratio = float64(c.Input) / float64(c.Window)
+		}
+		if c.CompactThreshold > 0 {
+			context += "  ·  " + t("Compress Memory") + " " + a.language.Format("%d", c.CompactThreshold)
+		}
+	}
 	return []view.Metric{
 		{Label: "ID", Value: a.opts.Session.ID},
 		{Label: t("model"), Value: model},
 		{Label: t("Mode"), Value: a.team.mode.String()},
 		{Label: t("Performance")},
+		{Label: "CTX", Value: context, Ratio: ratio},
 		{Label: speed, Value: rate(v) + "  ·  TTFT " + ttft},
 		{Label: t("Throughput"), Value: rate(stats.ThroughputTPS) + " tok/s"},
 		{Label: t("Session TPS"), Value: rate(tokens.SessionTPS())},

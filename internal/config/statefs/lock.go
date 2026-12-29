@@ -30,3 +30,28 @@ func Lock(ctx context.Context, root *os.Root) (*os.File, error) {
 		}
 	}
 }
+
+// LockedRoot owns its directory and its cancellable exclusive lease together.
+type LockedRoot struct {
+	*os.Root
+	lease *os.File
+}
+
+func OpenLocked(ctx context.Context, directory string) (*LockedRoot, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	root, err := Open(directory)
+	if err != nil {
+		return nil, err
+	}
+	lease, err := Lock(ctx, root)
+	if err != nil {
+		return nil, errors.Join(err, root.Close())
+	}
+	return &LockedRoot{Root: root, lease: lease}, nil
+}
+
+func (r *LockedRoot) Close() error {
+	return errors.Join(r.lease.Close(), r.Root.Close())
+}

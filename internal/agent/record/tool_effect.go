@@ -17,6 +17,11 @@ func (e Event) DisplayEffect() tool.Effect {
 	if e.Effect != nil && (e.Kind == "tool_succeeded" || e.Kind == "command_finished") {
 		return *e.Effect
 	}
+	// The invocation returned a running process. Its historical effect is
+	// a launch, while live process status is owned by command activity.
+	if e.Kind == "tool_succeeded" && e.ToolPhase() == ToolRunning {
+		return tool.Effect{Kind: "processStarted"}
+	}
 	if e.ToolPhase() != ToolSucceeded {
 		return tool.Effect{}
 	}

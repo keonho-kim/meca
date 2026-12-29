@@ -5,7 +5,6 @@
 package mcp
 
 import (
-	"context"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -126,7 +125,7 @@ func (r *Runtime) retire(rev string) {
 	delete(r.live, rev)
 	c.retired = true
 	for clock := range c.active {
-		clock.stop(context.Canceled)
+		clock.Close()
 	}
 	if c.timer != nil {
 		c.timer.Stop()

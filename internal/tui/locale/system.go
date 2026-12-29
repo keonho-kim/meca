@@ -5,16 +5,10 @@
 package locale
 
 import (
-	"context"
-	"os"
 	"strings"
 
 	"golang.org/x/text/language"
 )
-
-func System(ctx context.Context) Language {
-	return detect(os.Getenv, func() string { return nativeLanguage(ctx) })
-}
 
 func detect(getenv func(string) string, native func() string) Language {
 	name := ""

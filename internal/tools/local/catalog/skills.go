@@ -9,19 +9,36 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-func skillSpecifications() []Specification {
-	return []Specification{
-		{"search_skills", "Searching skills", "Search skills and references, or omit query for the catalog.", []toolapi.Parameter{
-			{Name: "query", Description: "Technical keywords. Prefer English for bundled guides.", Kind: toolapi.Text, MaxBytes: 256},
-			{Name: "cursor", Description: "Catalog value.nextCursor. Omit query.", Kind: toolapi.Text, MaxBytes: 64},
-		}, policy.Read},
-		{"load_skill", "Reading skill", "Activate a guide for this request by ID or path. Only id and name return to the script. Instructions reach the next model decision. Manual-only skills require a user $mention.", []toolapi.Parameter{
-			{Name: "skill", Description: "Skill ID, name, or path such as ./guide/SKILL.md.", Kind: toolapi.LiteralPath, Required: true, MaxBytes: 4096},
-		}, policy.Read},
-		{"read_skill_file", "Reading skill reference", "Read a reference by skill ID and relative path. Use value.text or iterate all lines. Reference pages are ordinary results.", []toolapi.Parameter{
-			{Name: "id", Description: "Skill ID from search, list or load.", Kind: toolapi.Text, Required: true, MaxBytes: 512},
-			{Name: "path", Description: "Resource path within the skill.", Kind: toolapi.LiteralPath, Required: true, MaxBytes: 4096},
-			pageCursor(),
-		}, policy.Read},
+func skillSpecifications() []operation {
+	return []operation{
+		{"Searching skills", toolapi.Definition{
+			Name: "search_skills", Effect: policy.Read,
+			Description: "Omit query to list skills.",
+			Detail:      "Search skills and references by keyword.",
+			Returns:     toolapi.EntriesPage("SkillMatch").WithDeclaration("type SkillMatch={id:string;path:string;title:string;excerpt:string;manualOnly?:boolean};\n"),
+			Parameters: []toolapi.Parameter{
+				{Name: "query", Description: "Technical keywords. Prefer English for bundled guides.", Kind: toolapi.Text, MaxBytes: 256},
+				{Name: "cursor", Description: "Catalog value.nextCursor. Omit query.", Kind: toolapi.Text, MaxBytes: 64},
+			},
+		}},
+		{"Reading skill", toolapi.Definition{
+			Name: "load_skill", Effect: policy.Read,
+			Description: "Load by id or ./path for the next decision.",
+			Detail:      "Activate a guide for this request. Manual-only skills require a user $mention.",
+			Returns:     toolapi.RecordShape(toolapi.Field("id", "string"), toolapi.Field("name", "string")).Result(),
+			Parameters: []toolapi.Parameter{
+				{Name: "skill", Description: "Skill ID, name, or path such as ./guide/SKILL.md.", Kind: toolapi.LiteralPath, Required: true, MaxBytes: 4096},
+			},
+		}},
+		{"Reading skill reference", toolapi.Definition{
+			Name: "read_skill_file", Effect: policy.Read,
+			Detail:  "Read a reference by skill ID and relative path. Use value.text or iterate all lines.",
+			Returns: toolapi.RecordShape(toolapi.Field("text", "string"), toolapi.Field("mediaType", "string"), toolapi.Field("binary?", "boolean"), toolapi.Field("width?", "number"), toolapi.Field("height?", "number")).Page("string", ""),
+			Parameters: []toolapi.Parameter{
+				{Name: "id", Description: "Skill ID from search, list or load.", Kind: toolapi.Text, Required: true, MaxBytes: 512},
+				{Name: "path", Description: "Resource path within the skill.", Kind: toolapi.LiteralPath, Required: true, MaxBytes: 4096},
+				pageCursor(),
+			},
+		}},
 	}
 }

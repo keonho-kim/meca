@@ -13,10 +13,15 @@ import (
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 )
 
-// A model window is a safety ceiling, not a target for replaying old observations.
-// Allow a summary-sized slice of evidence in addition to required instructions.
-func (b summaryBudget) observations(window int) int {
-	return min(b.sourceBytes, max(8192, window*summaryPercent/100))
+// Use the visible message lengths from this decision. The durable size
+// includes scripts, retired observations and other non-prompt metadata.
+func (c *Controller) tailBoundary(ctx context.Context, through int64, target int) (int64, error) {
+	if store, ok := c.Repository.(interface {
+		ProjectedBoundary(context.Context, string, int64, int, func(int) (int, bool)) (int64, error)
+	}); ok && target > 0 && c.ProjectedTail != nil {
+		return store.ProjectedBoundary(ctx, c.Session, through, target, c.ProjectedTail)
+	}
+	return c.Repository.CompactionBoundary(ctx, c.Session, through, target)
 }
 
 // Count the messages in the eligible range, then measure only what is

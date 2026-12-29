@@ -37,6 +37,7 @@
   "effect_historyRead": {"other": "History lookups · %d"},
   "effect_membersRead": {"other": "Team roster checked"},
   "effect_messagesRead": {"other": "Team messages checked"},
+  "effect_processStarted": {"other": "Background jobs started · %d"},
   "effect_processList": {"other": "Process list checked"},
   "effect_kept": {"other": "Service kept running"},
   "effect_cancelRequested": {"other": "Command stop requested"},

@@ -22,11 +22,21 @@ func ObservationWake(ctx context.Context) <-chan struct{} {
 }
 
 // CommandManagementHint guides subsequent native calls for an existing running command.
-const CommandManagementHint = `Use tools.command({action:"stop", id}) for temporary work, "wait" for finite work, "status" to inspect, "keep" only on user request, or tools.command({action:"list"}) to recover IDs. Do not restart.`
+var CommandManagementHint = "Use " + NativeCall("wait_command", "id") + " for finite work, " +
+	NativeAction("cancel_command").Verb + " for temporary work, " +
+	NativeAction("keep_command").Verb + " only on request. Recover IDs with " +
+	NativeCall("list_command_runs", "") + ". Do not restart."
 
 // CommandActive includes a queued command that has not acquired its mutation targets.
 func CommandActive(status string) bool {
 	return status == "running" || status == "waiting" || status == "finalizing"
+}
+
+func (r *CommandRun) ExecutionKey() string {
+	if r.ExecutionID != "" {
+		return r.ExecutionID
+	}
+	return r.CallID
 }
 
 type CommandRun struct {

@@ -11,22 +11,20 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 func (t *Transport) socket(w http.ResponseWriter, r *http.Request) {
-	select {
-	case t.streams <- struct{}{}:
-		defer func() { <-t.streams }()
-	default:
-		http.Error(w, diagcatalog.Text(diagcatalog.ServerapiTooManySockets), http.StatusTooManyRequests)
+	if !admitHTTP(w, t.streams, diagcatalog.ServerapiTooManySockets) {
 		return
 	}
+	defer func() { <-t.streams }()
 	// The middleware already enforces exact origin scheme and authority.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {

@@ -6,6 +6,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import type { ModelValues } from '@/pages/workspace/model/model-values';
 import { useLocale } from '@/shared/i18n';
+import { validationStatus } from '@/shared/lib/errors';
 
 export function ExternalModelFields({
   form,
@@ -35,7 +36,7 @@ export function ExternalModelFields({
               hasAutoCorrect={false}
               hasSpellCheck={false}
               autoCapitalize="none"
-              status={fieldState.error ? { type: 'error', message: t('invalidModel') } : undefined}
+              status={validationStatus(fieldState.invalid, t('invalidModel'))}
             />
           )}
         />

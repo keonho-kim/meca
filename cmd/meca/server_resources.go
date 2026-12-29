@@ -3,7 +3,7 @@
 // Purpose: Compose one immutable project runtime with shared process budgets.
 // Pattern: Composition root.
 // Usage: The workspace registry opens and closes these resources lazily.
-// Related: cmd/meca/server.go, cmd/meca/server_session.go, cmd/meca/server_selection.go.
+// Related: cmd/meca/server.go, cmd/meca/server_session.go, internal/config/model.go.
 package main
 
 import (
@@ -94,7 +94,9 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 		return
 	}
 	skillReader := skills.New(mode.Project, home, skills.Options{Redact: vault.Redact, Check: skillBoundary.SkillTarget, RedactRange: vault.RedactRange, Version: vault.RedactionVersion})
-	files, err := local.NewExecutor(mode.Project, home, state, vault.Redact, local.Options{Skills: skillReader, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
+	// File browsing needs redaction and a reader, but no network or browser capabilities.
+	workspace := workspaceTools{home: home, state: state, vault: vault}
+	files, err := workspace.executor(mode.Project, local.Options{Skills: skillReader})
 	if err != nil {
 		return
 	}
@@ -102,6 +104,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 	connections := mcp.New(state, mode.Project, vault)
 	connections.Apps = mode.ServerOptions.UI
 	cleanup = append(cleanup, connections.Close)
+	workspace.web, workspace.connections, workspace.host = d.browsers, connections, d.host
 	application, err := server.New(ctx, server.Options{MCP: connections,
 		BindTools: bindServerTools(d.host), Attachments: attachments, WorkspaceID: workspaceID, Feed: feed, Capacity: capacity, Effects: effects, CurrentConfig: current,
 		ModelCredentials: vault,
@@ -119,8 +122,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 			}
 			defer prepared.Client.Close()
 			settings := current().InferenceSettings()
-			native := prepared.Selection.Details != nil && prepared.Selection.Details.Reasoning != nil && prepared.Selection.Details.Reasoning.Enabled()
-			return diagnostic.Check(ctx, prepared.Client, selected.Model, prepared.Selection.ThinkingSupported, native, &settings)
+			return diagnostic.Check(ctx, prepared.Client, *prepared.Selection, &settings)
 		},
 		Files: files.Files,
 		Usage: func(ctx context.Context, id string) (model.TokenUsage, error) {
@@ -142,7 +144,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 				return nil, errors.Join(err, store.Close())
 			}
 			inheritsModel := selected.InheritsDefault()
-			selected, err = serverSelection(selected, current().Model)
+			selected, err = current().Model.Resolve(selected)
 			if err != nil {
 				return nil, errors.Join(err, store.Close())
 			}
@@ -168,7 +170,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 		Concurrency: mode.ServerOptions.Concurrency,
 		Config:      cfg, Ledger: ledger, Skills: skillReader, Mutations: mutationLedger, References: sqlite.ProjectReferences{Sessions: sessions, Project: mode.Project},
 		Open: func(ctx context.Context, id string, create bool, defaults config.Config) (*server.Conversation, error) {
-			c, err := openServerSession(ctx, mode, defaults, home, state, sessions, vault, skillReader, id, create, d.browsers, d.host, connections)
+			c, err := workspace.openServerSession(ctx, mode, defaults, sessions, skillReader, id, create)
 			if err != nil {
 				return nil, err
 			}

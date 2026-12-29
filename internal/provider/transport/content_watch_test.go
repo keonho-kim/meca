@@ -91,3 +91,26 @@ func TestCooldownExcludesLocalWaitingFromGeneration(t *testing.T) {
 		}
 	})
 }
+
+func TestNestedConsumerWaitDoesNotResumeOuterClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		watch := WatchContent(t.Context(), time.Second)
+		defer watch.Close()
+		err := watch.Consume(func() error {
+			if err := watch.Consume(func() error { watch.Activity(); return nil }); err != nil {
+				return err
+			}
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			return watch.Context().Err()
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if watch.Context().Err() == nil {
+			t.Fatal("stalled provider retained its window")
+		}
+	})
+}

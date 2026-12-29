@@ -78,7 +78,7 @@ func (a *app) receiveFrame(n notice) bool {
 	a.receive(n)
 	if n.Event != nil && n.Event.Statistics == nil && a.status == status {
 		switch n.Event.Kind {
-		case "model_activity", "usage_progress", "usage", "generation_finished":
+		case "model_activity", "usage_progress", "usage", "generation_finished", "tool_input_started":
 			return false
 		}
 	}
@@ -156,6 +156,11 @@ func (a *app) receive(n notice) {
 	}
 	if n.Clipboard {
 		a.clipboardBusy = false
+		if next := a.clipboardNext; next != "" {
+			a.clipboardNext = ""
+			a.copySelection(next)
+			return
+		}
 		if n.Err != nil {
 			a.stopNotice = a.language.Text("Clipboard copy failed: ") + a.opts.Vault.Redact(n.Err.Error())
 		} else {

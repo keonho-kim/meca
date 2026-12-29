@@ -7,12 +7,13 @@ package skills
 import (
 	"context"
 	"errors"
-	"github.com/keonho-kim/meca/internal/agent/media"
 	"io"
 	"os"
 
+	"github.com/keonho-kim/meca/internal/agent/media"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 type ResourceFile struct {
@@ -50,7 +51,7 @@ func (f *ResourceFile) check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if f.Revision != resourceRevision(after, f.reader.version()) || !os.SameFile(f.info, after) || f.info.Size() != after.Size() || !f.info.ModTime().Equal(after.ModTime()) {
+	if f.Revision != resourceRevision(after, f.reader.version()) || !filemeta.SameSnapshot(f.info, after) {
 		return faults.Errorf(diagcatalog.SkillsReferenceChangedDuringRead, ErrInvalid)
 	}
 	return nil

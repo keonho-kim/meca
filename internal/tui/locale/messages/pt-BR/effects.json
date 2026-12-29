@@ -37,6 +37,7 @@
   "effect_historyRead": {"other": "Consultas ao histórico · %d"},
   "effect_membersRead": {"other": "Membros consultados"},
   "effect_messagesRead": {"other": "Mensagens da equipe consultadas"},
+  "effect_processStarted": {"other": "Comandos em segundo plano iniciados · %d"},
   "effect_processList": {"other": "Processos consultados"},
   "effect_kept": {"other": "Serviço mantido em execução"},
   "effect_cancelRequested": {"other": "Parada do comando solicitada"},

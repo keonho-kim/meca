@@ -1,6 +1,6 @@
 //go:build !linux && !darwin
 
-// Purpose: Reject application-state leases on unsupported platforms.
+// Purpose: Reject private state access on unsupported platforms.
 // Pattern: Platform boundary.
 // Usage: Shared installation and startup code calls Lease.
 // Related: internal/config/statefs/lease_unix.go.
@@ -15,4 +15,8 @@ import (
 
 func Lease(*os.Root, bool) (*os.File, error) {
 	return nil, faults.Errorf(diagcatalog.StatefsApplicationStateLeasesRequireLinuxOrMacOS)
+}
+
+func CheckOwner(os.FileInfo) error {
+	return faults.Errorf(diagcatalog.StatefsPrivateStateIsSupportedOnlyOnLinux)
 }

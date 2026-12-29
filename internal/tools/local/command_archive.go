@@ -7,13 +7,13 @@ package local
 import (
 	"encoding/json"
 	"errors"
-
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
@@ -45,7 +45,7 @@ func (e *Executor) archiveCommand(id, command string, output process.Output, run
 		return marshalErr
 	}
 	// Only the owning waiter writes; done is closed after this file is complete.
-	if err := e.writeArtifact(id, path, body); err != nil {
+	if err := e.replaceArtifact(id, path, len(body), atomicfile.Bytes(body)); err != nil {
 		return err
 	}
 	capture.finalized = true

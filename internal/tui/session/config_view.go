@@ -55,8 +55,8 @@ type configSaveResult struct {
 
 func (a *app) renderConfig(width, height int) {
 	panel := a.configPanel
-	if panel.usage != nil {
-		panel.usage.render(a, width, height)
+	if p := panel.usage; p != nil {
+		p.offset, p.page = view.Usage(a.screen, a.language, p.report, p.all, p.failed, p.details, p.offset, width, height)
 		return
 	}
 	lang := a.language.Text
@@ -88,9 +88,9 @@ func (p *configPanel) shortcuts() []view.Shortcut {
 			return []view.Shortcut{{Key: "Ctrl+C", Label: "Exit"}}
 		}
 		if p.details.language >= 0 {
-			return []view.Shortcut{{Key: "↑/↓", Label: "Select"}, {Key: "Enter", Label: "Save"}, {Key: "Esc/←", Label: "Cancel"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Ctrl+C", Label: "Exit"}}
+			return []view.Shortcut{{Key: "←/→", Label: "language"}, {Key: "Enter", Label: "Save"}, {Key: "Esc", Label: "Cancel"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Ctrl+C", Label: "Exit"}}
 		}
-		return []view.Shortcut{{Key: "Tab/→", Label: "language"}, {Key: "Esc/Enter", Label: "Close"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Ctrl+C", Label: "Exit"}}
+		return []view.Shortcut{{Key: "←/→", Label: "language"}, {Key: "Esc/Enter", Label: "Close"}, {Key: "↑/↓", Label: "Scroll"}, {Key: "PgUp/PgDn", Label: "Page"}, {Key: "Home/End", Label: "Start/end"}, {Key: "Ctrl+C", Label: "Exit"}}
 	}
 	if p.saving {
 		return nil
@@ -117,14 +117,17 @@ func (a *app) configKey(key tcell.Key) {
 		return
 	}
 	if info := panel.details; info != nil {
-		if info.language >= 0 {
+		if info.language >= 0 && key != tcell.KeyUp && key != tcell.KeyDown && key != tcell.KeyPgUp && key != tcell.KeyPgDn {
 			a.languageKey(key)
 			return
 		}
 		switch key {
-		case tcell.KeyTab, tcell.KeyRight:
+		case tcell.KeyTab, tcell.KeyRight, tcell.KeyLeft, tcell.KeyBacktab:
 			info.language = languageIndex(a.opts.Config.Language)
 			panel.message = ""
+			if key != tcell.KeyTab {
+				a.languageKey(key)
+			}
 		case tcell.KeyEscape, tcell.KeyEnter:
 			a.configPanel = nil
 		case tcell.KeyUp:

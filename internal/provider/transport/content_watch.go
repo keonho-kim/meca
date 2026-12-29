@@ -1,82 +1,32 @@
-// Purpose: Stop a live provider connection that sends keepalives without meaningful generation progress.
-// Pattern: Response-owned cancellable watchdog.
-// Usage: Generation attempts touch on text, thinking, tool arguments or continuation progress.
-// Related: internal/provider/httpclient/request.go, internal/provider/transport/idle.go.
+// Purpose: Distinguish provider progress from traffic and pause for local processing.
+// Pattern: Response-owned generation window.
+// Usage: Generation touches on output. Consumer work and cooldowns suspend the remaining window.
+// Related: internal/provider/transport/idle.go, internal/provider/transport/throttle.go.
 package transport
 
 import (
 	"context"
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"sync"
 	"time"
+
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/watchdog"
 )
 
 type watchKey struct{}
 
-type ContentWatch struct {
-	mu                  sync.Mutex
-	ctx                 context.Context
-	cancel              context.CancelCauseFunc
-	timer               *time.Timer
-	interval, remaining time.Duration
-	deadline            time.Time
-	active, closed      bool
-}
+type ContentWatch struct{ *watchdog.Watch }
 
 func WatchContent(parent context.Context, interval time.Duration) *ContentWatch {
-	ctx, cancel := context.WithCancelCause(parent)
-	w := &ContentWatch{ctx: ctx, cancel: cancel, interval: interval, remaining: interval, deadline: time.Now().Add(interval), active: true}
-	w.timer = time.AfterFunc(interval, w.expire)
-	return w
+	return &ContentWatch{watchdog.New(parent, interval, func() error { return fault.New(diag.DeadlineExceeded, diag.ProviderNoContentProgress, interval) })}
 }
+
 func (w *ContentWatch) Context() context.Context {
-	return context.WithValue(w.ctx, watchKey{}, w)
+	return context.WithValue(w.Watch.Context(), watchKey{}, w)
 }
-func (w *ContentWatch) expire() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed || !w.active {
-		return
-	}
-	if remaining := time.Until(w.deadline); remaining > 0 {
-		w.timer.Reset(remaining)
-		return
-	}
-	w.cancel(faults.New(diagcatalog.DeadlineExceeded, diagcatalog.ProviderNoContentProgress, w.interval))
-}
-func (w *ContentWatch) Activity() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if !w.closed {
-		w.remaining = w.interval
-		w.deadline = time.Now().Add(w.interval)
-		if w.active {
-			w.timer.Reset(w.interval)
-		}
-	}
-}
+
 func (w *ContentWatch) Consume(fn func() error) error {
-	w.mu.Lock()
-	w.remaining = max(time.Nanosecond, time.Until(w.deadline))
-	w.active = false
-	w.timer.Stop()
-	w.mu.Unlock()
-	defer func() {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		if !w.closed {
-			w.active = true
-			w.deadline = time.Now().Add(w.remaining)
-			w.timer.Reset(w.remaining)
-		}
-	}()
+	w.Pause()
+	defer w.Resume()
 	return fn()
-}
-func (w *ContentWatch) Close() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.closed = true
-	w.timer.Stop()
-	w.cancel(nil)
 }

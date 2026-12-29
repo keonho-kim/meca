@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 func (s *Service) existingRequest(ctx context.Context, session, key string, digest [32]byte) (Task, bool, error) {
@@ -26,6 +27,17 @@ func (s *Service) existingRequest(ctx context.Context, session, key string, dige
 		return Task{}, true, err
 	}
 	return s.observedTask(original), true, nil
+}
+
+// An overlapping submit can win while this client resolves files or waits
+// at the admission gate. Resolve that winner before reporting contention.
+func (s *Service) reconcileAdmission(ctx context.Context, session, key string, digest [32]byte, err error) (Task, error) {
+	if code := faults.Code(err); code == diagcatalog.Conflict || code == diagcatalog.ResourceExhausted {
+		if task, found, cause := s.existingRequest(ctx, session, key, digest); cause != nil || found {
+			return task, cause
+		}
+	}
+	return Task{}, err
 }
 
 func (s *Service) observedTask(value Task) Task {

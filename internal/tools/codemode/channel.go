@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -35,38 +36,35 @@ func (r Role) declarations() string {
 	return ""
 }
 
-const receipt = `ToolResult<{ref?:string;count:number;current?:SwarmRoster},"queued"|"unavailable">`
+var receipt = tool.RecordShape(tool.Field("ref?", "string"), tool.Field("count", "number"), tool.Field("current?", "SwarmRoster")).Status(`"queued"|"unavailable"`)
 
-type channelAction struct{ args, result, help string }
-
-var (
-	instructAction = channelAction{`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, receipt, "Address a task or its members. Forward granted references with share. queued means sent, receivedThrough confirms delivery."}
-	askAction      = channelAction{`{action:"ask";message:string;share?:string[]}`, receipt, "Ask the parent for a decision only when blocked. A plain final answer delivers the result automatically."}
-	shareAction    = channelAction{`{action:"share";task:number;message:string;share?:string[]}`, receipt, "Send needed evidence directly to a different assignment by its task number."}
-)
-
-func (r Role) actions() []channelAction {
-	status := channelAction{args: `{action:"status";task?:number}`, result: "ToolResult<SwarmRoster>"}
-	switch r {
-	case Parent:
-		status.help = "Task contacts and delivery receipts, keyed by task number."
-		return []channelAction{status, instructAction}
-	case Child:
-		status.help = "Your task only, with batch task numbers when grouped."
-		return []channelAction{status, askAction, shareAction}
-	}
-	return nil
+func channelAction(input, help string, result tool.ResultShape) tool.Definition {
+	return tool.Definition{Name: "swarm", Native: true, ArgumentType: input, Description: help, Returns: result}
 }
 
-func (r Role) writeChannel(out catalogWriter, form signatureFormat) {
-	for _, a := range r.actions() {
-		if form == qualifiedCall {
-			out.WriteString("/** ")
-			out.WriteString(a.help)
-			out.WriteString(" */\n")
-		}
-		writeCall(out, "swarm", a.args, a.result, form)
+const statusInput = `{action:"status";task?:number}`
+
+var (
+	roster        = tool.ValueShape{Type: "SwarmRoster"}.Result()
+	parentActions = []tool.Definition{
+		channelAction(statusInput, "Task contacts and delivery receipts, keyed by task number.", roster),
+		channelAction(`{action:"instruct";message:string;share?:string[]}&({task:number;to?:never}|{to:string|string[];task?:never})`, "Address a task or its members. Forward granted references with share. queued means sent, receivedThrough confirms delivery.", receipt),
 	}
+	childActions = []tool.Definition{
+		channelAction(statusInput, "Your task and any batch numbers.", roster),
+		channelAction(`{action:"ask";message:string;share?:string[]}`, "Ask the parent only when blocked. Final answers are delivered automatically.", receipt),
+		channelAction(`{action:"share";task:number;message:string;share?:string[]}`, "Send evidence to another task. Only forward granted refs.", receipt),
+	}
+)
+
+func (r Role) channelActions() []tool.Definition {
+	switch r {
+	case Parent:
+		return parentActions
+	case Child:
+		return childActions
+	}
+	return nil
 }
 
 type Channel func(context.Context, int, Request) (any, error)
@@ -144,6 +142,9 @@ func (c Channel) binding(ctx context.Context, role Role) func([]any) (any, error
 			return nil, fault.Errorf(diag.BoardInvalidPost)
 		}
 		n++
+		if c == nil {
+			return nil, fault.Errorf(diag.SwarmUnavailable)
+		}
 		return c(ctx, n, req)
 	}
 }

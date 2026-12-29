@@ -49,30 +49,32 @@ export const HistoryRow = memo(function HistoryRow({
   // Finalize reasoning in the same render that introduces the answer.
   const thinkingStreaming = streaming && !item.text;
   const request = match?.source;
-  const detailKey = (sequence: string | undefined, view: 'TEXT' | 'THINKING') =>
-    request?.historySequence === sequence && request?.view === view ? match?.serial : undefined;
-  const source = (sequence: string | undefined, view: 'TEXT' | 'THINKING'): DetailRequestJson => ({
-    historySequence: sequence,
-    view,
-    ...(request && request.historySequence === sequence && request.view === view
-      ? { offset: request.offset, revision: request.revision }
-      : {}),
-  });
+  const detail = (sequence: string | undefined, view: 'TEXT' | 'THINKING', fallback: string) => {
+    const selected = request && request.historySequence === sequence && request.view === view;
+    const source: DetailRequestJson = {
+      historySequence: sequence,
+      view,
+      ...(selected ? { offset: request.offset, revision: request.revision } : {}),
+    };
+    return (
+      <DetailContent
+        target={target}
+        source={source}
+        key={selected ? match.serial : undefined}
+        narrative
+        fallback={fallback}
+      />
+    );
+  };
   return (
     <>
       {event?.message?.thinking ? (
         <ChatMessage sender="assistant" name={event.agent || 'MECA'}>
           <ChatMessageBubble variant="ghost" width="100%">
             <Thinking text={event.message.thinking}>
-              {item.truncated ? (
-                <DetailContent
-                  target={target}
-                  source={source(item.sequence, 'THINKING')}
-                  key={detailKey(item.sequence, 'THINKING')}
-                  narrative
-                  fallback={event.message.thinking}
-                />
-              ) : undefined}
+              {item.truncated
+                ? detail(item.sequence, 'THINKING', event.message.thinking)
+                : undefined}
             </Thinking>
           </ChatMessageBubble>
         </ChatMessage>
@@ -106,13 +108,7 @@ export const HistoryRow = memo(function HistoryRow({
             {user ? (
               <VStack maxWidth="100%" gap={2}>
                 {item.truncated ? (
-                  <DetailContent
-                    target={target}
-                    source={source(item.sequence, 'TEXT')}
-                    key={detailKey(item.sequence, 'TEXT')}
-                    narrative
-                    fallback={content?.text ?? ''}
-                  />
+                  detail(item.sequence, 'TEXT', content?.text ?? '')
                 ) : (
                   <ReferenceText text={content?.text ?? ''} />
                 )}
@@ -129,25 +125,13 @@ export const HistoryRow = memo(function HistoryRow({
                 {event?.kind === 'team_discussion' && <DiscussionContext item={item} />}
                 {thinkingText && (
                   <Thinking text={thinkingText} streaming={thinkingStreaming}>
-                    {thinking?.truncated ? (
-                      <DetailContent
-                        target={target}
-                        source={source(thinking.sequence, 'THINKING')}
-                        key={detailKey(thinking.sequence, 'THINKING')}
-                        narrative
-                        fallback={thinkingText}
-                      />
-                    ) : undefined}
+                    {thinking?.truncated
+                      ? detail(thinking.sequence, 'THINKING', thinkingText)
+                      : undefined}
                   </Thinking>
                 )}
                 {item.truncated ? (
-                  <DetailContent
-                    target={target}
-                    source={source(item.sequence, 'TEXT')}
-                    key={detailKey(item.sequence, 'TEXT')}
-                    narrative
-                    fallback={item.text ?? ''}
-                  />
+                  detail(item.sequence, 'TEXT', item.text ?? '')
                 ) : (
                   <MarkdownText text={item.text ?? ''} streaming={streaming} />
                 )}

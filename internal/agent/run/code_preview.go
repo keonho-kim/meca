@@ -17,7 +17,8 @@ import (
 
 // Keep automatic previews within the same aggregate budget as the unfiltered fallback.
 // Decide after the script finishes, when explicit values and superseded reads are known.
-func (c *codeExecution) previewFallback(ctx context.Context, redact func(string) string, success bool) error {
+func (c *codeExecution) previewFallback(ctx context.Context, view resultView, success bool) error {
+	allowance := view.room
 	f := &c.fallback
 	recoverable := success && len(c.sources) == c.calls && len(f.pending) == c.calls
 	// Each automatic observation already carries its own saved_output.
@@ -39,7 +40,7 @@ func (c *codeExecution) previewFallback(ctx context.Context, redact func(string)
 			if o.Saved != "" {
 				o.Value = mcpPreview(o.Value)
 			}
-			if selected := c.verbatim.project(ctx, o.Value, redact); selected != nil {
+			if selected := view.project(ctx, o.Value); selected != nil {
 				o.Value = selected
 				if o.sequence > 0 {
 					o.Ref = tool.HistoryRef(o.sequence)
@@ -47,8 +48,8 @@ func (c *codeExecution) previewFallback(ctx context.Context, redact func(string)
 			}
 			retire = retire || len(o.Value) < original
 		}
-		if o.Saved != "" && len(o.Value) > inlineOutputBytes {
-			if err := o.preview(inlineOutputBytes / 8); err != nil {
+		if o.Saved != "" && len(o.Value) > allowance {
+			if err := o.preview(allowance / 8); err != nil {
 				return err
 			}
 		}
@@ -58,15 +59,15 @@ func (c *codeExecution) previewFallback(ctx context.Context, redact func(string)
 		return nil
 	}
 	complete := c.verbatim.complete()
-	small := f.held <= tool.InlineEvidenceBytes
+	lossless := complete
 	for i := range f.pending {
 		o := &f.pending[i]
 		if !complete || o.sequence == 0 {
 			o.Ref = ""
 		}
-		small = small && o.Ref != ""
+		lossless = lossless && o.Ref != ""
 	}
-	if recoverable && !f.Truncated && !small {
+	if recoverable && !f.Truncated && !lossless {
 		c.paged = true
 	}
 	return nil

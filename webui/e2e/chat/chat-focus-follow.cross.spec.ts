@@ -3,7 +3,7 @@
 // Usage: Run with the portable chat browser tests.
 // Related: webui/src/pages/workspace/ui/chat/chat.tsx, docs/webui-patches.md.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, send, test } from '#e2e/fixture';
+import { connectBrowser, create, input, send, test, transcriptViewport } from '#e2e/fixture';
 
 test('transcript focus pauses following until the reader resumes it', async ({ page, server }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -12,9 +12,7 @@ test('transcript focus pauses following until the reader resumes it', async ({ p
   await send(page, 'LONG_THINKING_FIXTURE');
   const thinking = page.locator('[data-testid="live-output"] [data-testid="thinking"]');
   await expect(thinking).toContainText('First reasoning tail');
-  const scroller = page.locator('[data-testid="workspace-body"]');
-  const gap = () =>
-    scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+  const { scroller, gap, jump } = transcriptViewport(page);
   await expect.poll(gap).toBeLessThan(12);
   const trigger = thinking.getByRole('button', { name: '추론', exact: true });
   await trigger.evaluate((node: HTMLElement) => node.focus({ preventScroll: true }));
@@ -23,7 +21,6 @@ test('transcript focus pauses following until the reader resumes it', async ({ p
   await page.request.post(`${server.provider}/test/expand-thinking`);
   await expect(thinking).toContainText('Second reasoning tail');
   await expect.poll(gap).toBeGreaterThan(100);
-  const jump = page.locator('.astryx-chat-layout-scroll-button');
   await expect(jump).not.toHaveAttribute('inert');
   await jump.getByRole('button').click();
   await expect.poll(gap).toBeLessThan(2);

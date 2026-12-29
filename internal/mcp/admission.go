@@ -9,9 +9,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/watchdog"
 )
 
 // MaxParallel bounds simultaneous response buffers on one connection.
@@ -44,8 +44,11 @@ func (r *Runtime) begin(ctx context.Context, c *connection, exclusive, toolCall 
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	ctx, stop := context.WithCancelCause(ctx)
-	clock := r.startClock(ctx, stop, c, toolCall)
+	clock := &inputClock{Watch: watchdog.New(ctx, inputIdle, func() error { return context.DeadlineExceeded })}
+	if toolCall {
+		clock.token = rand.Text()
+	}
+	c.active[clock] = struct{}{}
 	if exclusive {
 		c.exclusive = clock
 	}
@@ -55,32 +58,9 @@ func (r *Runtime) begin(ctx context.Context, c *connection, exclusive, toolCall 
 		if c.exclusive == clock {
 			c.exclusive = nil
 		}
-		clock.timer.Stop()
+		clock.Close()
 		r.mu.Unlock()
-		stop(context.Canceled)
 	}, nil
-}
-
-func (r *Runtime) startClock(ctx context.Context, stop context.CancelCauseFunc, c *connection, toolCall bool) *inputClock {
-	clock := &inputClock{ctx: ctx, stop: stop}
-	if toolCall {
-		clock.token = rand.Text()
-	}
-	c.active[clock] = struct{}{}
-	clock.arm()
-	clock.timer = time.AfterFunc(inputIdle, func() {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		if _, live := c.active[clock]; !live || clock.waiting != 0 {
-			return
-		}
-		if left := time.Until(clock.until); left > 0 {
-			clock.timer.Reset(left)
-			return
-		}
-		stop(context.DeadlineExceeded)
-	})
-	return clock
 }
 
 // Start the transport only once. A cancelled opener leaves other callers
@@ -115,9 +95,9 @@ func (r *Runtime) ensure(ctx context.Context, c *connection, e entry) error {
 			var full entry
 			full, err = r.lookup(e.Server, true)
 			if err == nil {
-				c.session, err = r.connect(clock.ctx, full, c)
+				c.session, err = r.connect(clock.Context(), full, c)
 				if err != nil {
-					err = failed(clock.ctx, "connection")
+					err = failed(clock.Context(), "connection")
 				}
 			}
 			end()
@@ -160,7 +140,7 @@ func (r *Runtime) execute(ctx context.Context, c *connection, e entry, q Request
 		return nil, err
 	}
 	defer end()
-	scoped := context.WithValue(clock.ctx, clockKey{}, clock)
+	scoped := context.WithValue(clock.Context(), clockKey{}, clock)
 	value, err := r.invokeForPeer(scoped, c, e, q, clock)
 	if err != nil {
 		var known *fault.Error

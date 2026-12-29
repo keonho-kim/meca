@@ -142,11 +142,21 @@ export function statistics(value: unknown) {
     'receivedBytes',
     'modelWaitMillis',
     'preparationMillis',
+    'lastContext',
     'sessionUsage',
     'usage',
     'codeExecutions',
     'toolExecutions',
   ]);
+  if (value.lastContext !== undefined) {
+    const measurement = value.lastContext;
+    object(measurement);
+    only(measurement, ['input', 'window', 'compactThreshold', 'source']);
+    integer(measurement.input);
+    integer(measurement.window);
+    integer(measurement.compactThreshold);
+    text(measurement.source, 32);
+  }
   boolean(value.concurrent);
   integer(value.elapsedMillis);
   integer(value.generationMillis);

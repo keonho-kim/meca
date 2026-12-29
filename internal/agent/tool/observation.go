@@ -9,6 +9,7 @@ import "context"
 const (
 	BrowserAction   = "browser_action"
 	BrowserInspect  = "browser_inspect"
+	BrowserMore     = "more"
 	WebFetch        = "web_fetch"
 	ObservationRead = `{"read":true}`
 )
@@ -26,25 +27,43 @@ type ObservationCursorSource interface {
 	ObservationCursors(context.Context) ([]ObservationCursor, error)
 }
 
-type webFetchDecisionKey struct{}
+type toolDecisionKey struct{}
 
-type webFetchDecision struct {
+type toolDecision struct {
 	bytes     int
 	userInput string
 }
 
-// WithWebFetchDecision binds the page budget and the current user-authored
+// WithDecision binds the page budget and the current user-authored
 // instruction to the tool calls of one model decision.
-func WithWebFetchDecision(ctx context.Context, bytes int, userInput string) context.Context {
-	return context.WithValue(ctx, webFetchDecisionKey{}, webFetchDecision{bytes: bytes, userInput: userInput})
+func WithDecision(ctx context.Context, bytes int, userInput string) context.Context {
+	return context.WithValue(ctx, toolDecisionKey{}, toolDecision{bytes: bytes, userInput: userInput})
 }
 
-func WebFetchAllowance(ctx context.Context) (int, bool) {
-	decision, ok := ctx.Value(webFetchDecisionKey{}).(webFetchDecision)
+func OutputAllowance(ctx context.Context) (int, bool) {
+	decision, ok := ctx.Value(toolDecisionKey{}).(toolDecision)
 	return decision.bytes, ok
 }
 
+// TextPage reserves JSON framing and metadata before selecting UTF-8 text.
+// Never advance a cursor when even one complete code point cannot fit.
+func TextPage(ctx context.Context, ceiling, metadata int) int {
+	if n, ok := OutputAllowance(ctx); ok {
+		return min(ceiling, max(0, (n-256-6*metadata)/2))
+	}
+	return ceiling
+}
+
+// OutputRoom limits the model-facing projection, never the operation itself.
+// A caller outside inference has only the transport's safety ceiling.
+func OutputRoom(ctx context.Context, ceiling int) int {
+	if n, ok := OutputAllowance(ctx); ok {
+		return max(0, min(n, ceiling))
+	}
+	return ceiling
+}
+
 func WebFetchUserInput(ctx context.Context) string {
-	decision, _ := ctx.Value(webFetchDecisionKey{}).(webFetchDecision)
+	decision, _ := ctx.Value(toolDecisionKey{}).(toolDecision)
 	return decision.userInput
 }

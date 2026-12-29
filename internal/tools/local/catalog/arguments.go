@@ -45,30 +45,22 @@ type Arguments struct {
 	Stdin   string `json:"stdin"`
 }
 
-func specification(name string) Specification {
-	for _, candidate := range catalog {
-		if candidate.Name == name {
-			return candidate
-		}
-	}
-	return Specification{}
-}
-
 // MatchesParameters reports whether a definition uses this catalog's advertised contract.
 func MatchesParameters(definition toolapi.Definition) bool {
 	spec := specification(definition.Name)
-	return spec.Name != "" && reflect.DeepEqual(spec.fields, definition.Parameters)
+	return spec != nil && reflect.DeepEqual(spec.Parameters, definition.Parameters)
 }
 
 func Parse(call toolapi.Call) (Specification, Arguments, error) {
 	if err := call.CheckIdentity(); err != nil {
 		return Specification{}, Arguments{}, err
 	}
-	spec := specification(call.Name)
-	if spec.Name == "" {
-		return spec, Arguments{}, faults.Errorf(diagcatalog.CatalogUnknownTool, call.Name)
+	op := specification(call.Name)
+	if op == nil {
+		return Specification{}, Arguments{}, faults.Errorf(diagcatalog.CatalogUnknownTool, call.Name)
 	}
-	values, err := toolapi.ValidateRelated(toolapi.Definition{Name: spec.Name, Parameters: spec.fields}, call.Arguments, func(values toolapi.Values) toolapi.ArgumentError {
+	spec := Specification{Name: op.Name, Label: op.label, Effect: op.Effect}
+	values, err := toolapi.ValidateRelated(op.Definition, call.Arguments, func(values toolapi.Values) toolapi.ArgumentError {
 		return checkSelection(spec.Name, values)
 	})
 	if err != nil {
@@ -111,7 +103,7 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.Depth = value.(int)
 		case "skill":
 			selector := value.(string)
-			if isSkillPath(selector) {
+			if strings.Contains(selector, "/") || selector == "SKILL.md" || selector == "." || selector == ".." || selector == "~" {
 				input.Path = selector
 			} else {
 				input.SkillID = selector
@@ -147,10 +139,6 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 		}
 	}
 	return spec, input, nil
-}
-
-func isSkillPath(selector string) bool {
-	return strings.Contains(selector, "/") || selector == "SKILL.md" || selector == "." || selector == ".." || selector == "~"
 }
 
 // Check presence separately from type so a bad field is never also reported missing.

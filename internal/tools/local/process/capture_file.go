@@ -8,7 +8,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-
+	"errors"
 	"io"
 	"os"
 
@@ -129,11 +129,9 @@ func (f *captureFile) ReadAt(value []byte, offset int64) (int, error) {
 	return read, nil
 }
 
-func (f *captureFile) Name() string { return f.file.Name() }
-
 func (f *captureFile) Close() error {
 	clear(f.plain)
 	clear(f.encoded)
 	f.plain, f.encoded, f.aead = nil, nil, nil
-	return f.file.Close()
+	return errors.Join(f.file.Close(), os.Remove(f.file.Name()))
 }

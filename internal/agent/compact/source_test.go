@@ -33,6 +33,26 @@ func TestSourceDeduplicatesOnlyMatchingObservations(t *testing.T) {
 	}
 }
 
+func TestRepeatedLookupsLeaveRoomForChangesAndDecisions(t *testing.T) {
+	b := sourceBuffer{limit: 32768, optional: 16384}
+	redact := func(s string) string { return s }
+	add := func(role, body string) {
+		t.Helper()
+		if err := b.add(Record{Role: role, Text: body}, redact); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("outcome", "patched auth.go")
+	add("assistant", strings.Repeat("decision ", 80)+"keep the middle contract"+strings.Repeat(" next", 150))
+	for i := range 130 {
+		add("observation", strings.Repeat("view", i+1))
+	}
+	input := b.memo("")
+	if !strings.Contains(input, "patched auth.go") || !strings.Contains(input, "keep the middle contract") {
+		t.Fatal("file changes or decisions displaced by redundant reads")
+	}
+}
+
 func TestSourceDuplicateRespectsEviction(t *testing.T) {
 	sources := sourceBuffer{limit: 512}
 	redact := func(s string) string { return s }

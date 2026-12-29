@@ -26,7 +26,7 @@ func (o *cappedOutput) changesLocked(after uint64, offset int64) Capture {
 	text.Grow(int(o.written - offset))
 	if o.spill != nil {
 		body := make([]byte, int(o.written-offset))
-		_, err := o.spill.file.ReadAt(body, offset)
+		_, err := o.spill.archive.ReadAt(body, offset)
 		if err != nil {
 			o.failure = err
 		}

@@ -23,5 +23,6 @@ func (a *app) renderHeader() {
 		return
 	}
 	view.Header(a.screen, a.headerTitle, a.chat.displayTokens(), w, a.activity())
+	a.drawCompaction(w)
 	a.screen.Show()
 }

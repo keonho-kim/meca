@@ -7,17 +7,15 @@ import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
-import { List, ListItem } from '@astryxdesign/core/List';
+import { ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { SquarePen } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { queueEditing, resumeQueue } from '@/pages/workspace/model/followups';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { QueueEditor } from '@/pages/workspace/ui/composer/queue-editor';
-import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { FocusedList } from '@/pages/workspace/ui/focused-list';
 import { useLocale } from '@/shared/i18n';
-import { VirtualWindow } from '@/shared/ui/virtual-window';
 export const Queue = memo(function Queue({ target }: { target: Target }) {
   const t = useLocale(),
     entries = useWorkspaceStore((s) => s.queues[targetKey(target)]);
@@ -25,19 +23,6 @@ export const Queue = memo(function Queue({ target }: { target: Target }) {
   const entry = entries?.find((value) => value.id === editing);
   const editedID = entry?.id;
   const paused = useWorkspaceStore((s) => s.pausedQueues[targetKey(target)]);
-  const scroller = useRef<HTMLDivElement>(null);
-  const keys = useMemo(() => entries?.map((value) => value.id) ?? [], [entries]);
-  const pinned = useMemo(() => (editedID ? [editedID] : []), [editedID]);
-  const { rangeExtractor, setFocused } = useFocusedRange(keys, pinned);
-  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys]);
-  const virtual = useVirtualizer({
-    count: entries?.length ?? 0,
-    getScrollElement: () => scroller.current,
-    estimateSize: () => 64,
-    overscan: 2,
-    getItemKey,
-    rangeExtractor,
-  });
   useEffect(() => {
     if (editing && !entry) setEditing(null);
   }, [editing, entry]);
@@ -57,58 +42,38 @@ export const Queue = memo(function Queue({ target }: { target: Target }) {
           {t('browserQueue')}
         </Text>
       </HStack>
-      <VStack ref={scroller} height={`min(24vh, ${virtual.getTotalSize()}px)`} isScrollable>
-        <List
-          data-virtual-list
-          onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
-          }}
-        >
-          <VirtualWindow
-            window={virtual.getVirtualItems()}
-            total={virtual.getTotalSize()}
-            spacerAs="li"
-          >
-            {(row) => {
-              const value = entries[row.index];
-              if (!value) return null;
-              return (
-                <ListItem
-                  key={value.id}
-                  ref={virtual.measureElement}
-                  data-index={row.index}
-                  onFocusCapture={() => setFocused(keys[row.index] ?? null)}
-                  label={
-                    <Text maxLines={2} hasTruncateTooltip>
-                      {value.text.slice(0, 256) || `${t('attachedImages')} (${value.files.length})`}
-                      {value.text.length > 256 ? '…' : ''}
-                    </Text>
-                  }
-                  endContent={
-                    <HStack gap={1}>
-                      <IconButton
-                        onClick={() => {
-                          queueEditing(target, true);
-                          setEditing(value.id);
-                        }}
-                        label={t('edit')}
-                        variant="ghost"
-                        icon={<Icon icon={SquarePen} size="sm" />}
-                      />
-                      <IconButton
-                        onClick={() => useWorkspaceStore.getState().removeQueue(target, value.id)}
-                        label={t('remove')}
-                        variant="ghost"
-                        icon={<Icon icon={'close'} size="sm" />}
-                      />
-                    </HStack>
-                  }
+      <FocusedList items={entries} estimate={64} pinned={editedID} maxHeight="24vh">
+        {(value, row) => (
+          <ListItem
+            {...row}
+            label={
+              <Text maxLines={2} hasTruncateTooltip>
+                {value.text.slice(0, 256) || `${t('attachedImages')} (${value.files.length})`}
+                {value.text.length > 256 ? '…' : ''}
+              </Text>
+            }
+            endContent={
+              <HStack gap={1}>
+                <IconButton
+                  onClick={() => {
+                    queueEditing(target, true);
+                    setEditing(value.id);
+                  }}
+                  label={t('edit')}
+                  variant="ghost"
+                  icon={<Icon icon={SquarePen} size="sm" />}
                 />
-              );
-            }}
-          </VirtualWindow>
-        </List>
-      </VStack>
+                <IconButton
+                  onClick={() => useWorkspaceStore.getState().removeQueue(target, value.id)}
+                  label={t('remove')}
+                  variant="ghost"
+                  icon={<Icon icon={'close'} size="sm" />}
+                />
+              </HStack>
+            }
+          />
+        )}
+      </FocusedList>
       {entry && (
         <QueueEditor key={entry.id} target={target} entry={entry} close={() => setEditing(null)} />
       )}

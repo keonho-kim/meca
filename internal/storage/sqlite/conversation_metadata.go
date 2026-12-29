@@ -7,9 +7,13 @@ package sqlite
 import (
 	"container/list"
 	"errors"
+	"fmt"
 	"os"
 	"sync"
+	"syscall"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 type metadataEntry struct {
@@ -90,4 +94,11 @@ func (c *conversationMetadata) put(path, stamp string, result conversationResult
 	}
 	c.entries[path] = c.order.PushFront(&metadataEntry{path, stamp, result, now, size})
 	c.bytes += size
+}
+
+func metadataVersion(info os.FileInfo) string {
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		return fmt.Sprintf("%d/%d/%d/%d/%d", stat.Dev, stat.Ino, filemeta.ChangedAt(info), info.ModTime().UnixNano(), info.Size())
+	}
+	return fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
 }

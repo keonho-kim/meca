@@ -47,7 +47,7 @@ func (e *Executor) ParallelBatch(ctx context.Context, scope policy.Scope, active
 	commands := true
 	for _, call := range active {
 		commands = commands && call.Name == "execute_command"
-		if call.Name == "mcp" || toolapi.IsBrowserTool(call.Name) || commandControl(call.Name) || call.Name == "view_image" {
+		if call.Name == "mcp" || toolapi.IsBrowserTool(call.Name) || catalog.ProcessControl(call.Name) || call.Name == "view_image" {
 			return idle, nil
 		}
 	}
@@ -90,7 +90,7 @@ func (e *Executor) planBatch(ctx context.Context, scope policy.Scope, calls []to
 	if toolapi.IsBrowserTool(calls[0].Name) {
 		return plan(1, nil)
 	}
-	if commandControl(calls[0].Name) {
+	if catalog.ProcessControl(calls[0].Name) {
 		_, _, err := e.parsedCall(calls[0])
 		return plan(1, err)
 	}
@@ -184,7 +184,7 @@ func (e *Executor) parallelPaths(scope policy.Scope, call toolapi.Call) (policy.
 	if spec.Effect == policy.Command {
 		return spec.Effect, nil, nil
 	}
-	if commandControl(spec.Name) {
+	if spec.Effect == policy.ProcessControl {
 		return policy.Command, nil, nil
 	}
 	if catalog.ParallelRead(spec.Name) {

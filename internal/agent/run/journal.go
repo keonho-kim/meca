@@ -1,5 +1,5 @@
 // Purpose: Persist execution messages and checkpoint snapshots with provenance and the active uncompacted context.
-// Pattern: Simple Module (journal I/O boundary).
+// Pattern: One provenance and commit boundary for messages, receipts and checkpoint groups.
 // Usage: Called by execution phases and the final cancellation-safe flush.
 // Related: internal/agent/record/events.go, internal/agent/run/run.go, internal/agent/usage/snapshot.go, internal/storage/sqlite/events.go.
 package run
@@ -46,8 +46,10 @@ func (s *execution) saveDecision(ctx context.Context, reply modelapi.Response, o
 }
 
 func (s *execution) saveEntries(ctx context.Context, records []runrecord.Entry) error {
+	hasMessages := false
 	for _, record := range records {
 		if m := record.Message; m != nil {
+			hasMessages = true
 			s.setMessageProvenance(m)
 		}
 		if event := record.Event; event != nil {
@@ -60,6 +62,9 @@ func (s *execution) saveEntries(ctx context.Context, records []runrecord.Entry) 
 	}
 	if err := s.commitBoard(ctx, records); err != nil {
 		return errors.Join(errRuntimeRecord, err)
+	}
+	if !hasMessages {
+		return nil
 	}
 	for i, record := range records {
 		if record.Message != nil {
@@ -110,21 +115,35 @@ func (s *execution) persist(ctx context.Context, events ...runrecord.Event) erro
 	if err != nil {
 		return err
 	}
-	events = append([]runrecord.Event{checkpoint}, events...)
-	records := make([]runrecord.Entry, len(events))
+	records := make([]runrecord.Entry, 1+len(events))
+	records[0].Event = &checkpoint
 	for i := range events {
-		events[i] = s.present(events[i])
-		events[i].RunID = s.checkpoint.ID
-		if events[i].OccurredAt == "" {
-			events[i].OccurredAt = time.Now().UTC().Format(time.RFC3339Nano)
-		}
-		records[i].Event = &events[i]
+		records[i+1].Event = &events[i]
 	}
-	if err := s.commitBoard(ctx, records); err != nil {
-		return errors.Join(errRuntimeRecord, err)
+	if err := s.saveEntries(ctx, records); err != nil {
+		return err
 	}
 	if checkpoint.Statistics != nil {
 		return s.emit(checkpoint)
 	}
 	return nil
+}
+
+func (s *execution) record(ctx context.Context, event runrecord.Event) error {
+	return s.recordEvents(ctx, []runrecord.Event{event})
+}
+
+func (s *execution) recordEvents(ctx context.Context, events []runrecord.Event) error {
+	return s.commitEvents(ctx, events, nil)
+}
+
+func (s *execution) commitEvents(ctx context.Context, events []runrecord.Event, receipt *runrecord.EventReference) error {
+	records := make([]runrecord.Entry, len(events))
+	for i := range events {
+		records[i].Event = &events[i]
+	}
+	if len(records) > 0 {
+		records[0].Receipt = receipt
+	}
+	return s.saveEntries(ctx, records)
 }

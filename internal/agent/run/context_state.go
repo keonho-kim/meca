@@ -20,7 +20,7 @@ type contextState struct {
 	projection             contextbuild.Projection
 	toolRepresentation     *representation.Selector
 	observationReadThrough int
-	webFetchAllowance      int
+	resultAllowance        int
 	webFetchUserInput      string
 	historyLoaded          bool
 	insertedPin            bool

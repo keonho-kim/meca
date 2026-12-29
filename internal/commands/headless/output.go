@@ -1,7 +1,7 @@
 // Purpose: Serialize ordered source-attributed JSONL and the final text for either execution mode.
 // Pattern: Presentation adapter.
-// Usage: Single Run and cooperative RunTeam own one output for their request.
-// Related: internal/commands/headless/run.go, internal/commands/headless/team.go.
+// Usage: Run creates the JSON encoder only when the caller requests JSONL.
+// Related: internal/commands/headless/run.go, internal/commands/teamrequest/request.go.
 package headless
 
 import (
@@ -18,19 +18,15 @@ import (
 
 type delta struct{ text, thinking string }
 type output struct {
-	writer   io.Writer
-	encoder  *json.Encoder
-	jsonMode bool
-	single   delta
-	peers    map[string]delta
-	redact   func(string) string
+	writer  io.Writer
+	encoder *json.Encoder
+	single  delta
+	peers   map[string]delta
+	redact  func(string) string
 }
 
-func newOutput(writer io.Writer, jsonMode bool, redact func(string) string) *output {
-	return &output{writer: writer, encoder: json.NewEncoder(writer), jsonMode: jsonMode, redact: redact}
-}
 func (o *output) begin(session, project string) error {
-	if !o.jsonMode {
+	if o.encoder == nil {
 		return nil
 	}
 	return o.encoder.Encode(struct {
@@ -40,7 +36,7 @@ func (o *output) begin(session, project string) error {
 	}{"session", session, o.redact(project)})
 }
 func (o *output) emit(event runrecord.Event) error {
-	if !o.jsonMode || event.Kind == "model_activity" {
+	if o.encoder == nil || event.Kind == "model_activity" {
 		return nil
 	}
 	event.Kind = event.PublicKind()
@@ -80,7 +76,7 @@ func (o *output) emit(event runrecord.Event) error {
 	return o.encoder.Encode(event)
 }
 func (o *output) finish(status runrecord.Status, text string, cause error) error {
-	if o.jsonMode {
+	if o.encoder != nil {
 		event := struct {
 			Kind   string           `json:"kind"`
 			Status runrecord.Status `json:"status"`

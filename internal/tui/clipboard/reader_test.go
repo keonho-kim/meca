@@ -40,12 +40,12 @@ func TestImageSnapshotAndLocalCopiedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := url.URL{Scheme: "file", Path: path}
-	got, err := readClipboardFile(t.Context(), u.String())
+	got, err := snapshotFile(t.Context(), localFilePath(u.String()))
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatal(err)
 	}
 	for _, invalid := range []string{"https://example.com/a.png", "file://remote/a.png", "file:///a?secret=1"} {
-		if _, err := readClipboardFile(t.Context(), invalid); err == nil {
+		if _, err := snapshotFile(t.Context(), localFilePath(invalid)); err == nil {
 			t.Fatal("accepted nonlocal URL", invalid)
 		}
 	}
@@ -64,7 +64,7 @@ func TestRemoteClipboardIsNeverRead(t *testing.T) {
 func TestAlreadyCancelledReadAndFaultIdentity(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := readClipboardFile(ctx, "file:///no-file-access-after-cancel"); !errors.Is(err, context.Canceled) {
+	if _, err := snapshotFile(ctx, localFilePath("file:///no-file-access-after-cancel")); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancelled file read attempted I/O", err)
 	}
 	if _, err := readImage(ctx, func(context.Context) ([]byte, error) { return fixturePNG(t), nil }); err == nil {

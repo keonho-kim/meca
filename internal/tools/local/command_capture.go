@@ -16,9 +16,9 @@ import (
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"github.com/keonho-kim/meca/internal/tools/local/process"
-
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
 // CommandCapture streams existing logs to the journal before acknowledgement.
@@ -108,15 +108,11 @@ func appendCapture(ctx context.Context, dst io.Writer, path string, expected int
 	if expected < 0 || expected > maxArtifactBytes {
 		return faults.Errorf(diagcatalog.LocalInvalidCapturedLogSize)
 	}
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	file, info, err := filemeta.Inspect(os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0))
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	info, err := file.Stat()
-	if err != nil {
-		return err
-	}
 	if !info.Mode().IsRegular() || info.Size() != int64(expected) {
 		return faults.Errorf(diagcatalog.LocalCapturedLogChangedBeforeItsDurableRecord)
 	}
@@ -157,7 +153,7 @@ func appendCapture(ctx context.Context, dst io.Writer, path string, expected int
 	if err != nil {
 		return err
 	}
-	if !os.SameFile(info, after) || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+	if !filemeta.SameSnapshot(info, after) {
 		return faults.Errorf(diagcatalog.LocalCapturedLogChangedWhileReading)
 	}
 	if _, err = dst.Write([]byte{'"'}); err != nil {

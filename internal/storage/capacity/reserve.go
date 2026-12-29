@@ -7,7 +7,6 @@ package capacity
 import (
 	"context"
 	"errors"
-
 	"io"
 	"os"
 	"strconv"
@@ -17,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 var ErrLimit = faults.Errorf(diagcatalog.CapacityStorageCapacityLimitReachedExistingRecordsAnd)
@@ -27,17 +27,12 @@ func Reserve(ctx context.Context, directory string, maximum int64, initial func(
 	if maximum < 1 {
 		return nil, faults.Errorf(diagcatalog.CapacityInvalidStorageAllocationLimit)
 	}
-	root, err := statefs.Open(directory)
+	locked, err := statefs.OpenLocked(ctx, directory)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	lease, err := statefs.Lock(ctx, root)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { resultErr = errors.Join(resultErr, lease.Close()) }()
-	count, err := readCount(root)
+	defer func() { resultErr = errors.Join(resultErr, locked.Close()) }()
+	count, err := readCount(locked.Root)
 	if errors.Is(err, os.ErrNotExist) {
 		count, err = initial()
 	}
@@ -54,7 +49,7 @@ func Reserve(ctx context.Context, directory string, maximum int64, initial func(
 	if err := CheckFree(directory, 1<<30); err != nil {
 		return nil, err
 	}
-	if err := statefs.Write(directory, "allocated", []byte("v1\n"+strconv.FormatInt(count+1, 10)+"\n")); err != nil {
+	if err := writeCount(locked.Root, count+1); err != nil {
 		return nil, err
 	}
 	if count+1 >= maximum-maximum/10 {
@@ -71,15 +66,11 @@ func readCount(root *os.Root) (count int64, resultErr error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 32 {
 		return 0, faults.Errorf(diagcatalog.CapacityInvalidPrivateAllocationCounterContentsPreserved)
 	}
-	file, err := root.Open("allocated")
+	file, current, err := filemeta.Inspect(root.Open("allocated"))
 	if err != nil {
 		return 0, err
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	current, err := file.Stat()
-	if err != nil {
-		return 0, err
-	}
 	if !os.SameFile(info, current) {
 		return 0, faults.Errorf(diagcatalog.CapacityAllocationCounterChangedWhileOpening)
 	}
@@ -96,4 +87,8 @@ func readCount(root *os.Root) (count int64, resultErr error) {
 		return 0, faults.Errorf(diagcatalog.CapacityInvalidAllocationCountContentsPreserved)
 	}
 	return count, nil
+}
+
+func writeCount(root *os.Root, count int64) error {
+	return statefs.Replace(root, "allocated", []byte("v1\n"+strconv.FormatInt(count, 10)+"\n"))
 }

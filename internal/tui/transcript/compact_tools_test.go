@@ -15,14 +15,14 @@ import (
 func TestCompactToolShellRead(t *testing.T) {
 	f := Formatter{Redact: func(s string) string { return s }}
 	event := runrecord.Event{Kind: "tool_succeeded", Call: &tool.Call{Name: "execute_command", Arguments: []byte(`{"command":"cat a"}`)}, Output: []byte(`{"Stdout":"hello","ExitCode":0,"Status":"exited","Truncated":true}`)}
-	shown := f.Tool(event)
+	shown := f.ToolBlock(event, true).Text
 	if !strings.Contains(shown, "hello") || !strings.Contains(shown, "일부") {
 		t.Fatal(shown)
 	}
 }
 func TestCompactToolWrite(t *testing.T) {
 	f := Formatter{Redact: func(s string) string { return s }}
-	shown := f.Tool(runrecord.Event{Kind: "tool_succeeded", Text: "Completed", Call: &tool.Call{Name: "write_file", Arguments: []byte(`{"path":"a","content":"large source body"}`)}, Output: []byte(`{"path":"a","changed":true}`), ChangePreview: "--- /dev/null\n+++ a\n@@ -0,0 +1,1 @@\n+large source body\n"})
+	shown := f.ToolBlock(runrecord.Event{Kind: "tool_succeeded", Text: "Completed", Call: &tool.Call{Name: "write_file", Arguments: []byte(`{"path":"a","content":"large source body"}`)}, Output: []byte(`{"path":"a","changed":true}`), ChangePreview: "--- /dev/null\n+++ a\n@@ -0,0 +1,1 @@\n+large source body\n"}, true).Text
 	if strings.Count(shown, "large source body") != 1 || !strings.Contains(shown, "파일 저장 완료") {
 		t.Fatal(shown)
 	}
@@ -45,7 +45,7 @@ func TestToolSummaryFailures(t *testing.T) {
 
 func TestPreparationFailureAppearsOnce(t *testing.T) {
 	e := runrecord.Event{Kind: "tool_failed", Call: &tool.Call{Name: "execute_command", Arguments: []byte(`{"command":"bad command"}`)}, Text: "The command was not started", Output: []byte(`{"executed":false,"failure":{"code":"invalid_argument"}}`)}
-	shown := (Formatter{Redact: func(s string) string { return s }}).Tool(e)
+	shown := (Formatter{Redact: func(s string) string { return s }}).ToolBlock(e, true).Text
 	if strings.Count(shown, e.Text) != 1 {
 		t.Fatal(shown)
 	}

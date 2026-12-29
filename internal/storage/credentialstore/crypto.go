@@ -12,19 +12,25 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-
+	"path/filepath"
 	"strings"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
+
+const maxKeyVersions = 65536
 
 func aad(ref, scope, keyRef string) []byte {
 	return []byte("meca-credential-aes256gcm-v1\x00" + ref + "\x00" + scope + "\x00" + keyRef)
 }
 
 func (s *Store) seal(ctx context.Context, ref, scope, secret string) (keyRef string, sealed []byte, resultErr error) {
-	reservation, err := s.reserveKey(ctx)
+	reservation, err := capacity.Reserve(ctx, filepath.Join(s.directory, "credential-key-capacity"), maxKeyVersions, func() (count int64, err error) {
+		err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM credentials").Scan(&count)
+		return count, err
+	})
 	if err != nil {
 		return "", nil, err
 	}

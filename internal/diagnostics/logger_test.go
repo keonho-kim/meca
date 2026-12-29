@@ -15,6 +15,10 @@ import (
 	"testing"
 )
 
+func (s *Sink) logger() *slog.Logger {
+	return logger(WithSink(context.Background(), s))
+}
+
 func TestSafeStructuredFieldsAndContextRedaction(t *testing.T) {
 	var output bytes.Buffer
 	sink, err := New(Options{Writer: &output, Level: slog.LevelDebug, Redact: func(s string) string { return s }})

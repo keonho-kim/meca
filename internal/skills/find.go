@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 	"github.com/keonho-kim/meca/internal/skills/search"
 	"github.com/keonho-kim/meca/internal/tools/searchbin"
@@ -131,7 +132,7 @@ func (r *Reader) searchBatch(ctx context.Context, entries []catalogEntry, scope 
 				if err != nil {
 					return err
 				}
-				if !os.SameFile(info, after) || info.Size() != after.Size() || resourceChangedAt(info) != resourceChangedAt(after) {
+				if !os.SameFile(info, after) || info.Size() != after.Size() || filemeta.ChangedAt(info) != filemeta.ChangedAt(after) {
 					return ErrInvalid
 				}
 				if utf8.Valid(data) {

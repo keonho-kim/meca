@@ -25,7 +25,7 @@ func CommandOf(e record.Event) (Command, bool) {
 	if e.Call == nil || e.Call.Name != "codemode" && e.Call.ParentExecutionID == "" {
 		return Command{}, false
 	}
-	return Command{e.DisplayEffect(), e.RunID, e.Agent, e.Call.ExecutionKey(), e.Call.ParentExecutionID, e.ToolPhase(), commandCategory(e.Call.Name)}, true
+	return Command{e.DisplayEffect(), e.RunID, e.Agent, e.ExecutionKey(), e.Call.ParentExecutionID, e.ToolPhase(), commandCategory(e.Call.Name)}, true
 }
 
 type commandTail struct {
@@ -63,7 +63,7 @@ func (c *commandCounts) adjust(state commandState, delta int) {
 	if state.phase == "" || state.children > 0 && !independent(state.effect.Kind) && (state.errors > 0 || !failure(state.phase)) {
 		return
 	}
-	if effect := state.effect; effect.Kind != "" && state.phase == record.ToolSucceeded {
+	if effect := state.effect; effect.Kind != "" && (state.phase == record.ToolSucceeded || effect.Kind == "processStarted") {
 		if c.effects == nil {
 			c.effects = make(map[tool.Effect]int)
 		}
@@ -98,7 +98,8 @@ func (l *commandLedger) add(c Command) {
 		l.seen = make(map[string]commandState)
 	}
 	old := l.seen[c.ID]
-	if old.phase == c.Phase {
+	settledCall := old.phase != "" && old.phase != record.ToolPending && old.phase != record.ToolRunning
+	if old.phase == c.Phase && old.effect == c.Effect || settledCall && (c.Phase == record.ToolRunning || c.Phase == record.ToolPending) {
 		return
 	}
 	if c.Parent != "" {

@@ -105,12 +105,7 @@ func (e *Encoder) prepareMessages(ctx context.Context, kind connection.ProviderK
 		}
 		out = append(out, prefix)
 	} else {
-		for j := range entries {
-			entry := &e.history[j]
-			pos := entry.source
-			output := pos.group.outputs[pos.ordinal]
-			out = append(out, Message{Role: output.role, Content: "", encoded: entry.json, source: pos, sourceBytes: 512 + len(entry.json), hasImages: output.hasImages})
-		}
+		out = e.appendEncoded(out, 0, entries)
 	}
 	shift := entries - expand
 	cacheable := true
@@ -118,6 +113,19 @@ func (e *Encoder) prepareMessages(ctx context.Context, kind connection.ProviderK
 		end := groupEnd(source, i)
 		cacheable = cacheable && stableGroup(source[i:end])
 		start := len(out)
+		// An edited receipt invalidates the remote prefix but independent later
+		// groups can still reuse their exact local encoding. Never reuse across
+		// changed positions, a transient observation or a partial native group.
+		if at := len(e.groups); cacheable && at < len(previous) {
+			g := previous[at]
+			if g.from == start+shift && g.end() <= len(e.history) && len(g.outputs) > 0 &&
+				e.history[g.from].source.group == g && sameSource(g.keys, source[i:end]) {
+				out = e.appendEncoded(out, g.from, g.end())
+				e.groups = append(e.groups, g)
+				i = end
+				continue
+			}
+		}
 		var err error
 		out, err = appendMessages(ctx, out, kind, source[i:end])
 		if err != nil {
@@ -149,6 +157,16 @@ func (e *Encoder) prepareMessages(ctx context.Context, kind connection.ProviderK
 		clear(previous[len(e.groups):])
 	}
 	return out, nil
+}
+
+func (e *Encoder) appendEncoded(out []Message, from, end int) []Message {
+	for i := from; i < end; i++ {
+		entry := &e.history[i]
+		pos := entry.source
+		output := pos.group.outputs[pos.ordinal]
+		out = append(out, Message{Role: output.role, Content: "", encoded: entry.json, source: pos, sourceBytes: 512 + len(entry.json), hasImages: output.hasImages})
+	}
+	return out
 }
 
 func groupEnd(source []modelapi.Message, i int) int {

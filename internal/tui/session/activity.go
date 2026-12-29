@@ -10,7 +10,21 @@ import (
 )
 
 func (a *app) activity() view.Activity {
-	return view.Activity{Swarm: a.team.mode == work.Swarm && a.team.hud.Visible() && a.page == "chat", Language: a.language, MemoryUsage: a.memory.label, ReceivedBytes: a.chat.measurements.ReceivedBytes, Elapsed: a.work.elapsed, TPS: a.chat.measurements.TPS, AverageTPS: a.chat.measurements.AverageTPS, PendingUsage: a.chat.measurements.PendingUsage, Measuring: a.chat.meter != nil, WaitingSince: a.chat.measurements.WaitingSince, Running: a.work.state.active(), Compressing: a.work.compressing, Dots: a.work.indicatorDots}
+	m := &a.chat.measurements
+	return view.Activity{
+		Swarm:    a.team.mode == work.Swarm && a.team.hud.Visible() && a.page == "chat",
+		Language: a.language, MemoryUsage: a.memory.label, Elapsed: a.work.elapsed,
+		LastContext: m.LastContext, ReceivedBytes: m.ReceivedBytes, TPS: m.TPS, AverageTPS: m.AverageTPS,
+		PendingUsage: m.PendingUsage, Measuring: a.chat.meter != nil, WaitingSince: m.WaitingSince,
+		Running: a.work.state.active(), Compressing: a.work.hasIndicator("compaction_started"),
+		PreparingTool: a.work.hasIndicator("tool_input_started"), Executing: a.work.executing, Dots: a.work.indicatorDots,
+	}
+}
+
+func (a *app) drawCompaction(width int) {
+	if a.page == "chat" && a.work.hasIndicator("compaction_started") && a.configPanel == nil && a.question == nil {
+		view.CompactionOverlay(a.screen, width, a.scrollbar.y, a.scrollbar.bar.Height, a.language, a.work.indicatorDots)
+	}
 }
 
 func (a *app) interruptTask() {
@@ -22,7 +36,7 @@ func (a *app) interruptTask() {
 	a.work.state.stop()
 	a.stopElapsed()
 	a.work.cancel()
-	a.stopCompression()
+	a.resetIndicators()
 	a.page = "chat"
 	a.choices = nil
 	a.closeCommandHints()
@@ -31,15 +45,13 @@ func (a *app) interruptTask() {
 	a.stopNotice = a.language.Text("Stopping and cleaning up")
 }
 
-func (a *app) startCompression() {
-	if a.work.state.stopping() {
-		return
-	}
-	a.work.compressing = true
+func (a *app) resetIndicators() {
+	a.work.indicators = nil
+	a.work.executing = false
 	a.work.refreshIndicator()
 }
 
-func (a *app) stopCompression() {
-	a.work.compressing = false
+func (a *app) toolIndicator() {
+	a.work.executing = !a.work.state.stopping() && (len(a.chat.toolActivity.pending) > 0 || a.team.view.HasPendingTools())
 	a.work.refreshIndicator()
 }

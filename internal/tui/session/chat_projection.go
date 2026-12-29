@@ -34,7 +34,7 @@ func (a *app) chatLayout(width int) *viewport.Transcript {
 	}
 	p.stream.Text, p.stream.Markdown = a.chat.stream, true
 	a.chat.output.Language = a.language
-	p.tools.Text = a.liveToolActivity()
+	p.tools.Text = a.chat.toolActivity.render(a.liveFormatter(), !a.chat.output.LiveExpanded())
 	p.tools.Commands = a.chat.toolActivity.batch
 	p.tools.Details = ""
 	if a.chat.output.LiveExpanded() {

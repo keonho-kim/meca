@@ -46,11 +46,10 @@ func TestSharedEvidence(t *testing.T) {
 		t.Fatal(v, err)
 	}
 
-	child, lease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})
+	child, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lease.Close()
 	defer child.Close()
 	client.Task = 1
 	client.Branch = child.Session().ID
@@ -149,11 +148,10 @@ func TestSharedEvidence(t *testing.T) {
 	if out := execute(child, worker, `return await tools.swarm({action:"share",task:2,message:"schema ready",share:["`+evidence.Items[0].Ref+`"]})`); !strings.Contains(out, "queued") {
 		t.Fatal(out)
 	}
-	peerDB, otherLease, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})
+	peerDB, _, err := db.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer otherLease.Close()
 	defer peerDB.Close()
 	sibling := client
 	sibling.Task, sibling.Branch = 2, peerDB.Session().ID

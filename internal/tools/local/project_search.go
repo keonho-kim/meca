@@ -52,7 +52,9 @@ func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
 		Truncated bool          `json:"truncated"`
 	}
 	page.Entries = []searchEntry{}
-	budget := tool.InlineOutputBytes
+	// Charge the response to this decision, with space for JSON escaping
+	// inside a host response. Keep a single masked read buffer per search.
+	budget := tool.OutputRoom(ctx, maxProjectedText)
 	// os.Root confines every open. Only projects containing protected state
 	// need a second, per-file canonical check for aliases to that state.
 	private := e.boundary.OverlapsProtected(e.project)
@@ -63,12 +65,13 @@ func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
 			current.Close()
 		}
 	}()
-	scratch := make([]byte, tool.InlineEvidenceBytes+2*redaction.MaxCredentialBytes)
+	width := max(utf8.UTFMax, min(budget, max(os.Getpagesize(), len(op.input.Query))))
+	scratch := make([]byte, width+2*redaction.MaxCredentialBytes)
 	partial, err := searchbin.Project(ctx, e.home, root.absolute, op.input.Query, op.input.Language, func(hit searchbin.Match) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(page.Entries) >= 100 {
+		if budget <= 0 {
 			return io.EOF
 		}
 		if current == nil || current.Name() != hit.Path {
@@ -132,8 +135,8 @@ func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
 // descriptor and include a credential margin even around a clipped excerpt.
 // A search does not authorize a later full-file replacement.
 func (e *Executor) searchExcerpt(f *os.File, hit searchbin.Match, buf []byte) (string, bool, error) {
-	const width = tool.InlineEvidenceBytes
-	base := max(0, hit.Offset-redaction.MaxCredentialBytes-width/4)
+	width := len(buf) - 2*redaction.MaxCredentialBytes
+	base := max(0, hit.Offset-redaction.MaxCredentialBytes-int64(width/4))
 	n, err := f.ReadAt(buf, base)
 	if err != nil && err != io.EOF {
 		return "", false, err

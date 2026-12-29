@@ -16,7 +16,13 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
-func (s *Store) CompactionBoundary(ctx context.Context, session string, through int64, keepBytes int) (boundary int64, err error) {
+func (s *Store) CompactionBoundary(ctx context.Context, session string, through int64, keepBytes int) (int64, error) {
+	return s.ProjectedBoundary(ctx, session, through, keepBytes, nil)
+}
+
+// ProjectedBoundary consumes only the recent metadata pages needed to retain
+// complete groups. Sessions without a live projection use stored sizes.
+func (s *Store) ProjectedBoundary(ctx context.Context, session string, through int64, keepBytes int, projected func(int) (int, bool)) (boundary int64, err error) {
 	if err := s.checkSession(session); err != nil {
 		return 0, err
 	}
@@ -39,7 +45,8 @@ func (s *Store) CompactionBoundary(ctx context.Context, session string, through 
 	if keepBytes == 0 {
 		return through, nil
 	}
-	selection := history.TailSelection{Target: keepBytes}
+	selection := history.TailSelection{Target: keepBytes, Minimum: projected != nil}
+	offset := 0
 	fields := map[string]bool{"role": true, "calls": true, "tool_call_id": true, "tool_name": true, "incomplete": true}
 	before := through + 1
 	for {
@@ -79,7 +86,14 @@ func (s *Store) CompactionBoundary(ctx context.Context, session string, through 
 					return 0, err
 				}
 			}
-			if boundary, ready := selection.Keep(record.sequence, record.size, message); ready {
+			size := record.size
+			if projected != nil {
+				if visible, ok := projected(offset); ok {
+					size = visible
+				}
+				offset++
+			}
+			if boundary, ready := selection.Keep(record.sequence, size, message); ready {
 				return boundary, nil
 			}
 			before = record.sequence

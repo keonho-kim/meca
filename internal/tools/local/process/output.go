@@ -12,6 +12,7 @@ import (
 )
 
 type Output struct {
+	ViewBytes                                int       `json:"-"`
 	CommandID                                string    `json:"command_id,omitempty"`
 	Revisions                                [2]uint64 `json:"-"`
 	StdoutPath, StderrPath                   string

@@ -15,6 +15,9 @@ import (
 
 func (op *commandOperation) command(ctx context.Context) (toolapi.Result, error) {
 	command := process.Command{Service: op.input.Service, Directory: op.executor.project, Text: op.input.Command, Stdin: op.input.Stdin, Env: op.environment, Search: op.search}
+	if n, ok := toolapi.OutputAllowance(ctx); ok {
+		command.ViewBytes = min(n, maxProjectedText)
+	}
 	identity := process.CallIdentity{CallID: op.callID, ExecutionID: op.executionID, ParentExecutionID: op.parentExecutionID, BatchID: op.batchID}
 	id, err := op.executor.commands.Start(ctx, command, identity, op.admit)
 	if err != nil {

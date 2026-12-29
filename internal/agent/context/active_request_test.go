@@ -151,8 +151,8 @@ func TestReceiptPreservesMoreValuableCachedTail(t *testing.T) {
 }
 
 // Append one completed action and read the evidence visible at the next decision.
-func toolDialogue(t *testing.T, cached bool) func(string, string, *modelapi.Evidence) string {
-	in := Input{System: "policy", Messages: []modelapi.Message{{Role: "user", Content: "compare"}},
+func toolDialogue(t *testing.T, cached bool, room int) func(string, string, *modelapi.Evidence) string {
+	in := Input{System: "policy", HistoryBytes: room, Messages: []modelapi.Message{{Role: "user", Content: "compare"}},
 		PreservePrefix: cached, MaxBytes: 1 << 20, Projection: &Projection{},
 		RedactionVersion: func() int { return 0 }, Redact: func(s string) string { return s }}
 	if cached {
@@ -179,7 +179,8 @@ func toolDialogue(t *testing.T, cached bool) func(string, string, *modelapi.Evid
 }
 
 func TestFileAndCommandComparisons(t *testing.T) {
-	add := toolDialogue(t, false)
+	const room = 32 << 10
+	add := toolDialogue(t, false, room)
 	left, right := strings.Repeat("이전", 800), strings.Repeat("신규", 800)
 	a := &modelapi.Evidence{Reads: []string{"a"}, ReadKey: &[32]byte{1}}
 	b := &modelapi.Evidence{Reads: []string{"b"}, ReadKey: &[32]byte{2}}
@@ -205,12 +206,12 @@ func TestFileAndCommandComparisons(t *testing.T) {
 	}
 	// The commands fit each other, but their combined bodies plus the two
 	// active reads would exceed the preview budget. Keep the files first.
-	near := command("large", strings.Repeat("x", tool.InlineOutputBytes-4096))
+	near := command("large", strings.Repeat("x", room-4096))
 	checkFiles(near)
 	if strings.Contains(near, second) {
 		t.Fatal("comparison displaced active file views")
 	}
-	log := strings.Repeat("ok", tool.InlineOutputBytes/2-32)
+	log := strings.Repeat("ok", room/2-32)
 	latest := command("check", log)
 	if !strings.Contains(latest, log) || strings.Contains(latest, first) || strings.Contains(latest, second) {
 		t.Fatal("expected only the latest command output when both no longer fit")
@@ -226,8 +227,26 @@ func TestFileAndCommandComparisons(t *testing.T) {
 	}
 }
 
+func TestAdjacentFileBatchesRemainComparable(t *testing.T) {
+	add := toolDialogue(t, true, 1<<20)
+	a, b := strings.Repeat("a", 18000), strings.Repeat("b", 24000)
+	first := &modelapi.Evidence{Reads: []string{"a", "b"}, ReadKey: &[32]byte{1}}
+	add("first", a, first)
+	pair := add("second", b, &modelapi.Evidence{Reads: []string{"c", "d"}, ReadKey: &[32]byte{2}})
+	if !strings.Contains(pair, a) || !strings.Contains(pair, b) {
+		t.Fatal("second batch evicted the first")
+	}
+	third := strings.Repeat("c", 74000)
+	if all := add("third", third, &modelapi.Evidence{Reads: []string{"e"}}); !strings.Contains(all, a) || !strings.Contains(all, b) || !strings.Contains(all, third) {
+		t.Fatal("discarded a live view despite available context")
+	}
+	if again := add("again", a, first); strings.Count(again, a) != 1 || !strings.Contains(again, b) {
+		t.Fatal("read replay lost or duplicated evidence")
+	}
+}
+
 func TestConsecutiveCommandComparisonsProtectReusedPrefix(t *testing.T) {
-	add := toolDialogue(t, true)
+	add := toolDialogue(t, true, 1<<20)
 	command := func(name string) string {
 		return add(name, strings.Repeat(name, 800), &modelapi.Evidence{Checks: []modelapi.CheckResult{{Key: name}}})
 	}
@@ -240,7 +259,7 @@ func TestConsecutiveCommandComparisonsProtectReusedPrefix(t *testing.T) {
 
 func TestCachedComparisonSurvivesOnlyIndependentWrites(t *testing.T) {
 	for _, cached := range []bool{false, true} {
-		add := toolDialogue(t, cached)
+		add := toolDialogue(t, cached, 1<<20)
 		source := strings.Repeat("source", 600)
 		read := &modelapi.Evidence{Reads: []string{"original"}, ReadKey: &[32]byte{1}}
 		add("view", source, read)

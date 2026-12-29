@@ -1,4 +1,7 @@
 {
+  "Preparing tool input": {"other": "Werkzeugeingabe wird erstellt"},
+  "Executing tool": {"other": "Werkzeug läuft"},
+  "Context compaction": {"other": "Kontext wird komprimiert"},
   "Skipped": {"other": "Übersprungen"},
   "Cancel lookup": {"other": "Suche abbrechen"},
   "Edit queue": {"other": "Warteschlange bearbeiten"},

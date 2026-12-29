@@ -11,8 +11,6 @@ import (
 	"unicode/utf8"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-
-	// Resolve does not follow symlinks; the filesystem boundary must use os.Root.
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
@@ -26,14 +24,7 @@ func Resolve(project, home string, scope Scope, path string) (string, string, er
 	if len(path) > 4096 || !utf8.ValidString(path) || strings.ContainsRune(path, 0) {
 		return "", "", faults.Errorf(diagcatalog.PolicyInvalidPath)
 	}
-	if path == "~" {
-		path = home
-	} else if strings.HasPrefix(path, "~/") {
-		path = filepath.Join(home, path[2:])
-	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(project, path)
-	}
+	path = Expand(project, home, path)
 	path = filepath.Clean(path)
 	root := project
 	if scope == System {
@@ -44,4 +35,17 @@ func Resolve(project, home string, scope Scope, path string) (string, string, er
 		return "", "", faults.Errorf(diagcatalog.PolicyAccessDeniedByScope, path)
 	}
 	return path, relative, nil
+}
+
+// Expand resolves home and relative notation only. The caller still checks scope and aliases.
+func Expand(project, home, path string) string {
+	if path == "~" {
+		path = home
+	} else if strings.HasPrefix(path, "~/") {
+		path = filepath.Join(home, path[2:])
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(project, path)
+	}
+	return path
 }

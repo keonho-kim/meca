@@ -17,14 +17,6 @@ import { useLocale } from '@/shared/i18n';
 import { imagePreview } from '@/shared/lib/image-preview';
 
 const keys = new WeakMap<File, string>();
-function fileKey(file: File) {
-  let key = keys.get(file);
-  if (!key) {
-    key = crypto.randomUUID();
-    keys.set(file, key);
-  }
-  return key;
-}
 const ImagePreview = memo(function ImagePreview({
   file,
   occurrence,
@@ -111,11 +103,16 @@ export const ComposerImages = memo(function ComposerImages({
   return (
     <Carousel aria-label={t('attachedImages')} gap={2} padding={3} hasSnap>
       {files.map((file) => {
+        let key = keys.get(file);
+        if (!key) {
+          key = crypto.randomUUID();
+          keys.set(file, key);
+        }
         const occurrence = occurrences.get(file) ?? 0;
         occurrences.set(file, occurrence + 1);
         return (
           <ImagePreview
-            key={`${fileKey(file)}:${occurrence}`}
+            key={`${key}:${occurrence}`}
             file={file}
             occurrence={occurrence}
             remove={remove}

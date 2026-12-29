@@ -19,29 +19,18 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/runtime/watchdog"
 )
 
 const inputIdle = 90 * time.Second
 
 type inputClock struct {
+	*watchdog.Watch
 	interactive bool
-	stop        context.CancelCauseFunc
 	token       string
-	until       time.Time
 	progress    float64
 	seen        bool
-	ctx         context.Context
-	timer       *time.Timer
 	waiting     int
-}
-
-// Caller holds Runtime.mu. The callback rechecks the deadline if a reset
-// races an already scheduled expiry or a user interaction.
-func (c *inputClock) arm() {
-	c.until = time.Now().Add(inputIdle)
-	if c.timer != nil {
-		c.timer.Reset(inputIdle)
-	}
 }
 
 type question struct {
@@ -90,11 +79,11 @@ func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, 
 		r.mu.Unlock()
 		return answer{}, stale()
 	}
-	done := clock.ctx.Done()
+	done := clock.Context().Done()
 
 	clock.waiting++
-	clock.timer.Stop()
-	q.Session = tool.SessionID(clock.ctx)
+	clock.Pause()
+	q.Session = tool.SessionID(clock.Context())
 
 	r.pending[q.ID] = q
 	r.mu.Unlock()
@@ -106,9 +95,7 @@ func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, 
 		delete(r.pending, q.ID)
 		if _, ok := c.active[clock]; ok {
 			clock.waiting--
-			if clock.waiting == 0 && clock.ctx.Err() == nil {
-				clock.arm()
-			}
+			clock.Restart()
 		}
 		r.mu.Unlock()
 		if r.NotifyInput != nil {
@@ -119,7 +106,7 @@ func (r *Runtime) ask(ctx context.Context, e entry, c *connection, kind string, 
 	case <-ctx.Done():
 		return answer{}, ctx.Err()
 	case <-done:
-		return answer{}, context.Cause(clock.ctx)
+		return answer{}, context.Cause(clock.Context())
 	case reply := <-q.answer:
 		return reply, nil
 	}

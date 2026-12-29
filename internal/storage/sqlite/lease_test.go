@@ -5,37 +5,40 @@
 package sqlite
 
 import (
+	"path/filepath"
 	"testing"
 )
 
 func TestSessionLease(t *testing.T) {
-	store, err := newTestStore(t)
+	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	lease, err := store.LeaseSession()
+	project := t.TempDir()
+	store, err := sessions.Create(t.Context(), project, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second, err := store.LeaseSession(); err == nil {
-		if closeErr := second.Close(); closeErr != nil {
-			t.Error(closeErr)
-		}
+	defer store.Close()
+	if err = store.ClaimSession(); err != nil {
+		t.Fatal(err)
+	}
+	id := store.Session().ID
+	if concurrent, err := sessions.OpenWriter(t.Context(), project, id); err == nil {
+		concurrent.Close()
 		t.Fatal("second owner acquired active session")
 	}
-	if err := lease.Close(); err != nil {
+	if err = store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	lease, err = store.LeaseSession()
+	next, err := sessions.OpenWriter(t.Context(), project, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lease.Close(); err != nil {
+	if err = next.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = sessions.DeleteConversation(t.Context(), project, id); err != nil {
 		t.Fatal(err)
 	}
 }

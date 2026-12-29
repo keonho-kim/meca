@@ -1,7 +1,7 @@
 // Purpose: Receive one size-prefixed clipboard snapshot and join its owned subprocess on every exit.
 // Pattern: Bounded binary IPC adapter.
 // Usage: macOS reader workers and WSL PowerShell use the same frame contract.
-// Related: internal/tui/clipboard/worker.go, internal/tui/clipboard/wsl.go, internal/processmemory/payload.go.
+// Related: internal/tui/clipboard/worker.go, internal/tui/clipboard/wsl.go, internal/processmemory/lease.go.
 package clipboard
 
 import (

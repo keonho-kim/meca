@@ -28,14 +28,6 @@ type inspection struct {
 	resolved string
 }
 
-// Reuse only a complete masked selection, bound to one version and range. The executor drops this slot at request end.
-type recentFile struct {
-	revision    string
-	first, last int
-	mask        int
-	page        filePage
-}
-
 type filePage struct {
 	Path    string `json:"path"`
 	Status  string `json:"status"`
@@ -139,7 +131,8 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 	mask := 0
 	if reuse {
 		mask = e.redactionVersion()
-		if entry := e.lastRead.Load(); entry != nil && entry.revision == revision && entry.mask == mask && entry.first == in.StartLine && entry.last == in.EndLine {
+		key := readSelection{target.absolute, revision, in.StartLine, in.EndLine, mask}
+		if entry := e.recent(ctx, key); entry != nil {
 			same, err := op.confirm(path, target, info, revision)
 			if err != nil {
 				return page, err
@@ -227,7 +220,7 @@ func (op *inspection) read(ctx context.Context, path string, cursor observation.
 			if len(page.Content)*2 < len(data) {
 				page.Content = strings.Clone(page.Content)
 			}
-			e.lastRead.Store(&recentFile{revision: revision, first: in.StartLine, last: in.EndLine, mask: mask, page: page})
+			e.publishRead(ctx, &recentFile{readSelection{target.absolute, revision, in.StartLine, in.EndLine, mask}, page})
 		}
 		e.observed.remember(target, revision, "", "")
 	}

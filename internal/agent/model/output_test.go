@@ -21,13 +21,13 @@ func TestOutputBudget(t *testing.T) {
 		{"large manual", 100000, 262144, 0, 0, 100000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := OutputBudget(tc.requested, tc.capacity, tc.server, tc.input)
+			got, err := (Request{MaxOutput: tc.requested}).OutputBudget(tc.capacity, tc.server, tc.input)
 			if err != nil || got != tc.want {
 				t.Fatalf("got %d, %v; want %d", got, err, tc.want)
 			}
 		})
 	}
-	if _, err := OutputBudget(0, 1024, 0, 1024); err == nil {
+	if _, err := (Request{}).OutputBudget(1024, 0, 1024); err == nil {
 		t.Fatal("exhausted context accepted")
 	}
 }

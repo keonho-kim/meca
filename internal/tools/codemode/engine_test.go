@@ -26,7 +26,7 @@ func TestTypeScriptComposesAndFiltersToolResults(t *testing.T) {
 			if (item.active) selected.push(id);
 		}
 		return selected;
-	`}).Run(t.Context(), []toolapi.Definition{{Name: "list", Native: true, ResultType: "number[]"}, {Name: "read", Native: true, ResultType: "{active:boolean}"}}, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+	`}).Run(t.Context(), []toolapi.Definition{{Name: "list", Native: true, Returns: toolapi.ResultShape{Type: "number[]"}}, {Name: "read", Native: true, Returns: toolapi.ResultShape{Type: "{active:boolean}"}}}, replyScript(func(_ context.Context, calls []Call) ([]Reply, error) {
 		if len(calls) != 1 {
 			t.Fatalf("dependent calls were batched: %+v", calls)
 		}
@@ -219,7 +219,7 @@ func TestRuntimeCancellationAndResourceLimits(t *testing.T) {
 	for name, code := range map[string]string{
 		"memory": `const arrays = []; while(true) arrays.push(new Uint8Array(1024*1024));`,
 		"stack":  `function f() { return f(); } return f();`,
-		"output": `return "x".repeat(2*1024*1024);`,
+		"output": `return "x".repeat(5*1024*1024);`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

@@ -110,7 +110,7 @@ function Report({ usage: u, current }: { usage: Usage; current?: Target }) {
   ] as const;
   const details = usageDetails(u, t);
   if (current && typeof u.sessionTps === 'number')
-    details.push(`${t('sessionTPS')} ${throughput({ tps: u.sessionTps })}`);
+    details.push(`${t('sessionTPS')} ${throughput(u.sessionTps)}`);
   return (
     <>
       <Grid columns={{ minWidth: 320, max: 2 }} gap={4}>
@@ -221,7 +221,7 @@ function RequestDetails({ target, empty }: { target: Target; empty: boolean }) {
     stats?.preparationMillis != null && `${t('requestPrep')} ${stats.preparationMillis} ms`,
     stats?.firstOutputMillis != null && `TTFT ${stats.firstOutputMillis} ms`,
     typeof stats?.throughputTps === 'number' &&
-      `${t('totalThroughput')} ${throughput({ tps: stats.throughputTps })}`,
+      `${t('totalThroughput')} ${throughput(stats.throughputTps)}`,
   ].filter(Boolean);
   if (!parts.length && empty) return <Text type="supporting">{t('usageNoData')}</Text>;
   return parts.map((part) => (

@@ -6,10 +6,6 @@ import type { EventJson } from '@/shared/api';
 
 type Run = { index: number; last: EventJson; text?: string[]; thinking?: string[] };
 
-function sourceKey(event: EventJson) {
-  return `${event.workspaceId}/${event.sessionId}/${event.taskId}/${event.agent ?? ''}`;
-}
-
 export function compactDeltas(events: EventJson[]) {
   if (events.length < 2) return events;
   const values: EventJson[] = [];
@@ -39,7 +35,7 @@ export function compactDeltas(events: EventJson[]) {
       values.push(event);
       continue;
     }
-    const key = sourceKey(event);
+    const key = `${event.workspaceId}/${event.sessionId}/${event.taskId}/${event.agent ?? ''}`;
     const previous = active.get(key);
     if (previous && previous.last.generation === event.generation) {
       previous.text ??= [previous.last.message?.text ?? ''];

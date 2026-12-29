@@ -62,16 +62,11 @@ func (s *Sessions) SaveTitle(ctx context.Context, value session.Conversation) (e
 	if strings.TrimSpace(value.Summary) == "" || strings.IndexFunc(value.Summary, unicode.IsControl) >= 0 || utf8.RuneCountInString(value.Summary) > 80 {
 		return fault.Errorf(diag.SqliteInvalidSessionSummary)
 	}
-	store, err := s.Open(ctx, value.ProjectRoot, value.ID)
+	store, err := s.OpenWriter(ctx, value.ProjectRoot, value.ID)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
-	lease, err := store.LeaseSession()
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, lease.Close()) }()
 	_, err = store.execWrite(ctx, "UPDATE session_options SET pinned=?,title=? WHERE singleton=1", value.Pinned, value.Summary)
 	return err
 }

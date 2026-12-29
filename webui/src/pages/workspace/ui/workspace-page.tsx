@@ -45,6 +45,7 @@ import { useFileReferences } from '@/pages/workspace/model/use-file-references';
 import { EmptyChat } from '@/pages/workspace/ui/chat/empty-chat';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { useSwarmPanel } from '@/pages/workspace/ui/chat/use-swarm-panel';
+import { WorkIndicator } from '@/pages/workspace/ui/chat/work-indicator';
 import { Composer, type ComposerHandle } from '@/pages/workspace/ui/composer/composer';
 import { Sidebar } from '@/pages/workspace/ui/navigation/sidebar';
 import { WorkspaceToolbar } from '@/pages/workspace/ui/navigation/workspace-toolbar';
@@ -278,6 +279,7 @@ export default function WorkspaceShell() {
                       </Suspense>
                     </FeatureBoundary>
                   </ChatLayout>
+                  <WorkIndicator target={target} />
                 </Center>
               </VStack>
             ) : (

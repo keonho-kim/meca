@@ -187,7 +187,7 @@ func TestCodeUncertainCommitStopsBeforeFallbackDelivery(t *testing.T) {
 
 func TestCodeFallbackBoundsAndRedactsLargeOutputs(t *testing.T) {
 	const secret = "PRIVATE_TEST_TOKEN"
-	original, err := json.Marshal(map[string]string{"text": secret + strings.Repeat("한글<>\n", 32<<10)})
+	original, err := json.Marshal(map[string]string{"text": secret + strings.Repeat("한글\n", codemode.MaxFallbackBytes/7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestCodeFallbackBoundsAndRedactsLargeOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !result.Fallback.Truncated || len(result.Fallback.Outputs) > codemode.MaxFallbackBytes || !utf8.ValidString(body) {
-		t.Fatalf("large results were not bounded: truncated=%t bytes=%d", result.Fallback.Truncated, len(result.Fallback.Outputs))
+		t.Fatalf("large results were not bounded: truncated=%t bytes=%d output=%.140s", result.Fallback.Truncated, len(result.Fallback.Outputs), body)
 	}
 	if strings.Contains(body, secret) || !strings.Contains(body, "[redacted]") || !strings.Contains(body, "한글") {
 		t.Fatal("bounded output lost readable text or exposed a secret")

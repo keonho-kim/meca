@@ -5,7 +5,6 @@
 package team
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/tui/transcript"
@@ -49,9 +48,5 @@ func (p *messageDisplay) show(agent string, final bool, body viewport.Block, f t
 }
 
 func (p *messageDisplay) paired(output *viewport.View) bool {
-	if p.header == 0 || p.body == 0 {
-		return false
-	}
-	i := sort.Search(len(output.Blocks), func(i int) bool { return output.Blocks[i].ID >= p.header })
-	return i+1 < len(output.Blocks) && output.Blocks[i].ID == p.header && output.Blocks[i+1].ID == p.body
+	return output.Adjacent(p.header, p.body)
 }

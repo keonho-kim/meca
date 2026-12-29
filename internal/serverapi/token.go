@@ -16,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func validToken(token string) bool {
@@ -54,15 +55,11 @@ func PublishToken(path, token string) (resultErr error) {
 	if stat, ok := before.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
 		return faults.Errorf(diagcatalog.ServerapiTokenFileMustBeOwnedByThe)
 	}
-	file, err := root.Open(name)
+	file, after, err := filemeta.Inspect(root.Open(name))
 	if err != nil {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	after, err := file.Stat()
-	if err != nil {
-		return err
-	}
 	if !os.SameFile(before, after) {
 		return faults.Errorf(diagcatalog.ServerapiTokenFileChangedWhileOpening)
 	}

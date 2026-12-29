@@ -14,6 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -25,7 +26,7 @@ func (e *Executor) ProjectInstructions(ctx context.Context) (text string, err er
 	if err != nil {
 		return "", err
 	}
-	file, err := path.root.OpenFile(path.relative, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	file, info, err := filemeta.Inspect(path.root.OpenFile(path.relative, os.O_RDONLY|syscall.O_NONBLOCK, 0))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -33,10 +34,6 @@ func (e *Executor) ProjectInstructions(ctx context.Context) (text string, err er
 		return "", err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	info, err := file.Stat()
-	if err != nil {
-		return "", err
-	}
 	if !info.Mode().IsRegular() {
 		return "", faults.Errorf(diagcatalog.LocalProjectAGENTSMdMustBeARegular)
 	}

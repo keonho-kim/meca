@@ -32,10 +32,6 @@ type catalogEntry struct {
 	bytes int
 }
 
-func newCatalogEntry(metadata instruction.Metadata) catalogEntry {
-	return catalogEntry{Metadata: metadata, bytes: metadataBytes(metadata)}
-}
-
 func catalogScope(ctx context.Context) string {
 	if root, ok := ctx.Value(readRootKey{}).(*os.Root); ok && root != nil {
 		return root.Name()

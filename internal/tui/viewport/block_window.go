@@ -31,6 +31,7 @@ func (b *Block) appendWindow(out []Line, width, start, count int) []Line {
 	}
 	count = min(count, b.count(width)-start)
 	if rows, ok := b.cachedWindow(start, count); ok {
+		b.layout.pending = false
 		return append(out, rows...)
 	}
 	if b.deferred && (b.layout.pending || b.needsMarkdown()) {

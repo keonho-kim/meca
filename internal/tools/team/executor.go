@@ -52,18 +52,7 @@ func (e *Executor) SetSkillImageInput(enabled bool) {
 }
 
 func (e *Executor) Definitions() []toolapi.Definition {
-	defs := e.Local.Definitions()
-	// Only Team can convert a missing file into a pending peer handoff.
-	for i := range defs {
-		if defs[i].Native && defs[i].Name == "mcp" {
-			defs[i].ResultAccess += ", value.reused? (Team snapshot unless fresh:true)"
-		}
-		if defs[i].Native && defs[i].Name == "read_file" {
-			defs[i].ResultAccess += `|"pending" (value.owner, value.workRef)`
-			defs[i].ResultType += ` | Page<TextValue & {path:string;owner:string;workRef:number},string,"pending">`
-		}
-	}
-	return append(defs, catalog.Definitions()...)
+	return catalog.Extend(e.Local.Definitions())
 }
 
 func (e *Executor) ValidateCallArguments(call toolapi.Call, definition toolapi.Definition) error {

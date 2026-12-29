@@ -94,7 +94,10 @@ func (s *execution) history(ctx context.Context, ref, cursor string, budget int,
 			origin = "await tools.history({action:'read',ref:'" + board.RefPrefix + strconv.FormatInt(seq, 10) + "'})"
 		}
 		prefix := ref + ":" + strconv.Itoa(version) + ":"
-		space := min(budget, maxTextPage) - len(pagePrefix) - len(pageCursor) - len(pageEnd) - len(prefix) - len(strconv.Itoa(math.MaxInt))
+		// A full structured value keeps its live shape for calculations.
+		// Text continuations share the decision's space and never alter the journal.
+		framing := len(pagePrefix) + len(pageCursor) + len(pageEnd) + len(prefix) + len(strconv.Itoa(math.MaxInt))
+		space := min(budget-framing, max(6, tool.OutputRoom(ctx, maxTextPage)-framing))
 		if space < 6 {
 			return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "history")
 		}

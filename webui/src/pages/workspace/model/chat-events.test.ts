@@ -3,7 +3,7 @@
 // Usage: bun test src/pages/workspace/model/chat-events.test.ts.
 // Related: webui/src/pages/workspace/model/chat-events.ts.
 import { expect, test } from 'bun:test';
-import { liveActivity } from '@/pages/workspace/model/chat-events';
+import { liveActivity, mergeToolEvents } from '@/pages/workspace/model/chat-events';
 import type { EventJson } from '@/shared/api';
 
 const started: EventJson = {
@@ -96,4 +96,10 @@ test('a saved batch member owns its live siblings and preserves unrelated work',
     tool: { ...started.tool, executionId: 'other', batchId: 'next' },
   };
   expect(liveActivity([first, second, other], [{ event: first }])).toEqual([other]);
+});
+
+test('late starts cannot replace a completed execution in a live or restored transcript', () => {
+  const done: EventJson = { ...result, tool: { ...result.tool, phase: 'TOOL_PHASE_SUCCEEDED' } };
+  expect(liveActivity([done, started], [])).toEqual([done]);
+  expect(mergeToolEvents([done], [started])).toEqual([done]);
 });

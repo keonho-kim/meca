@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
 func TestChatConnectionAcceptsOrdinaryResponse(t *testing.T) {
@@ -21,7 +22,7 @@ func TestChatConnectionAcceptsOrdinaryResponse(t *testing.T) {
 		}
 		return emit(modelapi.Event{Delta: "\n\n안녕하세요. 무엇을 도와드릴까요?", Done: true, Streaming: true})
 	})
-	caps, err := Check(context.Background(), generate, "alias", false, false, nil)
+	caps, err := Check(context.Background(), generate, connection.Selection{Model: "alias"}, nil)
 	if err != nil || !caps.Chat || !caps.Streaming || calls != 1 {
 		t.Fatalf("caps=%+v calls=%d err=%v", caps, calls, err)
 	}
@@ -32,7 +33,7 @@ func TestChatConnectionRejectsMissingAnswerOrCompletion(t *testing.T) {
 		generate := generatorFunc(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			return emit(event)
 		})
-		if _, err := Check(context.Background(), generate, "alias", false, false, nil); err == nil {
+		if _, err := Check(context.Background(), generate, connection.Selection{Model: "alias"}, nil); err == nil {
 			t.Fatalf("accepted incomplete response: %+v", event)
 		}
 	}
@@ -47,7 +48,7 @@ func TestChatConnectionRetryDiscardsPreviousAnswer(t *testing.T) {
 		}
 		return nil
 	})
-	if _, err := Check(context.Background(), generate, "alias", false, false, nil); err == nil {
+	if _, err := Check(context.Background(), generate, connection.Selection{Model: "alias"}, nil); err == nil {
 		t.Fatal("failed attempt's answer satisfied the retry")
 	}
 }
@@ -61,7 +62,7 @@ func TestThinkingDiagnosticRejectsIgnoredControls(t *testing.T) {
 			}
 			return emit(modelapi.Event{Delta: "391", Thinking: thinking, Done: true})
 		})
-		if _, err := Check(context.Background(), generate, "models/bin/model114", true, false, nil); err == nil {
+		if _, err := Check(context.Background(), generate, connection.Selection{Model: "models/bin/model114", ThinkingSupported: true}, nil); err == nil {
 			t.Fatalf("ignored controls accepted: ignoresOn=%t", ignoresOn)
 		}
 	}

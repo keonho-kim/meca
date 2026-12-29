@@ -10,8 +10,24 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
+func TestComposerReturnEncodings(t *testing.T) {
+	a := screenFixture(t)
+	a.modifiers = func() tcell.ModMask { return tcell.ModShift }
+	for _, event := range []*tcell.EventKey{
+		tcell.NewEventKey(tcell.KeyEnter, "", 0),
+		tcell.NewEventKeyEx(tcell.KeyRune, "m", tcell.ModCtrl|tcell.ModAlt, true, tcell.KeyM, 1),
+		tcell.NewEventKey(tcell.KeyCtrlJ, "", tcell.ModCtrl),
+	} {
+		a.keyEvent(event)
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "m", 0))
+	if s := a.compose.editor.String(); s != "\n\n\nm" {
+		t.Fatalf("draft=%q", s)
+	}
+}
+
 func TestHistoryModifiers(t *testing.T) {
-	for _, modifier := range []tcell.ModMask{tcell.ModCtrl, tcell.ModMeta} {
+	for _, modifier := range []tcell.ModMask{tcell.ModCtrl, tcell.ModMeta, tcell.ModAlt} {
 		a := screenFixture(t)
 		a.compose.inputs, a.compose.historyIndex = []string{"old"}, 1
 		a.compose.editor.Set("abc\ndef")

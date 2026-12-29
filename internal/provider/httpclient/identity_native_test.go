@@ -1,7 +1,7 @@
 // Purpose: Verify native provenance, restricted proxy metadata and unsafe evidence failure paths.
 // Pattern: HTTP contract tests.
 // Usage: go test ./internal/provider/httpclient -run TestIdentityNative.
-// Related: internal/provider/discovery/identify_ollama.go, internal/provider/discovery/identify_litellm.go.
+// Related: internal/provider/discovery/ollama.go, internal/provider/discovery/identify_litellm.go.
 package httpclient
 
 import (

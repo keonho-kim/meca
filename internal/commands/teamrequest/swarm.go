@@ -108,18 +108,6 @@ func (s *Service) Swarm(ctx context.Context, o agentrequest.Options) (session.Re
 	return req, nil
 }
 
-type job struct {
-	handoff
-	mode, directory           string
-	row, predecessor          int
-	stopping, shared, started bool
-	key                       [32]byte
-	same                      *job
-	batchIDs                  []int
-	queued                    *assignment
-	cancel                    context.CancelCauseFunc
-}
-
 func (c *coordinator) Ready() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -154,9 +142,9 @@ func (c *coordinator) Definitions() []tool.Definition {
 	}
 	// A script can create work before its final wait. Check the live state
 	// when executing the wait, not when describing the initial script.
-	tools = append(tools, tool.Definition{Name: "swarm_wait", Native: true, ResultType: "never", Effect: policy.Command, Description: "End the script and request the next completion before the whole batch settles."})
+	tools = append(tools, tool.Definition{Name: "swarm_wait", Native: true, Returns: tool.ResultShape{Type: "never"}, Effect: policy.Command, Description: "End the script and request the next completion before the whole batch settles."})
 	if len(c.activeIDs) > 0 || len(c.completed) > 0 {
-		tools = append(tools, tool.Definition{Name: "stop", Native: true, ResultType: "never", Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: c.maxID, Description: "The original task number, including after resume."}}})
+		tools = append(tools, tool.Definition{Name: "stop", Native: true, Returns: tool.ResultShape{Type: "never"}, Effect: policy.Command, Description: "Stop one pending assignment and await resource release. Existing changes remain.", Parameters: []tool.Parameter{{Name: "task", Required: true, Kind: tool.Integer, Min: 1, Max: c.maxID, Description: "The original task number, including after resume."}}})
 	}
 	return tools
 }

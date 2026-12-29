@@ -86,7 +86,9 @@ test('invalid provider addresses return focus to the field and explain the error
   await expect(endpoint).toBeFocused();
   await expect(endpoint).toHaveAttribute('aria-invalid', 'true');
   await expect(
-    page.getByText('올바른 HTTP 또는 HTTPS 서버 주소를 입력해 주세요.', { exact: true })
+    page
+      .getByRole('form', { name: '모델', exact: true })
+      .getByText('올바른 HTTP 또는 HTTPS 서버 주소를 입력해 주세요.', { exact: true })
   ).toBeVisible();
 });
 

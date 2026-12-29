@@ -137,12 +137,12 @@ func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 	if err := store.RecordEvent(t.Context(), id, record.Event{Kind: "tool_succeeded", Text: "visible result"}); err != nil {
 		t.Fatal(err)
 	}
-	child, lease, gen, err := store.OpenSwarmChild(t.Context(), work.Task{Mode: "single", Objective: "recover me"})
+	child, gen, err := store.OpenSwarmChild(t.Context(), work.Task{Mode: "single", Objective: "recover me"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	childID := child.Session().ID
-	if err = errors.Join(child.Close(), lease.Close(), store.FinishSwarmChild(t.Context(), childID, gen, "cancelled", nil)); err != nil {
+	if err = errors.Join(child.Close(), store.FinishSwarmChild(t.Context(), childID, gen, "cancelled", nil)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.db.ExecContext(t.Context(), "DELETE FROM swarm_tasks; DROP TABLE channel_grants; ALTER TABLE swarm_tasks DROP COLUMN legacy; DELETE FROM schema_revisions WHERE revision='29.continuity'; DROP TABLE visible_timeline; DROP TABLE board_posts; DROP TABLE board_agents; ALTER TABLE swarm_jobs DROP COLUMN costs; DELETE FROM schema_revisions WHERE revision IN ('29.visible_timeline','29.agent_board','29.swarm_costs')"); err != nil {

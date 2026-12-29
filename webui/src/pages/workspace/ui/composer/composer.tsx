@@ -123,10 +123,6 @@ export function Composer({
   });
   const defaultModel = useQuery({ ...defaultModelOptions, enabled: !target.session });
   const capabilities = useQuery(capabilitiesOptions);
-  const patch = (text: string) => {
-    if (!useWorkspaceStore.getState().patchInput(target, { text }, inputEdit.take()))
-      setInputEpoch((value) => value + 1);
-  };
   const submit = async (reserve = false) => {
     if (busy || !target.workspace || !hasInput) return;
     setBusy(true);
@@ -190,7 +186,10 @@ export function Composer({
       )}
       <ChatComposer
         value={input.text}
-        onChange={patch}
+        onChange={(text) => {
+          if (!useWorkspaceStore.getState().patchInput(target, { text }, inputEdit.take()))
+            setInputEpoch((value) => value + 1);
+        }}
         onSubmit={() => {
           void submit();
         }}

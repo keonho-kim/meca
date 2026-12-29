@@ -21,7 +21,9 @@ export function commandLabel(c: ReturnType<typeof commandCounts>, t: ReturnType<
     parts.push(
       [
         status(t('running'), c.running),
-        status(t('swarmCompleted'), c.complete),
+        c.complete && c.running
+          ? `${t('swarmCompleted')} ${c.complete}/${c.complete + c.running + c.error + c.interrupted + c.skipped}`
+          : status(t('swarmCompleted'), c.complete),
         status(t('failed'), c.error),
         status(t('interrupted'), c.interrupted),
         status(t('toolSkipped'), c.skipped),

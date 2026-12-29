@@ -1,6 +1,6 @@
 # Configuration and recovery
 
-Use `!model` to connect a provider. Use [`!config`](usage.md#session-information) to check the active conversation. In `!config`, press Tab to choose automatic language detection or one of eight interface languages. Press Enter to save.
+Use `!model` to connect a provider. Use [`!config`](usage.md#session-information) to check the active conversation. The language choices are visible at the top of `!config`. Select automatic detection or a language with Left and Right, then press Enter to save.
 
 ## Model connections
 
@@ -153,9 +153,21 @@ Automatic compaction checks each agent’s input before generation. The Swarm pa
 
 Between these points, MECA interpolates the trigger in tokens so a larger window never lowers the base trigger. It can compact sooner to leave room for the next output. Estimated input adds a margin of 2% of the window. This reservation can move the trigger down to half the window at most. A provider’s long-input price tier can start earlier.
 
+The trigger and recent-history target are independent. Automatic compaction targets the largest of 25,600 tokens, one eighth of the agent’s effective window and a positive `compaction.keep_recent_tokens`. Existing positive settings below 25,600 pick up the new floor. An explicit zero still opts out of the recent tail.
+
+| Serving window | Recent token target |
+| ---: | ---: |
+| 131,072 | 25,600 |
+| 262,144 | 32,768 |
+| 524,288 | 65,536 |
+| 1,000,000 | 125,000 |
+| 1,048,576 | 131,072 |
+
+MECA estimates the tail using the latest comparable text density, falling back to three UTF-8 bytes per token. It counts visible results at their projected size and keeps complete call and result groups. Actual retention can vary. A target at or above the base trigger falls back to one quarter of the window. Capacity recovery can shorten the tail further. Manual `!compact` summarizes all eligible history.
+
 With `MECA_LOG_LEVEL=debug`, read the `usage` or `generation_finished` record for a single attempt. `input_tokens` includes cached input when reported. `input_source` distinguishes provider usage, tokenization and estimates. When capacity is known, compare this input with `compact_threshold` for the agent’s `context_window`. For example, 1,000,000 tokens gives a threshold of 400,000 and 1,048,576 gives 419,431. `output_budget` is the local allowance. When `output_limit_omitted` is true, MECA left the limit to the provider. When false, MECA sent the allowance as the limit. `output_tokens` is the reported output when available.
 
-The active request, unfinished call groups and recent context remain available. MECA skips requests with no eligible history, can replace a large transcript with complete receipts locally and rejects automatic summaries that expand the measured text. `!compact` manually requests a summary. A capacity error can trigger earlier recovery. Estimates do not count as billed usage.
+The active request, unfinished call groups and recent context remain available. The next agent request includes the current system instructions and tool definitions. The summary request uses its own instructions without tools. When space is limited, recoverable lookups yield to decisions, changes, checks and unresolved issues. A [saved reference](codemode.md#reusing-tool-results) can also replace an earlier result between ordinary requests, independently of compaction. MECA skips requests with no eligible history, can replace a large transcript with complete receipts locally and rejects automatic summaries that expand the measured text. `!compact` manually requests a summary. A capacity error can trigger earlier recovery. Estimates do not count as billed usage.
 
 Set `MECA_MEMORY_BUDGET_MIB` to adjust the process reservation budget. The default is 512 MiB. The budget limits reservations. [Reported RSS](usage.md#reading-the-counters) measures resident memory and can differ from it. One eighth stays available for completing operations. Each Code Mode script reserves a 64 MiB isolate budget. MECA uses sampled worker startup RSS to leave room for native allocations during concurrent work. A request can wait for in-flight reservations to return. If retained context alone prevents admission, reduce the working set or raise the budget. For example, run `MECA_MEMORY_BUDGET_MIB=1024 meca` to allow more simultaneous work. Admission for additional Swarm workers accounts for the observed native footprint of active workers, the candidate and a control worker. It leaves room for the owner to stop an active process. All workers still require actual memory headroom.
 

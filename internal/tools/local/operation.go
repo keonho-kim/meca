@@ -6,7 +6,6 @@ package local
 
 import (
 	"context"
-
 	"sync/atomic"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -42,6 +41,15 @@ func (op *operation) claim(ctx context.Context) error {
 		return faults.Errorf(diagcatalog.LocalPreparedOperationHasAlreadyExecuted)
 	}
 	return nil
+}
+
+// File and directory changes already hold the workspace reservation here.
+// MCP checks mutable only after acquiring its deferred workspace reservation.
+func (op *operation) claimMutation(ctx context.Context) error {
+	if err := op.claim(ctx); err != nil {
+		return err
+	}
+	return op.mutable()
 }
 
 func (op *operation) mutable() error {

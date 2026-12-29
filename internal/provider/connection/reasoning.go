@@ -20,6 +20,19 @@ type Reasoning struct {
 	Default   string   `json:"default,omitempty"`
 }
 
+// Supports separates an explicit binary choice from a provider-managed default.
+func (r Reasoning) Supports(choice *bool) bool {
+	if choice == nil {
+		return true
+	}
+	if *choice {
+		return r.Enabled()
+	}
+	return r.Off
+}
+
+func (r Reasoning) Toggleable() bool { return r.Enabled() && r.Off }
+
 // KnownDefault returns only a server declaration or an unambiguous mandatory state.
 func (r Reasoning) KnownDefault() *bool {
 	if r.DefaultOn != nil {
@@ -50,7 +63,7 @@ func CheckEffortName(value string) error {
 }
 
 func (r Reasoning) Check() error {
-	if r.DefaultOn != nil && (*r.DefaultOn && !r.Enabled() || !*r.DefaultOn && !r.Off) {
+	if !r.Supports(r.DefaultOn) {
 		return faults.Errorf(diagcatalog.ConnectionReasoningDefaultIsNotAnAdvertisedState)
 	}
 	if len(r.Levels) > 32 {

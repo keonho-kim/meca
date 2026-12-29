@@ -5,8 +5,10 @@
 package browser
 
 import (
+	"mime"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -104,7 +106,8 @@ func (r Request) validateAction() error {
 	switch r.Action {
 	case "open":
 		if r.Path != "" || r.Project != nil {
-			if r.URL != "" || r.Project == nil || !previewHTML(r.Path) {
+			if r.URL != "" || r.Project == nil || !visiblePath(r.Path) ||
+				!strings.HasPrefix(mime.TypeByExtension(path.Ext(r.Path)), "text/html") {
 				return invalidInput(diag.BrowserInvalidURL)
 			}
 			return nil

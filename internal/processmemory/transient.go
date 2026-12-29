@@ -1,7 +1,7 @@
 // Purpose: Admit cancellable byte reservations for transient decoding and payload transformations.
 // Pattern: Process-owned byte admission with caller-owned release.
 // Usage: Runtime, image decoders and SQLite reserve before materializing transient values.
-// Related: internal/processmemory/reply.go, internal/media/imagefile/decode.go, internal/storage/sqlite/commit.go.
+// Related: internal/processmemory/lease.go, internal/media/imagefile/decode.go, internal/storage/sqlite/commit.go.
 package processmemory
 
 import (
@@ -15,22 +15,24 @@ import (
 const DecodeBytes int64 = 768 << 20
 const PayloadBytes int64 = 512 << 20
 
-type transientBudget struct {
+type byteBudget struct {
 	mu            sync.Mutex
 	used, maximum int64
 	changed       chan struct{}
+	working       bool
+	limitError    error
 }
 
-var decodes = transientBudget{maximum: DecodeBytes}
-var payloads = transientBudget{maximum: PayloadBytes}
+var decodes = byteBudget{maximum: DecodeBytes, working: true}
+var payloads = byteBudget{maximum: PayloadBytes, limitError: fault.New(diag.ResourceExhausted, diag.PayloadMemoryLimit)}
 
-func (b *transientBudget) wake() {
+func (b *byteBudget) wake() {
 	if b.changed != nil {
 		close(b.changed)
 		b.changed = nil
 	}
 }
-func (b *transientBudget) acquire(ctx context.Context, bytes int64) (func(), error) {
+func (b *byteBudget) acquire(ctx context.Context, bytes int64) (func(), error) {
 	bytes = min(b.maximum, max(int64(1), bytes))
 	for {
 		if err := ctx.Err(); err != nil {
@@ -56,13 +58,13 @@ func (b *transientBudget) acquire(ctx context.Context, bytes int64) (func(), err
 }
 
 func AcquireDecode(ctx context.Context, bytes int64) (func(), error) {
-	return acquireAggregate(ctx, &decodes, bytes, true)
+	return acquireAggregate(ctx, &decodes, bytes)
 }
 func AcquirePayload(ctx context.Context, bytes int64) (func(), error) {
-	return acquireAggregate(ctx, &payloads, bytes, false)
+	return acquireAggregate(ctx, &payloads, bytes)
 }
 
-func acquireAggregate(ctx context.Context, category *transientBudget, bytes int64, working bool) (func(), error) {
+func acquireAggregate(ctx context.Context, category *byteBudget, bytes int64) (func(), error) {
 	charged := max(int64(1), bytes)
 	if charged > category.maximum {
 		return nil, fault.New(diag.ResourceExhausted, diag.ProcessMemoryLimit)
@@ -73,7 +75,7 @@ func acquireAggregate(ctx context.Context, category *transientBudget, bytes int6
 	}
 	b := processBudget()
 	b.mu.Lock()
-	err = b.adjust(charged, working)
+	err = b.adjust(charged, category.working)
 	if err == nil {
 		b.inFlight += charged
 	}
@@ -82,5 +84,11 @@ func acquireAggregate(ctx context.Context, category *transientBudget, bytes int6
 		release()
 		return nil, err
 	}
-	return sync.OnceFunc(func() { b.mu.Lock(); b.inFlight -= charged; _ = b.adjust(-charged, working); b.mu.Unlock(); release() }), nil
+	return sync.OnceFunc(func() {
+		b.mu.Lock()
+		b.inFlight -= charged
+		_ = b.adjust(-charged, category.working)
+		b.mu.Unlock()
+		release()
+	}), nil
 }

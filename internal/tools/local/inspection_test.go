@@ -130,3 +130,46 @@ func TestNativeInspection(t *testing.T) {
 		t.Fatal("stale directory continuation", got)
 	}
 }
+
+func TestPeersCheckReadRevisionAndMask(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	v := new(redaction.Registry)
+	ctx := WithTeamReads(t.Context())
+	var peers [2]*Executor
+	for i := range peers {
+		e, err := NewExecutor(root, home, filepath.Join(home, ".meca"), v.Redact, Options{RedactRange: v.RedactRange, RedactionVersion: v.RedactionVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		peers[i] = e
+		defer e.Close()
+	}
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "a"), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(i int, want string) {
+		t.Helper()
+		op, err := peers[i].Prepare(ctx, policy.Directory, call("read_file", `{"path":"a"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tool.Release(op)
+		result, err := op.Execute(ctx)
+		var got filePage
+		if err != nil || json.Unmarshal(result.Content, &got) != nil || got.Content != want {
+			t.Fatal("stale or unmasked peer view", err)
+		}
+	}
+	write("credential-in-file")
+	read(0, "credential-in-file")
+	read(1, "credential-in-file")
+	if err := v.Remember("credential-in-file"); err != nil {
+		t.Fatal(err)
+	}
+	read(1, "[redacted]")
+	write("new")
+	read(0, "new")
+}

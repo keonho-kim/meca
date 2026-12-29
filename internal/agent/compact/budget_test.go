@@ -92,3 +92,21 @@ func TestSummaryBudgetKeepsLargeFailureExcerpt(t *testing.T) {
 		t.Fatalf("changed=%v error=%v", changed, err)
 	}
 }
+
+func TestAutomaticTailUsesIndividualWindowAndObservedDensity(t *testing.T) {
+	settings := Defaults()
+	settings.KeepRecentTokens = 20_000 // Existing configuration from earlier releases.
+	for _, v := range []struct{ window, keep int }{
+		{128 << 10, 25_600}, {256 << 10, 32_768}, {512 << 10, 65_536}, {1_000_000, 125_000}, {1 << 20, 131_072},
+	} {
+		repo := &repository{mark: Watermark{Timeline: 1, Usage: 1, Tokens: int64(v.window)}, records: []Record{{Sequence: 1, Role: "user", Text: "Continue the migration."}}}
+		c := Controller{ContextWindow: v.window, Repository: repo, Model: "test", Session: "agent", Settings: settings, Prompt: prompt.Defaults().Compaction, Redact: func(s string) string { return s }}
+		c.Occupancy.Observe(nil, 8000, 2000)
+		_, err := c.Refresh(t.Context(), modelapi.InputBudget{}, nil, func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+			return emit(modelapi.Event{Delta: summary(), Done: true})
+		})
+		if err != nil || repo.keepBytes != 4*v.keep {
+			t.Fatalf("window %d kept %d bytes, want %d: %v", v.window, repo.keepBytes, 4*v.keep, err)
+		}
+	}
+}

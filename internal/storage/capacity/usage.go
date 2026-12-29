@@ -7,22 +7,18 @@ package capacity
 import (
 	"context"
 	"errors"
-	"github.com/keonho-kim/meca/internal/config/statefs"
 	"os"
+
+	"github.com/keonho-kim/meca/internal/config/statefs"
 )
 
-func Allocated(ctx context.Context, directory string) (int64, error) {
-	root, err := statefs.Open(directory)
+func Allocated(ctx context.Context, directory string) (count int64, resultErr error) {
+	locked, err := statefs.OpenLocked(ctx, directory)
 	if err != nil {
 		return 0, err
 	}
-	defer root.Close()
-	lease, err := statefs.Lock(ctx, root)
-	if err != nil {
-		return 0, err
-	}
-	defer lease.Close()
-	count, err := readCount(root)
+	defer func() { resultErr = errors.Join(resultErr, locked.Close()) }()
+	count, err = readCount(locked.Root)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}

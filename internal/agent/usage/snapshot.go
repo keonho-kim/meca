@@ -29,7 +29,7 @@ func (r *Request) Snapshot(final bool) record.Statistics {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
-	s := record.Statistics{ElapsedMillis: r.ElapsedMillis(now), Concurrent: r.concurrent,
+	s := record.Statistics{LastContext: r.lastContext, ElapsedMillis: r.ElapsedMillis(now), Concurrent: r.concurrent,
 		CodeExecutions: r.code, ToolExecutions: r.tools, GenerationMillis: r.measured.Milliseconds()}
 	s.ModelWaitMillis = r.queue.Milliseconds()
 	s.PreparationMillis = r.preparation.Milliseconds()
@@ -42,6 +42,7 @@ func (r *Request) Snapshot(final bool) record.Statistics {
 	}
 	s.ActiveMillis = active.Milliseconds()
 	t := r.done
+	t.tokens = t.tokens.Clone()
 	var speed float64
 	samples := 0
 	s.ActiveCalls = len(r.active)
@@ -68,9 +69,8 @@ func (r *Request) Snapshot(final bool) record.Statistics {
 	}
 	if t.received {
 		u := t.tokens
-		if t.priced {
-			u.Cost = new(t.cost)
-			u.CostPartial = t.missing
+		if u.Cost != nil && t.missing {
+			u.CostPartial = true
 		}
 		s.Usage = &u
 		if final {

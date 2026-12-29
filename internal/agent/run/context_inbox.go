@@ -79,9 +79,7 @@ func (s *execution) admitContext(ctx context.Context, answer string) (bool, erro
 	s.context.messages = append(s.context.messages, batch.Messages...)
 	s.observeUserSequence(batch.UserSequence)
 	if batch.Objective != "" {
-		s.checkpoint.Objective = s.runner.Redact(batch.Objective)
-		s.context.webFetchUserInput = s.checkpoint.Objective
-		if err := s.readMentions(ctx, batch.Objective); err != nil {
+		if err := s.activateInstruction(ctx, batch.Objective, ""); err != nil {
 			return false, err
 		}
 	}
@@ -93,23 +91,4 @@ func (s *execution) observeUserSequence(sequence int64) {
 		s.userSequence = sequence
 		s.instructionRevision++
 	}
-}
-
-func (s *execution) continueContext(ctx context.Context, reply modelapi.Response, observedThrough int) (bool, error) {
-	if s.runner.PollContext == nil {
-		return false, nil
-	}
-	reconsider, err := s.admitContext(ctx, reply.Text)
-	if err != nil || !reconsider {
-		return reconsider, err
-	}
-	if reply.Text != "" {
-		if err := s.saveDecision(ctx, reply, observedThrough); err != nil {
-			return false, err
-		}
-		if err := s.emit(runrecord.Event{Kind: "progress", Text: reply.Text}); err != nil {
-			return false, err
-		}
-	}
-	return true, nil
 }

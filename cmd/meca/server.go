@@ -10,6 +10,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
@@ -18,18 +24,13 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
+	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/keonho-kim/meca/internal/serverapi/detail"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
-	"sync"
-	"sync/atomic"
 )
 
 func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
@@ -83,15 +84,7 @@ func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, 
 		if path == "" {
 			path = home
 		}
-		if path == "~" {
-			path = home
-		} else if strings.HasPrefix(path, "~/") {
-			path = filepath.Join(home, path[2:])
-		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(mode.Project, path)
-		}
-		return boundary.ReadTarget(path)
+		return boundary.ReadTarget(policy.Expand(mode.Project, home, path))
 	}
 	feed, capacity, effects := server.NewFeed(), server.NewCapacity(mode.ServerOptions.Concurrency), &workspacegate.Gate{}
 	projects := projectDependencies{host: executionHost, browsers: web, home: home, state: state, sessions: sessions, vault: vault, pages: pages, feed: feed, capacity: capacity, effects: effects, attachments: attachments, current: snapshot, update: update}

@@ -20,12 +20,15 @@ func (c panelCanvas) providers(d SettingsDisplay, x, room int) providerGrid {
 	if d.Confirm || len(d.Rows) == 0 || room < 1 {
 		return providerGrid{}
 	}
-	values := d.Rows[0].Values // Provider is the first field for every connection.
+	return c.choiceGrid(d.Rows[0].Values, x, room, d.Selected == 0, len(d.Rows))
+}
+
+func (c panelCanvas) choiceGrid(values []string, x, room int, active bool, fields int) providerGrid {
 	if len(values) == 0 {
 		return providerGrid{}
 	}
 	x = max(0, x-2)
-	if d.Selected == 0 && c.width < 34 {
+	if active && c.width < 34 {
 		x = 0
 	}
 	width := c.width - x
@@ -51,7 +54,7 @@ func (c panelCanvas) providers(d SettingsDisplay, x, room int) providerGrid {
 			continue
 		}
 		// When space is tight, prioritize the newly focused field.
-		if d.Selected != 0 && rows-1+len(d.Rows) > room {
+		if !active && rows-1+fields > room {
 			return providerGrid{}
 		}
 		return providerGrid{x, min(rows, room), cols}

@@ -4,7 +4,9 @@
 // Related: internal/tools/local/command_incremental.go, internal/tools/local/command_live.go.
 package local
 
-func (e *Executor) projectCaptureFile(id, stream, text string) (string, error) {
+import "os"
+
+func (e *Executor) projectCaptureFile(id, stream, text string, limit int) (string, error) {
 	path, err := e.commandPath(id, "."+stream+".log")
 	if err != nil {
 		return "", err
@@ -15,10 +17,10 @@ func (e *Executor) projectCaptureFile(id, stream, text string) (string, error) {
 		_, exists = entry.files[path]
 	}
 	e.retained.mu.Unlock()
-	if len(text) <= outputExcerptBytes && !exists {
+	if len(text) <= limit && !exists {
 		return "", nil
 	}
-	if err := e.writeArtifactText(id, path, text); err != nil {
+	if err := e.replaceArtifact(id, path, len(text), func(f *os.File) error { _, err := f.WriteString(text); return err }); err != nil {
 		return "", err
 	}
 	return path, nil

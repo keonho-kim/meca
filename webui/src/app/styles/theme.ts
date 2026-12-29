@@ -16,6 +16,14 @@ const toolSurface = {
   width: '100%',
   minWidth: '0',
 };
+const popoverSurface = {
+  base: {
+    backgroundColor: 'var(--color-background-popover)',
+    WebkitBackdropFilter: 'none',
+    backdropFilter: 'none',
+    boxShadow: 'var(--meca-glass-edge), var(--shadow-med)',
+  },
+};
 export const mecaTheme = defineTheme({
   name: 'meca',
   extends: neutralTheme,
@@ -193,22 +201,8 @@ export const mecaTheme = defineTheme({
         '::backdrop': { backdropFilter: 'none' },
       },
     },
-    'dropdown-menu': {
-      base: {
-        backgroundColor: 'var(--color-background-popover)',
-        WebkitBackdropFilter: 'none',
-        backdropFilter: 'none',
-        boxShadow: 'var(--meca-glass-edge), var(--shadow-med)',
-      },
-    },
-    popover: {
-      base: {
-        backgroundColor: 'var(--color-background-popover)',
-        WebkitBackdropFilter: 'none',
-        backdropFilter: 'none',
-        boxShadow: 'var(--meca-glass-edge), var(--shadow-med)',
-      },
-    },
+    'dropdown-menu': popoverSurface,
+    popover: popoverSurface,
     'chat-message-list': {
       base: { width: '100%', minWidth: '0', maxWidth: '100%' },
     },

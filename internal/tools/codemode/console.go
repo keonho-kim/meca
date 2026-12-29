@@ -14,7 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/rtk"
 )
 
-const maxConsoleBytes = 64 << 10
+const maxConsoleBytes = MaxResultBytes
 
 // StdoutSegment identifies a complete argument in the bounded stdout stream.
 type StdoutSegment struct{ Start, End int }

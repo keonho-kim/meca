@@ -64,6 +64,7 @@ fetch(
 		}
 		Truncated bool
 	}
+	ctx := t.Context()
 	search := func(args string) result {
 		t.Helper()
 		op, err := e.Prepare(t.Context(), policy.Directory, call("search_project", args))
@@ -71,7 +72,7 @@ fetch(
 			t.Fatal(err)
 		}
 		defer tool.Release(op)
-		out, err := op.Execute(t.Context())
+		out, err := op.Execute(ctx)
 		if err != nil || out.Failed || strings.Contains(string(out.Content), "provider-secret") {
 			t.Fatal("search failed or returned protected text", err)
 		}
@@ -95,6 +96,10 @@ fetch(
 		t.Fatalf("expected only the actual call: %+v", got)
 	}
 	write(filepath.Join(src, "many.txt"), strings.Repeat("needle\n", 4096))
+	if got := search(`{"query":"needle"}`); got.Truncated || len(got.Entries) != 4096 {
+		t.Fatal("plentiful room should keep all matches")
+	}
+	ctx = tool.WithDecision(t.Context(), 2048, "")
 	if got := search(`{"query":"needle"}`); !got.Truncated || len(got.Entries) == 0 {
 		t.Fatal("incomplete results must be marked")
 	}

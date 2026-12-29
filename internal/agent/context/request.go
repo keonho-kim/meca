@@ -29,12 +29,19 @@ type Input struct {
 	SkillCatalog              string
 	SkillReads                []string
 	Redact                    func(string) string
-	MaxBytes                  int
+	MaxBytes, HistoryBytes    int
 	Projection                *Projection
 	RedactionVersion          func() int
 	// RepresentToolResult is an optional measured transformation of model-only
 	// result text. Projection invokes it after redaction and reuses adopted history.
 	RepresentToolResult func(string) string
+}
+
+func (in Input) capacity() int {
+	if in.HistoryBytes > 0 {
+		return min(in.MaxBytes, in.HistoryBytes)
+	}
+	return in.MaxBytes
 }
 
 // ContainsRequest tests the precise user instruction, not a quoted copy in a
@@ -149,7 +156,7 @@ func (p *Projection) buildOnce(input Input) (modelapi.Request, error) {
 	if status != "" {
 		status = input.Redact(status)
 	}
-	available := input.MaxBytes - bytes - len(input.ObservationContinuations) - len(status)
+	available := input.capacity() - bytes - len(input.ObservationContinuations) - len(status)
 	for _, text := range input.SkillReads {
 		available -= len(text)
 	}

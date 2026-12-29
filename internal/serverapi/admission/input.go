@@ -7,6 +7,7 @@ package admission
 import (
 	"context"
 	"io"
+	"math"
 	"sync"
 )
 
@@ -27,23 +28,18 @@ func NewInput(budget *Budget, initial int64) (*Input, error) {
 	return input, nil
 }
 
+const inputChunk int64 = 32 << 10
+
 func (i *Input) reserve(bytes int64) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.closed {
+	if i.closed || bytes < 0 {
 		return ErrCapacity
 	}
 	if bytes <= i.bytes {
 		return nil
 	}
-	// Charge in fixed chunks so one-byte reads do not create reservation
-	// objects or acquire a new release closure for every byte.
-	bytes = (bytes + (32 << 10) - 1) / (32 << 10) * (32 << 10)
-	if !i.budget.resize(i.bytes, bytes) {
-		return ErrCapacity
-	}
-	i.bytes = bytes
-	return nil
+	return i.resize(bytes)
 }
 
 func (i *Input) Resize(bytes int64) error {
@@ -52,11 +48,23 @@ func (i *Input) Resize(bytes int64) error {
 	if i.closed || bytes < 0 {
 		return ErrCapacity
 	}
-	bytes = (bytes + (32 << 10) - 1) / (32 << 10) * (32 << 10)
-	if !i.budget.resize(i.bytes, bytes) {
+	return i.resize(bytes)
+}
+
+// The caller holds i.mu. Readers grow in chunks and decoded projections
+// may shrink. Reject unrepresentable charges before rounding.
+func (i *Input) resize(bytes int64) error {
+	if bytes > math.MaxInt64-(inputChunk-1) {
 		return ErrCapacity
 	}
-	i.bytes = bytes
+	next := (bytes + (inputChunk - 1)) / inputChunk * inputChunk
+	if next == i.bytes {
+		return nil
+	}
+	if !i.budget.resize(i.bytes, next) {
+		return ErrCapacity
+	}
+	i.bytes = next
 	return nil
 }
 

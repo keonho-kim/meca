@@ -9,7 +9,6 @@ import (
 	"errors"
 
 	"os"
-	"path/filepath"
 	"syscall"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
@@ -22,16 +21,12 @@ func Uninstall(ctx context.Context, home string) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(home)
+	lease, err := lockHome(home, true)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, root.Close()) }()
-	homeLease, err := statefs.Lease(root, true)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, homeLease.Close()) }()
+	defer func() { err = errors.Join(err, lease.Close()) }()
+	root := lease.Home
 	pending, exists, err := pendingRemoval(root)
 	if err != nil {
 		return err
@@ -54,16 +49,9 @@ func Uninstall(ctx context.Context, home string) (err error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return faults.Errorf(diagcatalog.InstallApplicationStateMustBeARealDirectory)
 	}
-	state, err := statefs.Open(filepath.Join(home, statefs.DirectoryName))
-	if err != nil {
+	if err := lease.lockState(); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, state.Close()) }()
-	lease, err := statefs.Lease(state, true)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, lease.Close()) }()
 	if exists {
 		return finishRemoval(ctx, root, pending)
 	}

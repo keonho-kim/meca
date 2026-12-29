@@ -9,46 +9,81 @@ import (
 	"sort"
 )
 
-func (v *View) Update(id int, value Block) bool {
-	v.ensureBytes()
-	i := sort.Search(len(v.Blocks), func(i int) bool { return v.Blocks[i].ID >= id })
-	if i < len(v.Blocks) {
-		block := &v.Blocks[i]
-		if block.ID != id {
-			return false
-		}
-		// Normalize incoming details before comparison without disturbing the
-		// owned block's prepared layout when the visible value is unchanged.
-		value.ID = id
-		v.showDetails(&value)
-		if block.samePresentation(&value) {
-			return true
-		}
-		wasStreaming := block.Streaming
-		block.foldLayout = nil
-		v.sourceBytes -= block.bytes()
-		block.Text, block.Summary, block.Details = value.Text, value.Summary, value.Details
-		block.Changes, block.Markdown, block.Thinking, block.Centered = value.Changes, value.Markdown, value.Thinking, value.Centered
-		block.Commands = value.Commands
-		block.Streaming = value.Streaming
-		block.Reasoning = value.Reasoning
-		block.KeepWithNext = value.KeepWithNext
-		block.RequestEnd = value.RequestEnd
-		block.SpaceAfter = value.SpaceAfter
-		block.DetailRef = value.DetailRef
-		block.DetailPage, block.DetailPages = value.DetailPage, value.DetailPages
-		if wasStreaming && !value.Streaming {
-			block.finishStream()
-		}
-		v.sourceBytes += block.bytes()
-		v.trackStream(id, value.Streaming)
-		if v.dirtyID == 0 || id < v.dirtyID {
-			v.dirtyID = id
-		}
-		v.bound(false)
-		return true
+func (v *View) position(id int) int {
+	return sort.Search(len(v.Blocks), func(i int) bool { return v.Blocks[i].ID >= id })
+}
+
+func (v *View) blockByID(id int) *Block {
+	i := v.position(id)
+	if i == len(v.Blocks) || v.Blocks[i].ID != id {
+		return nil
 	}
-	return false
+	return &v.Blocks[i]
+}
+
+// Adjacent checks that both members of a live header/body pair survived trimming.
+func (v *View) Adjacent(header, body int) bool {
+	if header == 0 || body == 0 {
+		return false
+	}
+	i := v.position(header)
+	return i+1 < len(v.Blocks) && v.Blocks[i].ID == header && v.Blocks[i+1].ID == body
+}
+
+func (v *View) Update(id int, value Block) bool {
+	block := v.blockByID(id)
+	if block == nil {
+		return false
+	}
+	v.replaceBlock(block, value)
+	return true
+}
+
+// Revise applies a presentation-only edit by stable identity in a single lookup.
+// The callback edits a value copy and must not mutate the view or shared slices.
+func (v *View) Revise(id int, edit func(*Block)) bool {
+	block := v.blockByID(id)
+	if block == nil {
+		return false
+	}
+	value := *block
+	edit(&value)
+	v.replaceBlock(block, value)
+	return true
+}
+
+func (v *View) replaceBlock(block *Block, value Block) {
+	v.ensureBytes()
+	id := block.ID
+	// Normalize incoming details before comparison without disturbing the
+	// owned block's prepared layout when the visible value is unchanged.
+	value.ID = id
+	v.showDetails(&value)
+	if block.samePresentation(&value) {
+		return
+	}
+	wasStreaming := block.Streaming
+	block.foldLayout = nil
+	v.sourceBytes -= block.bytes()
+	block.Text, block.Summary, block.Details = value.Text, value.Summary, value.Details
+	block.Changes, block.Markdown, block.Thinking, block.Centered = value.Changes, value.Markdown, value.Thinking, value.Centered
+	block.Commands = value.Commands
+	block.Streaming = value.Streaming
+	block.Reasoning = value.Reasoning
+	block.KeepWithNext = value.KeepWithNext
+	block.RequestEnd = value.RequestEnd
+	block.SpaceAfter = value.SpaceAfter
+	block.DetailRef = value.DetailRef
+	block.DetailPage, block.DetailPages = value.DetailPage, value.DetailPages
+	if wasStreaming && !value.Streaming {
+		block.finishStream()
+	}
+	v.sourceBytes += block.bytes()
+	v.trackStream(id, value.Streaming)
+	if v.dirtyID == 0 || id < v.dirtyID {
+		v.dirtyID = id
+	}
+	v.bound(false)
 }
 
 func (b *Block) samePresentation(value *Block) bool {
@@ -66,7 +101,7 @@ func (t *Transcript) updateSuffix(view *View) {
 		}
 		view.dirtyID = view.Blocks[t.historyLength-1].ID
 	}
-	index := sort.Search(len(view.Blocks), func(i int) bool { return view.Blocks[i].ID >= view.dirtyID })
+	index := view.position(view.dirtyID)
 	if view.grouped() && index <= t.historyLength && index < len(view.Blocks) {
 		if t.tail != nil && t.tail.start <= index {
 			index = t.tail.start

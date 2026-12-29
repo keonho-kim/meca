@@ -65,6 +65,28 @@ func TestImagePasteRejectsStaleDraft(t *testing.T) {
 	}
 }
 
+func TestLocalClipboardControlKey(t *testing.T) {
+	a := screenFixture(t)
+	image, _ := media.New("clipboard.png", "image/png", "png", 1, 1, []byte("snapshot"))
+	a.opts.ReadImage = func(context.Context) (media.Image, error) { return image, nil }
+	a.modifiers = func() tcell.ModMask { return tcell.ModAlt }
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "√", 0))
+	a.receive(<-a.events)
+	a.workers.Wait()
+	if len(a.compose.images) != 1 {
+		t.Fatal("Option+V did not attach")
+	}
+	a.clearDraftImages()
+	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModCtrl))
+	if a.imagePasteBusy {
+		a.receive(<-a.events)
+		a.workers.Wait()
+	}
+	if (len(a.compose.images) > 0) != localMac() || a.compose.editor.String() != "" {
+		t.Fatal("unexpected Ctrl+V behavior")
+	}
+}
+
 func TestForwardedPasteKeysDoNotReadClipboardOrTypeV(t *testing.T) {
 	a := screenFixture(t)
 	a.compose.editor.Set("draft")
@@ -73,7 +95,6 @@ func TestForwardedPasteKeysDoNotReadClipboardOrTypeV(t *testing.T) {
 		return media.Image{}, nil
 	}
 	for _, key := range []*tcell.EventKey{
-		tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModCtrl),
 		tcell.NewEventKey(tcell.KeyRune, "V", tcell.ModCtrl|tcell.ModShift),
 		tcell.NewEventKey(tcell.KeyRune, "v", tcell.ModMeta),
 	} {
@@ -96,7 +117,7 @@ func TestImagePasteHintsFollowModelCapability(t *testing.T) {
 		t.Fatal("unavailable image hint changed the base footer")
 	}
 	a.connection.selection.Details = &connection.ModelInfo{ImageInput: connection.DeclaredImageInput(true, "fixture")}
-	if keys := a.appendImageShortcuts(nil); len(keys) != 1 || keys[0].Key != "Alt+V" || keys[0].Label != "Paste image" {
+	if keys := a.appendImageShortcuts(nil); len(keys) != 1 || keys[0].Key != platformKey("Alt+V", "Ctrl+V") || keys[0].Label != "Paste image" {
 		t.Fatal("vision model has no paste hint")
 	}
 	a.connection.selection.Details = nil

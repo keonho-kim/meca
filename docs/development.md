@@ -80,6 +80,8 @@ GOFLAGS=-tags=godbus_no_tcp,server go tool -modfile=devtools/go.mod staticcheck 
 go -C devtools run ./cmd/diagnosticscheck -C=.. ./...
 ```
 
+Keep simple, rarely used transformations inline at the call site. Extract shared behavior where the same decision or resource lifecycle would otherwise be repeated. Check build tags, interface methods and callbacks before removing an apparent single-use function.
+
 The [pinned Go analyzer](../devtools/go.mod) checks `./cmd/meca` without test entry points, then `-test ./...` in both the product and `devtools` modules for unused packages and test helpers. Findings and analysis errors fail the check. Keep test helpers in `_test.go` or shared test packages. Scope OS-specific code and tests with filename suffixes.
 
 The [integration workflow](../.github/workflows/integration.yml) checks reachability on Linux AMD64 and ARM64 and macOS ARM64. To check another target locally, generate the runtime assets with `go -C devtools run ./cmd/tsbundle -all` first, then run `GOOS=linux GOARCH=arm64 sh scripts/test/check.sh deadcode`.
@@ -108,9 +110,17 @@ A `resource_wait` edge links a waiting execution to a holder. If an execution ne
 
 ### Task ownership
 
+[Session writers](../internal/storage/sqlite/store.go) acquire ownership before the first effect. Use `OpenWriter` for an existing session or `ClaimSession` for an already opened store. Closing the store releases its writer lock and deletion guard. Keep the store open until all workers have joined.
+
+[Installation leases](../internal/commands/install/lease.go) protect the home directory before opening private state. Skill search only needs the home lease. Only uninstall can resume interrupted removal.
+
+[Workspace tools](../cmd/meca/workspace_tools.go) bind redaction and shared browser and MCP resources for terminal, headless and server sessions. Each session owns its executors. [Model resolution](../internal/config/model.go) preserves an explicit conversation selection even if its provider becomes unavailable. [Reasoning options](../internal/provider/connection/reasoning.go) define valid choices. Each protocol encodes those choices in its own wire format.
+
+[Request admission](../internal/commands/server/submission.go) checks the durable identity before resolving temporary uploads. Keep the direct and attachment [digest formats](../internal/commands/server/identity.go) stable across restarts. [Decision handling](../internal/agent/run/loop.go) routes tools through execution checks and answers through settlement. Only [committed entries](../internal/agent/run/journal.go) advance the local conversation.
+
 The Swarm coordinator exposes scheduling and messaging throughout the request. Workers own workspace actions. Ordinary progress updates the board. Only a worker question, a user update or an explicit wait needs an early parent decision. Each settlement carries the final answer or the failure reason. Tool logs and file details remain in the worker journal.
 
-The parent commits the batch and dependency edges before launching workers. Task numbers belong to the conversation and survive interruption. Each attempt has a separate generation. A slot locates a row for transport and rendering only. Recovery follows only unfinished predecessors. A directed early report removes the dependency in the delivery transaction. The parent reconciles an unclosed attempt against the child’s published answer and the last report sequence known at launch. Only the current generation can settle its balance. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
+The parent commits the batch and dependency edges before launching workers. The [job registry](../internal/commands/teamrequest/jobs.go) owns retry identity, dependency links and handoff snapshots. The [dashboard](../internal/commands/teamrequest/dashboard.go) publishes row revisions. A late transport observation cannot reopen a settled attempt. Task numbers belong to the conversation and survive interruption. Each attempt has a separate generation. A slot locates a row for transport and rendering only. Recovery follows only unfinished predecessors. A directed early report removes the dependency in the delivery transaction. The parent reconciles an unclosed attempt against the child’s published answer and the last report sequence known at launch. Only the current generation can settle its balance. Recipient delivery and the parent journal preserve directed reports across interruption. A new attempt reuses the child store with a new generation, so late completion cannot overwrite current status or charge usage twice.
 
 Swarm resolves a recipient list against one membership snapshot and commits the delivery before notifying recipients. A queued assignment can receive evidence before its peers join. A late acknowledgement belongs to the original recipient and cannot mark a replacement peer as having read the instruction.
 
@@ -120,15 +130,17 @@ Commands acquire the workspace in the process registry after receiving an ID. A 
 
 The owning catalog defines arguments and execution limits. Code Mode exposes these contracts to the model. Use the same bounds for schemas and runtime checks. Report rejected fields together without quoting their values. Test invalid inputs before effects and preserve exact JSON values across display and transport.
 
-For native actions, derive the initial index, `tools.catalog` detail and compiler inputs from the same public action and parameter names. Keep execution semantics such as the shell’s initial directory with the owning definition. Runtime checks still enforce numeric bounds and live conditions such as whether a completed task needs a new direction.
+Define the public route and field aliases in the [action mapping](../internal/agent/tool/actions.go). Keep the inputs, effect, result and guidance together in the owning [tool definition](../internal/agent/tool/schema.go). The initial index uses `Description` and any executable `Example`. Put additional guidance in `Detail` and parameter descriptions. Avoid repeating call syntax in system prompts.
 
-For common records, [ResultShape](../internal/agent/tool/result_shape.go) generates TypeScript and the short `value` access paths from the same fields. Preserve precise discriminated unions for state-dependent results. Use the [TS7 checker](../devtools/cmd/tsbundle/worker_diagnostics.go) to explain invalid input and misplaced properties. Keep hints scoped to the actual host binding. Verify that a rejected script dispatches no operations and that the corrected version reaches the host.
+The [active catalog](../internal/tools/codemode/catalog.go) supplies the index, lookup, search and TS7 declarations. The worker uses the same public field names. Each executor validates the underlying operation and its live conditions. Add mode-specific behavior to the selected definitions, as in [Team handoffs](../internal/tools/team/catalog/catalog.go). A historical operation name alone grants no access. Registered apps keep their original argument names under `args` and cannot supply native declarations.
+
+Build records and status alternatives with [ResultShape](../internal/agent/tool/result_shape.go). Derive the short `value` outline and exact TypeScript type from the same fields. Test examples through Code Mode and check actual dispatch. The [TS7 checker](../devtools/cmd/tsbundle/worker_diagnostics.go) uses the active types to explain invalid inputs and misplaced properties before any effects.
 
 Keep the [Code Mode result contract](codemode.md#calling-tools) consistent in the catalog, TypeScript declarations and runtime. Project native results at the script boundary and reuse that projection for History. Keep provider payloads and stored originals intact. Commit skill loads before activating their instructions. Keep reference pages on the ordinary result path. Never inspect a returned JSON object to infer whether guidance was delivered. Use ordered entries when position or duplicates matter, and key a record by ID only when the ID uniquely identifies each entry.
 
 ### MCP discovery and inspection
 
-[Method definitions](../internal/mcp/methods.go) supply the model actions, inspector choices and metadata classification. The [workspace index](../internal/mcp/index.go) checks current registrations before execution. Verify that shared discovery avoids duplicate reads, independent calls overlap, cancellation stays local, stale registrations fail and refreshed settings replace omitted fields. The request shares compact previews within a 32 KiB target. Team has a separate 32 KiB target for [eligible masked reads](configuration.md#concurrent-access). Test separate Team scopes, fresh reads, invalidation and concurrent cancellation. Check the original server's call count independently of logical tool calls. Each caller still binds its own recovery reference.
+[Method definitions](../internal/mcp/methods.go) supply the model actions, inputs, known result fields, inspector choices and access classification. The [workspace index](../internal/mcp/index.go) checks current registrations before execution. Verify that shared discovery avoids duplicate reads, independent calls overlap, cancellation stays local, stale registrations fail and refreshed settings replace omitted fields. The request shares compact previews within a 32 KiB target. Team has a separate 32 KiB target for [eligible masked reads](configuration.md#concurrent-access). Test separate Team scopes, fresh reads, invalidation and concurrent cancellation. Check the original server's call count independently of logical tool calls. Each caller still binds its own recovery reference.
 
 ```sh
 go test -race -tags=godbus_no_tcp,server ./internal/mcp ./internal/tools/local ./internal/agent/run
@@ -142,6 +154,8 @@ The terminal and WebUI use the same [project search](../internal/fileview/mentio
 The [name snapshots](../internal/fileview/mention_index.go) have a 2 MiB retention budget per reader and expire after 30 seconds of inactivity. Larger directories are still searched. Both interfaces coalesce keystrokes for 16–90 ms based on the last successful lookup and discard superseded replies.
 
 ## Embedded WebUI
+
+[Live events](../webui/src/pages/workspace/model/stream-projection.ts) and [reconnect snapshots](../webui/src/pages/workspace/model/stream-slice.ts) share [task state](../webui/src/pages/workspace/model/task-state.ts) and [draft ownership](../webui/src/pages/workspace/model/stream-drafts.ts). The [history handoff](../webui/src/pages/workspace/model/history-handoff.ts) releases live content once its saved replacement is available. Use the execution identity when reconciling tool updates. A returned command observation can still describe a running process.
 
 Edit theme and icon sources. The build installs locked dependencies with the [tracked patches](webui-patches.md) and embeds the generated assets.
 
@@ -166,9 +180,19 @@ Use the relevant browser feature checks for navigation, keyboard input, streamin
 
 ## Performance and long-lived resources
 
+[Memory leases](../internal/processmemory/lease.go) charge both the category and the process before a buffer grows. [Idle timers](../internal/runtime/watchdog/watch.go) exclude local processing and user interaction. Resume the remaining interval after local work. Begin a fresh interval for a network read or an MCP user response.
+
+File readers choose the path and open flags. [Descriptor checks](../internal/filemeta/info.go) bind metadata to the handle and close it on failure. A snapshot comparison checks file identity, size and modification time. Preserve any stronger hash, permissions, path or revision checks required by the operation.
+
+Use [atomic file publication](../internal/atomicfile/publish.go) for complete replacements. The caller rechecks ownership and revisions before publishing. The [private SQLite lifecycle](../internal/storage/privatedb/database.go) opens credential and receipt stores with their own permissions, format identifiers and durability settings. Conversation databases retain their independent migration and recovery path.
+
 ### Performance change criteria
 
 Compare the same inputs, build settings and environment. Measure elapsed time, allocation volume, retained memory and process RSS separately. Include cold and repeated use, large inputs and cancellation. Confirm that workers, subscriptions and subprocesses stop when their owner closes.
+
+Measure total projected bytes separately from the suffix that follows the first change. A provider cache miss can make a shorter representation cheaper even if the prefix changes. Count only reported cache reads as hits. The local encoder can reuse verified native groups at unchanged positions after an earlier message changes. Compare the wire body to a fresh encoding after revisions, transient input and truncation.
+
+On failed memory admission, release only committed bodies already represented by smaller, recoverable receipts. Rebuild the projection before retrying. Keep current results, model-selected values, native pairs and the durable journal intact.
 
 Use `BuildJournal` only for an append-only execution journal. Invalidate an in-place replacement with `ForgetMessage` and reset the projection on history replacement or compaction. Independent message slices use `Build`. A provider can set `BorrowedMessages` only if it releases the message slice when a prepared send completes or is discarded. The execution then clears the slice before reuse.
 

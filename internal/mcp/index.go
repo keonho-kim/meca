@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 type settingsSnapshot struct {
@@ -76,7 +78,7 @@ func (r *Runtime) settingsView(full bool) (*serverIndex, []entry, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if old := cache.current; old != nil && (!full || !old.compact) && os.SameFile(old.info, info) && old.info.ModTime().Equal(info.ModTime()) && old.info.Size() == info.Size() {
+	if old := cache.current; old != nil && (!full || !old.compact) && filemeta.SameSnapshot(old.info, info) {
 		return old, old.entries, nil
 	}
 	cache.current = nil

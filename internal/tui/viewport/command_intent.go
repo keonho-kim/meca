@@ -154,6 +154,9 @@ func (c commandCounts) label(lang locale.Language) string {
 					label := lang.Text(part.key)
 					if !singleControl {
 						label += " " + strconv.Itoa(part.n)
+						if part.key == "Completed" && running > 0 {
+							label += "/" + strconv.Itoa(done+running+failed+interrupted+skipped)
+						}
 					}
 					status = append(status, label)
 				}

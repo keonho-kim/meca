@@ -31,16 +31,8 @@ export function describeError(error: unknown, translate: (key: ErrorKey) => stri
   if (typeof error === 'string') return error;
   return translate('error_network');
 }
-export function describeValidation(
-  field: string,
-  translate: (
-    key: 'invalidEndpoint' | 'invalidModel' | 'invalidCredential' | 'invalidProvider'
-  ) => string
-) {
-  if (field === 'endpoint') return translate('invalidEndpoint');
-  if (field === 'model') return translate('invalidModel');
-  if (field === 'credential') return translate('invalidCredential');
-  return translate('invalidProvider');
+export function validationStatus(invalid: boolean, message: string) {
+  return invalid ? { type: 'error' as const, message } : undefined;
 }
 
 // Browser-owned cancellation is expected. A server canceled result can describe

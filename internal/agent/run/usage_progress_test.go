@@ -20,15 +20,18 @@ func TestUsageProgressKeepsCostChangesAndOneFinal(t *testing.T) {
 	r := fixture(&generator{}, &executor{}, j)
 	zero, charge := 0.0, 0.001
 	r.Generator = attemptScript{events: []modelapi.Event{
-		{Usage: &modelapi.TokenUsage{Input: 10, Output: 2}},
-		{Usage: &modelapi.TokenUsage{Input: 10, Output: 2}},
+		{ToolBytes: 12, Usage: &modelapi.TokenUsage{Input: 10, Output: 2}},
+		{ToolBytes: 12, Usage: &modelapi.TokenUsage{Input: 10, Output: 2}},
 		{Usage: &modelapi.TokenUsage{Input: 10, Output: 2, Cost: &zero}},
 		{Usage: &modelapi.TokenUsage{Input: 10, Output: 2, Cost: &charge}},
 		{Done: true, Usage: &modelapi.TokenUsage{Input: 10, Output: 2, Cost: &charge}},
 	}}
 	var progress []modelapi.TokenUsage
-	finals, consumed := 0, 0
+	finals, consumed, preparing := 0, 0, 0
 	s := execution{statistics: accounting.New(time.Now()), runner: r, limits: DefaultLimits(), emit: func(e runrecord.Event) error {
+		if e.Kind == "tool_input_started" {
+			preparing++
+		}
 		if e.Kind == "usage_progress" {
 			progress = append(progress, *e.Usage)
 		}
@@ -40,7 +43,7 @@ func TestUsageProgressKeepsCostChangesAndOneFinal(t *testing.T) {
 	if err := s.generate(context.Background(), modelapi.Request{}, inference.Agent, nil, func(modelapi.Event) error { consumed++; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if len(progress) != 3 || finals != 1 || consumed != 5 || progress[0].Cost != nil || progress[1].Cost == nil || *progress[1].Cost != 0 || *progress[2].Cost != charge {
+	if preparing != 1 || len(progress) != 3 || finals != 1 || consumed != 5 || progress[0].Cost != nil || progress[1].Cost == nil || *progress[1].Cost != 0 || *progress[2].Cost != charge {
 		t.Fatal("actual measurements or completion changed", progress, finals, consumed)
 	}
 }

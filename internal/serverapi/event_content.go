@@ -19,6 +19,10 @@ func eventContent(result *v1.Event, value server.Event) {
 		result.Statistics = nil
 		return
 	}
+	if record.ToolReturned(result.Kind) || result.Kind == "tool_started" || result.Kind == "tool_waiting" || result.Kind == "skill_loaded" {
+		toolContent(result, value)
+		return
+	}
 	switch result.Kind {
 	case "assistant_delta", "thinking", "progress", "team_progress", "team_message", "team_discussion", "user_message":
 		m := &v1.TranscriptMessage{Role: "assistant", Text: e.Text}
@@ -34,31 +38,6 @@ func eventContent(result *v1.Event, value server.Event) {
 		result.Content = &v1.Event_Message{Message: m}
 	case "team_work":
 		result.Content = &v1.Event_Work{Work: &v1.TeamContribution{Summary: e.Text, Details: wireTeam(e.Team)}}
-	case "tool_started", "tool_waiting", "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished", "skill_loaded":
-		if e.Call != nil || e.CallID != "" {
-			phase := value.ToolPhase
-			if phase == "" {
-				phase = e.ToolPhase()
-			}
-			t := &v1.Tool{CallId: e.CallID, Phase: wireToolPhase(phase), Summary: e.Text}
-			t.Skill = wireSkillRead(e.Skill)
-			if effect := e.DisplayEffect(); effect.Kind != "" {
-				t.Effect = &v1.ToolEffect{Kind: effect.Kind, Count: effect.Count, Target: effect.Target}
-			}
-			if e.Call != nil {
-				t.ParentExecutionId = e.Call.ParentExecutionID
-				t.ExecutionId, t.BatchId, t.CallId, t.Name, t.ArgumentsJson = e.Call.ExecutionID, e.Call.BatchID, e.Call.ID, e.Call.Name, e.Call.Arguments
-			}
-			if e.Reference != nil {
-				t.Reference = &v1.EventReference{SessionId: e.Reference.Session, Sequence: e.Reference.Sequence}
-			}
-			result.Content = &v1.Event_Tool{Tool: t}
-		} else if result.Kind == "skill_loaded" && e.Skill != nil {
-			result.Content = &v1.Event_Notice{Notice: &v1.Notice{Code: v1.Notice_SKILL_READ, Skill: wireSkillRead(e.Skill)}}
-			if e.Reference != nil {
-				result.OriginalReference = &v1.EventReference{SessionId: e.Reference.Session, Sequence: e.Reference.Sequence}
-			}
-		}
 	case "retry":
 		result.Content = &v1.Event_Notice{Notice: &v1.Notice{Code: v1.Notice_RETRYING}}
 	case "compaction_started":
@@ -68,6 +47,33 @@ func eventContent(result *v1.Event, value server.Event) {
 	}
 }
 
+func toolContent(result *v1.Event, value server.Event) {
+	e := value.Record
+	if e.Call != nil || e.CallID != "" {
+		phase := value.ToolPhase
+		if phase == "" {
+			phase = e.ToolPhase()
+		}
+		t := &v1.Tool{CallId: e.CallID, Phase: wireToolPhase(phase), Summary: e.Text}
+		t.Skill = wireSkillRead(e.Skill)
+		if effect := e.DisplayEffect(); effect.Kind != "" {
+			t.Effect = &v1.ToolEffect{Kind: effect.Kind, Count: effect.Count, Target: effect.Target}
+		}
+		if e.Call != nil {
+			t.ParentExecutionId = e.Call.ParentExecutionID
+			t.ExecutionId, t.BatchId, t.CallId, t.Name, t.ArgumentsJson = e.Call.ExecutionID, e.Call.BatchID, e.Call.ID, e.Call.Name, e.Call.Arguments
+		}
+		if e.Reference != nil {
+			t.Reference = &v1.EventReference{SessionId: e.Reference.Session, Sequence: e.Reference.Sequence}
+		}
+		result.Content = &v1.Event_Tool{Tool: t}
+	} else if result.Kind == "skill_loaded" && e.Skill != nil {
+		result.Content = &v1.Event_Notice{Notice: &v1.Notice{Code: v1.Notice_SKILL_READ, Skill: wireSkillRead(e.Skill)}}
+		if e.Reference != nil {
+			result.OriginalReference = &v1.EventReference{SessionId: e.Reference.Session, Sequence: e.Reference.Sequence}
+		}
+	}
+}
 func wireSkillRead(s *record.SkillRead) *v1.SkillRead {
 	if s == nil {
 		return nil

@@ -1,7 +1,7 @@
 // Purpose: Serve the same cancellable file-change stream over native HTTP and Protobuf RPC.
 // Pattern: Streaming transport adapter.
 // Usage: The browser opens GET /v1/files/events; RPC clients use WatchFiles.
-// Related: internal/commands/server/file_watch.go, internal/serverapi/rpc.go.
+// Related: internal/commands/server/editor.go, internal/serverapi/rpc.go.
 package serverapi
 
 import (
@@ -10,6 +10,8 @@ import (
 	"net/url"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/fileview"
@@ -17,7 +19,6 @@ import (
 	"github.com/keonho-kim/meca/internal/serverapi/eventstream"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func (a *API) WatchFiles(ctx context.Context, r *v1.FileWatchRequest, stream mecav1connect.MecaServiceWatchFilesServerStream) error {
@@ -53,19 +54,15 @@ func (t *Transport) filesWatch(w http.ResponseWriter, r *http.Request) {
 	if id := query.Get("workspace_id"); id != "" {
 		r.Header.Set("X-Meca-Workspace", id)
 	}
-	api, done, err := t.requestAPI(r)
-	if err != nil {
-		t.writeControlReply(w, r, t.api.errorReply("", err))
+	api, release := t.requestAPI(w, r)
+	if api == nil {
 		return
 	}
-	defer done()
-	select {
-	case t.streams <- struct{}{}:
-		defer func() { <-t.streams }()
-	default:
-		http.Error(w, diag.Text(diag.ServerapiTooManyObservers), http.StatusTooManyRequests)
+	defer release()
+	if !admitHTTP(w, t.streams, diag.ServerapiTooManyObservers) {
 		return
 	}
+	defer func() { <-t.streams }()
 	writer, err := eventstream.New(w)
 	if err != nil {
 		return

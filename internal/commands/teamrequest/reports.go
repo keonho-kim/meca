@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -172,7 +173,7 @@ func encodeSettlement(reports []report, target int) (tool.Result, error) {
 			result.Effect = &tool.Effect{Kind: "stopped", Target: "#" + strconv.Itoa(target)}
 			return result, nil
 		}
-		if report.Status != "running" && report.Status != "queued" {
+		if !work.ActiveAssignment(report.Status) {
 			count++
 		}
 	}

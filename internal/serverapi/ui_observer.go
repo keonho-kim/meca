@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/proto"
 )
 
 type uiSubscription struct {
@@ -38,13 +39,10 @@ func (t *Transport) uiObserver(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, r)
 		return
 	}
-	select {
-	case t.streams <- struct{}{}:
-		defer func() { <-t.streams }()
-	default:
-		http.Error(w, diag.Text(diag.ServerapiTooManyObservers), http.StatusTooManyRequests)
+	if !admitHTTP(w, t.streams, diag.ServerapiTooManyObservers) {
 		return
 	}
+	defer func() { <-t.streams }()
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return

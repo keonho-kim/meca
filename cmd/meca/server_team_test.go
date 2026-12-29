@@ -44,7 +44,7 @@ func TestServerTeamRequest(t *testing.T) {
 	}
 	app, err := server.New(ctx, server.Options{Config: cfg, Ledger: ledger,
 		Open: func(ctx context.Context, id string, create bool, defaults config.Config) (*server.Conversation, error) {
-			c, err := openServerSession(ctx, startup.Mode{Project: project, Display: project}, defaults, home, state, sessions, vault, nil, id, create, nil, nil, nil)
+			c, err := (workspaceTools{home: home, state: state, vault: vault}).openServerSession(ctx, startup.Mode{Project: project, Display: project}, defaults, sessions, nil, id, create)
 			if err != nil {
 				return nil, err
 			}

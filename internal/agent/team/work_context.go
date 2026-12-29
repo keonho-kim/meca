@@ -177,5 +177,5 @@ func (b *workBase) renderRoster() overviewPart {
 	if len(b.scopes) > 0 {
 		out.WriteByte('\n')
 	}
-	return out.part()
+	return overviewPart{text: out.body.String(), shortened: out.shortened}
 }

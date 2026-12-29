@@ -13,7 +13,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
@@ -92,6 +94,12 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 			err = errors.Join(err, s.closeLocked(cleanup))
 		}
 	}()
+	if r.Limit == 0 && (r.Cursor != "" || r.View != "" && r.View != "screenshot") {
+		r.Limit = toolapi.TextPage(ctx, maxCapture, len(expectedURL))
+		if r.Limit < utf8.UTFMax {
+			return out, fault.New(diag.ResourceExhausted, diag.BrowserLimit)
+		}
+	}
 	if r.Cursor != "" {
 		return s.page(r)
 	}

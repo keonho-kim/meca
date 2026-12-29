@@ -9,21 +9,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
 type Activity struct {
-	Swarm                bool
-	Language             locale.Language
-	MemoryUsage          string
-	Elapsed              time.Duration
-	TPS, AverageTPS      *float64
-	PendingUsage         int
-	ReceivedBytes        int64
-	Measuring            bool
-	WaitingSince         time.Time
-	Running, Compressing bool
-	Dots                 int
+	LastContext              *model.ContextMeasurement
+	Swarm                    bool
+	Language                 locale.Language
+	MemoryUsage              string
+	Elapsed                  time.Duration
+	TPS, AverageTPS          *float64
+	PendingUsage             int
+	ReceivedBytes            int64
+	Measuring                bool
+	WaitingSince             time.Time
+	Running, Compressing     bool
+	PreparingTool, Executing bool
+	Dots                     int
 }
 
 func (a Activity) Status() string {
@@ -49,7 +52,7 @@ func (a Activity) Label() string {
 			label += fmt.Sprintf(" · ↓ %.1f KiB", float64(a.ReceivedBytes)/1024)
 		}
 	}
-	if a.Compressing {
+	if a.Compressing || a.PreparingTool || a.Executing {
 		label += " · " + a.indicatorLabel()
 	}
 	return label
@@ -58,6 +61,13 @@ func (a Activity) Label() string {
 func (a Activity) indicatorLabel() string {
 	dots := strings.Repeat(".", max(1, min(3, a.Dots)))
 	label := a.Language.Text("Compress Memory")
+	if !a.Compressing {
+		if a.PreparingTool {
+			label = a.Language.Text("Preparing tool input")
+		} else {
+			label = a.Language.Text("Executing tool")
+		}
+	}
 	return fmt.Sprintf("%s %-3s", label, dots)
 }
 

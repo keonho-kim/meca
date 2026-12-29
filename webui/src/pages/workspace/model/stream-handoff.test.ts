@@ -4,7 +4,8 @@
 // Related: webui/src/pages/workspace/model/stream-projection.ts, webui/src/pages/workspace/model/stream-slice.ts.
 import { expect, test } from 'bun:test';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
-import { applyEvents, snapshotDrafts } from '@/pages/workspace/model/stream-projection';
+import { snapshotDrafts } from '@/pages/workspace/model/stream-drafts';
+import { applyEvents } from '@/pages/workspace/model/stream-projection';
 
 test('committed progress settles only its agent draft without adding a system response', () => {
   const base = { workspaceId: 'w', sessionId: 's', taskId: 't' };

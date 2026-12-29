@@ -9,16 +9,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/board"
-	"github.com/keonho-kim/meca/internal/agent/work"
 	"io"
 	"math/rand"
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/board"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 )
 
 func TestPayloadDeduplicatedAndRestored(t *testing.T) {
@@ -176,11 +176,10 @@ func TestCapturedOutputIsDurableAndExcludedFromProjections(t *testing.T) {
 func TestSwarmReportSurvivesChildClose(t *testing.T) {
 	root := testStore(t)
 	ctx := t.Context()
-	child, lease, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
+	child, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lease.Close()
 	text := strings.Repeat("01234한글 \"🙂\"\n", 70000)
 	var ref runrecord.MessageReference
 	if err := child.Commit(ctx, child.Session().ID, []runrecord.Entry{{Message: &modelapi.Message{Role: "assistant", Content: text}, MessageReceipt: &ref}}); err != nil {
@@ -224,7 +223,7 @@ func TestMixedHistoryRestoresLargeOriginals(t *testing.T) {
 func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
 	root := testStore(t)
 	ctx := t.Context()
-	child, lease, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
+	child, _, err := root.OpenSwarmChild(ctx, work.Task{Mode: "single"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +241,6 @@ func TestResumePublishesOnlyCommittedEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	child.Close()
-	lease.Close()
 	if _, err = root.SuspendedTasks(ctx); err != nil {
 		t.Fatal(err)
 	}

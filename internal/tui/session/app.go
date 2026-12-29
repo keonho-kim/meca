@@ -37,6 +37,10 @@ func Run(ctx context.Context, screen tcell.Screen, opts Options) (action Action,
 		return Exit, err
 	}
 	diagnostics.Phase(ctx, "session_restore", started)
+	if localMac() {
+		app.copyOnSelect = true
+		app.modifiers = desktopModifiers
+	}
 	screen.EnableMouse(tcell.MouseDragEvents)
 	screen.EnablePaste()
 	if err = app.loop(); err != nil {
@@ -64,7 +68,7 @@ func (a *app) requestExit() {
 	a.files.cancelDirectory()
 	a.closeFilePreview()
 	a.stopElapsed()
-	a.stopCompression()
+	a.resetIndicators()
 	a.exit = true
 	a.closePendingEdit()
 	if a.work.cancel != nil {

@@ -25,54 +25,37 @@ type LanguagePicker struct {
 	Message        string
 }
 
-// Reserve the language row above the scrollable metrics. Opening the picker
-// leaves both the session and its manual scroll offset intact.
-func (p LanguagePicker) draw(c panelCanvas, column int) int {
-	title := c.lang.Text("language")
-	saved := c.lang.Text(p.Choices[p.Current].Label)
+// Keep choices and the selected language visible while session metrics scroll.
+func (p LanguagePicker) draw(c panelCanvas) int {
+	current := p.Current
+	if p.Draft >= 0 {
+		current = p.Draft
+	}
+	values := make([]string, len(p.Choices))
+	for i, choice := range p.Choices {
+		values[i] = c.lang.Text(choice.Label)
+	}
+	title := c.lang.Text("language") + " · " + values[current]
+	if c.height <= 3 {
+		title = values[current]
+	}
 	if p.Message != "" {
-		c.put(0, 1, c.width, p.Message, panelColor(3).Bold(true))
-	} else if p.Draft >= 0 {
-		c.heading(1, "◆ "+title, 0)
+		title = p.Message
 	} else {
-		cue := "Tab ›"
-		if uniseg.StringWidth(title)+2 > column || column+uniseg.StringWidth(saved)+7 > c.width {
-			column = 0
-		} else {
-			c.put(1, 1, column-2, title, tcell.StyleDefault.Bold(true))
-		}
-		c.put(column, 1, c.width-column-6, saved, panelColor(0).Bold(true))
-		c.right(c.width, 1, cue, panelColor(1).Bold(true))
+		title += "  ←/→"
 	}
-	if p.Draft < 0 {
-		return 2
+	c.heading(1, title, 0)
+	grid := c.choiceGrid(values, 2, max(1, c.height-3), true, 0)
+	if c.height > 3 && grid.rows > 0 {
+		grid.draw(c, SettingRow{Values: values, Selected: current}, 2, true)
 	}
-	count := min(len(p.Choices), max(1, c.height-2))
-	first := min(max(0, p.Draft-count/2), len(p.Choices)-count)
-	for i := first; i < first+count; i++ {
-		entry := p.Choices[i]
-		y := 2 + i - first
-		text := c.lang.Text(entry.Label)
-		style := tcell.StyleDefault
-		if i == p.Draft {
-			c.put(0, y, 2, "›", panelColor(0).Bold(true))
-			style = panelColor(0).Bold(true).Reverse(true)
-		}
-		if i == p.Current {
-			c.put(2, y, 2, "✓", panelColor(0))
-		}
-		c.put(4, y, c.width-4, text, style)
-		if entry.Value != config.LanguageAuto && c.width > uniseg.StringWidth(text)+13 {
-			c.right(c.width, y, string(entry.Value), tcell.StyleDefault.Dim(true))
-		}
-	}
-	return min(c.height, 3+count)
+	return min(c.height-1, 2+grid.rows)
 }
 
 func SessionPanel(screen tcell.Screen, l locale.Language, rows []Metric, selection LanguagePicker, offset, w, h int) (int, int) {
 	c := panel(screen, l, w, h)
 	col := min(23, max(6, c.width/3))
-	first := selection.draw(c, col)
+	first := selection.draw(c)
 	page := max(1, h-first)
 	offset = min(max(0, offset), max(0, len(rows)-page))
 	title := "◆ MECA  /  " + l.Text("Session")

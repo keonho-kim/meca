@@ -73,9 +73,10 @@ func start(ctx context.Context, input Command, stdout, stderr *cappedOutput) (st
 		}
 		return runErr
 	}
+	viewBytes := input.ViewBytes
 	output := func(runErr error) (Output, error) {
 		outCapture, errCapture := stdout.snapshot(0), stderr.snapshot(0)
-		output := Output{Revisions: [2]uint64{outCapture.Revision, errCapture.Revision}, Started: true, Stdout: outCapture.Text, Stderr: errCapture.Text, ExitCode: -1, Truncated: stdout.isTruncated() || stderr.isTruncated(), Status: diagcatalog.ExecutionFailed}
+		output := Output{ViewBytes: viewBytes, Revisions: [2]uint64{outCapture.Revision, errCapture.Revision}, Started: true, Stdout: outCapture.Text, Stderr: errCapture.Text, ExitCode: -1, Truncated: stdout.isTruncated() || stderr.isTruncated(), Status: diagcatalog.ExecutionFailed}
 		if err := errors.Join(stdout.captureError(), stderr.captureError()); err != nil {
 			return output, errors.Join(runErr, err)
 		}

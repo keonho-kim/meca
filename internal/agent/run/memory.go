@@ -40,7 +40,8 @@ func (s *execution) compactMemory(ctx context.Context, budget modelapi.InputBudg
 		}
 		return s.context.projection.PrefixBytes(count, memory.ActiveRequest)
 	}
-	defer func() { memory.ProjectedSpan = nil }()
+	memory.ProjectedTail = s.context.projection.TailBytes
+	defer func() { memory.ProjectedSpan, memory.ProjectedTail = nil, nil }()
 	started := func(input modelapi.ContextMeasurement) error {
 		before = input
 		if discard != nil {

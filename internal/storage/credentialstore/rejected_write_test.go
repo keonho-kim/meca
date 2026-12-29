@@ -1,7 +1,7 @@
 // Purpose: Avoid publishing encryption keys for definitively rejected credential writes.
 // Pattern: Key-store boundary regression tests.
 // Usage: go test -race ./internal/storage/credentialstore -run TestRejectedWrite.
-// Related: internal/storage/credentialstore/store.go, internal/storage/credentialstore/capacity.go.
+// Related: internal/storage/credentialstore/store.go, internal/storage/credentialstore/crypto.go.
 package credentialstore
 
 import (

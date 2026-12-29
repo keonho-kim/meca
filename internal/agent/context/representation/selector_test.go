@@ -1,7 +1,7 @@
 // Purpose: Verify optional-transform memory admission, execution lifetime and zero-work failure fallback.
 // Pattern: Selector contract tests.
 // Usage: go test ./internal/agent/context/representation.
-// Related: internal/agent/context/representation/selector.go, internal/processmemory/context.go.
+// Related: internal/agent/context/representation/selector.go, internal/processmemory/lease.go.
 package representation
 
 import (

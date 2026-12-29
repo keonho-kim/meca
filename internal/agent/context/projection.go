@@ -23,6 +23,7 @@ type projectedMessage struct {
 	bytes, visibleBytes int
 	condensed           string
 	repeatOf            int
+	group               *readBatch
 	retired, reason     string
 }
 
@@ -163,8 +164,13 @@ func (p *Projection) projectHistory(input Input) error {
 		}
 		projected = projected.SealHistory()
 		p.entries[i] = projectedMessage{message: projected, paired: paired, bytes: projected.ContextBytes()}
-		if i >= archived && paired && message.ResultSequence > 0 && message.Evidence != nil && message.Evidence.ReadKey != nil {
-			p.linkRead(i, archived)
+		if i >= archived && paired && message.ResultSequence > 0 && message.Evidence != nil {
+			if message.Evidence.ReadKey != nil {
+				p.linkRead(i, archived)
+			}
+			if p.entries[i].repeatOf == 0 {
+				p.entries[i].group = readItems(&message, projected.Content)
+			}
 		}
 	}
 	if len(previous) > len(p.entries) {
@@ -184,7 +190,8 @@ func (p *Projection) projectHistory(input Input) error {
 func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]modelapi.Message, int) {
 	total := 0
 	history := len(messages)
-	consumed := p.selectReceipts(input)
+	consumed := p.selectReceipts(input, messages)
+	var seen readGroup
 	for i := range p.entries {
 		entry := &p.entries[i]
 		if entry.message.Role == "" {
@@ -206,31 +213,46 @@ func (p *Projection) appendHistory(input Input, messages []modelapi.Message) ([]
 			}
 			entry.visibleBytes += len(m.Content) - len(entry.message.Content)
 		}
+		if i >= p.archived {
+			if m.Role == "user" || p.sources[i].Evidence != nil && len(p.sources[i].Evidence.Writes) > 0 {
+				seen = nil
+			}
+			if entry.group != nil && entry.visibleBytes == entry.bytes {
+				if seen == nil {
+					seen = make(readGroup)
+				}
+				m.Content = seen.reuse(entry.group, p.sources[i].ResultSequence, m.Content, i < consumed)
+				entry.visibleBytes += len(m.Content) - len(entry.message.Content)
+			}
+		}
 		messages = append(messages, m)
 		total += entry.visibleBytes
 	}
-	if !input.PreservePrefix || total >= input.MaxBytes {
+	if !input.PreservePrefix || p.cache == cacheMiss || total >= input.capacity() {
 		total -= p.retireEvidence(messages[history:], input.Redact)
 	}
 	return messages, total
 }
 
 func sameMessage(a, b *modelapi.Message) bool {
-	return a.ResultSequence == b.ResultSequence && a.Evidence == b.Evidence && samePublicSource(a, b) && sameImages(a.Images, b.Images) && a.ID == b.ID && a.Role == b.Role && a.Content == b.Content && a.CompactScript == b.CompactScript && a.TransientObservation == b.TransientObservation && a.Reasoning == b.Reasoning && a.Incomplete == b.Incomplete && a.PreserveObservations == b.PreserveObservations && a.AcknowledgesInput == b.AcknowledgesInput && a.ToolCallID == b.ToolCallID && a.ToolName == b.ToolName && a.ProviderID == b.ProviderID && a.ModelID == b.ModelID && bytes.Equal(a.ReasoningState, b.ReasoningState) && slices.EqualFunc(a.Calls, b.Calls, func(a, b toolapi.Call) bool {
-		return a.ID == b.ID && a.Name == b.Name && bytes.Equal(a.Arguments, b.Arguments)
-	})
-}
-
-// Images are immutable snapshots, so identity comparison does not scan their bytes.
-func sameImages(a, b []media.Image) bool {
-	return slices.EqualFunc(a, b, func(x, y media.Image) bool {
-		return x.Path == y.Path && x.Digest == y.Digest && x.MIME == y.MIME && x.Format == y.Format && x.Representative == y.Representative && x.Width == y.Width && x.Height == y.Height && len(x.Data) == len(y.Data)
-	})
-}
-
-func samePublicSource(a, b *modelapi.Message) bool {
-	if a.Source == nil || b.Source == nil {
-		return a.Source == nil && b.Source == nil
+	if a.ResultSequence != b.ResultSequence || a.Evidence != b.Evidence || a.ID != b.ID || a.Role != b.Role ||
+		a.ToolName != b.ToolName || a.ToolCallID != b.ToolCallID || a.ProviderID != b.ProviderID || a.ModelID != b.ModelID ||
+		a.CompactScript != b.CompactScript || a.TransientObservation != b.TransientObservation ||
+		a.Incomplete != b.Incomplete || a.PreserveObservations != b.PreserveObservations || a.AcknowledgesInput != b.AcknowledgesInput {
+		return false
 	}
-	return *a.Source == *b.Source
+	if a.Source != b.Source && (a.Source == nil || b.Source == nil || *a.Source != *b.Source) {
+		return false
+	}
+	// Image snapshots are immutable. Compare identity and metadata without scanning pixel data.
+	if !slices.EqualFunc(a.Images, b.Images, func(x, y media.Image) bool {
+		return x.Path == y.Path && x.Digest == y.Digest && x.MIME == y.MIME && x.Format == y.Format &&
+			x.Representative == y.Representative && x.Width == y.Width && x.Height == y.Height && len(x.Data) == len(y.Data)
+	}) {
+		return false
+	}
+	return a.Content == b.Content && a.Reasoning == b.Reasoning && bytes.Equal(a.ReasoningState, b.ReasoningState) &&
+		slices.EqualFunc(a.Calls, b.Calls, func(x, y toolapi.Call) bool {
+			return x.ID == y.ID && x.Name == y.Name && bytes.Equal(x.Arguments, y.Arguments)
+		})
 }

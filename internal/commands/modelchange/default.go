@@ -30,16 +30,12 @@ func ConfiguredSelection(model *config.SavedModel) (connection.Selection, error)
 }
 
 func SameSettings(a, b connection.Selection) bool {
-	return equalExternal(a.External, b.External) && a.Model == b.Model && a.Connection.ID == b.Connection.ID &&
+	if a.External != b.External && (a.External == nil || b.External == nil || *a.External != *b.External) {
+		return false
+	}
+	return a.Model == b.Model && a.Connection.ID == b.Connection.ID &&
 		a.Connection.CredentialRef == b.Connection.CredentialRef && a.Effort() == b.Effort() &&
 		(a.Thinking == b.Thinking || a.Thinking != nil && b.Thinking != nil && *a.Thinking == *b.Thinking)
-}
-
-func equalExternal(a, b *connection.ExternalRef) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 // SaveDefault rejects stale edits if another writer changed the model during discovery.

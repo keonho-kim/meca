@@ -57,7 +57,7 @@ func writeFields(out catalogWriter, parameters []toolapi.Parameter, native bool)
 			out.WriteByte(';')
 		}
 		if native {
-			p.Name = publicKey(p.Name)
+			p.Name = toolapi.PublicKey(p.Name)
 		}
 		if isIdentifier(p.Name) {
 			out.WriteString(p.Name)

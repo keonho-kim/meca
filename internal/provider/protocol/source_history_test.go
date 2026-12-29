@@ -70,3 +70,30 @@ func TestRequestPrefixAcrossRevisions(t *testing.T) {
 		}
 	}
 }
+
+func TestRevisedMessageBetweenUnchangedNativeGroups(t *testing.T) {
+	for _, kind := range []connection.ProviderKind{connection.OpenAI, connection.OpenRouter} {
+		var enc Encoder
+		r := modelapi.Request{ModelID: "model", MaxOutput: 128, Messages: []modelapi.Message{
+			{Role: "user", Content: strings.Repeat("evidence", cacheThreshold)},
+			{Role: "assistant", Content: "first"},
+			{Role: "assistant", Calls: []toolapi.Call{{ID: "id", Name: "inspect", Arguments: json.RawMessage(`{"path":"source"}`)}}},
+			{Role: "tool", ToolName: "inspect", ToolCallID: "id", Content: strings.Repeat("payload", 1024)},
+		}}
+		for _, text := range []string{"initial", "changed", "shorter"} {
+			r.Messages[1].Content = text
+			if text == "shorter" {
+				r.Messages[3].Content = "new observation"
+			}
+			plain, err := Messages(t.Context(), kind, r.Messages)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepared, err := enc.RequestMessages(t.Context(), kind, r, Controls{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertWireRequest(t, &enc, kind, r, plain, prepared, Controls{})
+		}
+	}
+}

@@ -6,15 +6,14 @@ package statefs
 
 import (
 	"errors"
-
 	"os"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-
-	// DirectoryName is the private application directory under the user's home.
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
+// DirectoryName is the private application directory under the user's home.
 const DirectoryName = ".meca"
 
 func Open(directory string) (*os.Root, error) {
@@ -28,25 +27,33 @@ func Open(directory string) (*os.Root, error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, faults.Errorf(diagcatalog.InstallApplicationStateMustBeARealDirectory)
 	}
-	if err := checkOwner(info); err != nil {
+	if err := CheckOwner(info); err != nil {
 		return nil, err
 	}
+	return OpenVerified(directory, info, func(dir *os.File, current os.FileInfo) error {
+		if err := CheckOwner(current); err != nil {
+			return err
+		}
+		return dir.Chmod(0700)
+	})
+}
+
+// OpenVerified pins a directory and verifies its identity before applying the caller's access policy.
+func OpenVerified(directory string, expected os.FileInfo, check func(*os.File, os.FileInfo) error) (*os.Root, error) {
 	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return nil, err
 	}
-	file, err := root.Open(".")
+	file, current, err := filemeta.Inspect(root.Open("."))
 	if err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
-	current, statErr := file.Stat()
-	if statErr != nil {
-		return nil, errors.Join(statErr, file.Close(), root.Close())
+	if !os.SameFile(expected, current) {
+		err = faults.Errorf(diagcatalog.StatefsApplicationDirectoryChangedDuringInitialization)
+	} else {
+		err = check(file, current)
 	}
-	if !os.SameFile(info, current) {
-		return nil, errors.Join(faults.Errorf(diagcatalog.StatefsApplicationDirectoryChangedDuringInitialization), file.Close(), root.Close())
-	}
-	if err = errors.Join(file.Chmod(0700), file.Close()); err != nil {
+	if err = errors.Join(err, file.Close()); err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
 	return root, nil

@@ -8,14 +8,12 @@ package install
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
 	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/tools/codemode/tscompiler"
 	"github.com/keonho-kim/meca/internal/tools/codemode/workerd"
 	"github.com/keonho-kim/meca/internal/tools/rtk"
@@ -42,32 +40,12 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	root, err := os.OpenRoot(options.Home)
-	if err != nil {
-		return result, err
-	}
-	defer func() { err = errors.Join(err, root.Close()) }()
-	homeLease, err := statefs.Lease(root, true)
-	if err != nil {
-		return result, err
-	}
-	defer func() { err = errors.Join(err, homeLease.Close()) }()
-	if err := checkNoPending(root); err != nil {
-		return result, err
-	}
-	state, err := statefs.Open(filepath.Join(options.Home, statefs.DirectoryName))
-	if err != nil {
-		return result, err
-	}
-	defer func() { err = errors.Join(err, state.Close()) }()
-	lease, err := statefs.Lease(state, true)
+	lease, err := readyState(options.Home, true)
 	if err != nil {
 		return result, err
 	}
 	defer func() { err = errors.Join(err, lease.Close()) }()
-	if err := checkNoPending(root); err != nil {
-		return result, err
-	}
+	root, state := lease.Home, lease.State
 	previous, err := loadReceipt(root)
 	if err != nil {
 		return result, err
@@ -75,7 +53,7 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 	if err := checkInstalledBinary(root, previous.Digest); err != nil {
 		return result, err
 	}
-	digest, err := binaryDigest(options.Executable)
+	digest, err := streamBinary(options.Executable, nil)
 	if err != nil {
 		return result, err
 	}

@@ -49,7 +49,7 @@ type execution struct {
 }
 
 func (r Runner) Run(ctx context.Context, input string, emit func(runrecord.Event) error) (result Result, err error) {
-	ctx, _ = presentation.Scope(rtk.WithSummaries(ctx, tool.InlineOutputBytes))
+	ctx, _ = presentation.Scope(rtk.WithSummaries(ctx))
 	started := time.Now()
 	ctx = modelapi.TraceRequests(admission.Participant(ctx))
 	ctx = tool.WithSession(diagnostics.WithRedactor(ctx, r.Redact), r.Session)

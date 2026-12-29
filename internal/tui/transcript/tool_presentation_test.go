@@ -30,7 +30,7 @@ func TestToolPresentationResults(t *testing.T) {
 			raw := json.RawMessage(tc.body)
 			original := bytes.Clone(raw)
 			event := runrecord.Event{Kind: "tool_succeeded", Text: "Completed", Call: &tool.Call{Name: tc.name, Arguments: []byte(`{"path":"a"}`)}, Output: raw}
-			shown := f.Tool(event)
+			shown := f.ToolBlock(event, true).Text
 			for _, want := range tc.want {
 				if !strings.Contains(shown, want) {
 					t.Fatalf("missing %q: %s", want, shown)
@@ -53,7 +53,7 @@ func TestToolPresentationResults(t *testing.T) {
 func TestToolPresentationMalformedAndFailedResults(t *testing.T) {
 	f := Formatter{Redact: func(s string) string { return s }}
 	for _, tc := range []struct{ name, body, kind string }{{"execute_command", `{"Stdout":{"private":"raw"}}`, "tool_succeeded"}, {"edit_file", `{"changed":true}`, "tool_failed"}} {
-		shown := f.Tool(runrecord.Event{Kind: tc.kind, Text: "operation could not complete", Call: &tool.Call{Name: tc.name}, Output: []byte(tc.body)})
+		shown := f.ToolBlock(runrecord.Event{Kind: tc.kind, Text: "operation could not complete", Call: &tool.Call{Name: tc.name}, Output: []byte(tc.body)}, true).Text
 		if !strings.Contains(shown, "operation could not complete") || strings.Contains(shown, "private") || strings.Contains(shown, "수정 완료") {
 			t.Fatal(shown)
 		}
@@ -62,7 +62,7 @@ func TestToolPresentationMalformedAndFailedResults(t *testing.T) {
 
 func TestToolPresentationDirectoryPartialResult(t *testing.T) {
 	f := Formatter{Redact: func(s string) string { return s }}
-	shown := f.Tool(runrecord.Event{Kind: "tool_failed", Text: "creation interrupted", Call: &tool.Call{Name: "create_directory", Arguments: []byte(`{"path":"src/app"}`)}, Output: []byte(`{"changed":true,"created":["src"]}`)})
+	shown := f.ToolBlock(runrecord.Event{Kind: "tool_failed", Text: "creation interrupted", Call: &tool.Call{Name: "create_directory", Arguments: []byte(`{"path":"src/app"}`)}, Output: []byte(`{"changed":true,"created":["src"]}`)}, true).Text
 	for _, want := range []string{"경로: src/app", "creation interrupted", "중단 전 생성한 폴더", "src"} {
 		if !strings.Contains(shown, want) {
 			t.Fatalf("missing %q: %s", want, shown)

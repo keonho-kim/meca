@@ -61,16 +61,19 @@ func TestElicitCorrectedInput(t *testing.T) {
 func TestProgressKeepsActiveToolAlive(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := New("", "", nil)
-		ctx, stop := context.WithCancelCause(t.Context())
-		defer stop(context.Canceled)
 		c := &connection{active: make(map[*inputClock]struct{})}
 		r.live["test"] = c
-		r.mu.Lock()
-		clock := r.startClock(ctx, stop, c, true)
-		quiet, cancel := context.WithCancelCause(t.Context())
-		defer cancel(context.Canceled)
-		r.startClock(quiet, cancel, c, true)
-		r.mu.Unlock()
+		clock, end, err := r.begin(t.Context(), c, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer end()
+		silent, finish, err := r.begin(t.Context(), c, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer finish()
+		ctx, quiet := clock.Context(), silent.Context()
 		for i := range 12 {
 			time.Sleep(time.Minute)
 			r.record(c, "progress", &sdk.ProgressNotificationParams{ProgressToken: clock.token, Progress: float64(i)})
@@ -101,7 +104,7 @@ func TestConcurrentQuestionsStayWithTheirSessions(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() {
-				ctx := context.WithValue(clock.ctx, clockKey{}, clock)
+				ctx := context.WithValue(clock.Context(), clockKey{}, clock)
 				_, err := r.ask(ctx, entry{}, c, "elicitation", struct{}{})
 				done <- err
 			}()

@@ -32,13 +32,12 @@ func thinkingControl(c *Client, ctx context.Context, model string) (bool, error)
 			return false, err
 		}
 	}
-	return diagnostic.ThinkingControl(c.connection.Kind, c.modelInfo), nil
+	return connection.ReasoningOptions(c.connection.Kind, c.modelInfo).Toggleable(), nil
 }
 func diagnose(c *Client, ctx context.Context, model string) (connection.Capabilities, error) {
 	supported, err := thinkingControl(c, ctx, model)
 	if err != nil {
 		return connection.Capabilities{}, err
 	}
-	nativeOn := c.modelInfo != nil && c.modelInfo.Reasoning != nil && c.modelInfo.Reasoning.Enabled()
-	return diagnostic.Check(ctx, c, model, supported, nativeOn, nil)
+	return diagnostic.Check(ctx, c, connection.Selection{Model: model, Details: c.modelInfo, ThinkingSupported: supported}, nil)
 }

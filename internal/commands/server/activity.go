@@ -30,22 +30,28 @@ func (r *request) observe(value record.Event) {
 			}
 		}
 	}
+	if value.Kind == "stream" {
+		return
+	}
 	key := ""
+	phase := value.Agent + "/phase"
+	prior := r.activity[phase].Record.Kind
+	if next := value.NextIndicator(prior); next != prior {
+		if next == "" {
+			delete(r.activity, phase)
+		} else {
+			key = phase
+		}
+	}
 	switch value.Kind {
 	case "tool_started":
-		id := value.CallID
-		if value.Call != nil {
-			id = value.Call.ExecutionKey()
-		}
-		key = value.Agent + "/tool/" + id
-	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped":
-		id := value.CallID
-		if value.Call != nil {
-			id = value.Call.ExecutionKey()
-		}
-		delete(r.activity, value.Agent+"/tool/"+id)
-	case "team_notice", "team_work", "progress", "team_progress", "retry", "compaction_started", "compaction_finished":
+		key = value.Agent + "/tool/" + value.ExecutionKey()
+	case "retry", "team_notice", "team_work", "progress", "team_progress":
 		key = value.Agent + "/" + value.Kind
+	default:
+		if record.ToolReturned(value.Kind) {
+			delete(r.activity, value.Agent+"/tool/"+value.ExecutionKey())
+		}
 	}
 	if key == "" {
 		return

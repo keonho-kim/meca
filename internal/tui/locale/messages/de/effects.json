@@ -37,6 +37,7 @@
   "effect_historyRead": {"other": "Verlaufsabfragen · %d"},
   "effect_membersRead": {"other": "Teamliste geprüft"},
   "effect_messagesRead": {"other": "Teamnachrichten geprüft"},
+  "effect_processStarted": {"other": "Hintergrundbefehle gestartet · %d"},
   "effect_processList": {"other": "Prozessliste geprüft"},
   "effect_kept": {"other": "Dienst läuft weiter"},
   "effect_cancelRequested": {"other": "Befehlsstopp angefordert"},

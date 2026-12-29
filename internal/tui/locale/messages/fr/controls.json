@@ -1,4 +1,7 @@
 {
+  "Preparing tool input": {"other": "Préparation des paramètres"},
+  "Executing tool": {"other": "Exécution de l’outil"},
+  "Context compaction": {"other": "Compression du contexte"},
   "Skipped": {"other": "Ignoré"},
   "Cancel lookup": {"other": "Annuler la recherche"},
   "Edit queue": {"other": "Modifier la file"},

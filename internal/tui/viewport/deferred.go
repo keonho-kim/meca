@@ -101,6 +101,10 @@ func (b *Block) pendingWindow(out []Line, start, count int) []Line {
 	b.layout.pending = true
 	b.layout.requestStart, b.layout.requestCount = start, count
 	for row := range count {
+		if old, ok := b.cachedWindow(start+row, 1); ok {
+			out = append(out, old[0])
+			continue
+		}
 		text := ""
 		if row == 0 {
 			text = "…"

@@ -49,14 +49,14 @@ func TestToolFailureAndInterruptionHaveDetails(t *testing.T) {
 	a.opts.Vault.Remember(`secret"key`)
 	for _, kind := range []string{"tool_failed", "tool_interrupted"} {
 		event := runrecord.Event{Kind: kind, CallID: "call", Text: "operation stopped", Call: &toolapi.Call{ID: "call", Name: "execute_command", Arguments: json.RawMessage(`{"command":"echo secret\"key"}`)}}
-		text := (transcript.Formatter{Redact: a.opts.Vault.Redact}).Tool(event)
+		text := (transcript.Formatter{Redact: a.opts.Vault.Redact}).ToolBlock(event, true).Text
 		if !strings.Contains(text, "operation stopped") || strings.Contains(text, `secret"key`) || !strings.Contains(text, "[redacted]") {
 			t.Fatalf("unsafe/missing failure record: %q", text)
 		}
 	}
 	a.opts.Vault.Remember("provider-secret")
 	event := runrecord.Event{Kind: "tool_failed", Text: "exit 1", Call: &toolapi.Call{Name: "execute_command", Arguments: json.RawMessage(`{}`)}, Output: json.RawMessage(`{"Stdout":"provider-secret\nkeep","Stderr":"error","ExitCode":1,"Status":"exited"}`)}
-	text := (transcript.Formatter{Redact: a.opts.Vault.Redact}).Tool(event)
+	text := (transcript.Formatter{Redact: a.opts.Vault.Redact}).ToolBlock(event, true).Text
 	if strings.Contains(text, "provider-secret") || !strings.Contains(text, "[redacted]") || !strings.Contains(text, "표준 오류: error") || !strings.Contains(text, "실행 실패") || strings.Contains(text, "exit 1") {
 		t.Fatalf("output/failure missing or unsafe: %q", text)
 	}

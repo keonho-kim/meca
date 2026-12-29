@@ -33,7 +33,7 @@ func TestWaitingCommandIsNotOvertakenOnItsTarget(t *testing.T) {
 }
 
 func TestOverlapChecksPathBoundaries(t *testing.T) {
-	if overlap(target{path: "/project/a"}, target{path: "/project/ab"}) {
+	if conflicts([]target{{path: "/project/a"}}, []target{{path: "/project/ab"}}) {
 		t.Fatal("path prefix ignored the separator boundary")
 	}
 }

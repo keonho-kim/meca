@@ -40,7 +40,8 @@ func (f Formatter) Event(event runrecord.Event) []viewport.Block {
 	switch event.Kind {
 	case "generation_started", "compaction", "compaction_started", "compaction_finished", "tool_proposed", "tool_started":
 		return nil
-	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
+	}
+	if runrecord.ToolReturned(event.Kind) {
 		if event.Call != nil && event.Reference != nil {
 			block := f.ToolBlock(event, false)
 			block.DetailRef = event.Reference

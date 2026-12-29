@@ -51,7 +51,7 @@ func TestCompressionIndicatorSurvivesNarrowHeader(t *testing.T) {
 			if !strings.Contains(header, lang.Text("Compress Memory")+" ..") {
 				t.Fatalf("language=%v width=%d: %q", lang, width, header)
 			}
-			a.stopCompression()
+			a.resetIndicators()
 		}
 	}
 }
@@ -59,9 +59,12 @@ func TestCompressionIndicatorLifecycle(t *testing.T) {
 	a := screenFixture(t)
 	a.work.state = workerAgent
 	a.receive(notice{Event: &runrecord.Event{Kind: "compaction_started"}})
-	defer a.stopCompression()
+	defer a.resetIndicators()
 	a.compose.editor.Set("draft")
 	a.render()
+	if !strings.Contains(strings.Join(screenRows(a, 24), " "), "문맥 압축 중") {
+		t.Fatal("missing compaction overlay")
+	}
 	header := screenLine(a.screen, 0, 80)
 	if !strings.HasPrefix(header, "상태 작업 중 00 : 00 : 00") || !strings.Contains(header, "메모리 압축 중 .") || !strings.HasSuffix(header, "입력 0 · 출력 0") {
 		t.Fatalf("header alignment: %q", header)
@@ -84,6 +87,9 @@ func TestCompressionIndicatorLifecycle(t *testing.T) {
 	}
 	a.receive(notice{Done: true})
 	a.render()
+	if strings.Contains(strings.Join(screenRows(a, 24), " "), "문맥 압축 중") {
+		t.Fatal("stale compaction overlay")
+	}
 	if !strings.HasPrefix(screenLine(a.screen, 0, 80), "상태 대기") || !strings.HasSuffix(screenLine(a.screen, 0, 80), "입력 0 · 출력 0") {
 		t.Fatal("idle status missing")
 	}

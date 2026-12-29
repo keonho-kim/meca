@@ -14,6 +14,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tools/observation"
 )
 
@@ -28,7 +29,12 @@ func TestBrowserPaginationReclaimsConsumedBlocks(t *testing.T) {
 	}
 	out := strings.Builder{}
 	out.WriteString(first.Text)
-	req := Request{Cursor: first.NextCursor, Limit: 16381}
+	larger, err := s.Run(tool.WithDecision(t.Context(), 128<<10, ""), Request{Cursor: first.NextCursor}, "")
+	if err != nil || len(larger.Text) <= 16384 || len(larger.Text) > 128<<10 {
+		t.Fatal("browser did not use available room", err)
+	}
+	out.WriteString(larger.Text)
+	req := Request{Cursor: larger.NextCursor, Limit: 16381}
 	for out.Len() < len(text)*9/10 {
 		old := req
 		p, err := s.Run(t.Context(), req, "")

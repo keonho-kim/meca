@@ -2,7 +2,7 @@
 
 // Purpose: Hold one process owner per session database using Unix file locks.
 // Pattern: Resource lifecycle boundary.
-// Usage: Store closes read guards; cmd/meca releases writer leases after workers stop.
+// Usage: Store.Close releases claimed writers and read guards after workers stop.
 // Related: internal/storage/sqlite/lease_test.go, internal/storage/sqlite/schema_test.go, cmd/meca/main.go.
 package sqlite
 

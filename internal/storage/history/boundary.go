@@ -13,6 +13,7 @@ import (
 // TailSelection treats the byte target as a selection budget, not a message limit.
 type TailSelection struct {
 	Target       int
+	Minimum      bool
 	used         int
 	pending      map[string]bool
 	failed       map[string]bool
@@ -65,7 +66,7 @@ func (s *TailSelection) Keep(sequence int64, size int, message modelapi.Message)
 	}
 	if len(s.pending) == 0 && len(s.repair) == 0 && message.Role != "tool" {
 		if s.used >= s.Target {
-			if s.hasBoundary {
+			if s.hasBoundary && !s.Minimum {
 				return s.lastBoundary, true
 			}
 			return sequence - 1, true

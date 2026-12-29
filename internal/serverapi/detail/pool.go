@@ -63,7 +63,7 @@ func (c *Cache) borrow(request Request) (*cacheSlot, error) {
 		}
 	}
 	if len(c.slots) < 4 {
-		candidate = &cacheSlot{value: newDocumentCache(c.budget)}
+		candidate = &cacheSlot{value: &documentCache{budget: c.budget, gate: make(chan struct{}, 1)}}
 		c.slots = append(c.slots, candidate)
 	} else if candidate == nil {
 		return nil, faults.New(diagcatalog.ResourceExhausted, diagcatalog.DetailSpoolBudget)

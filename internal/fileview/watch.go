@@ -1,7 +1,7 @@
 // Purpose: Apply subscriber-specific path policy to a shared active-directory observation.
 // Pattern: Cancellable subscription with joined resource release.
 // Usage: Native file streams receive coalesced updates without duplicate kernel watchers.
-// Related: internal/fileview/watch_pool.go, internal/commands/server/file_watch.go.
+// Related: internal/fileview/watch_pool.go, internal/commands/server/editor.go.
 package fileview
 
 import (

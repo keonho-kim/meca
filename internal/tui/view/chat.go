@@ -32,6 +32,9 @@ type ChatDisplay struct {
 // Keeping this width before overflow avoids rewrapping when the scrollbar appears.
 func TranscriptWidth(width int) int { return max(1, width-1-5) }
 
+// Keep a spare terminal cell after the track to avoid right-margin wrap.
+func ScrollbarColumn(width int) int { return max(0, width-2) }
+
 func Chat(screen tcell.Screen, display ChatDisplay, width int) {
 	Header(screen, "", display.Usage, width, display.Activity)
 	contentWidth := TranscriptWidth(width)
@@ -71,7 +74,7 @@ func Chat(screen tcell.Screen, display ChatDisplay, width int) {
 		}
 		y++
 	}
-	Scrollbar(screen, width-1, layout.TranscriptY(), display.Scrollbar)
+	Scrollbar(screen, ScrollbarColumn(width), layout.TranscriptY(), display.Scrollbar)
 	composerHeading(screen, display, width)
 	display.Candidates.draw(screen, layout.CandidateY, width, layout.CandidateEnd)
 	drawReferences(screen, display.References, layout.ReferenceY, width, layout.ReferenceRows)

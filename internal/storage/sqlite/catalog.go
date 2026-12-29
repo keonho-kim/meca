@@ -43,6 +43,18 @@ func (s *Sessions) Open(ctx context.Context, project, id string) (store *Store, 
 	return s.open(ctx, project, id, false)
 }
 
+// OpenWriter acquires an existing session exclusively and closes the database on contention.
+func (s *Sessions) OpenWriter(ctx context.Context, project, id string) (*Store, error) {
+	store, err := s.Open(ctx, project, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := store.ClaimSession(); err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+	return store, nil
+}
+
 func (s *Sessions) OpenRead(ctx context.Context, project, id string) (*Store, error) {
 	return s.open(ctx, project, id, true)
 }

@@ -18,7 +18,9 @@ func TestParallelWorkSharesTimeAndPreservesChildBalances(t *testing.T) {
 		root := New(time.Now())
 		team := root.Child()
 		team.AddTiming(2*time.Second, 300*time.Millisecond)
-		first := team.Child().Begin()
+		root.ObserveContext(model.ContextMeasurement{Input: 5, Window: 1024, Source: "usage"})
+		peer := team.Peer()
+		first := peer.Begin()
 		time.Sleep(time.Second)
 		second := root.Child().Begin()
 		speed := record.ModelActivity{FirstOutput: time.Now(), Speed: record.OutputSpeed{Throughput: record.Throughput{Output: 10, Duration: time.Second}}}
@@ -39,6 +41,10 @@ func TestParallelWorkSharesTimeAndPreservesChildBalances(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 		first.Finish(2 * time.Second)
+		peer.ObserveContext(model.ContextMeasurement{Input: 20, Window: 512, Source: "usage"})
+		if team.Snapshot(false).LastContext.Input != 20 || root.Snapshot(false).LastContext.Input != 5 {
+			t.Fatal("different agents' windows were mixed")
+		}
 		first.Finish(2 * time.Second)
 		time.Sleep(2 * time.Second)
 		if s := root.Snapshot(false); s.TPS != nil || s.AverageTPS == nil || *s.AverageTPS != 15 {
@@ -65,4 +71,22 @@ func TestParallelWorkSharesTimeAndPreservesChildBalances(t *testing.T) {
 			t.Fatal("child or previously published snapshot changed")
 		}
 	})
+}
+
+func TestPublishedTotalsAreIndependentOfLaterPeerCharges(t *testing.T) {
+	root := New(time.Now())
+	peer := root.Child().Peer()
+	add := func(tokens int64, cost float64) {
+		a := peer.Begin()
+		a.Observe(&model.TokenUsage{Input: tokens, CacheRead: tokens / 2, Cost: &cost, Costs: []model.ModelCost{{Provider: "p", Model: "test", USD: cost}}}, record.ModelActivity{})
+		a.Finish(time.Second)
+	}
+	add(10, 0.25)
+	first := root.Snapshot(false).Usage
+	add(30, 0.5)
+	last := root.Snapshot(true).Usage
+	if first.Input != 10 || *first.Cost != 0.25 || first.Costs[0].USD != 0.25 ||
+		last.Input != 40 || last.CacheRead != 20 || *last.Cost != 0.75 || last.Costs[0].USD != 0.75 {
+		t.Fatal(first, last)
+	}
 }

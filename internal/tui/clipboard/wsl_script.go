@@ -4,15 +4,6 @@
 // Related: internal/tui/clipboard/wsl.go, internal/tui/clipboard/wsl_resources.go.
 package clipboard
 
-import (
-	"fmt"
-	"github.com/keonho-kim/meca/internal/agent/media"
-)
-
-func windowsImageScript() string {
-	return fmt.Sprintf(windowsImageScriptTemplate, media.MaxBytes, media.MaxPixels, workerEmpty, workerLimit, workerFailed, windowsResourceTypes, int64(media.MaxPixels)*8+int64(media.MaxBytes)*2)
-}
-
 // Use typed clipboard access only: custom GetData formats in Windows PowerShell's
 // .NET Framework can deserialize arbitrary objects. Binary frames avoid Base64.
 const windowsImageScriptTemplate = `$ErrorActionPreference = 'Stop'

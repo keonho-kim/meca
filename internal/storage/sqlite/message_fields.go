@@ -33,7 +33,7 @@ func (d *detachedFields) add(path, slot string, size int) {
 }
 
 func (d *detachedFields) pack(p *journalEncoder, body []byte, shared string, nested bool) ([]byte, map[string]string, error) {
-	packed, refs, err := p.pack(body, shared, nested)
+	packed, refs, err := content.Pack(body, shared, func(raw []byte) (string, error) { return p.payload(raw, nested) })
 	if refs == nil {
 		return packed, d.slots, err
 	}

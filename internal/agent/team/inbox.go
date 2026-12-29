@@ -133,7 +133,7 @@ receive:
 		p.receivedView = view
 	} else {
 		// A bounded receive page cannot use a newer snapshot as if its intervening notes were seen.
-		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: model.WorkView{Text: teamOverviewTitle + fmt.Sprintf("Team updates through #%d. Use tools.team({action:\"messages\"}) for unread messages and tools.team({action:\"members\"}) for current work.", p.Cursor)}}}
+		p.receivedView = decisionSnapshot{through: p.Cursor, view: &workProjection{text: model.WorkView{Text: teamOverviewTitle + fmt.Sprintf("Team updates through #%d. More messages are available.", p.Cursor)}}}
 		batch.Reconsider = true
 	}
 	if live := r.active[p.ID]; live != nil {

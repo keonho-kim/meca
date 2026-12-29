@@ -192,7 +192,7 @@ func projectFields(name string, raw []byte, saved bool) ([]byte, error) {
 		if len(out) > start {
 			out = append(out, ',')
 		}
-		out, err = jsontext.AppendQuote(out, publicKey(field))
+		out, err = jsontext.AppendQuote(out, tool.PublicKey(field))
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +246,7 @@ func appendPublic(dst []byte, raw []byte) ([]byte, error) {
 				if key == "member_name" {
 					key = "name"
 				}
-				token = jsontext.String(publicKey(key))
+				token = jsontext.String(tool.PublicKey(key))
 			}
 		}
 		if err = e.WriteToken(token); err != nil {

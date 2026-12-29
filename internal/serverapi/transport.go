@@ -8,16 +8,14 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/keonho-kim/meca/internal/diagnostics"
-
 	"github.com/keonho-kim/meca/internal/agent/media"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
@@ -154,21 +152,15 @@ func (t *Transport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if hostRequest && r.Method == "POST" {
 		admissionSlots = t.hostControls
 	}
-	select {
-	case admissionSlots <- struct{}{}:
-		defer func() { <-admissionSlots }()
-	default:
-		http.Error(w, diagcatalog.Text(diagcatalog.ServerapiTooManyConnections), http.StatusTooManyRequests)
+	if !admitHTTP(w, admissionSlots, diagcatalog.ServerapiTooManyConnections) {
 		return
 	}
+	defer func() { <-admissionSlots }()
 	if t.protocol == "grpc" && (r.URL.Path == "/meca.v1.MecaService/WatchEvents" || r.URL.Path == "/meca.v1.MecaService/WatchFiles") {
-		select {
-		case t.streams <- struct{}{}:
-			defer func() { <-t.streams }()
-		default:
-			http.Error(w, diagcatalog.Text(diagcatalog.ServerapiTooManyObservers), http.StatusTooManyRequests)
+		if !admitHTTP(w, t.streams, diagcatalog.ServerapiTooManyObservers) {
 			return
 		}
+		defer func() { <-t.streams }()
 	}
 	if !t.socketHandshake(r) && r.Body != nil && r.Body != http.NoBody {
 		budget := t.inputs

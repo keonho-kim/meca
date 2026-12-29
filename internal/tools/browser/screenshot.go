@@ -14,6 +14,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/processmemory"
 )
 
@@ -34,15 +35,11 @@ func (s *Session) screenshot(ctx context.Context) (out Page, err error) {
 	if err != nil {
 		return Page{}, err
 	}
-	file, err := os.Open(path)
+	file, info, err := filemeta.Inspect(os.Open(path))
 	if err != nil {
 		return Page{}, err
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return Page{}, err
-	}
 	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 16<<20 {
 		return Page{}, fault.Errorf(diag.BrowserLimit)
 	}

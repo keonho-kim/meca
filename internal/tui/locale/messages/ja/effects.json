@@ -37,6 +37,7 @@
   "effect_historyRead": {"other": "履歴参照 %d 回"},
   "effect_membersRead": {"other": "メンバー一覧を確認"},
   "effect_messagesRead": {"other": "チームのメッセージを確認"},
+  "effect_processStarted": {"other": "バックグラウンド実行を開始 · %d件"},
   "effect_processList": {"other": "実行一覧を確認"},
   "effect_kept": {"other": "サービスの実行を継続"},
   "effect_cancelRequested": {"other": "コマンド停止を要求"},

@@ -61,3 +61,32 @@ func TestRetiredDefaultDoesNotBlockStartup(t *testing.T) {
 		t.Fatal("could not restore independent settings", err)
 	}
 }
+
+func TestSavedModelPrecedence(t *testing.T) {
+	defaults := &SavedModel{Provider: connection.VLLM, Endpoint: "http://127.0.0.1:8000", Name: "default-model"}
+	explicit, err := defaults.Selection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	explicit.Model = "conversation-model"
+	for _, test := range []struct {
+		name     string
+		selected connection.Selection
+		fallback *SavedModel
+		model    string
+		invalid  bool
+	}{
+		{name: "default", fallback: defaults, model: "default-model"},
+		{name: "persisted", selected: explicit, fallback: defaults, model: "conversation-model"},
+		{name: "persisted before invalid default", selected: explicit, fallback: &SavedModel{}, model: "conversation-model"},
+		{name: "unconfigured"},
+		{name: "invalid default", fallback: &SavedModel{}, invalid: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := test.fallback.Resolve(test.selected)
+			if (err != nil) != test.invalid || got.Model != test.model {
+				t.Fatal(got, err)
+			}
+		})
+	}
+}

@@ -10,6 +10,45 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/input"
 )
 
+// The legacy Escape + CR sequence arrives as Ctrl+Alt+M. Normalize it
+// only in a composer, after bracketed paste and before queue editing.
+func (a *app) composerShortcut(e *tcell.EventKey) *tcell.EventKey {
+	mod := e.Modifiers()
+	if e.Key() == tcell.KeyCtrlJ || e.Key() == tcell.KeyLF ||
+		e.Key() == tcell.KeyEnter && mod&tcell.ModAlt != 0 ||
+		e.Key() == tcell.KeyRune && mod&tcell.ModCtrl != 0 && mod&(tcell.ModAlt|tcell.ModShift) != 0 && (e.Str() == "m" || e.Str() == "M") {
+		return tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModShift)
+	}
+	if a.modifiers != nil && e.Modifiers() == 0 {
+		switch e.Key() {
+		case tcell.KeyEnter:
+			if a.modifiers()&(tcell.ModShift|tcell.ModAlt) != 0 {
+				e = tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModShift)
+			}
+		case tcell.KeyUp, tcell.KeyDown:
+			if a.modifiers() == tcell.ModAlt {
+				e = tcell.NewEventKey(e.Key(), "", tcell.ModAlt)
+			}
+		case tcell.KeyRune:
+			// The standard Mac layout emits a radical for Option+V. Never
+			// interpret pasted text or an unmodified radical as a shortcut.
+			if e.Str() == "√" && a.modifiers() == tcell.ModAlt {
+				e = tcell.NewEventKey(tcell.KeyRune, "v", tcell.ModAlt)
+			}
+		}
+	}
+
+	return e
+}
+
+func historyModifier(mod tcell.ModMask) bool {
+	switch mod & (tcell.ModAlt | tcell.ModMeta | tcell.ModCtrl | tcell.ModShift) {
+	case tcell.ModAlt, tcell.ModCtrl, tcell.ModMeta:
+		return true
+	}
+	return false
+}
+
 func (a *app) composerKey(e *tcell.EventKey, focus focusKind) {
 	if e.Modifiers()&tcell.ModCtrl != 0 && (e.Key() == tcell.KeyPgUp || e.Key() == tcell.KeyPgDn) {
 		delta := -1
@@ -21,7 +60,7 @@ func (a *app) composerKey(e *tcell.EventKey, focus focusKind) {
 			return
 		}
 	}
-	if (e.Key() == tcell.KeyUp || e.Key() == tcell.KeyDown) && (e.Modifiers() == tcell.ModCtrl || e.Modifiers() == tcell.ModMeta) {
+	if (e.Key() == tcell.KeyUp || e.Key() == tcell.KeyDown) && historyModifier(e.Modifiers()) {
 		delta := -1
 		if e.Key() == tcell.KeyDown {
 			delta = 1

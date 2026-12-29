@@ -62,30 +62,30 @@ func managedChrome(ctx context.Context, client *http.Client, directory, goos, ar
 	if err != nil {
 		return use, err
 	}
-	if selected.fresh(now) {
-		return leaseSelected(ctx, root, goos, arch, nil)
-	}
-	// The update lock spans network and extraction. Readers acquire a separate
-	// short lock for the selected version while an update is still in progress.
-	updates, err := statefs.Open(filepath.Join(root.Name(), "updates"))
-	if err != nil {
-		return use, err
-	}
-	defer func() { err = errors.Join(err, updates.Close()) }()
-	update, err := statefs.Lease(updates, true)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		if selected.Version != "" {
-			return leaseSelected(ctx, root, goos, arch, nil)
+	if !selected.fresh(now) {
+		// The update lock spans network and extraction. Readers acquire a separate
+		// short lock for the selected version while an update is still in progress.
+		updates, openErr := statefs.Open(filepath.Join(root.Name(), "updates"))
+		if openErr != nil {
+			return use, openErr
 		}
-		update, err = statefs.Lock(ctx, updates)
-	}
-	if err != nil {
-		return use, err
-	}
-	defer func() { err = errors.Join(err, update.Close()) }()
-	selected, err = current()
-	if err != nil {
-		return use, err
+		defer func() { err = errors.Join(err, updates.Close()) }()
+		var update *os.File
+		update, err = statefs.Lease(updates, true)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			if selected.Version != "" {
+				return leaseSelected(ctx, root, goos, arch, nil)
+			}
+			update, err = statefs.Lock(ctx, updates)
+		}
+		if err != nil {
+			return use, err
+		}
+		defer func() { err = errors.Join(err, update.Close()) }()
+		selected, err = current()
+		if err != nil {
+			return use, err
+		}
 	}
 	if selected.fresh(now) {
 		return leaseSelected(ctx, root, goos, arch, nil)

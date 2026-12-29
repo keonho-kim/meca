@@ -14,7 +14,9 @@ import (
 
 var missingReporters atomic.Uint64
 
-func WithSink(ctx context.Context, sink *Sink) context.Context { return withLogger(ctx, sink.logger()) }
+func WithSink(ctx context.Context, sink *Sink) context.Context {
+	return withLogger(ctx, slog.New(&handler{sink: sink}))
+}
 
 func WithSinkContext(ctx, owner context.Context) context.Context {
 	if value := logger(owner); value != nil {

@@ -5,6 +5,7 @@
 package run
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
@@ -95,12 +97,33 @@ func TestReturnedRowsLargeEdit(t *testing.T) {
 	}
 	var out struct {
 		Result struct {
+			Raw     string
+			Updated string
+		}
+	}
+	if json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &out) != nil || out.Result.Updated != original+"-revised" || out.Result.Raw != original {
+		t.Fatal("a large input hid its edited sibling")
+	}
+	// The same selection under real context pressure keeps the derived
+	// sibling, but the recoverable original becomes a preview.
+	g.replies = append(g.replies, g.replies[0], "done")
+	r.Generator = boundaryModel(func(ctx context.Context, req model.Request, emit func(model.Event) error) error {
+		if err := emit(model.Event{InputBudget: &model.InputBudget{Window: 65536, InputTokens: 30000, OutputTokens: 8192}}); err != nil {
+			return err
+		}
+		return g.Generate(ctx, req, emit)
+	})
+	if _, err := r.Run(t.Context(), "compare again", emit); err != nil {
+		t.Fatal(err)
+	}
+	var tight struct {
+		Result struct {
 			Raw     returnedPreview
 			Updated string
 		}
 	}
-	if json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &out) != nil || out.Result.Updated != original+"-revised" || !out.Result.Raw.Truncated || out.Result.Raw.Saved == "" {
-		t.Fatal("a large input hid its edited sibling")
+	if json.Unmarshal([]byte(latestCodeOutput(g.requests[3])), &tight) != nil || tight.Result.Updated != original+"-revised" || !tight.Result.Raw.Truncated || tight.Result.Raw.Saved == "" {
+		t.Fatal("context pressure lost the transformed result or original reference")
 	}
 }
 

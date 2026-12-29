@@ -1,7 +1,7 @@
 // Purpose: Dispatch provider metadata discovery and validate the resulting model binding.
 // Pattern: Simple Module.
 // Usage: Setup calls PrepareModel before model diagnostics.
-// Related: internal/provider/discovery/ollama_settings.go, internal/provider/discovery/lmstudio_settings.go.
+// Related: internal/provider/discovery/ollama.go, internal/provider/discovery/lmstudio.go.
 package discovery
 
 import (

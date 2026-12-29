@@ -174,7 +174,12 @@ func (a *API) Call(ctx context.Context, cmd *v1.Command) (result *v1.Reply, caus
 		reply.Result = &v1.Reply_Detail{Detail: page}
 	case *v1.Command_SetModel:
 		r := op.SetModel
-		value, cause := a.Service.SetModel(ctx, modelSettings(r))
+		settings := modelSettings(r)
+		if r != nil {
+			settings.Thinking, settings.Effort = r.Thinking, r.ReasoningEffort
+			settings.Remember, settings.DefaultModel = r.Remember, r.DefaultModel
+		}
+		value, cause := a.Service.SetModel(ctx, settings)
 		err = cause
 		reply.Result = &v1.Reply_State{State: snapshot(value)}
 	case *v1.Command_SetSettings:

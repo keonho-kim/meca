@@ -45,10 +45,6 @@ func canonical(path string) target {
 	info, _ := os.Stat(path)
 	return target{path, info}
 }
-func overlap(a, b target) bool {
-	return containsPath(a.path, b.path) || containsPath(b.path, a.path) || a.info != nil && b.info != nil && os.SameFile(a.info, b.info)
-}
-
 func containsPath(parent, child string) bool {
 	return parent == child || len(child) > len(parent) && child[:len(parent)] == parent && (parent == string(filepath.Separator) || child[len(parent)] == filepath.Separator)
 }
@@ -56,7 +52,8 @@ func containsPath(parent, child string) bool {
 func conflicts(left, right []target) bool {
 	for _, a := range left {
 		for _, b := range right {
-			if overlap(a, b) {
+			if containsPath(a.path, b.path) || containsPath(b.path, a.path) ||
+				(a.info != nil && b.info != nil && os.SameFile(a.info, b.info)) {
 				return true
 			}
 		}

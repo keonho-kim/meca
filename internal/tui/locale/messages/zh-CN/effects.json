@@ -37,6 +37,7 @@
   "effect_historyRead": {"other": "查阅历史记录 %d 次"},
   "effect_membersRead": {"other": "已查看团队成员"},
   "effect_messagesRead": {"other": "已查看团队消息"},
+  "effect_processStarted": {"other": "已启动后台命令 · %d 个"},
   "effect_processList": {"other": "已查看进程列表"},
   "effect_kept": {"other": "服务保持运行"},
   "effect_cancelRequested": {"other": "已请求停止命令"},

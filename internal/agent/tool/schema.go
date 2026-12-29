@@ -26,7 +26,14 @@ const (
 	Boolean        ParameterKind = "boolean"
 )
 
+// ItemType names a native object-list element. Its fields still come from
+// the validated parameter. Constraint can narrow a live combination of fields.
+type ItemType struct {
+	Name, Constraint string
+}
+
 type Parameter struct {
+	Item                 *ItemType `json:"-"`
 	Fields               []Parameter
 	Values               []string
 	Name, Description    string
@@ -47,16 +54,16 @@ func (p Parameter) MinimumItems() int {
 }
 
 type Definition struct {
+	Name, Description string
 	// Native marks built-in contracts for Code Mode. External catalogs cannot supply it.
 	Native bool `json:"-"`
+	Effect policy.Effect
 	// Native type annotations never cross an external registration boundary.
-	ArgumentType      string `json:"-"`
-	ResultType        string `json:"-"`
-	ResultAccess      string `json:"-"`
-	ResultDeclaration string `json:"-"`
-	Name, Description string
-	Effect            policy.Effect
-	Parameters        []Parameter
+	ArgumentType string      `json:"-"`
+	Returns      ResultShape `json:"-"`
+	// Detail is shown on lookup. Example is an executable use of this action.
+	Detail, Example string `json:"-"`
+	Parameters      []Parameter
 }
 
 // Clone owns nested parameter fields and enum values independently of the source.
@@ -65,11 +72,24 @@ func (d Definition) Clone() Definition {
 	return d
 }
 
+// AppendDefinitions adds request-owned copies without exposing shared schemas.
+func AppendDefinitions(dst, src []Definition) []Definition {
+	dst = slices.Grow(dst, len(src))
+	for i := range src {
+		dst = append(dst, src[i].Clone())
+	}
+	return dst
+}
+
 func cloneParameters(parameters []Parameter) []Parameter {
 	copy := slices.Clone(parameters)
 	for i := range copy {
 		copy[i].Fields = cloneParameters(copy[i].Fields)
 		copy[i].Values = slices.Clone(copy[i].Values)
+		if copy[i].Item != nil {
+			item := *copy[i].Item
+			copy[i].Item = &item
+		}
 	}
 	return copy
 }

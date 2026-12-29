@@ -3,7 +3,7 @@
 // Usage: History, live activity and stream handoff share the same event identities.
 // Related: webui/src/pages/workspace/model/history-rows.ts, webui/src/pages/workspace/ui/chat/live-output.tsx.
 
-import { terminalTool } from '@/pages/workspace/model/tool-status';
+import { advancesTool } from '@/pages/workspace/model/tool-status';
 import type { EventJson, HistoryItemJson } from '@/shared/api';
 
 export function isResponseEvent(event: EventJson) {
@@ -50,46 +50,28 @@ export function mergeToolEvents(saved: EventJson[], live: EventJson[]) {
     const key = toolIdentity(event),
       previous = merged.get(key);
     if (!key) continue;
-    if (previous) {
-      const before = previous.tool?.reference,
-        after = event.tool?.reference;
-      const oldSequence = toolSequence(before?.sequence),
-        nextSequence = toolSequence(after?.sequence);
-      const comparable =
-        before?.sessionId &&
-        before.sessionId === after?.sessionId &&
-        oldSequence !== undefined &&
-        nextSequence !== undefined;
-      if (comparable && nextSequence <= oldSequence) continue;
-      if (terminalTool(previous) && (!terminalTool(event) || !comparable)) continue;
-      if (previous.kind !== 'tool_started' && event.kind === 'tool_started') continue;
-    }
+    if (!advancesTool(previous, event)) continue;
     merged.set(key, event);
   }
   return [...merged.values()];
 }
-function toolSequence(value: string | undefined) {
-  return value && /^[1-9]\d{0,18}$/.test(value) ? BigInt(value) : undefined;
-}
 export function liveActivity(events: EventJson[], history: HistoryItemJson[]) {
-  const batches = new Set(
-    history.flatMap((item) => {
-      const key = item.event && toolGroupIdentity(item.event);
-      return key ? [key] : [];
-    })
-  );
-  const saved = new Set(
-    history.flatMap((item) => {
-      const key = item.event && toolIdentity(item.event);
-      return key ? [key] : [];
-    })
-  );
+  if (!events.length) return events;
+  const batches = new Set<string>(),
+    saved = new Set<string>(),
+    represented = new Set<string>();
+  for (const item of history) {
+    const batch = toolGroupIdentity(item.event);
+    const key = toolIdentity(item.event);
+    if (batch) batches.add(batch);
+    if (key) saved.add(key);
+    for (const id of historyIdentities(item)) represented.add(id);
+  }
   const latest = new Map<string, EventJson>();
   for (const event of events) {
     const key = toolIdentity(event);
-    if (key) latest.set(key, event);
+    if (key && advancesTool(latest.get(key), event)) latest.set(key, event);
   }
-  const represented = new Set(history.flatMap(historyIdentities));
   return events.filter((event) => {
     if (['assistant_delta', 'thinking', 'progress', 'team_progress'].includes(event.kind ?? ''))
       return false;

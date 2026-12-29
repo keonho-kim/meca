@@ -5,7 +5,6 @@
 package input
 
 import (
-	"runtime"
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
@@ -22,5 +21,5 @@ func ExitKey(event *tcell.EventKey) bool {
 	if event.Key() != tcell.KeyRune || !strings.EqualFold(event.Str(), "c") {
 		return false
 	}
-	return modifiers == tcell.ModCtrl || runtime.GOOS == "darwin" && modifiers == tcell.ModMeta
+	return modifiers == tcell.ModCtrl
 }

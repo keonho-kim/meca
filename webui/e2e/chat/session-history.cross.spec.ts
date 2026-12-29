@@ -11,6 +11,7 @@ import {
   required,
   rpc,
   test,
+  transcriptViewport,
   workspaceButton,
 } from '#e2e/fixture';
 
@@ -112,8 +113,7 @@ archiveTest(
     const archive = active.pathname.replace(/session_[^/]+$/, required(fixture.archiveSession));
     await page.goto(new URL(archive, active).href);
     await expect(page.locator('[data-testid="history-rows"]')).toContainText('Archive message 299');
-    const body = page.locator('[data-testid="workspace-body"]');
-    const jump = page.locator('.astryx-chat-layout-scroll-button');
+    const { jump, scrollUpFromEnd } = transcriptViewport(page);
     await page.getByLabel('작업 입력', { exact: true }).fill('LONG_THINKING_FIXTURE');
     await page.getByRole('button', { name: /^(전송|보내기)$/, exact: true }).click();
     const reasoning = page.locator('[data-testid="live-output"] [data-testid="thinking"]');
@@ -121,8 +121,7 @@ archiveTest(
     await page.request.post(`${fixture.provider}/test/expand-thinking`);
     const second = reasoning.getByText('Second reasoning tail', { exact: true });
     await expect(second).toBeInViewport();
-    await body.hover();
-    await page.mouse.wheel(0, -600);
+    await scrollUpFromEnd(600);
     await expect(jump).not.toHaveAttribute('inert');
     await page.request.post(`${fixture.provider}/test/finish-thinking`);
     const third = reasoning.getByText('Third reasoning tail', { exact: true });

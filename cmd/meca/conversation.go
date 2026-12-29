@@ -12,12 +12,9 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
-	"github.com/keonho-kim/meca/internal/agent/prompt"
-	"github.com/keonho-kim/meca/internal/agent/session/recovery"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/prompts"
 	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
@@ -28,31 +25,27 @@ import (
 func runConversation(ctx context.Context, screen tcell.Screen, configuration config.Config, home, state string, sessions *sqlite.Sessions, store *sqlite.Store, web *browser.Engine, initial *work.Mode) (action tuisession.Action, err error) {
 	session := store.Session()
 	defer func() { err = errors.Join(err, store.Close()) }()
-	lease, leaseErr := store.LeaseSession()
-	if leaseErr != nil {
-		return tuisession.Exit, leaseErr
+	if err := store.ClaimSession(); err != nil {
+		return tuisession.Exit, err
 	}
-	defer func() { err = errors.Join(err, lease.Close()) }()
 	if err = restoreConversation(ctx, store, initial); err != nil {
 		return tuisession.Exit, err
 	}
 	vault := &credentials.Vault{State: state}
 	connections := mcp.New(state, session.ProjectRoot, vault)
 	defer connections.Close()
-	executor, err := local.NewExecutor(session.ProjectRoot, home, state, vault.Redact, local.Options{MCP: connections, Browser: web, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
+	workspace := workspaceTools{home: home, state: state, vault: vault, connections: connections, web: web}
+	executor, err := workspace.executor(session.ProjectRoot, local.Options{})
 	if err != nil {
 		return tuisession.Exit, err
 	}
 	defer func() { err = errors.Join(err, executor.Close()) }()
-	return tuisession.Run(ctx, screen, tuisession.Options{UsageReport: sessions.UsageReport, MCP: connections, Home: home, State: state, Config: configuration, Store: store, Session: session, Tools: executor, Skills: executor.Skills(), Files: executor.Files, Vault: vault, Team: teamService(store, home, state, vault, web, nil, connections, executor.Services()), LoadPrompts: func() (prompt.Templates, error) { return prompts.Load(state) }, UpdateConfig: func(ctx context.Context, apply func(*config.Config)) (config.Config, error) {
-		return config.Update(ctx, state, apply)
-	}})
-}
-
-// Apply an explicit mode only after recovery, while the caller owns the session lease.
-func restoreConversation(ctx context.Context, store *sqlite.Store, initial *work.Mode) error {
-	if err := recovery.Restore(ctx, store, store.Session().ID); err != nil || initial == nil {
-		return err
-	}
-	return store.SetExecutionMode(ctx, *initial)
+	return tuisession.Run(ctx, screen, tuisession.Options{
+		UsageReport: sessions.UsageReport, MCP: connections, Home: home, State: state, Config: configuration,
+		Store: store, Session: session, Tools: executor, Skills: executor.Skills(), Files: executor.Files, Vault: vault,
+		Team: workspace.team(store, executor.Services()), LoadPrompts: workspace.loadPrompts,
+		UpdateConfig: func(ctx context.Context, apply func(*config.Config)) (config.Config, error) {
+			return config.Update(ctx, state, apply)
+		},
+	})
 }

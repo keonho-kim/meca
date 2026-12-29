@@ -12,10 +12,10 @@ import (
 )
 
 func TestTeamCatalogKeepsPrivateDefinitionsIsolated(t *testing.T) {
-	definitions := Definitions()
+	definitions := Extend(nil)
 	original := definitions[0].Parameters[0].Description
 	definitions[0].Parameters[0].Description = "changed by caller"
-	if fresh := Definitions(); fresh[0].Parameters[0].Description != original {
+	if fresh := Extend(nil); fresh[0].Parameters[0].Description != original {
 		t.Fatal("request mutated the private schema")
 	}
 }

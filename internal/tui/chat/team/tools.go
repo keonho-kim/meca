@@ -28,7 +28,7 @@ func (s *State) startTool(event runrecord.Event, f transcript.Formatter, output 
 			return
 		}
 	}
-	id := toolCallKey(event.Agent, event.Call.ExecutionKey())
+	id := toolCallKey(event.Agent, event.ExecutionKey())
 	if s.tools == nil {
 		s.tools = make(map[string]toolDisplay)
 	}
@@ -43,7 +43,7 @@ func (s *State) finishTool(event runrecord.Event, f transcript.Formatter, output
 	if event.Call == nil || catalog.IsTool(event.Call.Name) {
 		return
 	}
-	id := toolCallKey(event.Agent, event.Call.ExecutionKey())
+	id := toolCallKey(event.Agent, event.ExecutionKey())
 	command := event.Operation != nil && event.Operation.Process != nil && event.Operation.Process.CommandID != ""
 	if command {
 		owned := commandKey(event.Agent, event.Operation.Process.CommandID)

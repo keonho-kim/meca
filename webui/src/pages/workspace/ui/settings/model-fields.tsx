@@ -15,7 +15,7 @@ import { ModelIdInput } from '@/pages/workspace/ui/settings/model-id-input';
 import { ModelSummary } from '@/pages/workspace/ui/settings/model-summary';
 import type { ModelCandidateJson, ProviderJson, SnapshotJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
-import { describeValidation } from '@/shared/lib/errors';
+import { validationStatus } from '@/shared/lib/errors';
 export function ModelFields({
   form,
   providers,
@@ -60,10 +60,6 @@ export function ModelFields({
   const effortLevels = capabilities?.reasoningLevels ?? [];
   const hasEffort = effortLevels.length > 0;
   const canThink = hasEffort || (candidate?.reasoningOn ?? profile?.thinkingSupported);
-  const error = (key: keyof ModelValues) => {
-    const message = form.formState.errors[key]?.message;
-    return message ? { type: 'error' as const, message: describeValidation(key, t) } : undefined;
-  };
   return (
     <VStack gap={6}>
       <ModelSummary
@@ -105,7 +101,7 @@ export function ModelFields({
         <Controller
           control={form.control}
           name="model"
-          render={({ field }) => (
+          render={({ field, fieldState }) => (
             <ModelIdInput
               key={modelInputKey}
               ref={field.ref}
@@ -139,7 +135,7 @@ export function ModelFields({
                 }
               }}
               isDisabled={busy}
-              status={error('model')}
+              status={validationStatus(fieldState.invalid, t('invalidModel'))}
               description={discovering ? t('loading') : undefined}
             />
           )}

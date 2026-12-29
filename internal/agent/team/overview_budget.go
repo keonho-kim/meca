@@ -7,14 +7,15 @@ package team
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-const (
-	teamOverviewBytes  = 256 * 1024
-	teamOverviewTitle  = "Team\n"
-	teamOverviewNotice = "\nTeam overview shortened. Use tools.team({action:\"members\"}) for full work scopes and tools.team({action:\"messages\",index:true}) for public message numbers.\n"
-	overviewBodyBytes  = teamOverviewBytes - len(teamOverviewNotice)
-)
+const teamOverviewBytes = 256 * 1024
+const teamOverviewTitle = "Team\n"
+
+var teamOverviewNotice = "\nTeam overview shortened. Full scopes via " + tool.NativeCall("list_team_members", "") + ", older message numbers via " + tool.NativeCall("read_team_messages", "index:true") + ".\n"
+var overviewBodyBytes = teamOverviewBytes - len(teamOverviewNotice)
 
 type overviewPart struct {
 	text      string
@@ -60,10 +61,6 @@ func (b *overviewBuffer) WriteByte(value byte) error {
 func (b *overviewBuffer) add(part overviewPart) {
 	b.WriteString(part.text)
 	b.shortened = b.shortened || part.shortened
-}
-
-func (b *overviewBuffer) part() overviewPart {
-	return overviewPart{text: b.body.String(), shortened: b.shortened}
 }
 
 func (b *overviewBuffer) finish() string {

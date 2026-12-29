@@ -17,8 +17,8 @@ import (
 )
 
 type fingerprint struct {
-	array bool
-	hash  [sha256.Size]byte
+	array, object bool
+	hash          [sha256.Size]byte
 }
 
 type originals map[fingerprint]*original
@@ -33,12 +33,15 @@ type original struct {
 // formatting may change across JSON.stringify, but order, keys, numeric
 // spellings and the distinction between an array and a string must survive.
 func visitValues(body []byte, visit func(start, end int, key fingerprint, data []byte)) bool {
-	if len(body) < rtk.MinBytes || len(body) <= inlineOutputBytes && !bytes.ContainsAny(body, "[\\") {
+	if len(body) < rtk.MinBytes {
 		return true
 	}
 	d := jsontext.NewDecoder(bytes.NewBuffer(body))
 	var scratch jsontext.Value
 	var arrays []int
+	// A structured response can consist entirely of small fields.
+	// Track spans, visiting the innermost qualifying object once.
+	var objects []int
 	lastEnd := 0
 	for d.PeekKind() != 0 {
 		switch d.PeekKind() {
@@ -68,11 +71,25 @@ func visitValues(body []byte, visit func(start, end int, key fingerprint, data [
 			if len(scratch) < rtk.MinBytes || len(scratch) > codemode.MaxResultBytes {
 				continue
 			}
-			if len(scratch) <= inlineOutputBytes && bytes.IndexByte(scratch, '\n') < 0 && !bytes.Contains(scratch, []byte(`\n`)) && bytes.IndexByte(scratch, '[') < 0 {
-				continue
-			}
 			end := int(d.InputOffset())
 			visit(end-len(raw), end, fingerprint{hash: sha256.Sum256(scratch)}, scratch)
+		case '{':
+			if _, err := d.ReadToken(); err != nil {
+				return false
+			}
+			objects = append(objects, int(d.InputOffset())-1)
+		case '}':
+			if _, err := d.ReadToken(); err != nil || len(objects) == 0 {
+				return false
+			}
+			start, end := objects[len(objects)-1], int(d.InputOffset())
+			objects = objects[:len(objects)-1]
+			if len(arrays) > 0 || start < lastEnd || end-start < rtk.MinBytes || end-start > codemode.MaxResultBytes {
+				continue
+			}
+			lastEnd = end
+			data := body[start:end]
+			visit(start, end, fingerprint{object: true, hash: sha256.Sum256(data)}, data)
 		case '[':
 			if _, err := d.ReadToken(); err != nil {
 				return false

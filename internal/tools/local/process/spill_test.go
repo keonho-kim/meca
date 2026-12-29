@@ -28,13 +28,13 @@ func TestSpillPreservesRingAndRemovesEncryptedFile(t *testing.T) {
 	if !output.isTruncated() || output.head.Len() != 0 || len(output.tail) != 0 {
 		t.Fatal("spill retained the memory ring")
 	}
-	path := output.spill.file.Name()
+	path := output.spill.archive.file.Name()
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatalf("private file: %v, %v", info, err)
 	}
-	frame := captureBlock + output.spill.file.aead.NonceSize() + output.spill.file.aead.Overhead()
-	if info.Size() > int64(len(output.spill.file.known)*frame) {
+	frame := captureBlock + output.spill.archive.aead.NonceSize() + output.spill.archive.aead.Overhead()
+	if info.Size() > int64(len(output.spill.archive.known)*frame) {
 		t.Fatalf("unbounded spill: %d", info.Size())
 	}
 	ciphertext, err := os.ReadFile(path)
@@ -84,7 +84,7 @@ func TestSpillIOFailureRemainsExplicit(t *testing.T) {
 	if _, err := output.Write(bytes.Repeat([]byte("a"), memoryCaptureBytes+1)); err != nil {
 		t.Fatal(err)
 	}
-	if err := output.spill.file.file.Close(); err != nil {
+	if err := output.spill.archive.file.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := output.Write(bytes.Repeat([]byte("b"), captureBlock)); err == nil || output.captureError() == nil {

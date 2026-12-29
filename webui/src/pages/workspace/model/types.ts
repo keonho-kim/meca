@@ -3,6 +3,7 @@
 // Usage: Workspace model slices and presentation use these types.
 // Related: webui/src/pages/workspace/model/store.ts.
 
+import type { TaskPhases } from '@/pages/workspace/model/task-phase';
 import type { EventJson, HistoryPageJson, SnapshotJson, StatisticsJson } from '@/shared/api';
 import type { TextEdit } from '@/shared/lib/utf8';
 export type InputEdit = TextEdit & { revision: number };
@@ -22,6 +23,7 @@ export type Draft = {
   doneThrough?: string;
 };
 export type TaskView = {
+  phases?: TaskPhases;
   directions?: { preview: string }[];
   presentationGroup?: string;
   historyThrough?: string;

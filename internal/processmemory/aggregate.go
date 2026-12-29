@@ -1,7 +1,7 @@
 // Purpose: Coordinate retained context and transient work under one configurable process reservation budget.
 // Pattern: Process-owned nonblocking admission with reserved payload-completion headroom.
 // Usage: Category reservations charge this ledger before allocating and return their charge on release.
-// Related: internal/processmemory/context.go, internal/processmemory/transient.go, docs/development.md.
+// Related: internal/processmemory/lease.go, internal/processmemory/transient.go, docs/development.md.
 package processmemory
 
 import (

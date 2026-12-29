@@ -1,7 +1,7 @@
 // Purpose: Revalidate an editor without returning or retaining its complete file body.
 // Pattern: Metadata fast path with bounded content verification when the file changed.
 // Usage: File-change notifications trigger Probe; Save still checks the actual original bytes.
-// Related: internal/fileview/editor.go, internal/commands/server/editor_probe.go.
+// Related: internal/fileview/editor.go, internal/commands/server/editor.go.
 package fileview
 
 import (
@@ -12,7 +12,6 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"github.com/keonho-kim/meca/internal/policy"
 )
 

@@ -22,7 +22,9 @@ import { useLocale } from '@/shared/i18n';
 export function ExecutionStatus({ target }: { target: Target }) {
   const t = useLocale();
   const compact = useMediaQuery('(max-width: 540px), (max-height: 490px)');
-  const { throughput, tokenSummary, memory } = measurementFormatters(useAstryxLocale());
+  const { throughput, tokenSummary, contextSummary, memory } = measurementFormatters(
+    useAstryxLocale()
+  );
   const task = useWorkspaceStore((s) => activeTask(target, s.tasks));
   const latest = useWorkspaceStore((s) => s.statistics);
   const { data } = useQuery({
@@ -66,9 +68,8 @@ export function ExecutionStatus({ target }: { target: Target }) {
     return () => clearTimeout(timeout);
   }, [stats, task]);
   const stale = !!task && expired === stats;
-  const speed = stale ? '' : throughput(stats);
-  const rate = (tps: unknown) => (typeof tps === 'number' ? throughput({ tps }) : '');
-  const average = rate(stats?.averageTps);
+  const speed = stale ? '' : throughput(stats?.tps);
+  const average = throughput(stats?.averageTps);
   const resident = Number(resources.data?.residentBytes ?? 0);
   const mode = { single: 'Single', team: 'Team', swarm: 'Swarm' }[executionMode(data)];
   const bytes = Number(stats?.receivedBytes ?? 0);
@@ -85,7 +86,8 @@ export function ExecutionStatus({ target }: { target: Target }) {
       task &&
       bytes > 0 &&
       (bytes < 1024 ? `↓ ${bytes} B` : `↓ ${(bytes / 1024).toFixed(1)} KiB`),
-    target.session && !compact && inTokens,
+    target.session && contextSummary(stats),
+    target.session && !compact && `Σ ${inTokens}`,
     target.session && !compact && outTokens,
     cost,
     !compact &&

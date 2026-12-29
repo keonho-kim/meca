@@ -51,11 +51,7 @@ func New(base *local.Executor, registry *host.Registry, context host.Context) (*
 	return e, nil
 }
 func (e *Executor) Definitions() []tool.Definition {
-	values := slices.Clone(e.definitions)
-	for i := range values {
-		values[i] = values[i].Clone()
-	}
-	return values
+	return tool.AppendDefinitions(nil, e.definitions)
 }
 func (e *Executor) ExternalTool(name string) bool { return e.External.Owns(name) }
 func (e *Executor) Prepare(ctx context.Context, scope policy.Scope, call tool.Call) (tool.Execution, error) {

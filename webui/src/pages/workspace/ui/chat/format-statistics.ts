@@ -111,14 +111,25 @@ function createMeasurementFormatters(locale: string) {
       );
     return parts;
   };
-  const throughput = (stats: StatisticsJson | undefined | null) => {
-    const rate = stats?.tps;
+  const contextSummary = (stats: StatisticsJson | undefined | null, detail = false) => {
+    const context = stats?.lastContext;
+    const window = Number(context?.window ?? 0);
+    if (!context || window <= 0) return '';
+    const sign = context.source === 'estimate' ? '≈' : '';
+    const share = percent.format(Number(context.input ?? 0) / window);
+    const tokens = detail
+      ? ` (${displayCount(context.input)} / ${displayCount(context.window)})`
+      : '';
+    return `CTX ${sign}${share}${tokens}`;
+  };
+  const throughput = (rate: StatisticsJson['tps']) => {
     return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0
       ? `${rates.format(rate)} tok/s`
       : '';
   };
   return {
     tokenSummary,
+    contextSummary,
     usageDetails,
     costAmount,
     // An empty day has no charge. Unpriced work cannot be reported as free.
@@ -137,7 +148,8 @@ function createMeasurementFormatters(locale: string) {
       [
         `${t('workedFor')} ${duration(Number(stats.elapsedMillis ?? 0))}`,
         ...tokenSummary(stats.usage, t),
-        throughput(stats),
+        contextSummary(stats, true),
+        throughput(stats.tps),
       ].filter(Boolean),
   };
 }

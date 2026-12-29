@@ -7,22 +7,21 @@ package serverapi
 import (
 	"context"
 	"io"
-
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
 	"github.com/keonho-kim/meca/internal/serverapi/eventstream"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 func (t *Transport) hostHTTP(w http.ResponseWriter, r *http.Request) {
@@ -166,8 +165,8 @@ func sendHostParts(e host.Envelope, send func(*v1.HostEvent) error) error {
 	return nil
 }
 func (a *API) WatchHost(ctx context.Context, v *v1.HostWatch, stream mecav1connect.HostServiceWatchHostServerStream) error {
-	if a.Host == nil {
-		return a.rpcError(fault.New(diag.Unavailable, diag.HostUnavailable))
+	if err := a.checkHost(ctx); err != nil {
+		return err
 	}
 	admission.ReleaseInput(ctx)
 	release, err := a.Host.Subscribe(v.ConnectionId)

@@ -84,12 +84,13 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		s.beforeCompaction = nil
 	}
 	open := true
-	received, completed := false, false
+	received, completed, preparingTool := false, false, false
 	flush := func() error {
 		if !open {
 			return nil
 		}
 		open = false
+		preparingTool = false
 		flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		generation.ElapsedMillis = time.Since(started).Milliseconds()
@@ -98,11 +99,17 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		attempt = nil
 		if role == inference.Agent {
 			modelapi.ObserveCache(ctx, usage)
-			if completed && s.runner.OnAnswer != nil {
+			if completed {
 				s.context.projection.ObserveCache(usage)
 			}
 		}
+		if role == inference.Agent && s.runner.Memory != nil && budget.Window == 0 {
+			budget.Window = s.runner.Memory.ContextWindow
+		}
 		generation.Context = measuredContext(request, budget, inputBytes, usage)
+		if role == inference.Agent && completed {
+			s.statistics.ObserveContext(*generation.Context)
+		}
 		generation.FirstOutputMillis = nil
 		if !metrics.activity.FirstOutput.IsZero() {
 			generation.FirstOutputMillis = new(metrics.activity.FirstOutput.Sub(started).Milliseconds())
@@ -163,6 +170,14 @@ func (s *execution) generate(ctx context.Context, request modelapi.Request, role
 		}
 		if event.Usage != nil {
 			if err := event.Usage.Check(); err != nil {
+				return err
+			}
+		}
+		// Announce only the transition. Never send partial arguments to a
+		// viewer or count them as an invocation before validation.
+		if event.ToolBytes > 0 && role == inference.Agent && !preparingTool {
+			preparingTool = true
+			if err := s.emit(runrecord.Event{Kind: "tool_input_started"}); err != nil {
 				return err
 			}
 		}

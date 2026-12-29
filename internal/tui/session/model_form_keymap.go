@@ -20,7 +20,7 @@ func (a *app) modelSettingsShortcuts() []view.Shortcut {
 		return append(keys, view.Shortcut{Key: "Enter", Label: a.commandEnterLabel(command.Kind)}, view.Shortcut{Key: "Esc", Label: "Cancel"})
 	}
 	if f != nil && f.Confirm {
-		return settingsConfirmationShortcuts()
+		return []view.Shortcut{{Key: "Ctrl+C", Label: "Exit"}, {Key: "Y", Label: "Save"}, {Key: "Shift+N", Label: "Discard"}, {Key: "Esc", Label: "Keep editing"}}
 	}
 	if a.work.state.active() && (f == nil || !f.Catalog || !f.Editing || f.Row != modelsettings.Name) {
 		if !a.work.state.agent() && !a.work.state.stopping() {

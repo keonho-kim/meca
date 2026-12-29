@@ -1,7 +1,7 @@
 // Purpose: Coordinate session screens and bounded output projections from event-loop state.
 // Pattern: Presentation renderer.
 // Usage: Called by the terminal event loop after input or worker events.
-// Related: internal/tui/session/app.go, internal/tui/viewport/viewport.go, internal/tui/session/render_files.go, internal/tui/session/render_chat.go, internal/tui/session/keymap.go, internal/tui/session/render_hints.go, internal/tui/session/render_menu.go.
+// Related: internal/tui/session/app.go, internal/tui/viewport/viewport.go, internal/tui/session/render_files.go, internal/tui/session/render_chat.go, internal/tui/session/keymap.go, internal/tui/session/render_menu.go.
 package session
 
 import (
@@ -86,6 +86,7 @@ func (a *app) render() {
 	a.captureInputSources()
 	a.reanchorInputSelection(body)
 	a.textSelection.Draw(a.screen)
+	a.drawCompaction(w)
 	footer.Draw(a.screen, a.footerStatus(), h-footer.Rows())
 	a.screen.Show()
 	if page == "chat" && a.requestClock != nil {

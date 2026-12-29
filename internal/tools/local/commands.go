@@ -13,9 +13,6 @@ import (
 	resultfmt "github.com/keonho-kim/meca/internal/tools/result"
 )
 
-func commandControl(name string) bool {
-	return name == "keep_command" || name == "list_command_runs" || name == "wait_command" || name == "cancel_command"
-}
 func (e *Executor) BeginCommands(ctx context.Context) {
 	e.arguments.clear()
 	e.commands.Begin(ctx)

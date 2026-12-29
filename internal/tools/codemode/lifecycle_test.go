@@ -32,12 +32,12 @@ func TestReturnedJSONUsesUTF8ByteLimit(t *testing.T) {
 		name, code string
 		accepted   bool
 	}{
-		{"ascii boundary", `return "x".repeat(1048574);`, true},
+		{"ascii boundary", `return "x".repeat(4*1024*1024-2);`, true},
 		{"unicode within limit", `return "한".repeat(300000);`, true},
-		{"unicode exceeds limit", `return "한".repeat(400000);`, false},
-		{"surrogate pair exceeds limit", `return "😀".repeat(300000);`, false},
+		{"unicode exceeds limit", `return "한".repeat(1500000);`, false},
+		{"surrogate pair exceeds limit", `return "😀".repeat(1100000);`, false},
 		{"oversized return", `return "x".repeat(8*1024*1024);`, false},
-		{"mutated builtins", `Reflect.set(JSON, "stringify", () => "0"); Reflect.set(globalThis,"encodeURIComponent", () => ""); Reflect.set(globalThis,"unescape", () => ""); Reflect.set(RegExp.prototype,"exec", () => [""]); return "한".repeat(400000);`, false},
+		{"mutated builtins", `Reflect.set(JSON, "stringify", () => "0"); Reflect.set(globalThis,"encodeURIComponent", () => ""); Reflect.set(globalThis,"unescape", () => ""); Reflect.set(RegExp.prototype,"exec", () => [""]); return "한".repeat(1500000);`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := (Program{Code: test.code}).Run(t.Context(), nil, nil)
@@ -82,7 +82,7 @@ func TestPropertyDiagnosticUsesInferredFields(t *testing.T) {
 func TestOversizedConsolePreservesOutputAndReturn(t *testing.T) {
 	result, err := (Program{Code: `
 		console.log("before");
-		console.error("start🙂"+"x".repeat(1024 * 1024)+"한글end");
+		console.error("start🙂"+"x".repeat(5 * 1024 * 1024)+"한글end");
 		return process.stdout.write("after");
 	`}).Run(t.Context(), nil, nil)
 	var out struct {

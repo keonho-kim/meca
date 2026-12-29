@@ -8,6 +8,8 @@ import (
 	"context"
 	"os"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -36,7 +38,7 @@ type Reader struct {
 // NewGuarded checks the pinned root once per operation. A directory page
 // checks it again before publishing any individually resolved entries.
 func NewGuarded(project string, check func() error, target func(policy.Scope, string) (Target, error), redact func(string) string) *Reader {
-	return &Reader{mentions: newMentionIndex(), project: project, check: check, target: target, redact: redact}
+	return &Reader{mentions: &mentionIndex{gate: semaphore.NewWeighted(1)}, project: project, check: check, target: target, redact: redact}
 }
 
 func (r *Reader) resolve(scope policy.Scope, path string) (Target, error) {

@@ -37,7 +37,7 @@ func Calls(calls []tool.Call) []tool.Call {
 
 // Fixtures describe the host operation; the simulated model uses its public signature.
 func expression(call tool.Call) string {
-	route := codemode.NativeAction(call.Name)
+	route := tool.NativeAction(call.Name)
 	if call.Name == "mcp" {
 		return fmt.Sprintf("tools.mcp(%s)", call.Arguments)
 	}
@@ -51,14 +51,11 @@ func expression(call tool.Call) string {
 	if route.Verb != "" {
 		args["action"], _ = json.Marshal(route.Verb)
 	}
-	if route.IDField != "" {
-		args["id"] = args[route.IDField]
-		delete(args, route.IDField)
-	}
-	for k, v := range map[string]string{"start_line": "startLine", "end_line": "endLine", "member_name": "name", "work_ref": "workRef", "depends_on": "dependsOn"} {
-		if a, ok := args[k]; ok {
-			args[v] = a
-			delete(args, k)
+	for name, raw := range args {
+		key := route.PublicField(name)
+		if key != "" && key != name && key != "mode" {
+			args[key] = raw
+			delete(args, name)
 		}
 	}
 	if call.Name == "execute_command" && string(args["wait_seconds"]) == "0" {
@@ -69,21 +66,8 @@ func expression(call tool.Call) string {
 			args["mode"] = json.RawMessage(`"service"`)
 		}
 	}
-	if call.Name == "discuss" {
-		for k, v := range map[string]string{"mentions": "to", "reply_to": "replyTo"} {
-			if a, ok := args[k]; ok {
-				args[v] = a
-				delete(args, k)
-			}
-		}
-	}
-	if call.Name == tool.BrowserInspect {
-		if v, ok := args["view"]; ok {
-			args["action"] = v
-			delete(args, "view")
-		} else {
-			args["action"] = json.RawMessage(`"more"`)
-		}
+	if call.Name == tool.BrowserInspect && args["action"] == nil {
+		args["action"] = json.RawMessage(`"more"`)
 	}
 	body, _ := json.Marshal(args)
 	return fmt.Sprintf("tools.%s(%s)", route.Group, body)

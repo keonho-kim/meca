@@ -206,7 +206,7 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 		s.output.Observe(measuredUsage.Output)
 	}
 	response := modelapi.Response{Text: answer, Reasoning: output.thinking, ReasoningState: continuation, Calls: calls}
-	s.context.webFetchAllowance = s.pageAllowance(request, response, inputBudget, measuredUsage, wireBytes)
+	s.context.resultAllowance = s.pageAllowance(request, response, inputBudget, measuredUsage, wireBytes)
 	return response, nil
 }
 

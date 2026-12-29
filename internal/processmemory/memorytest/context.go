@@ -1,7 +1,7 @@
 // Purpose: Measure remaining context admission without exposing internal ledgers to callers.
 // Pattern: Test fixture probing the actual configured process and category limits.
 // Usage: Isolated tests reserve the remaining allowance to verify fallback and release.
-// Related: internal/processmemory/context.go, internal/processmemory/aggregate.go.
+// Related: internal/processmemory/lease.go, internal/processmemory/aggregate.go.
 package memorytest
 
 import "github.com/keonho-kim/meca/internal/processmemory"

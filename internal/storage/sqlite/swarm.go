@@ -9,10 +9,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+
 	json "github.com/goccy/go-json"
-	"github.com/keonho-kim/meca/internal/agent/work"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
@@ -38,11 +39,11 @@ const jobsTable = `CREATE TABLE IF NOT EXISTS swarm_jobs(
 ) WITHOUT ROWID;
 `
 
-func (s *Store) OpenSwarmChild(ctx context.Context, task work.Task) (*Store, *SessionLease, string, error) {
+func (s *Store) OpenSwarmChild(ctx context.Context, task work.Task) (*Store, string, error) {
 	id, mode := task.Session, task.Mode
 	catalog, err := s.teamSessions()
 	if err != nil {
-		return nil, nil, "", err
+		return nil, "", err
 	}
 	var child *Store
 	if id == "" {
@@ -50,36 +51,35 @@ func (s *Store) OpenSwarmChild(ctx context.Context, task work.Task) (*Store, *Se
 	} else {
 		var existing string
 		if !sessionstate.ValidID(id) {
-			return nil, nil, "", fault.Errorf(diag.SwarmStale)
+			return nil, "", fault.Errorf(diag.SwarmStale)
 		}
 		err = s.db.QueryRowContext(ctx, "SELECT mode FROM swarm_jobs JOIN swarm_tasks USING(child) WHERE child=? AND id=? AND attempt=? AND abandoned=0", id, task.ID, task.Attempt).Scan(&existing)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, "", err
+			return nil, "", err
 		}
 		if err != nil || existing != mode {
-			return nil, nil, "", fault.Errorf(diag.SwarmStale)
+			return nil, "", fault.Errorf(diag.SwarmStale)
 		}
 		child, err = catalog.Open(ctx, s.session.ProjectRoot, id)
 	}
 	if err != nil {
-		return nil, nil, "", err
+		return nil, "", err
 	}
-	lease, err := child.LeaseSession()
-	if err != nil {
-		return nil, nil, "", errors.Join(err, child.Close())
+	if err := child.ClaimSession(); err != nil {
+		return nil, "", errors.Join(err, child.Close())
 	}
 	child.boardRoot = s
 	if id != "" {
 		if err = child.resumeEvidence(ctx); err != nil {
-			return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
+			return nil, "", errors.Join(err, child.Close())
 		}
 	}
 	gen := rand.Text()
 	err = s.startTask(ctx, task, child.session.ID, gen)
 	if err != nil {
-		return nil, nil, "", errors.Join(err, child.Close(), lease.Close())
+		return nil, "", errors.Join(err, child.Close())
 	}
-	return child, lease, gen, nil
+	return child, gen, nil
 }
 
 func (s *Store) FinishSwarmChild(ctx context.Context, id, generation, status string, u *model.TokenUsage) error {

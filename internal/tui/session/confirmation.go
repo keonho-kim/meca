@@ -1,13 +1,10 @@
-// Purpose: Interpret explicit Y/Shift+N/Esc confirmation choices and project settings confirmation hints.
+// Purpose: Interpret explicit Y/Shift+N/Esc confirmation choices.
 // Pattern: Simple Module.
-// Usage: Settings and file submission share confirmation keys; settings also share save labels.
+// Usage: Settings and file submission share confirmation keys.
 // Related: internal/tui/session/model_form_keys.go, internal/tui/session/language.go, internal/tui/session/file_submission.go.
 package session
 
-import (
-	"github.com/gdamore/tcell/v3"
-	"github.com/keonho-kim/meca/internal/tui/view"
-)
+import "github.com/gdamore/tcell/v3"
 
 type confirmationDecision uint8
 
@@ -35,8 +32,4 @@ func confirmationKey(e *tcell.EventKey) confirmationDecision {
 		}
 	}
 	return confirmUndecided
-}
-
-func settingsConfirmationShortcuts() []view.Shortcut {
-	return []view.Shortcut{{Key: "Ctrl+C", Label: "Exit"}, {Key: "Y", Label: "Save"}, {Key: "Shift+N", Label: "Discard"}, {Key: "Esc", Label: "Keep editing"}}
 }

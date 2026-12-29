@@ -49,7 +49,7 @@ func (store *Store) writeMessage(ctx context.Context, transaction *sql.Tx, sessi
 	if err != nil {
 		return err
 	}
-	if visibleMessage(message) {
+	if (message.Role == "user" || message.Role == "assistant") && (len(message.Content) > 0 || len(message.Images) > 0) {
 		receipt.visible = append(receipt.visible, receipt.timeline)
 	}
 	return nil

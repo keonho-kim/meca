@@ -16,10 +16,7 @@ type directoryOperation struct {
 }
 
 func (op *directoryOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return toolapi.Result{}, err
-	}
-	if err := op.mutable(); err != nil {
+	if err := op.claimMutation(ctx); err != nil {
 		return toolapi.Result{}, err
 	}
 	return op.createDirectories(ctx)

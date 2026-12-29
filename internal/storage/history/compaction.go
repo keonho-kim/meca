@@ -78,6 +78,11 @@ func (f ExecutionFact) Record(sequence int64) compact.Record {
 			out.WriteString(" -> " + change.Destination)
 		}
 	}
+	// Under pressure, recoverable observations must yield to confirmed
+	// changes, live processes, decisions and unresolved failures.
+	if f.Reference > 0 && f.Process == "" && len(f.Changes) == 0 && r.Role == "outcome" {
+		r.Role = "observation"
+	}
 	if f.Reference > 0 {
 		out.WriteString(" r" + strconv.FormatInt(f.Reference, 10))
 		if f.Path != "" && len(f.Changes) == 0 {

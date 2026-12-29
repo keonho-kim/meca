@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 )
 
@@ -72,4 +73,8 @@ func TestArtifactReplacementRemainsBoundedAndCompletedIsImmutable(t *testing.T) 
 	if err := e.writeArtifact("cmd_owned", path, []byte("late")); err == nil {
 		t.Fatal("completed archive was overwritten")
 	}
+}
+
+func (e *Executor) writeArtifact(id, path string, body []byte) error {
+	return e.replaceArtifact(id, path, len(body), atomicfile.Bytes(body))
 }

@@ -21,13 +21,6 @@ func (index BlockIndex) Stream(raw bool, load func(int) ([]byte, error), emit fu
 	digest := sha256.New()
 	var syntax rawJSONSyntax
 	var decoder blockText
-	accept := func(body []byte) error {
-		_, _ = digest.Write(body)
-		if !index.String && !syntax.write(body) {
-			return fault.Errorf(diag.ContentStoredPayloadIntegrityCheckFailed)
-		}
-		return nil
-	}
 	publish := func(body []byte) error {
 		for len(body) > 0 {
 			end := min(len(body), 32<<10)
@@ -41,14 +34,17 @@ func (index BlockIndex) Stream(raw bool, load func(int) ([]byte, error), emit fu
 		}
 		return nil
 	}
-	if index.String {
-		if err := accept([]byte{'"'}); err != nil {
-			return err
-		}
+	quote := func() error {
+		q := []byte{'"'}
+		_, _ = digest.Write(q)
 		if raw {
-			if err := publish([]byte{'"'}); err != nil {
-				return err
-			}
+			return publish(q)
+		}
+		return nil
+	}
+	if index.String {
+		if err := quote(); err != nil {
+			return err
 		}
 	}
 	for i, b := range index.Blocks {
@@ -59,8 +55,9 @@ func (index BlockIndex) Stream(raw bool, load func(int) ([]byte, error), emit fu
 		if len(body) != b.RawBytes {
 			return fault.Errorf(diag.ContentStoredPayloadIntegrityCheckFailed)
 		}
-		if err := accept(body); err != nil {
-			return err
+		_, _ = digest.Write(body)
+		if !index.String && !syntax.write(body) {
+			return fault.Errorf(diag.ContentStoredPayloadIntegrityCheckFailed)
 		}
 		if !raw || index.String {
 			text, err := decoder.decode(body, index.String)
@@ -79,13 +76,8 @@ func (index BlockIndex) Stream(raw bool, load func(int) ([]byte, error), emit fu
 		}
 	}
 	if index.String {
-		if err := accept([]byte{'"'}); err != nil {
+		if err := quote(); err != nil {
 			return err
-		}
-		if raw {
-			if err := publish([]byte{'"'}); err != nil {
-				return err
-			}
 		}
 	}
 	if !index.String && !syntax.complete() || !bytes.Equal(digest.Sum(nil), index.Digest[:]) {
@@ -107,6 +99,7 @@ func (index BlockIndex) ReadAt(output []byte, offset int64, raw bool, load func(
 	}
 	written := 0
 	var decoder blockText
+	block := -1
 	for len(output) > 0 && offset < int64(maximum) {
 		at := int(offset)
 		if raw && index.String {
@@ -119,13 +112,20 @@ func (index BlockIndex) ReadAt(output []byte, offset int64, raw bool, load func(
 			}
 			at--
 		}
-		block := sort.Search(len(index.Blocks), func(i int) bool {
-			b := index.Blocks[i]
-			if raw {
-				return b.RawStart+b.RawBytes > at
-			}
-			return b.TextStart+b.TextBytes > at
-		})
+		// Resolve the first byte once. The verified index is contiguous, so
+		// every later piece follows in order, skipping empty decoded blocks.
+		if block < 0 {
+			block = sort.Search(len(index.Blocks), func(i int) bool {
+				b := index.Blocks[i]
+				if raw {
+					return b.RawStart+b.RawBytes > at
+				}
+				return b.TextStart+b.TextBytes > at
+			})
+		}
+		for !raw && block < len(index.Blocks) && index.Blocks[block].TextBytes == 0 {
+			block++
+		}
 		if block == len(index.Blocks) {
 			return written, io.ErrUnexpectedEOF
 		}
@@ -142,13 +142,14 @@ func (index BlockIndex) ReadAt(output []byte, offset int64, raw bool, load func(
 			}
 			start, size = b.TextStart, b.TextBytes
 		}
-		if len(body) != size || at < start {
+		if len(body) != size || at < start || at-start >= size {
 			return written, fault.Errorf(diag.ContentStoredPayloadIntegrityCheckFailed)
 		}
 		n := copy(output, body[at-start:])
 		written += n
 		offset += int64(n)
 		output = output[n:]
+		block++
 	}
 	if len(output) > 0 {
 		return written, io.EOF

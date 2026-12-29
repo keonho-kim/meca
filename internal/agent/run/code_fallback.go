@@ -38,8 +38,8 @@ func (f *codeFallback) collect(output codeObservation) error {
 			break
 		}
 	}
-	if output.Saved != "" && len(output.Value) > inlineOutputBytes && f.held+cap(output.Value) > codemode.MaxFallbackBytes {
-		if err := output.preview(inlineOutputBytes / 8); err != nil {
+	if output.Saved != "" && f.held+cap(output.Value) > codemode.MaxFallbackBytes {
+		if err := output.preview((codemode.MaxFallbackBytes - f.held) / 8); err != nil {
 			return err
 		}
 	}
@@ -86,8 +86,8 @@ func (o *codeObservation) preview(edge int) error {
 // A preview of the outer JSON would lose small observations in the middle.
 // Keep those intact and divide the remaining preview space among larger
 // recoverable responses. Sort pointers so delivery order stays unchanged.
-func (f *codeFallback) previewBatch() error {
-	if len(f.pending) < 2 || f.held <= inlineOutputBytes {
+func (f *codeFallback) previewBatch(allowance int) error {
+	if len(f.pending) < 2 || f.held <= allowance {
 		return nil
 	}
 	total, saved := 0, 0
@@ -97,10 +97,10 @@ func (f *codeFallback) previewBatch() error {
 			saved++
 		}
 	}
-	if total <= inlineOutputBytes || saved == 0 {
+	if total <= allowance || saved == 0 {
 		return nil
 	}
-	remaining := inlineOutputBytes / 4 // Two edges, as in resultPreview.
+	remaining := allowance
 	items := make([]*codeObservation, 0, saved)
 	for i := range f.pending {
 		o := &f.pending[i]

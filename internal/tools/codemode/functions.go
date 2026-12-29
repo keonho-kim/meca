@@ -10,22 +10,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-func publicKey(key string) string {
-	if key == "member_name" {
-		return "name"
-	}
-	if !strings.Contains(key, "_") {
-		return key
-	}
-	parts := strings.Split(key, "_")
-	for i := 1; i < len(parts); i++ {
-		if len(parts[i]) > 0 {
-			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
-		}
-	}
-	return strings.Join(parts, "")
-}
-
 // Operation identifies the callable and discriminator separately in observations.
 func Operation(d *tool.Definition) (string, string) {
 	if a := route(d); a.Group != "" {
@@ -34,11 +18,13 @@ func Operation(d *tool.Definition) (string, string) {
 	return d.Name, ""
 }
 
-func primary(d *tool.Definition) string {
-	if group := route(d).Group; group != "" {
-		return group
+func primary(d *tool.Definition) string { return route(d).name() }
+
+func (a action) name() string {
+	if a.Group != "" {
+		return a.Group
 	}
-	return d.Name
+	return a.Name
 }
 
 // Board journals use compact kind names. Resolve both directions from
@@ -58,7 +44,7 @@ func HistoryOperations(query string, shared bool) []string {
 	}
 	term := strings.ToLower(query)
 	var matches []string
-	for name, a := range actions {
+	for name, a := range tool.NativeActions {
 		if strings.Contains(a.Group+"."+a.Verb, term) {
 			if shared {
 				for label, op := range boardLabels {
@@ -108,7 +94,11 @@ func DescribeArguments(d *tool.Definition, invalid *tool.ArgumentError) {
 	for i := range invalid.Issues {
 		issue := &invalid.Issues[i]
 		if d.Native {
-			issue.Field = a.field(issue.Field)
+			if key := a.PublicField(issue.Field); key != "" {
+				issue.Field = key
+			} else {
+				issue.Field = "action"
+			}
 		} else {
 			issue.Field = "args." + issue.Field
 		}

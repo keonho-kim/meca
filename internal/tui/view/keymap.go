@@ -28,8 +28,8 @@ const MaxKeymapRows = 2
 
 // Prefer the actions at the current focus. Global exit remains available
 // without crowding out the main action on narrow terminals.
-var primaryKeys = []string{"Enter", "Esc/Enter", "Enter/→", "Y", "Esc", "Esc/←", "Shift+N", "Tab", "Tab/→", "Tab/←", "Shift+Tab", "Tab/Shift+Tab", "F2", "F3", "End", "↑/↓", "←/→", "←", "→", "Space", "Ctrl+C", "Shift+R", "Ctrl+Backspace", "Shift+↑/↓/←/→", "Shift+↑/←", "!", "$", "@", "/", ":q"}
-var supportingKeys = []string{"Backspace/Delete", "Ctrl+U", "Shift+Enter", "Ctrl+↑/↓", "Ctrl+G", "Ctrl+O", "PgUp/PgDn", "PgUp", "PgDn", "Home/End"}
+var primaryKeys = []string{"Enter", "Esc/Enter", "Enter/→", "Y", "Esc", "Esc/←", "Shift+N", "Tab", "Tab/→", "Tab/←", "Shift+Tab", "Tab/Shift+Tab", "F2", "F3", "End", "↑/↓", "←/→", "←", "→", "Space", "Ctrl+C", "Cmd+C", "Shift+R", "Ctrl+Backspace", "Shift+↑/↓/←/→", "Shift+↑/←", "!", "$", "@", "/", ":q"}
+var supportingKeys = []string{"Backspace/Delete", "Ctrl+U", "Shift+Enter", "Ctrl+↑/↓", "Opt+↑/↓", "Ctrl+G", "Ctrl+O", "PgUp/PgDn", "PgUp", "PgDn", "Home/End"}
 
 func LayoutKeymap(shortcuts []Shortcut, width, maxRows int) KeymapLayout {
 	return KeymapLayout{rows: keymapLines(shortcuts, width, maxRows), width: width}

@@ -25,11 +25,12 @@ type Summary struct {
 	Preview  string
 }
 
-func WithSummaries(ctx context.Context, budget int) context.Context {
+func WithSummaries(ctx context.Context) context.Context {
 	if ctx.Value(summaryKey{}) != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, summaryKey{}, &summaries{remaining: budget})
+	// Request-local reuse is optional and independent of model context.
+	return context.WithValue(ctx, summaryKey{}, &summaries{remaining: 32 << 10})
 }
 
 // Reuse only the representation itself, never a previous participant's ref.

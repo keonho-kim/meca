@@ -8,13 +8,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/keonho-kim/meca/internal/storage/content"
-
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/storage/content"
 	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
@@ -37,10 +36,6 @@ type documentCache struct {
 	source   server.DetailSource
 	version  int
 	document *content.Document
-}
-
-func newDocumentCache(budget *content.BlockBudget) *documentCache {
-	return &documentCache{budget: budget, gate: make(chan struct{}, 1)}
 }
 
 func (c *documentCache) Read(ctx context.Context, request Request, offset int64, limit int) ([]byte, int64, error) {

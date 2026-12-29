@@ -6,7 +6,15 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { connectBrowser, create, required, rpc, send, test } from '#e2e/fixture';
+import {
+  connectBrowser,
+  create,
+  required,
+  rpc,
+  send,
+  test,
+  transcriptViewport,
+} from '#e2e/fixture';
 
 const archiveTest = test.extend({ archive: true });
 
@@ -18,24 +26,17 @@ test('the jump button returns from earlier history to the latest streamed output
   await create(page);
   await send(page, 'SCROLL_BURST_FIXTURE');
   await expect(page.locator('[data-testid="live-output"]')).toContainText('Burst ready.');
-  const button = page.locator('.astryx-chat-layout-scroll-button');
+  const { scroller, gap, jump: button, scrollUpFromEnd } = transcriptViewport(page);
   await expect(button).toHaveAttribute('inert', '');
   await page.request.post(`${fixture.provider}/test/start-burst`);
   await expect(page.getByRole('button', { name: '작업 중지', exact: true })).toBeHidden();
   await expect(page.locator('[data-testid="history-rows"]')).toContainText('Completed burst.');
-  const scroller = page.locator('[data-testid="workspace-body"]');
-  await expect
-    .poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
-    .toBeLessThan(2);
   await expect(button).toHaveAttribute('inert', '');
-  await scroller.hover();
-  await page.mouse.wheel(0, -800);
+  await scrollUpFromEnd(800);
   await expect(button).not.toHaveAttribute('inert');
   await button.getByRole('button').click();
   await expect(button).toHaveAttribute('inert', '');
-  await expect
-    .poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
-    .toBeLessThan(2);
+  await expect.poll(gap).toBeLessThan(2);
   await scroller.evaluate((node) => {
     node.dispatchEvent(new WheelEvent('wheel', { deltaY: -800, bubbles: true }));
     node.dispatchEvent(new Event('scrollend'));
@@ -177,6 +178,7 @@ archiveTest(
     // Release deterministic gates; each new request still executes the real rejection and persistence paths.
     await page.request.post(`${fixture.provider}/test/start-tool`);
     await page.request.post(`${fixture.provider}/test/finish-tool`);
+    const { gap, jump } = transcriptViewport(page);
     for (let attempt = 0; attempt < 3; attempt++) {
       const prompt = `TOOL_CYCLE_FIXTURE scroll-${test.info().project.name}-${attempt}`;
       const started = await rpc(
@@ -203,14 +205,8 @@ archiveTest(
       await expect(page.locator('[data-testid="live-output"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="history-rows"]')).toContainText(prompt);
       await expect(page.locator('[data-testid="completion-summary"]').last()).toBeVisible();
-      await expect
-        .poll(() =>
-          page
-            .locator('[data-testid="workspace-body"]')
-            .evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)
-        )
-        .toBeLessThan(2);
-      await expect(page.locator('.astryx-chat-layout-scroll-button')).toHaveAttribute('inert', '');
+      await expect.poll(gap).toBeLessThan(2);
+      await expect(jump).toHaveAttribute('inert', '');
     }
   }
 );

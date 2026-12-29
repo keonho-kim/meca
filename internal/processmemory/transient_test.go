@@ -32,7 +32,7 @@ func TestReplyLeasesShareAndReleaseCapacity(t *testing.T) {
 }
 
 func TestTransientWaitCancellationDoesNotConsumeCapacity(t *testing.T) {
-	budget := &transientBudget{maximum: 10}
+	budget := &byteBudget{maximum: 10}
 	release, err := budget.acquire(t.Context(), 10)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestTransientWaitCancellationDoesNotConsumeCapacity(t *testing.T) {
 
 func TestTransientBlockedWaiterCanBeCanceled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		budget := &transientBudget{maximum: 10}
+		budget := &byteBudget{maximum: 10}
 		release, err := budget.acquire(t.Context(), 10)
 		if err != nil {
 			t.Fatal(err)

@@ -1,7 +1,7 @@
 // Purpose: Verify WebFetch through native tool execution, SQLite and context recovery.
 // Pattern: Scripted model over a real local document tool and journal.
 // Usage: go test ./internal/agent/run -run TestWebFetch.
-// Related: internal/agent/run/webfetch_budget.go, internal/agent/run/observation_pages.go.
+// Related: internal/agent/run/output_budget.go, internal/agent/run/observation_pages.go.
 package run
 
 import (
@@ -18,12 +18,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/modeltest"
-	"github.com/keonho-kim/meca/internal/tools/browser/webfetch"
-
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -42,21 +40,13 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 	t.Setenv("MECA_BROWSER_EXECUTABLE", executable)
 
 	const first, second, third = "FIRST_SECTION", "PENDING_SECTION", "LAST_SECTION"
-	var source strings.Builder
-	for i, marker := range []string{first, second, third} {
-		pageBytes := webfetch.DefaultPageBytes
-		if i == 0 {
-			pageBytes = webfetch.FirstPageBytes
-		}
-		source.WriteString(marker)
-		source.WriteString(strings.Repeat("x", pageBytes-len(marker)))
-	}
-	source.WriteString("UNREAD_SUFFIX")
+	// Put one marker inside each successive window of the measured response.
+	source := first + strings.Repeat("x", 5600) + second + strings.Repeat("x", 4400) + third + strings.Repeat("x", 6000) + "UNREAD_SUFFIX"
 	var downloads atomic.Int32
 	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		downloads.Add(1)
 		w.Header().Set("Content-Type", "text/plain")
-		io.WriteString(w, source.String())
+		io.WriteString(w, source)
 	}))
 	defer httpServer.Close()
 
@@ -105,7 +95,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return emit(modelapi.Event{Done: true, Calls: []toolapi.Call{modeltest.Observe(toolapi.Call{Name: toolapi.WebFetch, ID: fmt.Sprintf("call_page_%d", step), Arguments: body})}})
+			return emit(modelapi.Event{InputBudget: &modelapi.InputBudget{Window: 32768, InputTokens: 15232, OutputTokens: 8192}, Done: true, Calls: []toolapi.Call{modeltest.Observe(toolapi.Call{Name: toolapi.WebFetch, ID: fmt.Sprintf("call_page_%d", step), Arguments: body})}})
 		}
 		next := func() error {
 			if len(live) != 1 || live[0].Tool != "web" || live[0].Action != "fetch" || live[0].Cursor == "" {
@@ -126,7 +116,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			return call(map[string]any{"url": httpServer.URL})
 		case 2:
 			if !strings.Contains(result, first) || strings.Contains(result, second) {
-				t.Fatalf("first model request did not receive exactly the first page: result=%q cursors=%+v downloads=%d", result, live, downloads.Load())
+				t.Fatalf("first model request did not receive exactly the first page: result=%.150q cursors=%+v downloads=%d", result, live, downloads.Load())
 			}
 			return next()
 		case 3:
@@ -147,7 +137,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 			return next()
 		case 6:
 			if !strings.Contains(result, third) || containsPage(request.Messages, second) || strings.Contains(result, "UNREAD_SUFFIX") {
-				t.Fatal("continuation failed to advance exactly one page")
+				t.Fatalf("continuation bytes=%d, third=%t, second=%t, suffix=%t", len(result), strings.Contains(result, third), containsPage(request.Messages, second), strings.Contains(result, "UNREAD_SUFFIX"))
 			}
 			return emit(modelapi.Event{Done: true, Delta: "done"})
 		default:

@@ -6,9 +6,7 @@ package serverapi
 
 import (
 	"context"
-
 	"io"
-
 	"net/http"
 	"net/url"
 
@@ -47,18 +45,11 @@ func (t *Transport) command(w http.ResponseWriter, r *http.Request) {
 	t.writeControlReply(w, r, reply)
 }
 
-func errorStatus(code string) int {
-	return diagcatalog.HTTPStatus(code)
-}
-
 func (t *Transport) sse(w http.ResponseWriter, r *http.Request) {
-	select {
-	case t.streams <- struct{}{}:
-		defer func() { <-t.streams }()
-	default:
-		http.Error(w, diagcatalog.Text(diagcatalog.ServerapiTooManyObservers), http.StatusTooManyRequests)
+	if !admitHTTP(w, t.streams, diagcatalog.ServerapiTooManyObservers) {
 		return
 	}
+	defer func() { <-t.streams }()
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	for key, values := range query {
 		if (key != "cursor" && key != "task_id" && key != "workspace_id" && key != "session_id") || len(values) != 1 {

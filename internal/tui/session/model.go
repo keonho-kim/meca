@@ -12,10 +12,6 @@ import (
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
-func (a *app) connect(connection modelconn.Connection, key, model string, remember bool) {
-	a.startModelSetup(modelSetupRequest{connection: connection, key: key, model: model, remember: remember, defaults: setup.Defaults{ContextLength: a.opts.Config.ContextLength, Thinking: a.opts.Config.Thinking}, previous: a.connection.selection})
-}
-
 type modelSetupRequest struct {
 	formRevision   int
 	connection     modelconn.Connection

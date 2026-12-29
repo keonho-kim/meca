@@ -27,17 +27,5 @@ func prepareServerModel(ctx context.Context, next connection.Selection, credenti
 	if err != nil {
 		return server.PreparedModel{}, err
 	}
-	next = *prepared.Selection
-	redactServerSelection(&next, vault)
-
-	return server.PreparedModel{Selection: next, Generator: prepared.Client, Close: prepared.Client.Close}, nil
-}
-
-func redactServerSelection(selected *connection.Selection, vault *credentials.Vault) {
-	if selected.Identity != nil {
-		selected.Identity.Redact(vault.Redact)
-	}
-	if selected.Details != nil {
-		selected.Details.Notice = vault.Redact(selected.Details.Notice)
-	}
+	return server.PreparedModel{Selection: prepared.Selection.Redacted(vault.Redact), Generator: prepared.Client, Close: prepared.Client.Close}, nil
 }

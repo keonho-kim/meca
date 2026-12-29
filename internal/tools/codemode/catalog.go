@@ -1,7 +1,7 @@
 // Purpose: Assemble the model-facing code tool and documented native function catalog.
 // Pattern: Pure catalog projection.
 // Usage: Agent requests expose this definition while the native catalog validates inner calls.
-// Related: internal/tools/codemode/catalog_documentation.go, internal/tools/codemode/catalog_types.go, internal/tools/local/catalog/results.go.
+// Related: internal/tools/codemode/catalog_documentation.go, internal/tools/codemode/catalog_types.go, internal/agent/tool/result_shape.go.
 package codemode
 
 import (
@@ -30,11 +30,9 @@ func (c Catalog) scoped() Catalog {
 	return c
 }
 
-const resultBinding = "const {status, value} = await "
-
 // This contract applies at every phase, including the first delegation.
-const executionContract = `One async TypeScript body per response. Only listed tools and input fields. No imports or direct I/O.
-Destructure {status,value} after await. Check status. Batch independent calls with Promise.all. Use return for computed results.
+const executionContract = `One async TypeScript body. Only listed tools and fields. No imports or direct I/O. TS7 checks before execution.
+Destructure {status,value} after await. Check status. Outputs are in value. Batch independent calls with Promise.all.
 `
 
 // SizedDefinition reuses the exact byte count reserved by the caller.
@@ -48,103 +46,99 @@ func (c Catalog) SizedDefinition(size int64) toolapi.Definition {
 
 func (c Catalog) writeDefinition(description catalogWriter) {
 	c = c.scoped()
-	tools := c.Tools
 	description.WriteString(executionContract)
-	if c.Shared == Parent {
-		description.WriteString("Complete coordinator API below. Only delegated workers have workspace access.\n")
-		writeSurface(description, tools, c.Shared, "")
-		return
-	}
-	description.WriteString(`Compute on original values in the script. Complete sequences and columns preserve all rows in order. Ranges {from..to..step} advance together. Truncated previews can omit details.
+	if c.Shared != Parent {
+		description.WriteString(`Combine known steps. Return concise evidence. Use Map or Record<string,T> for dynamic keys.
+Scripts see originals. Previews may truncate. Columns and sequences preserve order. Ranges {from..to..step} advance together. same_items_in links visible items, new_items uses zero-based indices.
+ES2023. No type suppression. Pages support for await and value.nextCursor. Identity: agent.name.
 `)
-	if c.Shared == Child && canIndexActions(tools) {
-		c.writeWorkerIndex(description)
-		return
 	}
-	description.WriteString(`TS7 checks ES2023. No type suppression. Pages support for await and value.nextCursor. Use agent.name for identity.
-Full types via tools.catalog describe ("runtime" for APIs).
-`)
-	writeSurface(description, tools, c.Shared, "")
+	c.writeSurface(description, "")
 }
 
-// The model and exact lookup must show the same active capabilities.
-func writeSurface(out catalogWriter, tools []toolapi.Definition, shared Role, only string) {
-	// Keep detailed output declarations off the default path when a
-	// shorter projection already names the accessible properties.
+// actions visits precisely the callable contracts for this decision. The VM
+// binds host operations by index and handles script-local actions directly.
+func (c Catalog) actions(yield func(action) bool) {
+	for i := range c.Tools {
+		d := &c.Tools[i]
+		if !yield(route(d)) {
+			return
+		}
+	}
+	channel := c.Shared.channelActions()
+	for i := range channel {
+		d := &channel[i]
+		if !yield(action{toolapi.Action{Group: d.Name}, d}) {
+			return
+		}
+	}
+	for i := range lookups {
+		d := &lookups[i]
+		if d.Name == "history" && !c.Shared.hasHistory() {
+			continue
+		}
+		if !yield(action{toolapi.Action{Group: d.Name}, d}) {
+			return
+		}
+	}
+}
+
+func (c Catalog) writeSurface(out catalogWriter, only string) {
+	shared := c.Shared
 	if only == "history" {
 		out.WriteString(shared.resultTypes())
-	} else {
+	} else if only != "" {
 		out.WriteString(resultTypes)
 		if shared.hasHistory() {
 			out.WriteString(pageTypes)
 		}
 	}
-	writeDeclarations(out, tools, only, only == "")
+	writeDeclarations(out, c.Tools, only, only == "")
 	if only == "" || only == "swarm" {
 		out.WriteString(shared.declarations())
 	}
 	if only == "catalog" {
 		out.WriteString("type SearchKey = `tools.${string}`;\n")
 	}
-	writeFunctions(out, tools, only, false)
-	if only == "" || only == "swarm" {
-		shared.writeChannel(out, qualifiedCall)
-	}
-	writeLookups(out, shared, only, qualifiedCall)
-}
-
-func writeFunctions(out catalogWriter, tools []toolapi.Definition, only string, inputsOnly bool) {
-	var seen []string
-	for i := range tools {
-		d := &tools[i]
-		name := primary(d)
+	appHelp := false
+	for a := range c.actions {
+		name := a.name()
 		if only != "" && only != name {
 			continue
 		}
-		if route(d).Group != "" {
-			if slices.Contains(seen, name) {
-				continue
-			}
-			seen = append(seen, name)
-			groupHelp(out, name, tools)
-			// Keep overloads adjacent even when the runtime registers them in
-			// a different order. Each app action documents its own fields.
-			for j := i; j < len(tools); j++ {
-				member := &tools[j]
-				if route(member).Group != name {
-					continue
-				}
-				if !member.Native {
-					writeToolDocumentation(out, *member, only != "" || inlineHelp(*member))
-				} else if name == "swarm" {
-					out.WriteString("/** ")
-					out.WriteString(member.Description)
-					out.WriteString(" */\n")
-				}
-				out.WriteString("tools.")
-				out.WriteString(name)
-				out.WriteByte('(')
-				route(member).arguments(out, *member)
-				out.WriteByte(')')
-				if member.Native && member.ResultAccess != "" && only == "" && (!inputsOnly || paged(member) || member.Effect == policy.Command || strings.Contains(member.ResultAccess, "value.entries")) {
-					out.WriteString(" → ")
-					out.WriteString(member.ResultAccess)
-				} else if !inputsOnly {
-					out.WriteString(" → ")
-					writeActionResult(out, member)
-				}
-				out.WriteByte('\n')
-			}
-			continue
+		if !a.Native && !appHelp {
+			out.WriteString("/** Use the registered tool name as action. Pass its original fields inside args. */\n")
+			appHelp = true
 		}
-		writeToolDocumentation(out, *d, only != "")
-		if only == "" && d.Native && d.ResultAccess != "" && d.ArgumentType != "" {
-			writeCall(out, name, d.ArgumentType, d.ResultAccess, qualifiedCall)
-			continue
-		}
-		out.WriteString("tools.")
-		writeSignature(out, *d, name)
+		a.writeCall(out, only != "")
 	}
+}
+
+// Default and on-demand help use the same public arguments and post-await
+// result. Full help adds the details and precise TypeScript declaration.
+func (a action) writeCall(out catalogWriter, detail bool) {
+	a.writeHelp(out, detail)
+	name := a.name()
+	if isIdentifier(name) {
+		out.WriteString("tools.")
+		out.WriteString(name)
+	} else {
+		out.WriteString(Reference(name))
+	}
+	out.WriteByte('(')
+	a.arguments(out)
+	out.WriteString(") → ")
+	result := a.result()
+	if result.Outline == "" {
+		out.WriteString(result.Type)
+	} else {
+		out.WriteString(result.Outline)
+		if detail {
+			out.WriteString("  // TS7 ")
+			out.WriteString(result.Type)
+		}
+	}
+	out.WriteByte('\n')
 }
 
 func optionalFields(fields []toolapi.Parameter) bool {
@@ -156,64 +150,45 @@ func optionalFields(fields []toolapi.Parameter) bool {
 	return true
 }
 
-func writeSignature(description catalogWriter, tool toolapi.Definition, name string) {
+// Standalone native calls with discriminated inputs can select their
+// return type by the actual argument. Grouped calls use ActionGroup.
+func (a action) writeSignature(out catalogWriter) {
+	d := a.Definition
+	name := a.name()
 	if isIdentifier(name) {
-		description.WriteString(name)
+		out.WriteString(name)
 	} else {
-		writeLiteral(description, name)
+		writeLiteral(out, name)
 	}
-	if tool.Native && tool.Name == "mcp" {
-		description.WriteString(": <A extends " + tool.ArgumentType + ">(args:A)=>Promise<" + tool.ResultType + ">;\n")
+	if d.Native && d.ArgumentType != "" {
+		out.WriteString(": <A extends ")
+		a.arguments(out)
+		out.WriteString(">(args:A)")
+	} else {
+		out.WriteString(": (args")
+		if optionalFields(d.Parameters) {
+			out.WriteByte('?')
+		}
+		out.WriteString(": ")
+		a.arguments(out)
+		out.WriteByte(')')
+	}
+	out.WriteString("=>Promise<")
+	out.WriteString(a.result().Type)
+	out.WriteString(">;\n")
+}
+
+func writeInputTypes(out catalogWriter, d *toolapi.Definition) {
+	if !d.Native {
 		return
 	}
-	description.WriteString(": (args")
-	if tool.ArgumentType == "" && (len(tool.Parameters) == 0 || tool.Native && optionalFields(tool.Parameters)) {
-		description.WriteByte('?')
-	}
-	description.WriteString(": ")
-	if tool.Native && tool.ArgumentType != "" {
-		description.WriteString(tool.ArgumentType)
-	} else {
-		writeFields(description, tool.Parameters, tool.Native)
-	}
-	description.WriteString(")=>Promise<")
-	if tool.Native && tool.ResultType != "" {
-		writeReturnType(description, &tool)
-	} else {
-		description.WriteString("ToolResult<Record<string,unknown>>")
-	}
-	description.WriteString(">;\n")
-}
-
-func hasField(p toolapi.Parameter, name string) bool {
-	return slices.ContainsFunc(p.Fields, func(f toolapi.Parameter) bool { return f.Name == name })
-}
-
-// Only native list fields have public aliases. The model, TS7 and
-// catalog lookup all use the same live schema, including handoff fields.
-func itemType(d toolapi.Definition, p toolapi.Parameter) string {
-	if d.Native && p.Kind == toolapi.ObjectList {
-		switch d.Name {
-		case "delegate":
-			return "SwarmTask"
-		case "set_work":
-			return "WorkDomain"
-		}
-	}
-	return ""
-}
-
-func writeInputTypes(out catalogWriter, d toolapi.Definition) {
 	for _, p := range d.Parameters {
-		name := itemType(d, p)
-		if name == "" {
+		if p.Item == nil {
 			continue
 		}
-		out.WriteString("type " + name + " = ")
+		out.WriteString("type " + p.Item.Name + " = ")
 		writeFields(out, p.Fields, true)
-		if d.Name == "delegate" && hasField(p, "afterReport") {
-			out.WriteString("&({after?:never}|{afterReport?:never})")
-		}
+		out.WriteString(p.Item.Constraint)
 		out.WriteString(";\n")
 	}
 }
@@ -225,11 +200,11 @@ func writeDeclarations(out catalogWriter, tools []toolapi.Definition, only strin
 		if only != "" && primary(tool) != only {
 			continue
 		}
-		writeInputTypes(out, *tool)
-		if compact && tool.ResultAccess != "" && !paged(tool) {
+		writeInputTypes(out, tool)
+		if compact && tool.Returns.Outline != "" && !paged(tool) {
 			continue
 		}
-		if d := tool.ResultDeclaration; tool.Native && d != "" && !slices.Contains(seen, d) {
+		if d := tool.Returns.Declaration; tool.Native && d != "" && !slices.Contains(seen, d) {
 			out.WriteString(d)
 			seen = append(seen, d)
 		}

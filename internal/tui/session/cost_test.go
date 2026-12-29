@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
@@ -23,11 +24,12 @@ func TestCostHeaderSnapshotsAndProviderSwitch(t *testing.T) {
 	if line := screenLine(a.screen, 0, 140); strings.Contains(line, "TOTAL COST") {
 		t.Fatal(line)
 	}
+	a.chat.measurements.LastContext = &modelapi.ContextMeasurement{Input: 20, Window: 100, Source: "usage"}
 	a.chat.tokenTotal = modelapi.TokenUsage{Input: 40, Output: 10, Cost: new(0.005)}
 	for _, page := range []string{"chat", "files"} {
 		a.page = page
 		a.render()
-		if line := screenLine(a.screen, 0, 140); !strings.Contains(line, "INPUT 40 · OUTPUT 10 · TOTAL COST $0.005") {
+		if line := screenLine(a.screen, 0, 140); !strings.Contains(line, "CTX 20.0%") || !strings.Contains(line, "Σ INPUT 40 · OUTPUT 10 · TOTAL COST $0.005") {
 			t.Fatalf("%s: %s", page, line)
 		}
 	}
@@ -58,7 +60,7 @@ func TestCostFreeCallAndNarrowCompression(t *testing.T) {
 		t.Fatal(line)
 	}
 	a.screen.SetSize(32, 12)
-	a.startCompression()
+	a.receiveRuntime(&runrecord.Event{Kind: "compaction_started"})
 	a.render()
 	if line := screenLine(a.screen, 0, 32); !strings.Contains(line, "Compress Memory") {
 		t.Fatal("cost hid the compression indicator: " + line)

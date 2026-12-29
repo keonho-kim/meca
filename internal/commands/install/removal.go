@@ -6,7 +6,6 @@ package install
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -47,33 +47,17 @@ func pendingRemoval(root *os.Root) (string, bool, error) {
 	return digest, true, nil
 }
 
-func syncDirectory(root *os.Root, name string) error {
-	dir, err := root.Open(name)
-	if err != nil {
-		return err
-	}
-	return errors.Join(dir.Sync(), dir.Close())
-}
-
 func publishRemoval(root *os.Root, digest string) (resultErr error) {
 	// Direct execution can create state before an installation receipt exists.
 	if digest == "" {
 		digest = strings.Repeat("0", 64)
 	}
-	name := ".meca-uninstall-" + rand.Text()
-	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	defer func() { resultErr = errors.Join(resultErr, root.Remove(name)) }()
-	_, writeErr := file.WriteString(digest + "\n")
-	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
-		return err
-	}
-	if err := root.Link(name, removalName); err != nil {
-		return err
-	}
-	return syncDirectory(root, ".")
+	return atomicfile.Publish(root, ".meca-uninstall-", 0600, atomicfile.Bytes([]byte(digest+"\n")), func(tmp string) error {
+		if err := root.Link(tmp, removalName); err != nil {
+			return err
+		}
+		return atomicfile.SyncDirectory(root, ".")
+	})
 }
 
 func finishRemoval(ctx context.Context, root *os.Root, digest string) error {
@@ -88,7 +72,7 @@ func finishRemoval(ctx context.Context, root *os.Root, digest string) error {
 	if err := removeStateDirectory(root); err != nil {
 		return err
 	}
-	if err := syncDirectory(root, "."); err != nil {
+	if err := atomicfile.SyncDirectory(root, "."); err != nil {
 		return err
 	}
 	// Private state is gone. Finish removal even if cancellation arrives now.
@@ -98,13 +82,13 @@ func finishRemoval(ctx context.Context, root *os.Root, digest string) error {
 	if err := root.Remove(binaryName); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := syncDirectory(root, ".local/bin"); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := atomicfile.SyncDirectory(root, ".local/bin"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if err := root.Remove(removalName); err != nil {
 		return err
 	}
-	return syncDirectory(root, ".")
+	return atomicfile.SyncDirectory(root, ".")
 }
 
 func removeStateDirectory(root *os.Root) (resultErr error) {
@@ -140,14 +124,4 @@ func checkNoPending(root *os.Root) error {
 		return faults.Errorf(diagcatalog.InstallRemovalUnfinished)
 	}
 	return nil
-}
-
-// CheckReady prevents normal startup from recreating state during removal.
-func CheckReady(home string) (resultErr error) {
-	root, err := os.OpenRoot(home)
-	if err != nil {
-		return err
-	}
-	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	return checkNoPending(root)
 }

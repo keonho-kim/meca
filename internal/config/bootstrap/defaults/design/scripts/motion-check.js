@@ -22,25 +22,6 @@ async page => page.evaluate(() => {
   const state = { frames: 0, stop };
   window[key] = state;
 
-  function label(element) {
-    const tag = element.tagName.toLowerCase();
-    return element.id ? `${tag}#${CSS.escape(element.id)}` : tag;
-  }
-  function id(element) {
-    if (!identifiers.has(element)) identifiers.set(element, nextIdentifier++);
-    return identifiers.get(element);
-  }
-  function visible(element) {
-    const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1 || rect.bottom <= 0 || rect.right <= 0 ||
-        rect.top >= innerHeight || rect.left >= innerWidth) return false;
-    for (let parent = element; parent; parent = parent.parentElement) {
-      const style = getComputedStyle(parent);
-      if (style.display === 'none' || style.visibility === 'hidden' ||
-          style.visibility === 'collapse' || Number(style.opacity) === 0) return false;
-    }
-    return true;
-  }
   function sample(time) {
     if (window[key] !== state || finished) return;
     const boxes = new Map();
@@ -48,12 +29,38 @@ async page => page.evaluate(() => {
     const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
     for (let element = walker.currentNode; element; (element = walker.nextNode())) {
       if (++scanned > maxScanned) { limited = true; break; }
-      if (element.tagName === 'IFRAME' && !iframeSeen && visible(element)) iframeSeen = true;
-      if (!element.matches('button, a[href], input, select, textarea, [role], [id], [class]')) continue;
-      if (!visible(element)) continue;
+      const frame = element.tagName === 'IFRAME';
+      const candidate = element.matches('button, a[href], input, select, textarea, [role], [id], [class]');
+      if (!candidate && (!frame || iframeSeen)) continue;
+      // Reuse this frame's geometry. The native visibility check avoids walking
+      // every ancestor of every candidate on each animation frame.
+      const { x, y, width, height } = element.getBoundingClientRect();
+      if (width < 1 || height < 1 || x + width <= 0 || y + height <= 0 ||
+          y >= innerHeight || x >= innerWidth) continue;
+      if (element.checkVisibility) {
+        if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      } else {
+        let hidden = false;
+        for (let node = element; node; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0) {
+            hidden = true;
+            break;
+          }
+        }
+        if (hidden) continue;
+      }
+      if (frame) iframeSeen = true;
+      if (!candidate) continue;
       if (boxes.size >= maxVisible) { limited = true; break; }
-      const rect = element.getBoundingClientRect();
-      boxes.set(id(element), { target: label(element), x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+      let id = identifiers.get(element);
+      if (!id) {
+        id = nextIdentifier++;
+        identifiers.set(element, id);
+      }
+      const tag = element.tagName.toLowerCase();
+      const target = element.id ? tag + '#' + CSS.escape(element.id) : tag;
+      boxes.set(id, { target, x, y, width, height });
     }
     samples.push({ time, boxes, scrollX, scrollY, width: innerWidth, height: innerHeight });
     state.frames = samples.length;

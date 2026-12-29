@@ -39,7 +39,11 @@ func wireUsage(u *model.TokenUsage) *v1.Usage {
 }
 
 func wireStatistics(s record.Statistics) *v1.Statistics {
-	return &v1.Statistics{ReceivedBytes: s.ReceivedBytes, ModelWaitMillis: s.ModelWaitMillis, PreparationMillis: s.PreparationMillis, Concurrent: s.Concurrent, ElapsedMillis: s.ElapsedMillis, GenerationMillis: s.GenerationMillis,
+	var last *v1.ContextUsage
+	if c := s.LastContext; c != nil {
+		last = &v1.ContextUsage{Input: c.Input, Window: int64(c.Window), CompactThreshold: int64(c.CompactThreshold), Source: c.Source}
+	}
+	return &v1.Statistics{LastContext: last, ReceivedBytes: s.ReceivedBytes, ModelWaitMillis: s.ModelWaitMillis, PreparationMillis: s.PreparationMillis, Concurrent: s.Concurrent, ElapsedMillis: s.ElapsedMillis, GenerationMillis: s.GenerationMillis,
 		CodeExecutions: s.CodeExecutions, ToolExecutions: s.ToolExecutions, ActiveMillis: s.ActiveMillis,
 		Tps: s.TPS, ThroughputTps: s.ThroughputTPS, AverageTps: s.AverageTPS, ActiveCalls: int32(s.ActiveCalls), PendingUsage: int32(s.PendingUsage), FirstOutputMillis: s.FirstOutputMillis, Usage: wireUsage(s.Usage), SessionUsage: wireUsage(s.SessionUsage)}
 }

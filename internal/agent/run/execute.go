@@ -6,7 +6,6 @@ package run
 
 import (
 	"context"
-	"time"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -33,7 +32,7 @@ func (s *execution) startExecutions(ctx context.Context, ready []*readyExecution
 	s.checkpoint.Phase = "execution"
 	events := make([]runrecord.Event, len(ready))
 	for i, value := range ready {
-		events[i] = runrecord.Event{Kind: "tool_started", Text: value.proposal.Name + " " + value.proposal.Target, CallID: value.call.ID, Call: &value.call, RunID: s.checkpoint.ID, OccurredAt: time.Now().UTC().Format(time.RFC3339Nano)}
+		events[i] = runrecord.Event{Kind: "tool_started", Text: value.proposal.Name + " " + value.proposal.Target, CallID: value.call.ID, Call: &value.call}
 	}
 	if err := s.persist(ctx, events...); err != nil {
 		return err

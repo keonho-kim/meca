@@ -52,15 +52,17 @@ func (s *execution) observationContinuations(ctx context.Context) (string, error
 		return "", err
 	}
 	for i, c := range cursors {
-		if c.Tool == toolapi.BrowserInspect {
-			cursors[i].Tool, cursors[i].Action = "web", "more"
-		} else if c.Tool == toolapi.WebFetch {
-			cursors[i].Tool, cursors[i].Action = "web", "fetch"
+		a := toolapi.NativeAction(c.Tool)
+		if a.Group != "" {
+			cursors[i].Tool, cursors[i].Action = a.Group, a.Verb
+			if c.Tool == toolapi.BrowserInspect {
+				cursors[i].Action = toolapi.BrowserMore
+			}
 		}
 	}
 	body, err := json.Marshal(cursors)
 	if err != nil {
 		return "", err
 	}
-	return "Unread observations. Continue only if needed with tools.web({action, cursor}).\n" + string(body), nil
+	return "Unread observations. Use the indicated action and cursor only if needed.\n" + string(body), nil
 }

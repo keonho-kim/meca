@@ -1,6 +1,6 @@
 // Purpose: Edit the interface language inside the session information panel.
 // Pattern: Panel-local draft with explicit commit and cancellation.
-// Usage: Tab expands the native names. Enter saves, Esc discards the draft.
+// Usage: Arrow keys select a visible choice. Enter saves and Esc discards the draft.
 // Related: internal/tui/session/config_view.go, internal/tui/session/language_save.go.
 package session
 
@@ -27,11 +27,11 @@ func (a *app) languageKey(key tcell.Key) {
 	info := panel.details
 	panel.message = ""
 	switch key {
-	case tcell.KeyEscape, tcell.KeyLeft, tcell.KeyBacktab, tcell.KeyTab:
+	case tcell.KeyEscape:
 		info.language = -1
-	case tcell.KeyUp:
+	case tcell.KeyLeft, tcell.KeyBacktab:
 		info.language = (info.language + len(languageChoices) - 1) % len(languageChoices)
-	case tcell.KeyDown:
+	case tcell.KeyRight, tcell.KeyTab:
 		info.language = (info.language + 1) % len(languageChoices)
 	case tcell.KeyHome:
 		info.language = 0

@@ -101,7 +101,7 @@ func (s *Store) timeline(ctx context.Context, session string, before int64, limi
 			break
 		}
 		fields := history.DisplayFields(record.kind)
-		tool := terminalTool(entry.eventKind)
+		tool := runrecord.ToolReturned(entry.eventKind)
 		if compact && tool {
 			fields = compactToolFields(fields)
 		}
@@ -146,14 +146,6 @@ func (s *Store) timeline(ctx context.Context, session string, before int64, limi
 		records[l], records[r] = records[r], records[l]
 	}
 	return records, cursor, nil
-}
-
-func terminalTool(kind string) bool {
-	switch kind {
-	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
-		return true
-	}
-	return false
 }
 
 func (payloads *pagePayloads) previewMessage(record storedRecord, limit int) (history.Record, error) {

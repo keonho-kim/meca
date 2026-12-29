@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/tui/transcript"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -30,15 +31,13 @@ func TestPeerDepartureKeepsOtherMembersActive(t *testing.T) {
 	if state.Count() != 2 {
 		t.Fatal(state.Count())
 	}
-	state.Apply(runrecord.Event{Kind: "compaction_started", Agent: "Hana"}, f, &output)
-	state.Apply(runrecord.Event{Kind: "compaction_started", Agent: "Ren"}, f, &output)
-	state.Apply(runrecord.Event{Kind: "compaction_finished", Agent: "Hana"}, f, &output)
-	if !state.Compressing() {
-		t.Fatal("one peer still compacts")
+	state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Ren", Call: &toolapi.Call{ID: "call", Name: "read_file"}}, f, &output)
+	if !state.HasPendingTools() {
+		t.Fatal("missing active tool")
 	}
 	state.Apply(runrecord.Event{Kind: "team_notice", Agent: "Ren", Text: "left"}, f, &output)
-	if state.Compressing() || state.Count() != 1 {
-		t.Fatal("closed peer retained active compression")
+	if state.HasPendingTools() || state.Count() != 1 {
+		t.Fatal("closed peer retained pending tool arguments")
 	}
 }
 

@@ -43,13 +43,7 @@ func geminiEndpoint(base, model string) string {
 }
 
 func (e *Encoder) geminiBase(request modelapi.Request, messages []Message, controls Controls) (gemini.Request, error) {
-	var system []string
-	for _, message := range messages {
-		if message.Role == "system" {
-			text, _ := message.Content.(string)
-			system = append(system, text)
-		}
-	}
+	system := systemMessages(messages)
 	tools, err := e.EncodedTools(connection.Gemini, request.Tools)
 	if err != nil {
 		return gemini.Request{}, err

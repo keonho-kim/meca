@@ -131,8 +131,3 @@ func (a *blockArchive) Close() {
 // NewBlockBudget bounds physical compressed storage across documents sharing an owner.
 func NewBlockBudget(maximum int64) *BlockBudget { return &BlockBudget{maximum: maximum} }
 func (b *BlockBudget) Used() int64              { b.mu.Lock(); defer b.mu.Unlock(); return b.used }
-
-// newBlockArchive borrows file; Close releases codec and budget resources but the caller closes file.
-func newBlockArchive(file *os.File, budget *BlockBudget, maximum int64) *blockArchive {
-	return &blockArchive{file: file, budget: budget, maximum: maximum}
-}

@@ -8,9 +8,10 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/rivo/uniseg"
+
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/rivo/uniseg"
 )
 
 func brief(text string) string {
@@ -25,12 +26,7 @@ func brief(text string) string {
 	return strings.NewReplacer("\r", "", "\n", " ↵ ", "\t", " ").Replace(text)
 }
 
-func (f Formatter) toolSummary(event runrecord.Event) string {
-	args, err := tool.DisplayArgs(event.Call.Arguments)
-	return f.toolSummaryWithArguments(event, args, err)
-}
-
-func (f Formatter) toolSummaryWithArguments(event runrecord.Event, args tool.DisplayArguments, argsErr error) string {
+func (f Formatter) toolSummary(event runrecord.Event, args tool.DisplayArguments, argsErr error) string {
 	status := ""
 	switch event.ToolPhase() {
 	case runrecord.ToolRunning:

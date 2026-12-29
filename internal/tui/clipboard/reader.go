@@ -9,11 +9,12 @@ import (
 	"errors"
 	"runtime"
 
+	native "golang.design/x/clipboard"
+
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host/wsl"
-	native "golang.design/x/clipboard"
 )
 
 func readLocalImage(ctx context.Context) ([]byte, error) {
@@ -32,7 +33,7 @@ func readLocalImage(ctx context.Context) ([]byte, error) {
 		return nil, clipboardError(err)
 	}
 	if value.FileURL != "" {
-		return readClipboardFile(ctx, value.FileURL)
+		return snapshotFile(ctx, localFilePath(value.FileURL))
 	}
 	return value.Data, nil
 }

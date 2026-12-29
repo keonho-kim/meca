@@ -106,6 +106,7 @@ A Swarm parent uses one server task slot. Stopping the server task interrupts ru
 
 Send `{"sessionUsage":{"sessionId":"<session-id>"}}` to read persisted totals in `usage`. Totals include recorded child usage. During a task, use the latest `statistics.sessionUsage` for live conversation totals. It already includes this request. Replace previous values on each snapshot or update, including after reconnecting.
 
+- `statistics.lastContext` describes one completed agent call. `input`, `window` and `compactThreshold` are token counts. `source` distinguishes provider usage, tokenization and estimates. Older records can omit this measurement. Display a percentage only when the window is known. A Team reports its most recent peer call and a Swarm reports its parent.
 - `statistics.usage` covers only this request. `usage_progress` can carry aggregate statistics without an individual call's `usage`. A completed call, final checkpoint and `request_finished` may describe the same work.
 - `tps` is the per-call mean. `throughputTps` is the aggregate rate. `averageTps` is the last measured request average for completed calls. Live snapshots include `activeCalls` and `pendingUsage`. Session totals include `sessionTps` when timed summaries exist.
 - `activeMillis` counts overlapping model calls once, `generationMillis` sums per-call usage intervals and `firstOutputMillis` measures the wait from request start to first output. See [counter semantics](usage.md#reading-the-counters).
@@ -129,6 +130,10 @@ A completed answer has `task.status` set to `answered`. Verify `task.persistence
 Reuse the same `start.key` and unchanged input after a lost acknowledgement. Use `lookupRequest` to check admission before submitting again. Changing input requires a new key. Inspect uncertain changes before retrying a file mutation or a command.
 
 Closing the client leaves accepted tasks running. Selecting another conversation preserves explicitly kept processes in their original session. Use `closeSession` on the owning session to release them. Use `steer` to send additional text or paths to the current task. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
+
+### Live activity
+
+`tool_input_started` signals the first streamed tool argument for a generation. It has no argument body and does not count as a tool execution. Track it per task and agent. Clear it on final usage, generation completion, retry or tool start. Track `compaction_started` and `compaction_finished` independently for each participant. Reset transient state on request completion and restore active phases from the snapshot on reconnect.
 
 ### Team messages
 

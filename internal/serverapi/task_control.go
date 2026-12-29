@@ -12,9 +12,8 @@ import (
 )
 
 func (t *Transport) taskControl(w http.ResponseWriter, r *http.Request) {
-	api, release, scopeErr := t.requestAPI(r)
-	if scopeErr != nil {
-		t.writeControlReply(w, r, t.api.errorReply("", scopeErr))
+	api, release := t.requestAPI(w, r)
+	if api == nil {
 		return
 	}
 	defer release()

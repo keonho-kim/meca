@@ -1,7 +1,7 @@
 // Purpose: Verify connection and Thinking diagnostics retain the diagnostic role's parameters.
 // Pattern: Generator contract test.
 // Usage: go test ./internal/provider/diagnostic -run TestInferenceDiagnostics.
-// Related: internal/provider/diagnostic/check.go, internal/provider/diagnostic/effort.go.
+// Related: internal/provider/diagnostic/check.go.
 package diagnostic
 
 import (
@@ -10,6 +10,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
 type generatorFunc func(context.Context, modelapi.Request, func(modelapi.Event) error) error
@@ -34,7 +35,7 @@ func TestInferenceDiagnostics(t *testing.T) {
 		}
 		return emit(modelapi.Event{Delta: text, Thinking: thinking, Done: true})
 	})
-	caps, err := Check(context.Background(), generate, "alias", true, true, &roles)
+	caps, err := Check(context.Background(), generate, connection.Selection{Model: "alias", ThinkingSupported: true, Details: &connection.ModelInfo{Reasoning: &connection.Reasoning{On: true}}}, &roles)
 	if err != nil || !caps.Thinking || !caps.Chat {
 		t.Fatalf("caps=%+v %v", caps, err)
 	}

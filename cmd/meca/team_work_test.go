@@ -151,7 +151,7 @@ func TestTeamRecoversFromDuplicateScopeAndSharesActualResult(t *testing.T) {
 	}
 	g := &workTeamModel{names: names, steps: map[string]int{}, claimed: make(chan struct{}), waiting: make(chan struct{})}
 	vault := &credentials.Vault{State: state}
-	service := teamService(store, home, state, vault, nil, nil, nil, nil)
+	service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	writes, conflicts := 0, 0

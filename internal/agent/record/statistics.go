@@ -14,25 +14,26 @@ import (
 )
 
 type Statistics struct {
-	ReceivedBytes     int64                `json:"-"`
-	ModelWaitMillis   int64                `json:"model_wait_millis,omitempty"`
-	PreparationMillis int64                `json:"preparation_millis,omitempty"`
-	ThroughputTPS     *float64             `json:"throughput_tps,omitempty"`
-	AverageTPS        *float64             `json:"-"`
-	ActiveCalls       int                  `json:"-"`
-	PendingUsage      int                  `json:"-"`
-	SettledOutput     int64                `json:"-"`
-	WaitingSince      time.Time            `json:"-"`
-	ActiveMillis      int64                `json:"active_millis,omitempty"`
-	FirstOutputMillis *int64               `json:"first_output_millis,omitempty"`
-	TPS               *float64             `json:"tps,omitempty"`
-	SessionUsage      *modelapi.TokenUsage `json:"-"`
-	CodeExecutions    int64                `json:"code_executions"`
-	ToolExecutions    int64                `json:"tool_executions"`
-	Concurrent        bool                 `json:"concurrent,omitempty"`
-	ElapsedMillis     int64                `json:"elapsed_millis"`
-	GenerationMillis  int64                `json:"generation_millis"`
-	Usage             *modelapi.TokenUsage `json:"usage,omitempty"`
+	LastContext       *modelapi.ContextMeasurement `json:"last_context,omitempty"`
+	ReceivedBytes     int64                        `json:"-"`
+	ModelWaitMillis   int64                        `json:"model_wait_millis,omitempty"`
+	PreparationMillis int64                        `json:"preparation_millis,omitempty"`
+	ThroughputTPS     *float64                     `json:"throughput_tps,omitempty"`
+	AverageTPS        *float64                     `json:"-"`
+	ActiveCalls       int                          `json:"-"`
+	PendingUsage      int                          `json:"-"`
+	SettledOutput     int64                        `json:"-"`
+	WaitingSince      time.Time                    `json:"-"`
+	ActiveMillis      int64                        `json:"active_millis,omitempty"`
+	FirstOutputMillis *int64                       `json:"first_output_millis,omitempty"`
+	TPS               *float64                     `json:"tps,omitempty"`
+	SessionUsage      *modelapi.TokenUsage         `json:"-"`
+	CodeExecutions    int64                        `json:"code_executions"`
+	ToolExecutions    int64                        `json:"tool_executions"`
+	Concurrent        bool                         `json:"concurrent,omitempty"`
+	ElapsedMillis     int64                        `json:"elapsed_millis"`
+	GenerationMillis  int64                        `json:"generation_millis"`
+	Usage             *modelapi.TokenUsage         `json:"usage,omitempty"`
 }
 
 // WithSession combines a fixed pre-request balance with the latest absolute request snapshot.
@@ -66,7 +67,7 @@ func (s Statistics) check() error {
 	if rate := s.ThroughputTPS; rate != nil && (s.Usage == nil || *rate < 0 || math.IsNaN(*rate) || math.IsInf(*rate, 0)) {
 		return faults.Errorf(diagcatalog.RecordInvalidRequestMeasurementDuration)
 	}
-	if s.ModelWaitMillis < 0 || s.PreparationMillis < 0 || invalidFirst || invalidSpeed || s.ActiveMillis < 0 || s.ActiveMillis > s.ElapsedMillis ||
+	if !s.LastContext.Valid() || s.ModelWaitMillis < 0 || s.PreparationMillis < 0 || invalidFirst || invalidSpeed || s.ActiveMillis < 0 || s.ActiveMillis > s.ElapsedMillis ||
 		s.CodeExecutions < 0 || s.ToolExecutions < 0 || s.ElapsedMillis < 0 || s.GenerationMillis < 0 ||
 		!s.Concurrent && s.GenerationMillis > s.ElapsedMillis {
 		return faults.Errorf(diagcatalog.RecordInvalidRequestMeasurementDuration)

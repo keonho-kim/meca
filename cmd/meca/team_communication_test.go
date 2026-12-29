@@ -108,7 +108,7 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	}
 	defer store.Close()
 	vault := &credentials.Vault{State: state}
-	service := teamService(store, home, state, vault, nil, nil, nil, nil)
+	service := (workspaceTools{home: home, state: state, vault: vault}).team(store, nil)
 	var names []string
 	for range 2 {
 		member, err := store.CreateTeamAgent(context.Background())

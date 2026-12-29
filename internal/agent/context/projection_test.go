@@ -177,3 +177,45 @@ func TestJournalReplacesOnlyInvalidatedEvidence(t *testing.T) {
 		t.Fatal("independent input reused the journal", err)
 	}
 }
+
+func TestReleaseReceiptsKeepsFirstCopyAndLastResult(t *testing.T) {
+	var p Projection
+	in := Input{System: "compare", MaxBytes: 1 << 20, Projection: &p, RedactionVersion: func() int { return 1 }, Redact: func(s string) string { return s }}
+	body := `{"result":"` + strings.Repeat("full text", 1024) + `"}`
+	for n, id := range []string{"first", "repeat", "last"} {
+		in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Calls: []toolapi.Call{{ID: id, Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
+			modelapi.Message{Role: "tool", Content: body, ToolCallID: id, ToolName: "codemode", AcknowledgesInput: true, ResultSequence: int64(n + 1), Evidence: &modelapi.Evidence{Reads: []string{"a"}, ReadKey: &[32]byte{1}}})
+		if _, err := BuildJournal(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p.ReleaseReceipts(in.Messages) <= 0 || in.Messages[1].Content != body || !strings.Contains(in.Messages[3].Content, toolapi.HistoryCall(2)) || in.Messages[5].Content != body {
+		t.Fatal("must only release a duplicate with its committed receipt")
+	}
+	req, err := BuildJournal(in)
+	if err != nil || req.Messages[2].Content != body || !strings.Contains(req.Messages[4].Content, toolapi.HistoryCall(2)) {
+		t.Fatal("lost evidence after reclaim", err)
+	}
+}
+
+func TestProviderMissRepricesPreviouslyCachedLog(t *testing.T) {
+	var p Projection
+	body := `{"result":"` + strings.Repeat("verified", 1024) + `"}`
+	in := Input{System: "test", MaxBytes: 1 << 20, Projection: &p, PreservePrefix: true, Pricing: modelapi.Pricing{Input: 1, Cached: 0.05}, RedactionVersion: func() int { return 1 }, Redact: func(s string) string { return s }}
+	in.Messages = []modelapi.Message{{Role: "assistant", Calls: []toolapi.Call{{ID: "one", Name: "codemode", Arguments: []byte(`{"code":"return 1"}`)}}},
+		{Role: "tool", Content: body, ToolCallID: "one", ToolName: "codemode", AcknowledgesInput: true, ResultSequence: 9},
+		{Role: "system", Content: strings.Repeat("additional evidence", 300)}}
+	if _, err := BuildJournal(in); err != nil {
+		t.Fatal(err)
+	}
+	in.Messages = append(in.Messages, modelapi.Message{Role: "assistant", Content: "seen"})
+	before, err := BuildJournal(in)
+	if err != nil || before.Messages[2].Content != body {
+		t.Fatal("initial cached prefix lost", err)
+	}
+	p.ObserveCache(&modelapi.TokenUsage{Input: 5000, Breakdown: modelapi.Breakdown{MeasuredInput: 5000}})
+	after, err := BuildJournal(in)
+	if err != nil || !strings.Contains(after.Messages[2].Content, toolapi.HistoryCall(9)) {
+		t.Fatal("still paying for a measured miss", err)
+	}
+}

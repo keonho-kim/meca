@@ -88,10 +88,7 @@ func (r *Registry) Catalog() (Connection, Registration) {
 	for i := range v.Models {
 		v.Models[i] = cloneModel(v.Models[i])
 	}
-	v.Tools = slices.Clone(v.Tools)
-	for i := range v.Tools {
-		v.Tools[i] = v.Tools[i].Clone()
-	}
+	v.Tools = tool.AppendDefinitions(nil, v.Tools)
 	return c, v
 }
 func (r *Registry) Model(ref connection.ExternalRef) (Connection, Model, error) {

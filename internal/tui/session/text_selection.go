@@ -47,6 +47,13 @@ func (a *app) selectionMouse(e *tcell.EventMouse) bool {
 	if a.textSelection.Dragging() {
 		a.textSelection.Move(x, y)
 		a.textSelection.Release()
+		// Terminal.app handles Cmd+C itself, so an application selection
+		// must already be on the local pasteboard when the drag ends.
+		if a.copyOnSelect && a.textSelection.Active() {
+			if text := a.textSelection.Text(); text != "" {
+				a.copySelection(text)
+			}
+		}
 		if !a.textSelection.Active() && a.page == "chat" {
 			if row := y - a.scrollbar.y; row >= 0 && row < len(a.chat.chatVisible) {
 				line := a.chat.chatVisible[row]
@@ -65,13 +72,17 @@ func (a *app) selectionMouse(e *tcell.EventMouse) bool {
 	}
 	return false
 }
+func commandCopy(e *tcell.EventKey) bool {
+	return e.Key() == tcell.KeyRune && e.Modifiers()&tcell.ModMeta != 0 && (strings.EqualFold(e.Str(), "c") || e.Physical() == tcell.KeyC)
+}
+
 func (a *app) selectionKey(e *tcell.EventKey) bool {
 	if !e.Pressed() {
 		return false
 	}
 	if a.textSelection.Active() {
 		// Meta+C is accepted wherever a terminal delivers it; on macOS this is Cmd+C.
-		copyKey := input.ExitKey(e) || e.Key() == tcell.KeyRune && strings.EqualFold(e.Str(), "c") && e.Modifiers() == tcell.ModMeta
+		copyKey := input.ExitKey(e) || commandCopy(e)
 		if copyKey {
 			text := a.textSelection.Text()
 			if text != "" {

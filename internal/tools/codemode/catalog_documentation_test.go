@@ -18,7 +18,7 @@ import (
 )
 
 func TestCatalogDeclarationsAreUsable(t *testing.T) {
-	definitions := append(local.AvailableDefinitions(true, true, "sample"), team.Definitions()...)
+	definitions := team.Extend(local.AvailableDefinitions(true, true, "sample"))
 	// A valid app name can begin with a digit. Text supplied by the app must
 	// stay inside the comment even when it contains a comment terminator.
 	definitions = append(definitions, tool.Definition{
@@ -189,7 +189,7 @@ func TestSwarmCatalogMatchesRole(t *testing.T) {
 
 func TestParentCanOnlyCoordinate(t *testing.T) {
 	// The runtime must enforce the role even if given the full worker catalog.
-	defs := append(local.AvailableDefinitions(true, true, "sample"), team.Definitions()...)
+	defs := team.Extend(local.AvailableDefinitions(true, true, "sample"))
 	defs = append(defs, tool.Definition{Name: "registered"})
 	bindings := (codemode.Catalog{Tools: defs, Shared: codemode.Parent}).Bind()
 	program := codemode.Program{Role: codemode.Parent, Code: `
@@ -215,6 +215,50 @@ func TestParentCanOnlyCoordinate(t *testing.T) {
 		r, err := bindings.Run(t.Context(), program, nil)
 		if err == nil || r.Problem == nil || r.Problem.Phase != "preflight" || r.Calls != 0 {
 			t.Fatal("parent could inspect a worker", body, err)
+		}
+	}
+}
+
+// Discovery must describe the same return path as the initial catalog,
+// even for a worker that has not looked up the full declarations.
+func TestCatalogResultsAgreeAcrossRoles(t *testing.T) {
+	defs := team.Extend(local.AvailableDefinitions(true, true, "sample"))
+	defs = append(defs, tool.Definition{Name: "lookup"})
+	for _, c := range []codemode.Catalog{
+		{Tools: local.AvailableDefinitions(false, false, "")},
+		{Tools: defs},
+		{Shared: codemode.Child, Tools: local.AvailableDefinitions(false, false, "")},
+		{Shared: codemode.Parent, Tools: defs},
+	} {
+		size := c.DefinitionBytes()
+		index := c.SizedDefinition(size).Description
+		if int64(len(index)) != size {
+			t.Fatal("catalog reservation differs from emitted description")
+		}
+		p := codemode.Program{Code: `
+ const {value:{entries}}=await tools.catalog({action:"search"});
+ const details=await Promise.all(entries.map(async path=>{
+   if(typeof tools[path] !== "function") throw Error("missing runtime binding "+path);
+   const {value}=await tools.catalog({action:"describe",path});
+   return value.text;
+ }));
+ return details.join("\n");`}
+		result, err := c.Bind().Run(t.Context(), p, nil)
+		var detail string
+		if err != nil || json.Unmarshal(result.Value, &detail) != nil {
+			t.Fatal(c.Shared, err, string(result.Value))
+		}
+		if strings.Count(index, " → ") != strings.Count(detail, " → ") {
+			t.Fatal("discovery and initial catalog expose different actions")
+		}
+		for line := range strings.SplitSeq(index, "\n") {
+			if !strings.HasPrefix(line, "tools.") {
+				continue
+			}
+			_, shape, ok := strings.Cut(line, " → ")
+			if !ok || shape != "never" && (!strings.HasPrefix(shape, "{status") || !strings.Contains(shape, ",value:")) || !strings.Contains(detail, line) {
+				t.Fatalf("role %d missing or inconsistent return in %s", c.Shared, line)
+			}
 		}
 	}
 }

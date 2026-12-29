@@ -41,7 +41,7 @@ type historyWindow struct {
 
 func (w *historyWindow) Position() *tool.HistoryPosition { return &w.position }
 func (w *historyWindow) ResumeText()                     { w.size = w.start }
-func (w *historyWindow) Ready() bool                     { return !w.full && w.sent > 0 && w.space < maxTextPage/8 }
+func (w *historyWindow) Ready() bool                     { return !w.full && w.sent > 0 && w.space < max(1, w.capacity/8) }
 
 func (w *historyWindow) ResetText() {
 	w.space = w.capacity

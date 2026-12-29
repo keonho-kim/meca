@@ -10,6 +10,18 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/protocol/native"
 )
 
+// Dialects with a separate system field preserve the same message order.
+func systemMessages(messages []Message) []string {
+	var system []string
+	for i := range messages {
+		if messages[i].Role == "system" {
+			text, _ := messages[i].Content.(string)
+			system = append(system, text)
+		}
+	}
+	return system
+}
+
 func nativeMessage(message Message) (native.Input, error) {
 	calls, err := message.functionCalls()
 	if err != nil {

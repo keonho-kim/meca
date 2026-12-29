@@ -1,7 +1,7 @@
 // Purpose: Verify typed command queries filter visible candidates and deletion refreshes the search.
 // Pattern: Terminal input and rendering regression test.
 // Usage: go test ./internal/tui/session -run TestCommandSearch.
-// Related: internal/commands/catalog.go, internal/tui/session/hints.go, internal/tui/session/render_hints.go.
+// Related: internal/commands/catalog.go, internal/tui/session/hints.go, internal/tui/session/render_chat.go.
 package session
 
 import (

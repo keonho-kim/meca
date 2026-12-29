@@ -66,11 +66,6 @@ export function ModelForm({
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
-  const request = () => {
-    controller.current?.abort();
-    controller.current = new AbortController();
-    return controller.current.signal;
-  };
   const form = useForm<ModelValues>({
     resolver: zodResolver(modelSchema),
     defaultValues: {
@@ -139,50 +134,35 @@ export function ModelForm({
     : undefined;
   const candidate = candidates.models.find((item) => item.id === model);
   const ready = state.isSuccess && providers.isSuccess;
-  const diagnose = form.handleSubmit(async (value) => {
+  const run = async (action: 'diagnose' | 'save', value: ModelValues) => {
+    if (busy || (action === 'save' && !isDirty)) return;
+    controller.current?.abort();
+    const current = new AbortController();
+    controller.current = current;
     setBusy(true);
     setStatus('');
     setError('');
     try {
-      await call(
-        '',
-        {
-          diagnoseModel: {
-            ...modelConnection(value),
-            model: requestModel(value),
-          },
-        },
-        request()
-      );
-      setStatus('diagnosed');
-    } catch (error) {
-      if (!controller.current?.signal.aborted) {
-        setError(captureError(error));
-        reportError(error);
-      }
-    } finally {
-      setBusy(false);
-    }
-  });
-  const save = async (value: ModelValues) => {
-    if (busy || !isDirty) return;
-    setBusy(true);
-    setStatus('');
-    setError('');
-    try {
+      const model = { ...modelConnection(value), model: requestModel(value) };
       const reply = await call(
         '',
-        {
-          setModel: {
-            defaultModel: true,
-            ...modelConnection(value),
-            model: requestModel(value),
-            ...(value.thinking === 'default' ? {} : { thinking: value.thinking === 'on' }),
-            ...(value.effort ? { reasoningEffort: value.effort } : {}),
-          },
-        },
-        request()
+        action === 'diagnose'
+          ? { diagnoseModel: model }
+          : {
+              setModel: {
+                defaultModel: true,
+                ...model,
+                ...(value.thinking === 'default' ? {} : { thinking: value.thinking === 'on' }),
+                ...(value.effort ? { reasoningEffort: value.effort } : {}),
+              },
+            },
+        current.signal
       );
+      if (current.signal.aborted) return;
+      if (action === 'diagnose') {
+        setStatus('diagnosed');
+        return;
+      }
       queries.setQueryData(defaultModelOptions.queryKey, reply.state);
       form.reset({ ...value, credential: '' });
       const selected = useWorkspaceStore.getState().selection;
@@ -191,14 +171,18 @@ export function ModelForm({
       setProposed(null);
       onSaved();
     } catch (error) {
-      if (!controller.current?.signal.aborted) {
+      if (!current.signal.aborted) {
         setError(captureError(error));
         reportError(error);
       }
     } finally {
-      setBusy(false);
+      if (controller.current === current) {
+        controller.current = null;
+        if (!current.signal.aborted) setBusy(false);
+      }
     }
   };
+  const diagnose = form.handleSubmit((value) => run('diagnose', value));
   const submit = form.handleSubmit((value) => {
     setError('');
     setProposed(value);
@@ -218,7 +202,7 @@ export function ModelForm({
         error={describeError(error, t)}
         close={() => setProposed(null)}
         save={() => {
-          if (proposed) void save(proposed);
+          if (proposed) void run('save', proposed);
         }}
       />
       {(state.error || providers.error) && (

@@ -140,25 +140,23 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			return nil, err
 		}
 		return op, nil
-	case "view_image":
-		op := &imageOperation{}
-		initialize(&op.operation)
-		op.source, err = executor.resolve(scope, input.Path)
+	case "view_image", "write_file", "patch_file":
+		source, err := executor.resolve(scope, input.Path)
 		if err != nil {
 			return nil, err
 		}
-		op.preparation.Target = op.source.absolute
-		op.preparation.Paths = []string{op.source.absolute}
-		return op, nil
-	case "write_file", "patch_file":
-		op := &fileOperation{}
-		initialize(&op.operation)
-		op.source, err = executor.resolve(scope, input.Path)
-		if err != nil {
-			return nil, err
+		bind := func(base *operation) {
+			initialize(base)
+			base.preparation.Target = source.absolute
+			base.preparation.Paths = []string{source.absolute}
 		}
-		op.preparation.Target = op.source.absolute
-		op.preparation.Paths = []string{op.source.absolute}
+		if spec.Name == "view_image" {
+			op := &imageOperation{source: source}
+			bind(&op.operation)
+			return op, nil
+		}
+		op := &fileOperation{source: source}
+		bind(&op.operation)
 		if err := op.prepareChange(); err != nil {
 			return nil, err
 		}

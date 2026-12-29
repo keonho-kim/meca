@@ -91,7 +91,7 @@ func TestPrivateFetch(t *testing.T) {
 			t.Fatal("an undisclosed private URL reached the target")
 		}
 	}
-	ctx := toolapi.WithWebFetchDecision(t.Context(), 64<<10, "[문서]("+address+") 읽어줘")
+	ctx := toolapi.WithDecision(t.Context(), 64<<10, "[문서]("+address+") 읽어줘")
 	page, err := session.Read(ctx, request, staticHTML)
 	if err != nil {
 		t.Fatal(err)
@@ -254,5 +254,5 @@ func staticHTML(_ context.Context, _ string, main chromium.Response, _ chromium.
 }
 
 func userURLContext(ctx context.Context, target string) context.Context {
-	return toolapi.WithWebFetchDecision(ctx, 64<<10, "Read "+target)
+	return toolapi.WithDecision(ctx, 64<<10, "Read "+target)
 }

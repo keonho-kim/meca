@@ -96,6 +96,9 @@ func TestCompactionBoundaryAppliesSteeringBeforeNextGeneration(t *testing.T) {
 			return emit(modelapi.Event{Delta: "- Previous work summarized.", Done: true})
 		}
 		calls++
+		if len(request.Tools) != 1 || request.Tools[0].Name != "codemode" || request.Tools[0].Description == "" {
+			t.Fatal("main tool contract lost after compaction")
+		}
 		found := false
 		for _, m := range request.Messages {
 			found = found || m.Role == "user" && m.Content == "Use the new requirement"

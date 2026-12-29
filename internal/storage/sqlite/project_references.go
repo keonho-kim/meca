@@ -7,10 +7,11 @@ package sqlite
 import (
 	"context"
 	"errors"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"io"
 	"os"
 	"strings"
+
+	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
 type ProjectReferences struct {
@@ -35,11 +36,8 @@ func (r ProjectReferences) Select(ctx context.Context, session, path string, sel
 	return store.SelectFile(ctx, session, path, selected)
 }
 func (r ProjectReferences) Rewrite(ctx context.Context, transform func(context.Context, string) (string, error), changed func(string, []string)) error {
-	directory, _, err := r.Sessions.projectDirectory(r.Project, false)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	directory, err := r.Sessions.existingProject(r.Project)
+	if err != nil || directory == "" {
 		return err
 	}
 	file, err := os.Open(directory)

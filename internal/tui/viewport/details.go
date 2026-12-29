@@ -5,8 +5,6 @@
 package viewport
 
 import (
-	"sort"
-
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/tui/markdown"
 )
@@ -107,17 +105,18 @@ func (t *Transcript) PendingDetail() (int, *runrecord.EventReference) {
 
 // UpdateDetails applies an on-demand result only while its original reference still owns this block.
 func (v *View) UpdateDetails(id int, reference runrecord.EventReference, detail Block) bool {
-	index := sort.Search(len(v.Blocks), func(i int) bool { return v.Blocks[i].ID >= id })
-	if index >= len(v.Blocks) || v.Blocks[index].ID != id {
+	current := v.blockByID(id)
+	if current == nil {
 		return false
 	}
-	block := v.Blocks[index]
+	block := *current
 	if !v.ToolExpanded(id) || block.DetailRef == nil || *block.DetailRef != reference {
 		return false
 	}
 	block.Details, block.Changes = detail.Text, detail.Changes
 	block.DetailPage, block.DetailPages = detail.DetailPage, detail.DetailPages
-	return v.Update(id, block)
+	v.replaceBlock(current, block)
+	return true
 }
 
 // PageDetails changes the visible original's page while keeping its durable source identity.

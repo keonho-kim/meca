@@ -2,7 +2,10 @@
 // Pattern: Weakly cached presentation projection.
 // Usage: Composer, metrics and navigation select tasks without scanning on each token.
 // Related: webui/src/pages/workspace/model/stream-projection.ts, webui/src/pages/workspace/model/types.ts.
+import { presentationGroup } from '@/pages/workspace/model/presentation-order';
+import { withPhase } from '@/pages/workspace/model/task-phase';
 import { type Target, type TaskView, targetKey } from '@/pages/workspace/model/types';
+import type { EventJson, SnapshotJson } from '@/shared/api';
 
 export function isActiveTask(status: string) {
   return status === 'running' || status === 'accepted' || status === 'canceling';
@@ -46,4 +49,69 @@ export function trimTasks(tasks: Record<string, TaskView>) {
       if (--remove === 0) break;
     }
   }
+}
+
+// Reconnect and live delivery share participant and presentation updates.
+function observe(task: TaskView, event: EventJson) {
+  const updated = withPhase(task, event);
+  if (event.presentation && !updated.presentationGroup)
+    return { ...updated, presentationGroup: presentationGroup(event.presentation) };
+  return updated;
+}
+
+export function updateTask(previous: TaskView | undefined, event: EventJson) {
+  if (!event.taskId) return previous;
+  let task = previous;
+  if (event.kind === 'request_started' || event.kind === 'request_finished') {
+    task = {
+      ...(event.kind === 'request_started' &&
+        previous?.directions && { directions: previous.directions }),
+      id: event.taskId,
+      workspace: event.workspaceId ?? '',
+      session: event.sessionId ?? '',
+      status: event.status ?? 'running',
+      historyThrough: event.historyThrough,
+    };
+  }
+  if (!task) return;
+  if (task.directions?.length && event.kind === 'user_message')
+    task = { ...task, directions: task.directions.slice(1) };
+  return observe(task, event);
+}
+
+export function snapshotTasks(
+  previous: Record<string, TaskView>,
+  target: Target,
+  snapshot: SnapshotJson,
+  revision: number
+) {
+  const tasks = { ...previous };
+  for (const [id, task] of Object.entries(tasks))
+    if (target.session && task.workspace === target.workspace && task.session === target.session)
+      delete tasks[id];
+  for (const task of [...(snapshot.tasks ?? []), ...(snapshot.task ? [snapshot.task] : [])]) {
+    if (task.id)
+      tasks[task.id] = {
+        id: task.id,
+        workspace: target.workspace,
+        session: task.sessionId ?? target.session,
+        status: task.status ?? 'running',
+        historyThrough: task.historyThrough,
+        ...(!isActiveTask(task.status ?? 'running') ? { doneRevision: revision } : {}),
+      };
+  }
+
+  for (const draft of snapshot.drafts ?? []) {
+    if (!draft.taskId || !draft.presentation) continue;
+    const task = tasks[draft.taskId];
+    if (task)
+      tasks[draft.taskId] = { ...task, presentationGroup: presentationGroup(draft.presentation) };
+  }
+  for (const e of snapshot.activity ?? []) {
+    if (!e.taskId) continue;
+    const task = tasks[e.taskId];
+    if (task && task.doneRevision === undefined) tasks[e.taskId] = observe(task, e);
+  }
+  trimTasks(tasks);
+  return tasks;
 }

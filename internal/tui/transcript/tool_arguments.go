@@ -11,14 +11,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-func (f Formatter) arguments(call tool.Call) string {
-	args, err := tool.DisplayArgs(call.Arguments)
-	if err != nil {
-		return indentTool(f.Language.Text("Check argument format"))
-	}
-	return f.displayArguments(args)
-}
-
 func (f Formatter) displayArguments(args tool.DisplayArguments) string {
 	var text strings.Builder
 	for _, field := range []struct{ value, label string }{{args.Code, "Code"}, {args.Path, "Path"}, {args.Command, "Command"}, {args.CommandID, "Command ID"}} {

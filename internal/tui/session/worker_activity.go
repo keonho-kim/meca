@@ -1,12 +1,14 @@
 // Purpose: Own worker status, cancellation linkage and bounded activity clocks.
 // Pattern: Event-loop-owned lifecycle state.
 // Usage: Runtime and setup handlers set timing state; the event loop supplies status-clock updates.
-// Related: internal/tui/session/elapsed.go, internal/tui/session/activity.go, internal/tui/session/worker_state.go.
+// Related: internal/tui/session/event_loop.go, internal/tui/session/activity.go, internal/tui/session/worker_state.go.
 package session
 
 import (
 	"context"
 	"time"
+
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 )
 
 type workerActivity struct {
@@ -17,29 +19,38 @@ type workerActivity struct {
 	indicatorTimer *time.Ticker
 	indicatorTicks <-chan time.Time
 	indicatorDots  int
-	compressing    bool
+	indicators     map[string]string
+	executing      bool
 }
 
-func (w *workerActivity) startElapsed() {
-	w.elapsedStarted = time.Now()
-	w.elapsed = 0
+func (a *app) startElapsed() {
+	a.stopElapsed()
+	a.work.elapsedStarted = time.Now()
+	a.work.elapsed = 0
 }
 
-func (w *workerActivity) updateElapsed(now time.Time) bool {
+func (a *app) updateElapsed(now time.Time) bool {
+	w := &a.work
 	if w.elapsedStarted.IsZero() {
 		return false
 	}
-	elapsed := max(0, now.Sub(w.elapsedStarted))
-	changed := elapsed/time.Second != w.elapsed/time.Second
-	w.elapsed = elapsed
-	return changed
+	previous := w.elapsed
+	w.elapsed = max(0, now.Sub(w.elapsedStarted))
+	if previous/time.Second == w.elapsed/time.Second {
+		return false
+	}
+	a.updateCommandActivity()
+	return true
 }
 
-func (w *workerActivity) stopElapsed(now time.Time) bool {
-	active := !w.elapsedStarted.IsZero()
-	w.updateElapsed(now)
+func (a *app) stopElapsed() {
+	w := &a.work
+	if w.elapsedStarted.IsZero() {
+		return
+	}
+	w.elapsed = max(0, time.Since(w.elapsedStarted))
 	w.elapsedStarted = time.Time{}
-	return active
+	a.updateCommandActivity()
 }
 
 func (w *workerActivity) advanceIndicator() {
@@ -48,8 +59,37 @@ func (w *workerActivity) advanceIndicator() {
 	}
 }
 
+func (w *workerActivity) observeIndicator(event *runrecord.Event) {
+	if w.state.stopping() {
+		return
+	}
+	old := w.indicators[event.Agent]
+	next := event.NextIndicator(old)
+	if next == old {
+		return
+	}
+	if next == "" {
+		delete(w.indicators, event.Agent)
+	} else {
+		if w.indicators == nil {
+			w.indicators = make(map[string]string)
+		}
+		w.indicators[event.Agent] = next
+	}
+	w.refreshIndicator()
+}
+
+func (w *workerActivity) hasIndicator(kind string) bool {
+	for _, v := range w.indicators {
+		if v == kind {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *workerActivity) refreshIndicator() {
-	if w.compressing {
+	if len(w.indicators) > 0 || w.executing {
 		if w.indicatorTimer == nil {
 			w.indicatorDots = 1
 			w.indicatorTimer = time.NewTicker(400 * time.Millisecond)

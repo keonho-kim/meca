@@ -18,6 +18,9 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
+// Bound retained responses independently of each participant’s context.
+const teamReadMemory = 32 << 10
+
 // TeamReads belongs to exactly one team.Run, including a delegated Team.
 type TeamReads struct {
 	mu    sync.Mutex
@@ -101,7 +104,7 @@ func (t *TeamReads) join(key readKey, session string, fresh bool) (*observation,
 		return nil, false
 	}
 	if current != nil {
-		if t.used+readerCost > tool.InlineOutputBytes {
+		if t.used+readerCost > teamReadMemory {
 			return nil, false
 		}
 		t.used += readerCost
@@ -123,10 +126,10 @@ func (t *TeamReads) join(key readKey, session string, fresh bool) (*observation,
 // In a long task, completed observations can yield to later ones. In-flight
 // requests keep their rendezvous until the owner reports an outcome.
 func (t *TeamReads) room(size int) bool {
-	if t.used+size <= tool.InlineOutputBytes {
+	if t.used+size <= teamReadMemory {
 		return true
 	}
-	if size > tool.InlineOutputBytes {
+	if size > teamReadMemory {
 		return false
 	}
 	for key, obs := range t.reads {
@@ -134,7 +137,7 @@ func (t *TeamReads) room(size int) bool {
 			t.drop(key, obs)
 		}
 	}
-	return t.used+size <= tool.InlineOutputBytes
+	return t.used+size <= teamReadMemory
 }
 
 func (t *TeamReads) publish(key readKey, obs *observation, data maskedResult) {

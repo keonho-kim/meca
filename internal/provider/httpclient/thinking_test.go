@@ -1,7 +1,7 @@
 // Purpose: Verify model reasoning controls from discovery through generation.
 // Pattern: Feature-level behavior tests.
 // Usage: go test ./internal/provider/httpclient.
-// Related: internal/provider/diagnostic/control.go, internal/provider/protocol/native/frame.go, internal/provider/discovery/ollama_settings.go.
+// Related: internal/provider/connection/reasoning_options.go, internal/provider/protocol/native/frame.go, internal/provider/discovery/ollama.go.
 package httpclient
 
 import (

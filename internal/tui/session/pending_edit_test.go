@@ -162,7 +162,7 @@ func TestPendingEditKeymapAndNotice(t *testing.T) {
 				t.Fatalf("key %s: %v", key, labels)
 			}
 		}
-		if labels["!"] != "" || labels["Ctrl+↑/↓"] != "" || labels["^D"] != "" {
+		if labels["!"] != "" || labels[platformKey("Ctrl+↑/↓", "Opt+↑/↓")] != "" || labels["^D"] != "" {
 			t.Fatal("queue editing advertised normal command or input-history actions")
 		}
 		for _, width := range []int{80, 160} {

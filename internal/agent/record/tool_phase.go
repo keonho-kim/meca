@@ -6,6 +6,27 @@ package record
 
 import "github.com/keonho-kim/meca/internal/agent/tool"
 
+// ToolReturned ends an invocation, even when the returned value describes
+// a command that is still running. ToolPhase reports that separate lifetime.
+func ToolReturned(kind string) bool {
+	switch kind {
+	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
+		return true
+	}
+	return false
+}
+
+// ExecutionKey identifies one invocation across proposal, execution and replay.
+func (e *Event) ExecutionKey() string {
+	if e.Call != nil && e.Call.ExecutionID != "" {
+		return e.Call.ExecutionID
+	}
+	if e.CallID != "" || e.Call == nil {
+		return e.CallID
+	}
+	return e.Call.ID
+}
+
 type ToolPhase string
 
 const (

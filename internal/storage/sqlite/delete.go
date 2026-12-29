@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
@@ -22,11 +23,8 @@ func (s *Sessions) DeleteConversation(ctx context.Context, project, id string) (
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	directory, _, err := s.projectDirectory(project, false)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	directory, err := s.existingProject(project)
+	if err != nil || directory == "" {
 		return err
 	}
 	lease, err := openConversationDeletionLock(filepath.Join(directory, id+".db.lock"))
@@ -65,10 +63,10 @@ func (s *Sessions) DeleteConversation(ctx context.Context, project, id string) (
 	}
 	// Persist intent before unlinking data, and data removal before removing
 	// intent. Startup can safely finish either interrupted phase.
-	if err := syncDeletionDirectory(root, ".deleted"); err != nil {
+	if err := atomicfile.SyncDirectory(root, ".deleted"); err != nil {
 		return err
 	}
-	if err := syncDeletionDirectory(root, "."); err != nil {
+	if err := atomicfile.SyncDirectory(root, "."); err != nil {
 		return err
 	}
 	if err := root.Remove(hintFile); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -94,24 +92,16 @@ func (s *Sessions) DeleteConversation(ctx context.Context, project, id string) (
 	if err := root.RemoveAll(filepath.Join(".team", id)); err != nil {
 		return err
 	}
-	if err := syncDeletionDirectory(root, ".team"); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := atomicfile.SyncDirectory(root, ".team"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := syncDeletionDirectory(root, "."); err != nil {
+	if err := atomicfile.SyncDirectory(root, "."); err != nil {
 		return err
 	}
 	if err := root.Remove(marker); err != nil {
 		return err
 	}
-	return syncDeletionDirectory(root, ".deleted")
-}
-
-func syncDeletionDirectory(root *os.Root, path string) error {
-	directory, err := root.Open(path)
-	if err != nil {
-		return err
-	}
-	return errors.Join(directory.Sync(), directory.Close())
+	return atomicfile.SyncDirectory(root, ".deleted")
 }
 
 func (s *Sessions) CleanupDeleted(ctx context.Context, project string) error {

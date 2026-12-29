@@ -7,21 +7,29 @@ package serverapi
 import (
 	"context"
 
+	"google.golang.org/protobuf/proto"
+
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
-	"google.golang.org/protobuf/proto"
 )
 
-func (a *API) RegisterHost(ctx context.Context, v *v1.HostRegistration) (*v1.HostConnection, error) {
+func (a *API) checkHost(ctx context.Context) error {
 	if a.Host == nil {
-		return nil, a.rpcError(fault.New(diag.Unavailable, diag.HostUnavailable))
+		return a.rpcError(fault.New(diag.Unavailable, diag.HostUnavailable))
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, a.rpcError(err)
+		return a.rpcError(err)
+	}
+	return nil
+}
+
+func (a *API) RegisterHost(ctx context.Context, v *v1.HostRegistration) (*v1.HostConnection, error) {
+	if err := a.checkHost(ctx); err != nil {
+		return nil, err
 	}
 	registration, err := decodeRegistration(v)
 	if err != nil {
@@ -71,11 +79,8 @@ func decodeRegistration(v *v1.HostRegistration) (host.Registration, error) {
 }
 
 func (a *API) RespondHost(ctx context.Context, v *v1.HostResponse) (*v1.HostAcknowledgement, error) {
-	if a.Host == nil {
-		return nil, a.rpcError(fault.New(diag.Unavailable, diag.HostUnavailable))
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, a.rpcError(err)
+	if err := a.checkHost(ctx); err != nil {
+		return nil, err
 	}
 	err := a.Host.Submit(host.Response{Connection: v.GetConnectionId(), Call: v.GetCallId(), Sequence: v.GetSequence(), Kind: v.GetKind(), Payload: v.GetPayload()})
 	if err != nil {
@@ -90,16 +95,6 @@ func hostReference(r *v1.HostReference) *connection.ExternalRef {
 	}
 	return &connection.ExternalRef{App: r.App, Ref: r.Ref, Version: r.Version}
 }
-func wireHostReference(r *connection.ExternalRef) *v1.HostReference {
-	if r == nil {
-		return nil
-	}
-	return &v1.HostReference{App: r.App, Ref: r.Ref, Version: r.Version}
-}
-func (a *API) hostSupport() *v1.HostSupport {
-	return &v1.HostSupport{Kinds: []string{"model.prepare", "model.generate", "model.tokens", "tool.prepare", "tool.execute", "cancel", "release"}, MaxRetainedBytes: host.MaxRetainedBytes, Enabled: a.Host != nil, Protocol: host.Protocol, MaxCalls: host.MaxCalls, MaxPayloadBytes: host.MaxPayloadBytes, MaxEventBytes: host.MaxEventBytes}
-}
-
 func bindHostContext(ctx context.Context, v *v1.HostContext) (context.Context, error) {
 	if v == nil {
 		return ctx, nil

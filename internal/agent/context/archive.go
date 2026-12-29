@@ -83,10 +83,21 @@ func (p *Projection) archivePairs(through int) {
 		}
 		p.omitted++
 		result.message = model.Message{}
+		result.group = nil
 		result.bytes = 0
 	}
 	flush()
 	p.archived = through
+}
+
+// TailBytes measures one projected journal row, newest first. Archived
+// group members can be empty. Attachments need storage’s own estimate.
+func (p *Projection) TailBytes(offset int) (int, bool) {
+	if offset < 0 || offset >= len(p.entries) {
+		return 0, false
+	}
+	e := &p.entries[len(p.entries)-1-offset]
+	return e.visibleBytes, len(e.message.Images) == 0
 }
 
 // PrefixBytes measures projected text and native calls, not the larger storage
@@ -113,16 +124,14 @@ func (p *Projection) PrefixBytes(count int, active string) (int64, bool) {
 // Select a receipt once, after a completed decision consumed the result.
 // A changed item makes the unchanged tail after it miss the provider cache.
 // Walk backwards so each candidate accounts for the tail it would displace.
-func (p *Projection) selectReceipts(input Input) int {
+func (p *Projection) selectReceipts(input Input, prefix []model.Message) int {
 	consumed := len(p.entries) - 1
 	for consumed >= p.archived && !p.sources[consumed].AcknowledgesObservations() {
 		consumed--
 	}
 	last := p.UnchangedMessages + p.omitted
 	tail := 0
-	// Defer the comparison decision until active file views have first
-	// choice of space. Price older receipts against the unmodified pair.
-	remaining := min(input.MaxBytes, tool.InlineOutputBytes)
+	remaining := p.readCapacity(input, prefix)
 	through, comparisonBytes := p.compareCommands(consumed)
 	canReuse := input.PreservePrefix && p.cache != cacheMiss && input.Pricing.Input > input.Pricing.Cached
 	active, lastWrite := true, -1
@@ -139,15 +148,19 @@ func (p *Projection) selectReceipts(input Input) int {
 			}
 		}
 		comparing := facts != nil && len(facts.Writes) == 0 && (len(facts.Reads) > 0 || facts.ReadKey != nil)
-		preserve := input.PreservePrefix && !comparing
+		preserve := canReuse && !comparing
 		if comparing && active && remaining > 0 {
 			view := e
 			if e.repeatOf != 0 {
 				view = &p.entries[e.repeatOf-1]
 			}
-			if !view.keep && view.condensed == "" && len(view.message.Content) > tool.InlineEvidenceBytes && len(view.message.Content) <= remaining {
+			size := len(view.message.Content)
+			if view.group != nil && view.visibleBytes > 0 {
+				size -= view.bytes - view.visibleBytes
+			}
+			if !view.keep && view.condensed == "" && size > 0 && size <= remaining {
 				if lastWrite < 0 {
-					remaining -= len(view.message.Content)
+					remaining -= size
 					view.keep = true
 				} else if i < last && e.repeatOf == 0 && unaffected(facts, p.sources[i+1:lastWrite+1]) {
 					preserve = true
@@ -186,12 +199,44 @@ func (p *Projection) selectReceipts(input Input) int {
 			}
 		}
 	}
-	if comparisonBytes > remaining {
+	if comparisonBytes > 0 && comparisonBytes > remaining {
 		e := &p.entries[through]
 		e.condensed = e.chooseReceipt(&p.sources[through], input.Pricing, false, 0)
 		return consumed
 	}
 	return through
+}
+
+// Price the active reads against the room left after the foundation,
+// fixed history and current instructions. Count the already projected sizes
+// of receipts, not the originals in the journal.
+func (p *Projection) readCapacity(input Input, prefix []model.Message) int {
+	room := input.capacity()
+	for i := range prefix {
+		room -= prefix[i].ContextBytes()
+	}
+	for _, guide := range input.SkillReads {
+		room -= len(guide)
+	}
+	room -= p.WorkBytes() + len(input.Observations.Text) + len(input.CommandStatus) + len(input.ObservationContinuations)
+	for i := range p.entries {
+		e := &p.entries[i]
+		if e.message.Role == "" {
+			continue
+		}
+		if i >= p.archived && e.condensed == "" && e.message.Role == "tool" {
+			if facts := p.sources[i].Evidence; facts != nil && len(facts.Writes) == 0 && (len(facts.Reads) > 0 || facts.ReadKey != nil || len(facts.Checks) > 0) {
+				room -= e.bytes - len(e.message.Content)
+				continue
+			}
+		}
+		if i >= p.archived && e.condensed != "" {
+			room -= e.bytes - len(e.message.Content) + len(e.condensed)
+		} else {
+			room -= e.bytes
+		}
+	}
+	return max(room, 0)
 }
 
 // Byte lengths are relative estimates, never usage. Compare one additional

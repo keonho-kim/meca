@@ -7,19 +7,19 @@ package fileview
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-func (e *Reader) Save(ctx context.Context, scope policy.Scope, path, text, revision string) (doc Document, resultErr error) {
+func (e *Reader) Save(ctx context.Context, scope policy.Scope, path, text, revision string) (Document, error) {
+	var doc Document
 	if len(text) > EditorBytes || !utf8.ValidString(text) || strings.IndexByte(text, 0) >= 0 || len(revision) != 64 {
 		return doc, fault.New(diag.InvalidArgument, diag.UIEditorInvalid)
 	}
@@ -43,41 +43,35 @@ func (e *Reader) Save(ctx context.Context, scope policy.Scope, path, text, revis
 	if text == original {
 		return Document{Path: e.redact(t.Absolute), Revision: revision, WatchRevision: MetadataRevision(info), Editable: true}, nil
 	}
-	tmp := filepath.Join(filepath.Dir(t.Relative), ".meca-edit-"+rand.Text())
-	f, err := t.Root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return doc, err
-	}
-	defer func() {
-		if err := t.Root.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
-			resultErr = errors.Join(resultErr, err)
+	parent := filepath.Dir(t.Relative)
+	var written os.FileInfo
+	err = atomicfile.Publish(t.Root, filepath.Join(parent, ".meca-edit-"), 0600, func(f *os.File) error {
+		if _, err := f.WriteString(text); err != nil {
+			return err
 		}
-	}()
-	_, writeErr := f.WriteString(text)
-	modeErr, syncErr := f.Chmod(info.Mode().Perm()), f.Sync()
-	written, statErr := f.Stat()
-	err = errors.Join(writeErr, modeErr, syncErr, statErr, f.Close())
+		if err := f.Chmod(info.Mode().Perm()); err != nil {
+			return err
+		}
+		var statErr error
+		written, statErr = f.Stat()
+		return statErr
+	}, func(tmp string) error {
+		current, currentBody, currentInfo, err := e.editSource(ctx, scope, path)
+		if err != nil {
+			return err
+		}
+		if current.Absolute != t.Absolute || !os.SameFile(info, currentInfo) || currentBody == nil || documentRevision(currentBody) != revision {
+			return fault.New(diag.Conflict, diag.UIEditorChanged)
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := t.Root.Rename(tmp, t.Relative); err != nil {
+			return err
+		}
+		return atomicfile.SyncDirectory(t.Root, parent)
+	})
 	if err != nil {
-		return doc, err
-	}
-	current, currentBody, currentInfo, err := e.editSource(ctx, scope, path)
-	if err != nil {
-		return doc, err
-	}
-	if current.Absolute != t.Absolute || !os.SameFile(info, currentInfo) || currentBody == nil || documentRevision(currentBody) != revision {
-		return doc, fault.New(diag.Conflict, diag.UIEditorChanged)
-	}
-	if err := ctx.Err(); err != nil {
-		return doc, err
-	}
-	if err := t.Root.Rename(tmp, t.Relative); err != nil {
-		return doc, err
-	}
-	dir, err := t.Root.Open(filepath.Dir(t.Relative))
-	if err != nil {
-		return doc, err
-	}
-	if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
 		return doc, err
 	}
 	watchRevision := ""

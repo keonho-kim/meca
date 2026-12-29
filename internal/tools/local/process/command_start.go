@@ -19,6 +19,7 @@ import (
 
 // Command holds launch inputs. Only the command text and directory enter job state.
 type Command struct {
+	ViewBytes              int
 	Service                bool
 	Search                 bool
 	Directory, Text, Stdin string

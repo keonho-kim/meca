@@ -38,8 +38,8 @@ func TestCodeFallbackBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	outputs := result.Fallback.Outputs
-	if len(body) > inlineOutputBytes || len(outputs) != 3 || !strings.Contains(string(outputs[1].Value), "small finding") ||
-		strings.Contains(body, "original") || outputs[0].Saved == "" || outputs[2].Saved == "" {
+	if len(body) < 36<<10 || len(outputs) != 3 || !strings.Contains(string(outputs[1].Value), "small finding") ||
+		!strings.Contains(body, "original") || outputs[0].Saved == "" || outputs[2].Saved == "" {
 		t.Fatalf("lost a finding or its recovery expression in %d bytes: %.160s", len(body), body)
 	}
 	if err := os.Remove(filepath.Join(root, "a")); err != nil {
@@ -196,5 +196,50 @@ func TestRecalledResultsStayTogetherForComparison(t *testing.T) {
 		if !strings.Contains(latestCodeOutput(req), strings.Repeat("x", 600)) {
 			t.Fatal("a new selection or a distinct source was folded into an earlier read")
 		}
+	}
+}
+
+func TestRegroupedReadsUseVisibleSelections(t *testing.T) {
+	r, root, _, _ := historyRunner(t)
+	for _, path := range []string{"a", "b", "c"} {
+		text := strings.Repeat(path, 1200) + "\n"
+		if err := os.WriteFile(filepath.Join(root, path), []byte(text+text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(paths, line string) string {
+		return codeCall(`return await Promise.all([` + paths + `].map(async path=>{
+ const {value}=await tools.io({action:"read",path,startLine:` + line + `,endLine:` + line + `});return value.text}))
+ `)
+	}
+	g := &generator{replies: []string{read(`"a","b"`, "1"), read(`"b","c"`, "1"), read(`"c","a"`, "1"), read(`"c","a"`, "2"), "done"}}
+	r.Generator = g
+	if _, err := r.Run(t.Context(), "compare", emit); err != nil {
+		t.Fatal(err)
+	}
+	var partial struct {
+		Same    []*string         `json:"same_items_in"`
+		New     map[string]string `json:"new_items"`
+		Sources []string
+	}
+	body := latestCodeOutput(g.requests[2])
+	if json.Unmarshal([]byte(body), &partial) != nil || len(partial.Same) != 2 || partial.Same[0] == nil || partial.Same[1] != nil || len(partial.New) != 1 || !strings.Contains(partial.New["1"], strings.Repeat("c", 1200)) || strings.Contains(body, strings.Repeat("b", 1200)) || len(partial.Sources) != 2 {
+		t.Fatalf("missing partial batch or provenance: %.150s", body)
+	}
+	if got := latestCodeOutput(g.requests[3]); !strings.Contains(got, "same_items_in") || !strings.Contains(got, "saved_result") {
+		t.Fatalf("missed duplicate selection: %.120s", got)
+	}
+	if got := latestCodeOutput(g.requests[4]); !strings.Contains(got, strings.Repeat("a", 1200)) {
+		t.Fatal("equal text from a new range must remain visible")
+	}
+	if err := os.Remove(filepath.Join(root, "c")); err != nil {
+		t.Fatal(err)
+	}
+	g.replies = append(g.replies, codeCall(`const {value}=await tools.history({action:"read",ref:"`+partial.Sources[1]+`"});return value.text?.slice(0,4)`), "done")
+	if _, err := r.Run(t.Context(), "retrieve just the new file", emit); err != nil {
+		t.Fatal(err)
+	}
+	if got := latestCodeOutput(g.requests[6]); !strings.Contains(got, `"result":"cccc"`) {
+		t.Fatalf("lost individual saved source: %.140s", got)
 	}
 }

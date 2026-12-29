@@ -8,11 +8,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"os"
 	"sync"
+	"syscall"
 	"time"
+
+	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 type DirectoryPage struct {
@@ -127,4 +130,11 @@ func (c *directorySnapshots) retain(path, revision string, entries []Entry, now 
 	}
 	c.values[path] = directorySnapshot{revision, entries, bytes, now}
 	c.bytes += bytes
+}
+
+func directoryIdentity(info os.FileInfo) string {
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		return fmt.Sprintf("%d/%d/%d", stat.Dev, stat.Ino, filemeta.ChangedAt(info))
+	}
+	return info.Name()
 }

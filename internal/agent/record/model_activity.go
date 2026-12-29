@@ -22,3 +22,26 @@ type ModelActivity struct {
 	Finished             bool
 	Speed                OutputSpeed
 }
+
+// NextIndicator reduces the transient preparation state of one participant.
+// A late finish can only retire its own phase. Tool execution is tracked
+// separately by execution key and can outlive a model decision.
+func (e *Event) NextIndicator(current string) string {
+	switch e.Kind {
+	case "compaction_started", "tool_input_started":
+		return e.Kind
+	case "compaction", "compaction_finished":
+		if current == "compaction_started" {
+			return ""
+		}
+	case "generation_started", "generation_finished", "usage", "retry", "tool_started":
+		if current == "tool_input_started" {
+			return ""
+		}
+	case "team_notice":
+		if e.TeamEnded() {
+			return ""
+		}
+	}
+	return current
+}

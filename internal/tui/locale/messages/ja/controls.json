@@ -1,4 +1,7 @@
 {
+  "Preparing tool input": {"other": "ツール入力を生成中"},
+  "Executing tool": {"other": "ツールを実行中"},
+  "Context compaction": {"other": "コンテキストを圧縮中"},
   "Skipped": {"other": "スキップ"},
   "Cancel lookup": {"other": "検索を取消"},
   "Edit queue": {"other": "予約を編集"},

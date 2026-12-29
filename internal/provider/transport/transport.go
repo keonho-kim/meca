@@ -15,6 +15,7 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/runtime/watchdog"
 )
 
 func (c *Client) NewRequest(ctx context.Context, method, endpoint string, body io.Reader) (*http.Request, error) {
@@ -57,12 +58,14 @@ func (c *Client) SendOnce(request *http.Request, idle time.Duration) (*http.Resp
 		}
 		return nil, err
 	}
-	watch := watchIdle(request.Context(), idle)
-	response, err := c.HTTP.Do(request.Clone(watch.ctx))
-	watch.pause()
+	watch := watchdog.New(request.Context(), idle, func() error {
+		return faults.New(diagcatalog.DeadlineExceeded, diagcatalog.TransportProviderSentNoResponseDataFor, idle)
+	})
+	response, err := c.HTTP.Do(request.Clone(watch.Context()))
+	watch.Pause()
 	if err != nil {
-		cause := context.Cause(watch.ctx)
-		watch.close()
+		cause := context.Cause(watch.Context())
+		watch.Close()
 		if cause != nil {
 			return nil, cause
 		}

@@ -1,4 +1,7 @@
 {
+  "Preparing tool input": {"other": "도구 입력 생성 중"},
+  "Executing tool": {"other": "도구 실행 중"},
+  "Context compaction": {"other": "문맥 압축 중"},
   "Skipped": {"other": "건너뜀"},
   "Cancel lookup": {"other": "조회 취소"},
   "Edit queue": {"other": "예약 편집"},

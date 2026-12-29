@@ -12,13 +12,12 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func operationObservation(member, projectRoot string, event runrecord.Event) channel.Message {
 	op := event.Operation
 	var text strings.Builder
-	if a := codemode.NativeAction(op.Name); a.Group != "" {
+	if a := toolapi.NativeAction(op.Name); a.Group != "" {
 		text.WriteString("tool=" + a.Group)
 		if a.Verb != "" {
 			text.WriteString(" action=" + a.Verb)

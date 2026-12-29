@@ -7,6 +7,7 @@ package serverapi
 import (
 	"context"
 	"errors"
+
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
@@ -24,11 +25,10 @@ func fixtureTeam(root *sqlite.Store, home, state string, vault *credentials.Vaul
 			if err != nil {
 				return teamrequest.Child{}, err
 			}
-			lease, err := child.LeaseSession()
-			if err != nil {
+			if err := child.ClaimSession(); err != nil {
 				return teamrequest.Child{}, errors.Join(err, child.Close())
 			}
-			return teamrequest.Child{Store: child, Session: child.Session(), Close: func() error { return errors.Join(child.Close(), lease.Close()) }}, nil
+			return teamrequest.Child{Store: child, Session: child.Session(), Close: child.Close}, nil
 		},
 		NewTools: func(options teamrequest.LocalOptions) (teamtools.Local, error) {
 			return local.NewExecutor(root.Session().ProjectRoot, home, state, vault.Redact, local.Options{Skills: options.Skills, Images: options.Images, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion})

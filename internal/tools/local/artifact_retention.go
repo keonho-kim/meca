@@ -7,7 +7,6 @@ package local
 import (
 	"container/list"
 	"errors"
-
 	"os"
 	"path/filepath"
 	"sync"
@@ -63,12 +62,6 @@ func (r *artifactRetention) evict() error {
 	return nil
 }
 
-func (e *Executor) writeArtifact(id, path string, body []byte) error {
-	return e.replaceArtifact(id, path, len(body), func(f *os.File) error { _, err := f.Write(body); return err })
-}
-func (e *Executor) writeArtifactText(id, path, body string) error {
-	return e.replaceArtifact(id, path, len(body), func(f *os.File) error { _, err := f.WriteString(body); return err })
-}
 func (e *Executor) replaceArtifact(id, path string, size int, write func(*os.File) error) error {
 	r := &e.retained
 	r.mu.Lock()

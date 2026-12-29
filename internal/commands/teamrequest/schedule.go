@@ -31,15 +31,13 @@ type completion struct {
 	result report
 }
 
-func (j *job) active() bool { return j.status == "running" || j.status == "queued" }
-
 func (c *coordinator) launch(ctx context.Context, i int, t assignment) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	c.jobs[i].cancel = cancel
 	c.jobs[i].status = "running"
 	c.jobs[i].queued = nil
 	row := c.jobs[i].row
-	c.phase(row, "running", "", "")
+	c.publishLaunch(row)
 	if diagnostics.Enabled(ctx, diag.SwarmPhase) {
 		diagnostics.Log(ctx, diag.SwarmPhase, "assignment", i, "phase", "launched", "operation", t.Mode, "resumed", t.Session != "")
 	}
@@ -118,19 +116,6 @@ func (c *coordinator) finish(i int, r report) report {
 	return r
 }
 
-func (c *coordinator) publishResult(i int, r report) {
-	detail := r.Warning
-	if r.Failure != nil {
-		detail = r.Failure.Code + " · " + r.Failure.Message
-	}
-	if r.Status == "blocked" {
-		detail = r.Report
-	}
-	c.publishing.Lock()
-	defer c.publishing.Unlock()
-	c.publishPhase(i, r.Status, "", detail, "", "", &r)
-}
-
 // A committed report can satisfy only its declared recipient dependency.
 // Normal directory and memory admission still apply. If the sender never
 // reports, the dependency behaves like after.
@@ -188,7 +173,7 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			continue
 		}
 		if running > 0 && c.directoryBusy(&t) {
-			c.phase(j.row, "dependency", "", "")
+			c.phase(j.row, "dependency", "")
 			continue
 		}
 		if running > 0 && !checked {
@@ -200,7 +185,7 @@ func (c *coordinator) admit(ctx context.Context, reports []report) ([]report, bo
 			checked, high = true, (err == nil && value) || processmemory.CodePressure()
 		}
 		if high {
-			c.phase(j.row, "memory", "", "")
+			c.phase(j.row, "memory", "")
 			continue
 		}
 		for _, prior := range t.inputs {

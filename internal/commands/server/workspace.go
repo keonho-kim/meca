@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/fileview"
@@ -26,43 +25,58 @@ func (s *Service) fileSettings() (fileview.Source, policy.Scope, error) {
 	return s.options.Files, policy.System, nil
 }
 
-func (s *Service) SuggestPaths(ctx context.Context, query string) ([]fileview.Entry, error) {
+// File operations share admission and release. Each consumer asks only
+// for the capability it needs. File effects still take their own reservation.
+type fileOperation[T any] struct {
+	ctx   context.Context
+	files T
+	scope policy.Scope
+	done  func()
+}
+
+func beginFiles[T any](s *Service, ctx context.Context) (fileOperation[T], error) {
 	ctx, done, err := s.beginOperation(ctx)
 	if err != nil {
-		return nil, err
+		return fileOperation[T]{}, err
 	}
-	defer done()
-	reader, _, err := s.fileSettings()
+	source, scope, err := s.fileSettings()
+	if err != nil {
+		done()
+		return fileOperation[T]{}, err
+	}
+	files, ok := source.(T)
+	if !ok {
+		done()
+		return fileOperation[T]{}, faults.New(diagcatalog.FailedPrecondition, diagcatalog.ServerWorkspaceUnavailable)
+	}
+	return fileOperation[T]{ctx: ctx, files: files, scope: scope, done: done}, nil
+}
+
+func (s *Service) SuggestPaths(ctx context.Context, query string) ([]fileview.Entry, error) {
+	op, err := beginFiles[fileview.Source](s, ctx)
 	if err != nil {
 		return nil, err
 	}
-	return reader.Suggestions(ctx, query)
+	defer op.done()
+	return op.files.Suggestions(op.ctx, query)
 }
 
 func (s *Service) Directory(ctx context.Context, path string, offset, limit int, revision string) (fileview.DirectoryPage, error) {
-	ctx, done, err := s.beginOperation(ctx)
+	op, err := beginFiles[fileview.Source](s, ctx)
 	if err != nil {
 		return fileview.DirectoryPage{}, err
 	}
-	defer done()
-	reader, settings, err := s.fileSettings()
-	if err != nil {
-		return fileview.DirectoryPage{}, err
-	}
-	return reader.Directory(ctx, settings, path, offset, limit, revision)
+	defer op.done()
+	return op.files.Directory(op.ctx, op.scope, path, offset, limit, revision)
 }
 
 func (s *Service) Preview(ctx context.Context, path string) (fileview.Preview, error) {
-	ctx, done, err := s.beginOperation(ctx)
+	op, err := beginFiles[fileview.Source](s, ctx)
 	if err != nil {
 		return fileview.Preview{}, err
 	}
-	defer done()
-	reader, settings, err := s.fileSettings()
-	if err != nil {
-		return fileview.Preview{}, err
-	}
-	return reader.Preview(ctx, settings, path)
+	defer op.done()
+	return op.files.Preview(op.ctx, op.scope, path)
 }
 
 func (s *Service) FileSelections(ctx context.Context, id string) ([]string, error) {
@@ -130,7 +144,7 @@ func (s *Service) resolvePaths(ctx context.Context, text string, paths []string)
 		}
 		normalized = append(normalized, reference.Path)
 	}
-	return requestinput.Capture(text, normalized).Body(), nil
+	return (requestinput.Request{Text: text, Paths: normalized}).Body(), nil
 }
 
 func (s *Service) SteerPaths(ctx context.Context, task, text string, paths []string) error {

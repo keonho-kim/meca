@@ -119,10 +119,7 @@ func (executor *Executor) Close() error {
 	cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	observationErr := executor.EndObservations(cleanup)
-	executor.arguments.clear()
-	executor.liveOutputs.releaseProjections()
-	executor.commands.End()
-	executor.liveOutputs.clear()
+	executor.StopCommands()
 	err := errors.Join(observationErr, executor.projectRoot.Close(), executor.systemRoot.Close())
 	if executor.artifacts != "" {
 		err = errors.Join(err, os.RemoveAll(executor.artifacts))

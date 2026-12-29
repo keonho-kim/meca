@@ -143,27 +143,24 @@ func newFixture(t *testing.T, g model.Generator, concurrency ...int) *fixture {
 			if err != nil {
 				return nil, err
 			}
-			lease, err := store.LeaseSession()
-			if err != nil {
+			if err := store.ClaimSession(); err != nil {
 				_ = store.Close()
 				return nil, err
 			}
 			executor, err := local.NewExecutor(project, home, state, vault.Redact, local.Options{Skills: skillReader, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
 			if err != nil {
-				_ = lease.Close()
 				_ = store.Close()
 				return nil, err
 			}
 			if err := store.SaveSelection(ctx, store.Session().ID, selected); err != nil {
 				_ = executor.Close()
 				_ = store.Close()
-				_ = lease.Close()
 				return nil, err
 			}
 			f.store = store
 			tools := &countTools{Executor: executor, count: &f.executed}
 			return &server.Conversation{Team: fixtureTeam(store, home, state, vault), Runtime: agentrequest.Runtime{Config: defaults, Selection: selected, Session: store.Session(), Tools: tools, Skills: skillReader, Store: store, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompt.Defaults(), nil }}, History: store, Models: store, Close: func() error {
-				return errors.Join(pages.CloseSession(store.Session().ID), executor.Close(), store.Close(), lease.Close())
+				return errors.Join(pages.CloseSession(store.Session().ID), executor.Close(), store.Close())
 			}, Model: conversationruntime.NewModel(g, nil),
 			}, nil
 		},

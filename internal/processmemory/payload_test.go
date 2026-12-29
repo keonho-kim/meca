@@ -1,7 +1,7 @@
 // Purpose: Verify selected-read growth shares capacity without waiting or leaking reservations.
 // Pattern: Resource ownership contract tests.
 // Usage: go test -race ./internal/processmemory.
-// Related: internal/processmemory/payload.go, internal/processmemory/transient.go.
+// Related: internal/processmemory/lease.go, internal/processmemory/transient.go.
 package processmemory
 
 import (

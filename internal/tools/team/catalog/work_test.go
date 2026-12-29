@@ -69,7 +69,7 @@ func TestWorkDomainArgumentsShareProposalReferences(t *testing.T) {
 	if _, err := Parse(toolapi.Call{Name: "set_work", Arguments: []byte(`{"summary":"Review","paths":[],"domains":[{"work_ref":9}]}`)}); err == nil {
 		t.Fatal("work domain without a shared key was accepted")
 	}
-	for _, exported := range Definitions() {
+	for _, exported := range Extend(nil) {
 		if exported.Name != "set_work" {
 			continue
 		}

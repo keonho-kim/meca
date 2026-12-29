@@ -17,11 +17,6 @@ func CheckOutputBudget(tokens int) error {
 	return nil
 }
 
-// OutputBudget resolves a one-off generation without previous response usage.
-func OutputBudget(requested, capacity, serverOutput, input int) (int, error) {
-	return Request{MaxOutput: requested}.OutputBudget(capacity, serverOutput, input)
-}
-
 // OutputBudget resolves the request's output limits against the effective context window.
 func (r Request) OutputBudget(capacity, serverOutput, input int) (int, error) {
 	if err := CheckOutputBudget(r.MaxOutput); err != nil {

@@ -9,6 +9,24 @@ import (
 	"testing"
 )
 
+func TestScrollKeepsVisibleThoughtsReady(t *testing.T) {
+	v := View{Follow: true, Loading: "Loading"}
+	for range 90 {
+		v.AppendBlock(Block{Markdown: true, Thinking: true, Reasoning: true, Details: strings.Repeat("**visible** thought ", 14), Summary: "folded"})
+	}
+	var tr Transcript
+	tr.Prepare(48, &v, nil)
+	for _, move := range []int{0, -1, -2, 1, 2} {
+		tr.Scroll(&v, move, 10)
+		tr.Prepare(48, &v, nil)
+		for _, line := range tr.Window(tr.VisibleStart(10), 10) {
+			if line.Text == "Loading" || line.Text == "…" {
+				t.Fatal("scrolling replaced a visible thought with a placeholder")
+			}
+		}
+	}
+}
+
 func TestDeferredPreparationKeepsReadingAnchor(t *testing.T) {
 	view := View{Follow: false}
 	text := strings.Repeat("**한글** 👩‍💻 and `code`\n\n", 4096)

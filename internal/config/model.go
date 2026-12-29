@@ -22,6 +22,15 @@ type SavedModel struct {
 	CredentialRef   string                  `toml:"credential_ref,omitempty"`
 }
 
+// Resolve keeps the conversation choice authoritative. An absent default
+// is valid and explicit connections survive removal of their provider.
+func (m *SavedModel) Resolve(selected connection.Selection) (connection.Selection, error) {
+	if m == nil || !selected.InheritsDefault() {
+		return selected, nil
+	}
+	return m.Selection()
+}
+
 func RememberModel(selected connection.Selection) *SavedModel {
 	return &SavedModel{External: selected.External, Provider: selected.Connection.Kind, Endpoint: selected.Connection.Endpoint, Name: selected.Model, CredentialRef: selected.Connection.CredentialRef, Thinking: selected.Thinking, ReasoningEffort: selected.ReasoningEffort}
 }

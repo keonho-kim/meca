@@ -7,23 +7,18 @@ package server
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
-	"github.com/keonho-kim/meca/internal/agent/media"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/commands"
 	conversationruntime "github.com/keonho-kim/meca/internal/commands/conversation"
 	"github.com/keonho-kim/meca/internal/commands/input"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
-	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 )
 
 type request struct {
@@ -51,48 +46,10 @@ type request struct {
 	drafts          map[string]*draftState
 }
 
-func (s *Service) Start(ctx context.Context, session, key, text string, images ...media.Image) (Task, error) {
-	return s.start(ctx, session, key, text, InputDigest(text, images), images...)
-}
-
-func (s *Service) start(ctx context.Context, session, key, text string, identity [32]byte, images ...media.Image) (Task, error) {
-	if !sessionstate.ValidID(session) {
-		return Task{}, faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerRequestSessionIsNotTheSelectedSession)
-	}
-	if strings.TrimSpace(text) == "" && len(images) == 0 || !utf8.ValidString(text) {
-		return Task{}, faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerAUTFPromptIsRequired)
-	}
-	if err := checkText(text, MaxPromptBytes); text != "" && err != nil {
-		return Task{}, err
-	}
-	if err := media.CheckInput(images); err != nil {
-		return Task{}, err
-	}
-	compactOnly := commands.IsCompaction(text)
-	if compactOnly && len(images) != 0 {
-		return Task{}, faults.New(diagcatalog.InvalidArgument, diagcatalog.ManualCompactionInput)
-	}
-	if len(key) < 8 || len(key) > 128 || !utf8.ValidString(key) || strings.ContainsAny(key, "\r\n\x00") {
-		return Task{}, faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerRequestKeyMustContainToUTFBytes)
-	}
-	ctx, done, err := s.beginOperation(ctx)
-	if err != nil {
-		return Task{}, err
-	}
-	defer done()
-	// Ledger I/O never holds the runtime publication or cancellation mutex.
-	if task, found, err := s.existingRequest(ctx, session, key, identity); err != nil || found {
-		return task, err
-	}
+func (s *Service) admitTask(ctx context.Context, session, key string, identity [32]byte, request input.Request) (Task, error) {
 	change, err := s.beginAdmission(ctx)
 	if err != nil {
-		var busy *faults.Error
-		if errors.As(err, &busy) && (busy.ErrorCode() == diagcatalog.Conflict || busy.ErrorCode() == diagcatalog.ResourceExhausted) {
-			if task, found, cause := s.existingRequest(ctx, session, key, identity); cause != nil || found {
-				return task, cause
-			}
-		}
-		return Task{}, err
+		return s.reconcileAdmission(ctx, session, key, identity, err)
 	}
 	defer change.finish()
 	s.mu.Lock()
@@ -113,7 +70,7 @@ func (s *Service) start(ctx context.Context, session, key, text string, identity
 		s.mu.Unlock()
 	}
 	if err := s.sessionIdle(c); err != nil {
-		return Task{}, err
+		return s.reconcileAdmission(ctx, session, key, identity, err)
 	}
 	s.mu.Lock()
 	s.requests.admitting = TaskID(session, key)
@@ -121,7 +78,7 @@ func (s *Service) start(ctx context.Context, session, key, text string, identity
 	if err := s.prepareRequestModel(change); err != nil {
 		return Task{}, err
 	}
-	if err := checkImageModel(c, images); err != nil {
+	if err := checkImageModel(c, request.Images); err != nil {
 		return Task{}, err
 	}
 	release, available := s.options.Capacity.reserve()
@@ -138,7 +95,7 @@ func (s *Service) start(ctx context.Context, session, key, text string, identity
 	if err != nil || duplicate {
 		return task, err
 	}
-	value, err := s.launch(c, task, input.Request{Text: text, Images: images, CompactOnly: compactOnly}, release, host.Request(ctx))
+	value, err := s.launch(c, task, request, release, host.Request(ctx))
 	transferred = err == nil
 	return value, err
 }

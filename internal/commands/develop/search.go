@@ -42,27 +42,20 @@ func Run(ctx context.Context, home string, args []string, stdout io.Writer) (err
 	if query == "" || strings.HasPrefix(query, "-") {
 		return fault.Errorf(diag.DevelopUsage)
 	}
-	root, err := os.OpenRoot(home)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, root.Close()) }()
-	lease, err := statefs.Lease(root, false)
+	lease, err := install.OpenSkills(home)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, lease.Close()) }()
-	if err := install.CheckReady(home); err != nil {
-		return err
-	}
-	if _, err := root.Stat(".meca/skills"); err != nil {
-		return fault.Errorf(diag.DevelopSearchUnavailable, filepath.Join(home, ".meca/skills"), err)
+	resources := filepath.Join(statefs.DirectoryName, "skills")
+	if _, err := lease.Home.Stat(resources); err != nil {
+		return fault.Errorf(diag.DevelopSearchUnavailable, filepath.Join(home, resources), err)
 	}
 	project, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	boundary, err := filesystem.New(project, home, filepath.Join(home, ".meca"))
+	boundary, err := filesystem.New(project, home, filepath.Join(home, statefs.DirectoryName))
 	if err != nil {
 		return err
 	}

@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file meca/v1/events.proto.
  */
 export const file_meca_v1_events: GenFile = /*@__PURE__*/
-  fileDesc("ChRtZWNhL3YxL2V2ZW50cy5wcm90bxIHbWVjYS52MSKqAgoEVG9vbBIjCgZlZmZlY3QYCyABKAsyEy5tZWNhLnYxLlRvb2xFZmZlY3QSGwoTcGFyZW50X2V4ZWN1dGlvbl9pZBgKIAEoCRIhCgVza2lsbBgJIAEoCzISLm1lY2EudjEuU2tpbGxSZWFkEg8KB3N1bW1hcnkYCCABKAkSIQoFcGhhc2UYByABKA4yEi5tZWNhLnYxLlRvb2xQaGFzZRIUCgxleGVjdXRpb25faWQYBSABKAkSEAoIYmF0Y2hfaWQYBiABKAkSDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDmFyZ3VtZW50c19qc29uGAMgASgMEioKCXJlZmVyZW5jZRgEIAEoCzIXLm1lY2EudjEuRXZlbnRSZWZlcmVuY2UiTAoJTW9kZWxDb3N0EhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEgsKA3VzZBgDIAEoARIRCgllc3RpbWF0ZWQYBCABKAgikAUKBVVzYWdlEg0KBWlucHV0GAEgASgDEg4KBm91dHB1dBgCIAEoAxIRCgRjb3N0GAMgASgBSACIAQESEgoKY2FjaGVfcmVhZBgEIAEoAxITCgtjYWNoZV93cml0ZRgFIAEoAxIUCgxjb3N0X3BhcnRpYWwYBiABKAgSGAoLc2Vzc2lvbl90cHMYByABKAFIAYgBARIhCgVjb3N0cxgIIAMoCzISLm1lY2EudjEuTW9kZWxDb3N0EhAKCHNlc3Npb25zGAkgASgNEhwKFHVuYXZhaWxhYmxlX3Nlc3Npb25zGAogASgNEhEKCXJlYXNvbmluZxgLIAEoAxIXCg9tZWFzdXJlZF9vdXRwdXQYDCABKAMSEQoJaW5wdXRfdXNkGA0gASgBEhEKCWNhY2hlX3VzZBgOIAEoARISCgpvdXRwdXRfdXNkGA8gASgBEhMKC2NvbXBhY3RfdXNkGBAgASgBEhUKDWNvbXBhY3RfY2FsbHMYESABKAMSFQoNc2luZ2xlX3Rva2VucxgSIAEoAxITCgt0ZWFtX3Rva2VucxgTIAEoAxIUCgxzd2FybV90b2tlbnMYFCABKAMSFwoPaW5mZXJlbmNlX2NhbGxzGBUgASgDEhUKDWluZmVyZW5jZV91c2QYFiABKAESEwoLY2hpbGRfY2FsbHMYFyABKAMSEQoJY2hpbGRfdXNkGBggASgBEhMKC3JldHJ5X2NhbGxzGBkgASgDEhEKCXJldHJ5X3VzZBgaIAEoARIWCg5tZWFzdXJlZF9pbnB1dBgbIAEoAxIkCgZ0cmVuZHMYHCABKAsyFC5tZWNhLnYxLlVzYWdlVHJlbmRzQgcKBV9jb3N0Qg4KDF9zZXNzaW9uX3RwcyKMBAoKU3RhdGlzdGljcxIXCg9jb2RlX2V4ZWN1dGlvbnMYBSABKAMSFwoPdG9vbF9leGVjdXRpb25zGAYgASgDEhIKCmNvbmN1cnJlbnQYASABKAgSFgoOZWxhcHNlZF9taWxsaXMYAiABKAMSGQoRZ2VuZXJhdGlvbl9taWxsaXMYAyABKAMSHQoFdXNhZ2UYBCABKAsyDi5tZWNhLnYxLlVzYWdlEhUKDWFjdGl2ZV9taWxsaXMYByABKAMSEAoDdHBzGAggASgBSACIAQESIAoTZmlyc3Rfb3V0cHV0X21pbGxpcxgJIAEoA0gBiAEBEiUKDXNlc3Npb25fdXNhZ2UYCiABKAsyDi5tZWNhLnYxLlVzYWdlEhsKDnRocm91Z2hwdXRfdHBzGAsgASgBSAKIAQESGAoLYXZlcmFnZV90cHMYDCABKAFIA4gBARIUCgxhY3RpdmVfY2FsbHMYDSABKAUSFQoNcGVuZGluZ191c2FnZRgOIAEoBRIWCg5yZWNlaXZlZF9ieXRlcxgPIAEoAxIZChFtb2RlbF93YWl0X21pbGxpcxgQIAEoAxIaChJwcmVwYXJhdGlvbl9taWxsaXMYESABKANCBgoEX3Rwc0IWChRfZmlyc3Rfb3V0cHV0X21pbGxpc0IRCg9fdGhyb3VnaHB1dF90cHNCDgoMX2F2ZXJhZ2VfdHBzInMKFUdlbmVyYXRpb25NZWFzdXJlbWVudBIKCgJpZBgBIAEoCRIMCgRyb2xlGAIgASgJEg8KB2F0dGVtcHQYAyABKAUSFgoOZWxhcHNlZF9taWxsaXMYBCABKAMSFwoPbWVhc3VyZWRfbWlsbGlzGAUgASgDIq4BCgRUZWFtEhAKCHJlcGx5X3RvGAEgASgDEhQKDHJlcGx5X2F1dGhvchgCIAEoCRIQCghtZW50aW9ucxgDIAMoCRIQCghiYXNlZF9vbhgEIAEoAxINCgVwYXRocxgFIAMoCRIQCghjb250cmFjdBgGIAEoCRIQCghyZXZpc2lvbhgHIAEoBBIPCgdmb3J3YXJkGAggASgDEhYKDmZvcndhcmRfYXV0aG9yGAkgASgJIpoBChFUcmFuc2NyaXB0TWVzc2FnZRIMCgRyb2xlGAEgASgJEgwKBHRleHQYAiABKAkSEAoIdGhpbmtpbmcYAyABKAkSEgoKaW5jb21wbGV0ZRgEIAEoCBImCgZpbWFnZXMYBSADKAsyFi5tZWNhLnYxLkltYWdlTWV0YWRhdGESGwoEdGVhbRgGIAEoCzINLm1lY2EudjEuVGVhbSJDChBUZWFtQ29udHJpYnV0aW9uEg8KB3N1bW1hcnkYASABKAkSHgoHZGV0YWlscxgCIAEoCzINLm1lY2EudjEuVGVhbSK8AQoGTm90aWNlEiIKBGNvZGUYASABKA4yFC5tZWNhLnYxLk5vdGljZS5Db2RlEiEKBXNraWxsGAIgASgLMhIubWVjYS52MS5Ta2lsbFJlYWQiawoEQ29kZRIUChBDT0RFX1VOU1BFQ0lGSUVEEAASDAoIUkVUUllJTkcQARIWChJDT01QQUNUSU9OX1NUQVJURUQQAhIXChNDT01QQUNUSU9OX0ZJTklTSEVEEAMSDgoKU0tJTExfUkVBRBAEIsoBCg1SdW5Db21wbGV0aW9uEi0KBnN0YXR1cxgBIAEoDjIdLm1lY2EudjEuUnVuQ29tcGxldGlvbi5TdGF0dXMSJwoKc3RhdGlzdGljcxgCIAEoCzITLm1lY2EudjEuU3RhdGlzdGljcyJhCgZTdGF0dXMSFgoSU1RBVFVTX1VOU1BFQ0lGSUVEEAASDQoJQ09NUExFVEVEEAESCgoGRkFJTEVEEAISDwoLSU5URVJSVVBURUQQAxINCglFWEhBVVNURUQQBSIECAQQBCKQAwoPU3dhcm1Bc3NpZ25tZW50EgoKAmlkGAEgASgJEhAKCHJldmlzaW9uGAIgASgNEg4KBnN0YXR1cxgDIAEoCRIMCgR0aW1lGAQgASgJEgwKBG1vZGUYBSABKAkSDQoFdGl0bGUYBiABKAkSDQoFcGhhc2UYByABKAkSDAoEdG9vbBgIIAEoCRIQCghwcm9ncmVzcxgJIAEoCRIPCgd1cGRhdGVkGAogASgJEg8KB2F0dGVtcHQYCyABKA0SEwoLc291cmNlX3Rhc2sYDCABKA0SDgoGYXV0aG9yGA0gASgJEg4KBm5vdGlmeRgOIAEoCRIRCglxdWV1ZWRfbXMYDyABKAMSGAoLbGF1bmNoZWRfbXMYECABKANIAIgBARIYCgtmaW5pc2hlZF9tcxgRIAEoA0gBiAEBEhIKCnJlY2lwaWVudHMYEiABKA0SDAoEc2xvdBgUIAEoDRIVCg1jaGFuZ2VkX2ZpbGVzGBMgASgNQg4KDF9sYXVuY2hlZF9tc0IOCgxfZmluaXNoZWRfbXMiSwoQQXNzaWdubWVudFVwZGF0ZRIPCgdyZXBsYWNlGAEgASgIEiYKBHJvd3MYAiADKAsyGC5tZWNhLnYxLlN3YXJtQXNzaWdubWVudCJOChRFeGVjdXRpb25QcmVmZXJlbmNlcxIMCgR0ZWFtGAEgASgIEg0KBXN3YXJtGAIgASgIEhkKEXN3YXJtX2NvbmN1cnJlbmN5GAMgASgFIvQHCgVFdmVudBIyCgtwcmVmZXJlbmNlcxgoIAEoCzIdLm1lY2EudjEuRXhlY3V0aW9uUHJlZmVyZW5jZXMSNAoRYXNzaWdubWVudF91cGRhdGUYJyABKAsyGS5tZWNhLnYxLkFzc2lnbm1lbnRVcGRhdGUSFAoMcHJlc2VudGF0aW9uGCYgASgJEi0KB21lc3NhZ2UYHyABKAsyGi5tZWNhLnYxLlRyYW5zY3JpcHRNZXNzYWdlSAASKQoEd29yaxggIAEoCzIZLm1lY2EudjEuVGVhbUNvbnRyaWJ1dGlvbkgAEiEKBm5vdGljZRghIAEoCzIPLm1lY2EudjEuTm90aWNlSAASHQoEdG9vbBgPIAEoCzINLm1lY2EudjEuVG9vbEgAEiwKCmNvbXBsZXRpb24YJCABKAsyFi5tZWNhLnYxLlJ1bkNvbXBsZXRpb25IABIYChBoaXN0b3J5X3NlcXVlbmNlGCMgASgDEjMKEm9yaWdpbmFsX3JlZmVyZW5jZRglIAEoCzIXLm1lY2EudjEuRXZlbnRSZWZlcmVuY2USFwoPaGlzdG9yeV90aHJvdWdoGCIgASgDEhQKDG11dGF0aW9uX2tleRgeIAEoCRIUCgx3b3Jrc3BhY2VfaWQYHCABKAkSJAoHb3V0Y29tZRgdIAEoCzITLm1lY2EudjEuUnVuT3V0Y29tZRIOCgZjdXJzb3IYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIPCgd0YXNrX2lkGAMgASgJEg0KBWFnZW50GAQgASgJEg4KBnJ1bl9pZBgFIAEoCRISCgpnZW5lcmF0aW9uGAYgASgEEgwKBGtpbmQYByABKAkSDQoFcmVzZXQYCiABKAgSEQoJdHJ1bmNhdGVkGAsgASgIEg0KBWZpbmFsGAwgASgIEh0KBXVzYWdlGBAgASgLMg4ubWVjYS52MS5Vc2FnZRIOCgZzdGF0dXMYEyABKAkSDQoFZXJyb3IYFCABKAkSJwoKc3RhdGlzdGljcxgVIAEoCzITLm1lY2EudjEuU3RhdGlzdGljcxIzCgttZWFzdXJlbWVudBgWIAEoCzIeLm1lY2EudjEuR2VuZXJhdGlvbk1lYXN1cmVtZW50EhMKC29jY3VycmVkX2F0GBcgASgJEhIKCmVycm9yX2NvZGUYGCABKAkSEAoIc2VxdWVuY2UYGiABKAQSFwoPbWVhc3VyZWRfbWlsbGlzGBsgASgDQgkKB2NvbnRlbnRKBAgNEA5KBAgOEA9KBAgSEBNKBAgIEAlKBAgJEApKBAgREBJKBAgZEBpSBHRleHRSCHRoaW5raW5nUgR0ZWFtUgVza2lsbCI5CgpUb29sRWZmZWN0EgwKBGtpbmQYASABKAkSDQoFY291bnQYAiABKA0SDgoGdGFyZ2V0GAMgASgJIlkKC1VzYWdlVHJlbmRzEh8KBGRheXMYASADKAsyES5tZWNhLnYxLlVzYWdlRGF5EikKCXByb3ZpZGVycxgCIAMoCzIWLm1lY2EudjEuUHJvdmlkZXJUcmVuZCJoCghVc2FnZURheRIMCgRkYXRlGAEgASgJEg4KBnRva2VucxgCIAEoAxIRCgRjb3N0GAMgASgBSACIAQESDwoHcGFydGlhbBgEIAEoCBIRCgllc3RpbWF0ZWQYBSABKAhCBwoFX2Nvc3QiUAoNUHJvdmlkZXJUcmVuZBIQCghwcm92aWRlchgBIAEoCRINCgVvdGhlchgCIAEoCBIRCgllc3RpbWF0ZWQYAyABKAgSCwoDdXNkGAQgAygBKrwBCglUb29sUGhhc2USGgoWVE9PTF9QSEFTRV9VTlNQRUNJRklFRBAAEhYKElRPT0xfUEhBU0VfUEVORElORxABEhYKElRPT0xfUEhBU0VfUlVOTklORxACEhgKFFRPT0xfUEhBU0VfU1VDQ0VFREVEEAMSFQoRVE9PTF9QSEFTRV9GQUlMRUQQBBIaChZUT09MX1BIQVNFX0lOVEVSUlVQVEVEEAUSFgoSVE9PTF9QSEFTRV9TS0lQUEVEEAZCQVo/Z2l0aHViLmNvbS9rZW9uaG8ta2ltL21lY2EvaW50ZXJuYWwvc2VydmVyYXBpL2dlbi9tZWNhdjE7bWVjYXYxYgZwcm90bzM", [file_meca_v1_control, file_meca_v1_skills, file_meca_v1_application, file_meca_v1_workspace]);
+  fileDesc("ChRtZWNhL3YxL2V2ZW50cy5wcm90bxIHbWVjYS52MSKqAgoEVG9vbBIjCgZlZmZlY3QYCyABKAsyEy5tZWNhLnYxLlRvb2xFZmZlY3QSGwoTcGFyZW50X2V4ZWN1dGlvbl9pZBgKIAEoCRIhCgVza2lsbBgJIAEoCzISLm1lY2EudjEuU2tpbGxSZWFkEg8KB3N1bW1hcnkYCCABKAkSIQoFcGhhc2UYByABKA4yEi5tZWNhLnYxLlRvb2xQaGFzZRIUCgxleGVjdXRpb25faWQYBSABKAkSEAoIYmF0Y2hfaWQYBiABKAkSDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhYKDmFyZ3VtZW50c19qc29uGAMgASgMEioKCXJlZmVyZW5jZRgEIAEoCzIXLm1lY2EudjEuRXZlbnRSZWZlcmVuY2UiTAoJTW9kZWxDb3N0EhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEgsKA3VzZBgDIAEoARIRCgllc3RpbWF0ZWQYBCABKAgikAUKBVVzYWdlEg0KBWlucHV0GAEgASgDEg4KBm91dHB1dBgCIAEoAxIRCgRjb3N0GAMgASgBSACIAQESEgoKY2FjaGVfcmVhZBgEIAEoAxITCgtjYWNoZV93cml0ZRgFIAEoAxIUCgxjb3N0X3BhcnRpYWwYBiABKAgSGAoLc2Vzc2lvbl90cHMYByABKAFIAYgBARIhCgVjb3N0cxgIIAMoCzISLm1lY2EudjEuTW9kZWxDb3N0EhAKCHNlc3Npb25zGAkgASgNEhwKFHVuYXZhaWxhYmxlX3Nlc3Npb25zGAogASgNEhEKCXJlYXNvbmluZxgLIAEoAxIXCg9tZWFzdXJlZF9vdXRwdXQYDCABKAMSEQoJaW5wdXRfdXNkGA0gASgBEhEKCWNhY2hlX3VzZBgOIAEoARISCgpvdXRwdXRfdXNkGA8gASgBEhMKC2NvbXBhY3RfdXNkGBAgASgBEhUKDWNvbXBhY3RfY2FsbHMYESABKAMSFQoNc2luZ2xlX3Rva2VucxgSIAEoAxITCgt0ZWFtX3Rva2VucxgTIAEoAxIUCgxzd2FybV90b2tlbnMYFCABKAMSFwoPaW5mZXJlbmNlX2NhbGxzGBUgASgDEhUKDWluZmVyZW5jZV91c2QYFiABKAESEwoLY2hpbGRfY2FsbHMYFyABKAMSEQoJY2hpbGRfdXNkGBggASgBEhMKC3JldHJ5X2NhbGxzGBkgASgDEhEKCXJldHJ5X3VzZBgaIAEoARIWCg5tZWFzdXJlZF9pbnB1dBgbIAEoAxIkCgZ0cmVuZHMYHCABKAsyFC5tZWNhLnYxLlVzYWdlVHJlbmRzQgcKBV9jb3N0Qg4KDF9zZXNzaW9uX3RwcyK5BAoKU3RhdGlzdGljcxIXCg9jb2RlX2V4ZWN1dGlvbnMYBSABKAMSFwoPdG9vbF9leGVjdXRpb25zGAYgASgDEhIKCmNvbmN1cnJlbnQYASABKAgSFgoOZWxhcHNlZF9taWxsaXMYAiABKAMSGQoRZ2VuZXJhdGlvbl9taWxsaXMYAyABKAMSHQoFdXNhZ2UYBCABKAsyDi5tZWNhLnYxLlVzYWdlEhUKDWFjdGl2ZV9taWxsaXMYByABKAMSEAoDdHBzGAggASgBSACIAQESIAoTZmlyc3Rfb3V0cHV0X21pbGxpcxgJIAEoA0gBiAEBEiUKDXNlc3Npb25fdXNhZ2UYCiABKAsyDi5tZWNhLnYxLlVzYWdlEhsKDnRocm91Z2hwdXRfdHBzGAsgASgBSAKIAQESGAoLYXZlcmFnZV90cHMYDCABKAFIA4gBARIUCgxhY3RpdmVfY2FsbHMYDSABKAUSFQoNcGVuZGluZ191c2FnZRgOIAEoBRIWCg5yZWNlaXZlZF9ieXRlcxgPIAEoAxIZChFtb2RlbF93YWl0X21pbGxpcxgQIAEoAxIaChJwcmVwYXJhdGlvbl9taWxsaXMYESABKAMSKwoMbGFzdF9jb250ZXh0GBIgASgLMhUubWVjYS52MS5Db250ZXh0VXNhZ2VCBgoEX3Rwc0IWChRfZmlyc3Rfb3V0cHV0X21pbGxpc0IRCg9fdGhyb3VnaHB1dF90cHNCDgoMX2F2ZXJhZ2VfdHBzIlgKDENvbnRleHRVc2FnZRINCgVpbnB1dBgBIAEoAxIOCgZ3aW5kb3cYAiABKAMSGQoRY29tcGFjdF90aHJlc2hvbGQYAyABKAMSDgoGc291cmNlGAQgASgJInMKFUdlbmVyYXRpb25NZWFzdXJlbWVudBIKCgJpZBgBIAEoCRIMCgRyb2xlGAIgASgJEg8KB2F0dGVtcHQYAyABKAUSFgoOZWxhcHNlZF9taWxsaXMYBCABKAMSFwoPbWVhc3VyZWRfbWlsbGlzGAUgASgDIq4BCgRUZWFtEhAKCHJlcGx5X3RvGAEgASgDEhQKDHJlcGx5X2F1dGhvchgCIAEoCRIQCghtZW50aW9ucxgDIAMoCRIQCghiYXNlZF9vbhgEIAEoAxINCgVwYXRocxgFIAMoCRIQCghjb250cmFjdBgGIAEoCRIQCghyZXZpc2lvbhgHIAEoBBIPCgdmb3J3YXJkGAggASgDEhYKDmZvcndhcmRfYXV0aG9yGAkgASgJIpoBChFUcmFuc2NyaXB0TWVzc2FnZRIMCgRyb2xlGAEgASgJEgwKBHRleHQYAiABKAkSEAoIdGhpbmtpbmcYAyABKAkSEgoKaW5jb21wbGV0ZRgEIAEoCBImCgZpbWFnZXMYBSADKAsyFi5tZWNhLnYxLkltYWdlTWV0YWRhdGESGwoEdGVhbRgGIAEoCzINLm1lY2EudjEuVGVhbSJDChBUZWFtQ29udHJpYnV0aW9uEg8KB3N1bW1hcnkYASABKAkSHgoHZGV0YWlscxgCIAEoCzINLm1lY2EudjEuVGVhbSK8AQoGTm90aWNlEiIKBGNvZGUYASABKA4yFC5tZWNhLnYxLk5vdGljZS5Db2RlEiEKBXNraWxsGAIgASgLMhIubWVjYS52MS5Ta2lsbFJlYWQiawoEQ29kZRIUChBDT0RFX1VOU1BFQ0lGSUVEEAASDAoIUkVUUllJTkcQARIWChJDT01QQUNUSU9OX1NUQVJURUQQAhIXChNDT01QQUNUSU9OX0ZJTklTSEVEEAMSDgoKU0tJTExfUkVBRBAEIsoBCg1SdW5Db21wbGV0aW9uEi0KBnN0YXR1cxgBIAEoDjIdLm1lY2EudjEuUnVuQ29tcGxldGlvbi5TdGF0dXMSJwoKc3RhdGlzdGljcxgCIAEoCzITLm1lY2EudjEuU3RhdGlzdGljcyJhCgZTdGF0dXMSFgoSU1RBVFVTX1VOU1BFQ0lGSUVEEAASDQoJQ09NUExFVEVEEAESCgoGRkFJTEVEEAISDwoLSU5URVJSVVBURUQQAxINCglFWEhBVVNURUQQBSIECAQQBCKQAwoPU3dhcm1Bc3NpZ25tZW50EgoKAmlkGAEgASgJEhAKCHJldmlzaW9uGAIgASgNEg4KBnN0YXR1cxgDIAEoCRIMCgR0aW1lGAQgASgJEgwKBG1vZGUYBSABKAkSDQoFdGl0bGUYBiABKAkSDQoFcGhhc2UYByABKAkSDAoEdG9vbBgIIAEoCRIQCghwcm9ncmVzcxgJIAEoCRIPCgd1cGRhdGVkGAogASgJEg8KB2F0dGVtcHQYCyABKA0SEwoLc291cmNlX3Rhc2sYDCABKA0SDgoGYXV0aG9yGA0gASgJEg4KBm5vdGlmeRgOIAEoCRIRCglxdWV1ZWRfbXMYDyABKAMSGAoLbGF1bmNoZWRfbXMYECABKANIAIgBARIYCgtmaW5pc2hlZF9tcxgRIAEoA0gBiAEBEhIKCnJlY2lwaWVudHMYEiABKA0SDAoEc2xvdBgUIAEoDRIVCg1jaGFuZ2VkX2ZpbGVzGBMgASgNQg4KDF9sYXVuY2hlZF9tc0IOCgxfZmluaXNoZWRfbXMiSwoQQXNzaWdubWVudFVwZGF0ZRIPCgdyZXBsYWNlGAEgASgIEiYKBHJvd3MYAiADKAsyGC5tZWNhLnYxLlN3YXJtQXNzaWdubWVudCJOChRFeGVjdXRpb25QcmVmZXJlbmNlcxIMCgR0ZWFtGAEgASgIEg0KBXN3YXJtGAIgASgIEhkKEXN3YXJtX2NvbmN1cnJlbmN5GAMgASgFIvQHCgVFdmVudBIyCgtwcmVmZXJlbmNlcxgoIAEoCzIdLm1lY2EudjEuRXhlY3V0aW9uUHJlZmVyZW5jZXMSNAoRYXNzaWdubWVudF91cGRhdGUYJyABKAsyGS5tZWNhLnYxLkFzc2lnbm1lbnRVcGRhdGUSFAoMcHJlc2VudGF0aW9uGCYgASgJEi0KB21lc3NhZ2UYHyABKAsyGi5tZWNhLnYxLlRyYW5zY3JpcHRNZXNzYWdlSAASKQoEd29yaxggIAEoCzIZLm1lY2EudjEuVGVhbUNvbnRyaWJ1dGlvbkgAEiEKBm5vdGljZRghIAEoCzIPLm1lY2EudjEuTm90aWNlSAASHQoEdG9vbBgPIAEoCzINLm1lY2EudjEuVG9vbEgAEiwKCmNvbXBsZXRpb24YJCABKAsyFi5tZWNhLnYxLlJ1bkNvbXBsZXRpb25IABIYChBoaXN0b3J5X3NlcXVlbmNlGCMgASgDEjMKEm9yaWdpbmFsX3JlZmVyZW5jZRglIAEoCzIXLm1lY2EudjEuRXZlbnRSZWZlcmVuY2USFwoPaGlzdG9yeV90aHJvdWdoGCIgASgDEhQKDG11dGF0aW9uX2tleRgeIAEoCRIUCgx3b3Jrc3BhY2VfaWQYHCABKAkSJAoHb3V0Y29tZRgdIAEoCzITLm1lY2EudjEuUnVuT3V0Y29tZRIOCgZjdXJzb3IYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIPCgd0YXNrX2lkGAMgASgJEg0KBWFnZW50GAQgASgJEg4KBnJ1bl9pZBgFIAEoCRISCgpnZW5lcmF0aW9uGAYgASgEEgwKBGtpbmQYByABKAkSDQoFcmVzZXQYCiABKAgSEQoJdHJ1bmNhdGVkGAsgASgIEg0KBWZpbmFsGAwgASgIEh0KBXVzYWdlGBAgASgLMg4ubWVjYS52MS5Vc2FnZRIOCgZzdGF0dXMYEyABKAkSDQoFZXJyb3IYFCABKAkSJwoKc3RhdGlzdGljcxgVIAEoCzITLm1lY2EudjEuU3RhdGlzdGljcxIzCgttZWFzdXJlbWVudBgWIAEoCzIeLm1lY2EudjEuR2VuZXJhdGlvbk1lYXN1cmVtZW50EhMKC29jY3VycmVkX2F0GBcgASgJEhIKCmVycm9yX2NvZGUYGCABKAkSEAoIc2VxdWVuY2UYGiABKAQSFwoPbWVhc3VyZWRfbWlsbGlzGBsgASgDQgkKB2NvbnRlbnRKBAgNEA5KBAgOEA9KBAgSEBNKBAgIEAlKBAgJEApKBAgREBJKBAgZEBpSBHRleHRSCHRoaW5raW5nUgR0ZWFtUgVza2lsbCI5CgpUb29sRWZmZWN0EgwKBGtpbmQYASABKAkSDQoFY291bnQYAiABKA0SDgoGdGFyZ2V0GAMgASgJIlkKC1VzYWdlVHJlbmRzEh8KBGRheXMYASADKAsyES5tZWNhLnYxLlVzYWdlRGF5EikKCXByb3ZpZGVycxgCIAMoCzIWLm1lY2EudjEuUHJvdmlkZXJUcmVuZCJoCghVc2FnZURheRIMCgRkYXRlGAEgASgJEg4KBnRva2VucxgCIAEoAxIRCgRjb3N0GAMgASgBSACIAQESDwoHcGFydGlhbBgEIAEoCBIRCgllc3RpbWF0ZWQYBSABKAhCBwoFX2Nvc3QiUAoNUHJvdmlkZXJUcmVuZBIQCghwcm92aWRlchgBIAEoCRINCgVvdGhlchgCIAEoCBIRCgllc3RpbWF0ZWQYAyABKAgSCwoDdXNkGAQgAygBKrwBCglUb29sUGhhc2USGgoWVE9PTF9QSEFTRV9VTlNQRUNJRklFRBAAEhYKElRPT0xfUEhBU0VfUEVORElORxABEhYKElRPT0xfUEhBU0VfUlVOTklORxACEhgKFFRPT0xfUEhBU0VfU1VDQ0VFREVEEAMSFQoRVE9PTF9QSEFTRV9GQUlMRUQQBBIaChZUT09MX1BIQVNFX0lOVEVSUlVQVEVEEAUSFgoSVE9PTF9QSEFTRV9TS0lQUEVEEAZCQVo/Z2l0aHViLmNvbS9rZW9uaG8ta2ltL21lY2EvaW50ZXJuYWwvc2VydmVyYXBpL2dlbi9tZWNhdjE7bWVjYXYxYgZwcm90bzM", [file_meca_v1_control, file_meca_v1_skills, file_meca_v1_application, file_meca_v1_workspace]);
 
 /**
  * @generated from message meca.v1.Tool
@@ -612,6 +612,11 @@ export type Statistics = Message<"meca.v1.Statistics"> & {
    * @generated from field: int64 preparation_millis = 17;
    */
   preparationMillis: bigint;
+
+  /**
+   * @generated from field: meca.v1.ContextUsage last_context = 18;
+   */
+  lastContext?: ContextUsage | undefined;
 };
 
 /**
@@ -704,6 +709,11 @@ export type StatisticsJson = {
    * @generated from field: int64 preparation_millis = 17;
    */
   preparationMillis?: string;
+
+  /**
+   * @generated from field: meca.v1.ContextUsage last_context = 18;
+   */
+  lastContext?: ContextUsageJson;
 };
 
 /**
@@ -712,6 +722,67 @@ export type StatisticsJson = {
  */
 export const StatisticsSchema: GenMessage<Statistics, {jsonType: StatisticsJson}> = /*@__PURE__*/
   messageDesc(file_meca_v1_events, 3);
+
+/**
+ * One completed agent request. Never summed across retries, peers or tasks.
+ *
+ * @generated from message meca.v1.ContextUsage
+ */
+export type ContextUsage = Message<"meca.v1.ContextUsage"> & {
+  /**
+   * @generated from field: int64 input = 1;
+   */
+  input: bigint;
+
+  /**
+   * @generated from field: int64 window = 2;
+   */
+  window: bigint;
+
+  /**
+   * @generated from field: int64 compact_threshold = 3;
+   */
+  compactThreshold: bigint;
+
+  /**
+   * @generated from field: string source = 4;
+   */
+  source: string;
+};
+
+/**
+ * One completed agent request. Never summed across retries, peers or tasks.
+ *
+ * @generated from message meca.v1.ContextUsage
+ */
+export type ContextUsageJson = {
+  /**
+   * @generated from field: int64 input = 1;
+   */
+  input?: string;
+
+  /**
+   * @generated from field: int64 window = 2;
+   */
+  window?: string;
+
+  /**
+   * @generated from field: int64 compact_threshold = 3;
+   */
+  compactThreshold?: string;
+
+  /**
+   * @generated from field: string source = 4;
+   */
+  source?: string;
+};
+
+/**
+ * Describes the message meca.v1.ContextUsage.
+ * Use `create(ContextUsageSchema)` to create a new message.
+ */
+export const ContextUsageSchema: GenMessage<ContextUsage, {jsonType: ContextUsageJson}> = /*@__PURE__*/
+  messageDesc(file_meca_v1_events, 4);
 
 /**
  * @generated from message meca.v1.GenerationMeasurement
@@ -778,7 +849,7 @@ export type GenerationMeasurementJson = {
  * Use `create(GenerationMeasurementSchema)` to create a new message.
  */
 export const GenerationMeasurementSchema: GenMessage<GenerationMeasurement, {jsonType: GenerationMeasurementJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 4);
+  messageDesc(file_meca_v1_events, 5);
 
 /**
  * @generated from message meca.v1.Team
@@ -885,7 +956,7 @@ export type TeamJson = {
  * Use `create(TeamSchema)` to create a new message.
  */
 export const TeamSchema: GenMessage<Team, {jsonType: TeamJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 5);
+  messageDesc(file_meca_v1_events, 6);
 
 /**
  * Rendering bodies are exclusive; control events have no content.
@@ -966,7 +1037,7 @@ export type TranscriptMessageJson = {
  * Use `create(TranscriptMessageSchema)` to create a new message.
  */
 export const TranscriptMessageSchema: GenMessage<TranscriptMessage, {jsonType: TranscriptMessageJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 6);
+  messageDesc(file_meca_v1_events, 7);
 
 /**
  * @generated from message meca.v1.TeamContribution
@@ -1003,7 +1074,7 @@ export type TeamContributionJson = {
  * Use `create(TeamContributionSchema)` to create a new message.
  */
 export const TeamContributionSchema: GenMessage<TeamContribution, {jsonType: TeamContributionJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 7);
+  messageDesc(file_meca_v1_events, 8);
 
 /**
  * @generated from message meca.v1.Notice
@@ -1040,7 +1111,7 @@ export type NoticeJson = {
  * Use `create(NoticeSchema)` to create a new message.
  */
 export const NoticeSchema: GenMessage<Notice, {jsonType: NoticeJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 8);
+  messageDesc(file_meca_v1_events, 9);
 
 /**
  * @generated from enum meca.v1.Notice.Code
@@ -1081,7 +1152,7 @@ export type Notice_CodeJson = "CODE_UNSPECIFIED" | "RETRYING" | "COMPACTION_STAR
  * Describes the enum meca.v1.Notice.Code.
  */
 export const Notice_CodeSchema: GenEnum<Notice_Code, Notice_CodeJson> = /*@__PURE__*/
-  enumDesc(file_meca_v1_events, 8, 0);
+  enumDesc(file_meca_v1_events, 9, 0);
 
 /**
  * @generated from message meca.v1.RunCompletion
@@ -1118,7 +1189,7 @@ export type RunCompletionJson = {
  * Use `create(RunCompletionSchema)` to create a new message.
  */
 export const RunCompletionSchema: GenMessage<RunCompletion, {jsonType: RunCompletionJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 9);
+  messageDesc(file_meca_v1_events, 10);
 
 /**
  * @generated from enum meca.v1.RunCompletion.Status
@@ -1159,7 +1230,7 @@ export type RunCompletion_StatusJson = "STATUS_UNSPECIFIED" | "COMPLETED" | "FAI
  * Describes the enum meca.v1.RunCompletion.Status.
  */
 export const RunCompletion_StatusSchema: GenEnum<RunCompletion_Status, RunCompletion_StatusJson> = /*@__PURE__*/
-  enumDesc(file_meca_v1_events, 9, 0);
+  enumDesc(file_meca_v1_events, 10, 0);
 
 /**
  * @generated from message meca.v1.SwarmAssignment
@@ -1392,7 +1463,7 @@ export type SwarmAssignmentJson = {
  * Use `create(SwarmAssignmentSchema)` to create a new message.
  */
 export const SwarmAssignmentSchema: GenMessage<SwarmAssignment, {jsonType: SwarmAssignmentJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 10);
+  messageDesc(file_meca_v1_events, 11);
 
 /**
  * @generated from message meca.v1.AssignmentUpdate
@@ -1429,7 +1500,7 @@ export type AssignmentUpdateJson = {
  * Use `create(AssignmentUpdateSchema)` to create a new message.
  */
 export const AssignmentUpdateSchema: GenMessage<AssignmentUpdate, {jsonType: AssignmentUpdateJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 11);
+  messageDesc(file_meca_v1_events, 12);
 
 /**
  * @generated from message meca.v1.ExecutionPreferences
@@ -1476,7 +1547,7 @@ export type ExecutionPreferencesJson = {
  * Use `create(ExecutionPreferencesSchema)` to create a new message.
  */
 export const ExecutionPreferencesSchema: GenMessage<ExecutionPreferences, {jsonType: ExecutionPreferencesJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 12);
+  messageDesc(file_meca_v1_events, 13);
 
 /**
  * @generated from message meca.v1.Event
@@ -1849,7 +1920,7 @@ export type EventJson = {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event, {jsonType: EventJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 13);
+  messageDesc(file_meca_v1_events, 14);
 
 /**
  * @generated from message meca.v1.ToolEffect
@@ -1896,7 +1967,7 @@ export type ToolEffectJson = {
  * Use `create(ToolEffectSchema)` to create a new message.
  */
 export const ToolEffectSchema: GenMessage<ToolEffect, {jsonType: ToolEffectJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 14);
+  messageDesc(file_meca_v1_events, 15);
 
 /**
  * The dashboard requests these points in oldest-first UTC order. Provider
@@ -1939,7 +2010,7 @@ export type UsageTrendsJson = {
  * Use `create(UsageTrendsSchema)` to create a new message.
  */
 export const UsageTrendsSchema: GenMessage<UsageTrends, {jsonType: UsageTrendsJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 15);
+  messageDesc(file_meca_v1_events, 16);
 
 /**
  * @generated from message meca.v1.UsageDay
@@ -2006,7 +2077,7 @@ export type UsageDayJson = {
  * Use `create(UsageDaySchema)` to create a new message.
  */
 export const UsageDaySchema: GenMessage<UsageDay, {jsonType: UsageDayJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 16);
+  messageDesc(file_meca_v1_events, 17);
 
 /**
  * @generated from message meca.v1.ProviderTrend
@@ -2063,7 +2134,7 @@ export type ProviderTrendJson = {
  * Use `create(ProviderTrendSchema)` to create a new message.
  */
 export const ProviderTrendSchema: GenMessage<ProviderTrend, {jsonType: ProviderTrendJson}> = /*@__PURE__*/
-  messageDesc(file_meca_v1_events, 17);
+  messageDesc(file_meca_v1_events, 18);
 
 /**
  * @generated from enum meca.v1.ToolPhase

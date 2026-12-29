@@ -5,7 +5,6 @@
 package session
 
 import (
-	"github.com/keonho-kim/meca/internal/tui/transcript"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -25,13 +24,13 @@ func (a *app) toggleToolsAt(id *int) {
 	w, h := a.screen.Size()
 	height := a.chatHeight(w, a.bodyHeight(h))
 	layout := a.chatLayout(view.TranscriptWidth(w))
-	layout.Window(layout.Start(&a.chat.output, height), height)
+	layout.Window(layout.VisibleStart(height), height)
 	changed, opening := layout.ToggleWindow(&a.chat.chatProjection.tools, id)
 	if !changed {
 		return
 	}
 
-	a.team.view.RefreshPending(transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact, RedactionVersion: a.opts.Vault.RedactionVersion}, &a.chat.output)
+	a.team.view.RefreshPending(a.liveFormatter(), &a.chat.output)
 	// Live activity is outside history, so its anchor needs the same reset as a
 	// historical detail block when explicit folding changes the source rows.
 	if tools := &a.chat.chatProjection.tools; tools.Text != "" && a.chat.output.AnchorID == tools.ID {

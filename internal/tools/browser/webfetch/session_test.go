@@ -30,10 +30,10 @@ func TestForwardOnlyDocument(t *testing.T) {
 	client := NewClient()
 	session := NewDocuments(client, t.TempDir(), func(s string) string { return s }, nil)
 	input := mustPrepare(t, session, Input{URL: server.URL})
-	if _, err := session.Read(toolapi.WithWebFetchDecision(t.Context(), 0, server.URL), input, staticHTML); err == nil || requests.Load() != 0 {
+	if _, err := session.Read(toolapi.WithDecision(t.Context(), 0, server.URL), input, staticHTML); err == nil || requests.Load() != 0 {
 		t.Fatal("a page without context budget initiated a fetch")
 	}
-	ctx := toolapi.WithWebFetchDecision(t.Context(), 1024, server.URL)
+	ctx := toolapi.WithDecision(t.Context(), 1024, server.URL)
 	first, err := session.Read(ctx, input, staticHTML)
 	if err != nil || first.NextCursor == "" || !utf8.ValidString(first.Text) {
 		t.Fatalf("first = %+v, err = %v", first, err)
@@ -46,7 +46,7 @@ func TestForwardOnlyDocument(t *testing.T) {
 	body.WriteString(first.Text)
 	next := first.NextCursor
 	dead := mustPrepare(t, session, Input{Cursor: next})
-	if _, err := session.Read(toolapi.WithWebFetchDecision(t.Context(), 0, server.URL), dead, staticHTML); err == nil {
+	if _, err := session.Read(toolapi.WithDecision(t.Context(), 0, server.URL), dead, staticHTML); err == nil {
 		t.Fatal("consumed existing cursor without context budget")
 	}
 	for next != "" {

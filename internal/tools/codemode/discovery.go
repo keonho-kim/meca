@@ -5,7 +5,6 @@
 package codemode
 
 import (
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -15,27 +14,24 @@ import (
 	"github.com/keonho-kim/meca/internal/searchmatch"
 )
 
-func inlineHelp(d tool.Definition) bool {
-	return len(d.Description) <= 256 && len(d.Parameters) <= 4
-}
-
-func writeSearchFields(out *strings.Builder, fields []tool.Parameter) {
+func (a action) writeSearchFields(out *strings.Builder, fields []tool.Parameter) {
 	for _, field := range fields {
-		out.WriteString(field.Name)
+		name := a.PublicField(field.Name)
+		if name == "" {
+			continue
+		}
+		out.WriteString(name)
 		out.WriteByte(' ')
 		out.WriteString(field.Description)
 		out.WriteByte(' ')
 		if len(field.Fields) != 0 {
-			writeSearchFields(out, field.Fields)
+			a.writeSearchFields(out, field.Fields)
 		}
 	}
 }
 
 func summary(d tool.Definition) string {
 	text, _, _ := strings.Cut(d.Description, "\n")
-	if d.Native && d.Name == "mcp" {
-		return strings.ReplaceAll(text, "*/", "* /")
-	}
 	if i := strings.Index(text, ". "); i >= 0 {
 		text = text[:i+1]
 	}
@@ -63,10 +59,39 @@ func lookupName(value string) string {
 	return value
 }
 
-func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
+func (c Catalog) available(name string) bool {
+	for a := range c.actions {
+		if a.name() == name {
+			return true
+		}
+	}
+	return false
+}
+
+type searchEntry struct{ name, help, fields string }
+
+func (a action) searchable() searchEntry {
+	d := a.Definition
+	var fields strings.Builder
+	fields.WriteString(a.searchKeys())
+	help := d.Description
+	if d.Native {
+		if d.Detail != "" {
+			help += " " + d.Detail
+		}
+		// Script-local actions provide just a signature. Prefer real parameter
+		// names elsewhere so incidental type names cannot outrank them.
+		if len(d.Parameters) == 0 {
+			fields.WriteString(d.ArgumentType)
+		}
+	}
+	a.writeSearchFields(&fields, d.Parameters)
+	return searchEntry{a.name(), strings.ToLower(help), strings.ToLower(fields.String())}
+}
+
+func (c Catalog) lookup() func([]any) (any, error) {
 	remaining := MaxCalls
-	var searchText, params []string
-	var channelText string
+	var search []searchEntry
 	return func(args []any) (any, error) {
 		if len(args) != 2 {
 			return nil, fault.New(diag.InvalidArgument, diag.CodeInvalidBridge)
@@ -81,54 +106,28 @@ func lookup(defs []tool.Definition, shared Role) func([]any) (any, error) {
 		}
 		q = lookupName(q)
 		if args[0] == "describe" {
-			if q == "catalog" || q == "history" && shared.hasHistory() || q == "swarm" && shared != 0 || slices.ContainsFunc(defs, func(d tool.Definition) bool { return primary(&d) == q }) {
+			if c.available(q) {
 				var count catalogCount
-				writeSurface(&count, defs, shared, q)
+				c.writeSurface(&count, q)
 				if count > MaxResultBytes {
 					return nil, fault.New(diag.ResourceExhausted, diag.CodeResourceLimit, "tool description")
 				}
 				var b strings.Builder
 				b.Grow(int(count))
-				writeSurface(&b, defs, shared, q)
+				c.writeSurface(&b, q)
 				return catalogText(b.String()), nil
 			}
 			return nil, fault.New(diag.InvalidArgument, diag.CodeUnknownTool, q)
 		}
-		if searchText == nil {
-			if shared != 0 {
-				var text strings.Builder
-				text.WriteString(shared.declarations())
-				shared.writeChannel(&text, qualifiedCall)
-				channelText = strings.ToLower(text.String())
-			}
-			searchText = make([]string, len(defs))
-			params = make([]string, len(defs))
-			for i, d := range defs {
-				searchText[i] = strings.ToLower(d.Description)
-				var text strings.Builder
-				text.WriteString(route(&d).searchKeys(&d))
-				writeSearchFields(&text, d.Parameters)
-				params[i] = strings.ToLower(text.String())
+		if search == nil {
+			search = make([]searchEntry, 0, len(c.Tools)+len(lookups)+len(c.Shared.channelActions()))
+			for a := range c.actions {
+				search = append(search, a.searchable())
 			}
 		}
-		limit := len(defs) + 1 // Catalog is always available.
-		if shared.hasHistory() {
-			limit++
-		}
-		if shared != 0 {
-			limit++
-		}
-		query := searchmatch.NewToolQuery[string](q, limit)
-		for i := range defs {
-			f := primary(&defs[i])
-			query.Consider(f, f, searchText[i], params[i])
-		}
-		query.Consider("catalog", "catalog", "discover tools and signatures", "search describe query path runtime")
-		if shared.hasHistory() {
-			query.Consider("history", "history", strings.ToLower(historyHelp), "list read query author ref sources saved_outputs")
-		}
-		if shared != 0 {
-			query.Consider("swarm", "swarm", channelText, "")
+		query := searchmatch.NewToolQuery[string](q, len(search))
+		for _, entry := range search {
+			query.Consider(entry.name, entry.name, entry.help, entry.fields)
 		}
 		unique := query.Matches[:0]
 		seen := map[string]bool{}

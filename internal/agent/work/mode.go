@@ -22,3 +22,14 @@ func (m Mode) String() string {
 		return "Single"
 	}
 }
+
+// MinimumTeamSize applies to fresh assignments and restored rosters.
+const MinimumTeamSize = 2
+
+// ChildMode returns the durable mode of a validated assignment.
+func ChildMode(members int) string {
+	if members >= MinimumTeamSize {
+		return "team"
+	}
+	return "single"
+}

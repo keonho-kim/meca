@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -62,11 +61,7 @@ func New(r *host.Registry, context host.Context) (*Executor, error) {
 	return &Executor{Host: r, Connection: c.ID, Context: context, definitions: v.Tools}, nil
 }
 func (e *Executor) Definitions() []tool.Definition {
-	values := slices.Clone(e.definitions)
-	for i := range values {
-		values[i] = values[i].Clone()
-	}
-	return values
+	return tool.AppendDefinitions(nil, e.definitions)
 }
 func (e *Executor) Owns(name string) bool {
 	for _, d := range e.definitions {

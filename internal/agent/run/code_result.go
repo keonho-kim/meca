@@ -78,8 +78,12 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		state.replies[v.call.ExecutionKey()] = reply
 		if reply.Error != "" && (state.lastFailure == nil || outcome.Failure == nil || outcome.Failure.Code != diag.BatchNotExecuted) {
 			failureContent := content
-			if len(failureContent) > 64<<10 {
-				failureContent, _ = json.Marshal(map[string]any{"execution_id": v.call.ExecutionID, "excerpt": excerpt(string(content), 64<<10)})
+			limit := codemode.MaxResultBytes
+			if s.context.resultAllowance >= 0 {
+				limit = min(limit, max(codemode.MaxErrorBytes, s.context.resultAllowance))
+			}
+			if len(failureContent) > limit {
+				failureContent, _ = json.Marshal(map[string]any{"execution_id": v.call.ExecutionID, "excerpt": excerpt(string(content), limit)})
 			}
 			failure := outcome.Failure
 			if failure != nil {
@@ -164,6 +168,7 @@ func (s *execution) acceptCodeResult(v validatedCall, outcome toolapi.Result, ca
 		if source != "" {
 			o.sequence = ref.Sequence
 			o.readPath = outcome.ReadPath
+			o.sourceSlot = v.sourceSlot
 			if o.readPath != "" {
 				o.readKey = callSignature(o.readPath, v.call.Arguments, content)
 			}

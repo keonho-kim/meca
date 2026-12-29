@@ -14,6 +14,8 @@ import (
 
 // Request owns the lifetime of its active calls. No journal, prompt or stream is retained.
 type Request struct {
+	lastContext                        *model.ContextMeasurement
+	peer                               bool
 	mu                                 *sync.Mutex
 	parent                             *Request
 	started, busySince, first          time.Time
@@ -24,10 +26,11 @@ type Request struct {
 	concurrent                         bool
 }
 
+// Each request owns a mutable accumulator. Snapshots detach it before
+// adding provisional observations, so neither updates nor retries mutate a published total.
 type totals struct {
-	tokens                    model.TokenUsage
-	cost                      float64
-	priced, missing, received bool
+	tokens            model.TokenUsage
+	missing, received bool
 }
 
 func (t *totals) add(u *model.TokenUsage) {
@@ -36,19 +39,8 @@ func (t *totals) add(u *model.TokenUsage) {
 		return
 	}
 	t.received = true
-	t.tokens.Breakdown.Merge(u.Breakdown)
-	t.tokens.Input += u.Input
-	t.tokens.Output += u.Output
-	t.tokens.CacheRead += u.CacheRead
-	t.tokens.CacheWrite += u.CacheWrite
-	if u.Cost != nil {
-		t.cost += *u.Cost
-		t.tokens.Costs = model.MergeCosts(t.tokens.Costs, u.Costs)
-		t.priced = true
-	} else {
-		t.missing = true
-	}
-	t.missing = t.missing || u.CostPartial
+	t.missing = t.missing || u.Cost == nil
+	t.tokens.Accumulate(*u)
 }
 
 func New(started time.Time) *Request {
@@ -57,6 +49,25 @@ func New(started time.Time) *Request {
 
 func (r *Request) Child() *Request {
 	return &Request{parent: r, mu: r.mu, started: time.Now()}
+}
+
+// Peer contributes the latest individual context to the Team display.
+// Swarm children have independent windows, even when the child is a Team.
+func (r *Request) Peer() *Request {
+	peer := r.Child()
+	peer.peer = true
+	return peer
+}
+
+// ObserveContext publishes an immutable measurement separate from billing.
+// The parent never adds windows together or inherits a delegated context.
+func (r *Request) ObserveContext(m model.ContextMeasurement) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastContext = &m
+	if r.peer {
+		r.parent.lastContext = &m
+	}
 }
 
 // AddTiming sums per-call intervals including overlapping child calls.

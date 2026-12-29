@@ -6,7 +6,6 @@ package run
 
 import (
 	"context"
-	"strings"
 	"unicode/utf8"
 
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
@@ -30,8 +29,7 @@ func excerpt(text string, limit int) string {
 	return text[:end] + "\n[excerpt; full record retained]"
 }
 func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
-	retained := s.context.historyBytes
-	if err := s.reserveContext(retained); err != nil {
+	if err := s.reserveContext(s.context.historyBytes); err != nil {
 		return modelapi.Request{}, err
 	}
 	parameters, err := inference.Resolve(s.runner.Inference, inference.Agent)
@@ -67,30 +65,12 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 	if s.runner.ContextObservations != nil {
 		observations = s.runner.ContextObservations(s.context.messages)
 	}
-	// Volatile command states belong only to this decision. Mixing them
-	// into Team snapshots would pin obsolete process IDs after they finish.
 	continuations, err := s.observationContinuations(ctx)
 	if err != nil {
 		return modelapi.Request{}, err
 	}
-	var status string
-	if commands, ok := s.runner.Tools.(toolapi.CommandExecutor); ok && commands.HasCommands() {
-		var ids []string
-		for _, cmd := range commands.CommandActivity() {
-			if !cmd.Service && toolapi.CommandActive(cmd.Status) {
-				ids = append(ids, cmd.ID+" ("+cmd.Status+")")
-			}
-		}
-		if len(ids) > 0 {
-			active := strings.Join(ids, ", ")
-			if s.commandReview != "" {
-				status = diag.Text(diag.CommandReview, active, toolapi.CommandManagementHint)
-			} else {
-				status = "Outstanding commands: " + active + ". Settle by ID before answering."
-			}
-		}
-	}
-	if err := s.reserveContext(retained + int64(len(observations.Text)+len(continuations)+len(status))); err != nil {
+	status := s.commandStatus()
+	if err := s.reserveContext(s.context.historyBytes + int64(len(observations.Text)+len(continuations)+len(status))); err != nil {
 		return modelapi.Request{}, err
 	}
 	price := s.runner.Pricing
@@ -103,7 +83,16 @@ func (s *execution) request(ctx context.Context) (modelapi.Request, error) {
 		// physical path available to scripts via process.cwd(), not in handoffs.
 		root = "."
 	}
-	return contextbuild.BuildJournal(contextbuild.Input{PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates, Peer: peer,
+	request.AutoOutput = s.output
+	var historyBytes int
+	if memory := s.runner.Memory; memory != nil && memory.ContextWindow > 0 {
+		output, err := request.OutputBudget(memory.ContextWindow, 0, 0)
+		if err != nil {
+			return modelapi.Request{}, err
+		}
+		historyBytes = max(1, memory.Occupancy.TextBytes(memory.ContextWindow-output)-int(s.context.catalogBytes))
+	}
+	return contextbuild.BuildJournal(contextbuild.Input{HistoryBytes: historyBytes, PreservePrefix: stable, Pricing: price, TeamUpdates: teamUpdates, Peer: peer,
 		Request: request, ImageInput: s.runner.ImageInput,
 		System: s.context.system, ProjectRoot: root,
 		Memory: s.context.memoryContext, Objective: s.checkpoint.Objective,

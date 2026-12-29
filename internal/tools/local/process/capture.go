@@ -24,7 +24,7 @@ func (output *cappedOutput) release() error {
 	output.tailStart = 0
 	output.truncated = false
 	if output.spill != nil {
-		err := output.spill.close()
+		err := output.spill.archive.Close()
 		output.spill = nil
 		return err
 	}

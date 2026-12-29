@@ -7,7 +7,6 @@ package fileview
 import (
 	"context"
 	"errors"
-
 	"io"
 	"os"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -38,15 +38,11 @@ func (e *Reader) Preview(ctx context.Context, scope policy.Scope, path string) (
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	file, err := target.Root.OpenFile(target.Relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	file, info, err := filemeta.Inspect(target.Root.OpenFile(target.Relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0))
 	if err != nil {
 		return result, err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	info, err := file.Stat()
-	if err != nil {
-		return result, err
-	}
 	if !info.Mode().IsRegular() {
 		return result, faults.Errorf(diagcatalog.FileviewWrappedCause)
 	}

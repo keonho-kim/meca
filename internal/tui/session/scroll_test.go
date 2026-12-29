@@ -39,7 +39,7 @@ func TestTranscriptScrollCompactionKeepsFollowAndManualPosition(t *testing.T) {
 		t.Run(map[bool]string{false: "following", true: "reading"}[paused], func(t *testing.T) {
 			a := screenFixture(t)
 			a.chat.historyEnd = true
-			defer a.stopCompression()
+			defer a.resetIndicators()
 			a.chat.output.Append(strings.Repeat("earlier\n", 50), false)
 			a.receiveRuntime(&runrecord.Event{Kind: "stream", Thinking: strings.Repeat("thinking  \n", 40)})
 			a.render()
@@ -90,7 +90,7 @@ func TestTranscriptScrollbarClickAndDrag(t *testing.T) {
 	}
 	thumb := -1
 	for y := 1; y <= height; y++ {
-		if strings.HasSuffix(screenLine(a.screen, y, 80), "┃") {
+		if strings.Contains(screenLine(a.screen, y, 80), "┃") {
 			thumb = y
 			break
 		}
@@ -143,11 +143,11 @@ func TestTranscriptScrollbarReflowsAndKeepsCopyLiteral(t *testing.T) {
 	a.screen.SetSize(24, 12)
 	a.render()
 	height := a.chatHeight(24, a.bodyHeight(12))
-	if a.scrollbar.x != 23 || a.scrollbar.bar.Height != height || !a.chat.output.Follow {
+	if a.scrollbar.x != 22 || a.scrollbar.bar.Height != height || !a.chat.output.Follow {
 		t.Fatal("resize did not reflow the scrollbar and preserve following")
 	}
 	for y := 1; y <= height; y++ {
-		if text, _, width := a.screen.Get(23, y); width != 1 || text != "│" && text != "┃" {
+		if text, _, width := a.screen.Get(a.scrollbar.x, y); width != 1 || text != "│" && text != "┃" {
 			t.Fatalf("scrollbar overwritten at row %d: %q width=%d", y, text, width)
 		}
 	}

@@ -10,89 +10,70 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-// Native examples use the same public names and required fields as TS7.
-// Shorthand arguments refer to variables supplied by the caller.
-func writeExample(out catalogWriter, d *toolapi.Definition) {
-	action := route(d)
-	out.WriteString(resultBinding + "tools.")
-	out.WriteString(action.Group)
-	out.WriteString("({action:")
-	writeLiteral(out, action.Verb)
-	for _, p := range d.Parameters {
-		if p.Required {
-			out.WriteByte(',')
-			out.WriteString(action.field(p.Name))
+// Keep the initial index small. The action owns both the short guidance
+// and the extra information available in discovery.
+func (a action) writeHelp(out catalogWriter, detail bool) {
+	d := a.Definition
+	if d.Native {
+		if d.Description != "" || d.Example != "" {
+			out.WriteString("/** ")
+			if d.Example != "" {
+				out.WriteString(commentText(d.Example))
+				out.WriteByte(' ')
+			}
+			out.WriteString(commentText(d.Description))
+			out.WriteString(" */\n")
 		}
+		if !detail {
+			return
+		}
+		if d.Detail != "" {
+			out.WriteString("/** ")
+			out.WriteString(commentText(d.Detail))
+			out.WriteString(" */\n")
+		}
+		// The public signature already expresses optional and conditional
+		// fields. Only document arguments that have additional guidance.
+		a.writeParameterHelp(out, d.Parameters, "")
+		return
 	}
-	out.WriteString("}); ")
-}
-
-func writeCommentLine(out catalogWriter, indent, text string) {
-	for line := range strings.SplitSeq(text, "\n") {
-		out.WriteString(" * ")
-		out.WriteString(indent)
-		out.WriteString(strings.ReplaceAll(line, "*/", `*\/`))
-		out.WriteByte('\n')
-	}
-}
-
-func writeToolDocumentation(out catalogWriter, tool toolapi.Definition, detailed bool) {
 	out.WriteString("/** ")
-	if !tool.Native || tool.ResultType != "never" {
-		out.WriteString(resultBinding)
-	} else {
-		out.WriteString("await ")
-	}
-	parent := ""
-	if tool.Native {
-		out.WriteString(Reference(tool.Name))
-		out.WriteString("(args)")
-	} else {
-		out.WriteString(strings.ReplaceAll(route(&tool).hint(), "*/", `*\/`))
-		parent = "args"
-	}
-	if !detailed {
-		out.WriteString(" — ")
-		out.WriteString(summary(tool))
+	out.WriteString(commentText(a.hint()))
+	if !detail && (len(d.Description) > 256 || len(d.Parameters) > 4) {
+		out.WriteString(" ")
+		out.WriteString(summary(*d))
 		out.WriteString(" */\n")
 		return
 	}
 	out.WriteByte('\n')
-	writeCommentLine(out, "", tool.Description)
-	out.WriteString(" *\n * Args:\n")
-	if len(tool.Parameters) == 0 {
-		out.WriteString(" *   None.\n")
+	for line := range strings.SplitSeq(d.Description, "\n") {
+		out.WriteString(" * ")
+		out.WriteString(commentText(line))
+		out.WriteByte('\n')
 	}
-	writeParameterDocumentation(out, tool.Parameters, parent, "  ", tool.Native && tool.Name == "mcp")
 	out.WriteString(" */\n")
+	a.writeParameterHelp(out, d.Parameters, "args.")
 }
 
-func writeParameterDocumentation(out catalogWriter, parameters []toolapi.Parameter, parent, indent string, mcp bool) {
-	for _, p := range parameters {
-		name := p.Name
-		if parent != "" {
-			name = parent + "." + name
+func commentText(s string) string { return strings.ReplaceAll(s, "*/", `*\/`) }
+
+func (a action) writeParameterHelp(out catalogWriter, params []toolapi.Parameter, prefix string) {
+	for i := range params {
+		p := &params[i]
+		name := a.PublicField(p.Name)
+		if name == "" {
+			continue
 		}
-		presence := "optional"
-		if mcp && name == "server" {
-			presence = "required except for list"
-		} else if p.Required {
-			presence = "required"
-		}
-		if strings.ContainsAny(name, "\n*") || strings.ContainsAny(p.Description, "\n*") {
-			writeCommentLine(out, indent, name+" ("+presence+"): "+p.Description)
-		} else {
-			out.WriteString(" * ")
-			out.WriteString(indent)
-			out.WriteString(name)
-			out.WriteString(" (")
-			out.WriteString(presence)
-			out.WriteString("): ")
-			out.WriteString(p.Description)
-			out.WriteByte('\n')
+		if p.Description != "" {
+			out.WriteString("/** ")
+			out.WriteString(commentText(prefix))
+			out.WriteString(commentText(name))
+			out.WriteString(": ")
+			out.WriteString(commentText(p.Description))
+			out.WriteString(" */\n")
 		}
 		if p.Kind == toolapi.ObjectList {
-			writeParameterDocumentation(out, p.Fields, name+"[]", indent+"  ", false)
+			a.writeParameterHelp(out, p.Fields, prefix+name+"[].")
 		}
 	}
 }

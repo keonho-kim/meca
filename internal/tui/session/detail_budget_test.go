@@ -1,7 +1,7 @@
 // Purpose: Require explicit original-read admission and release it after terminal adoption.
 // Pattern: Controlled tool-reader resource contract test.
 // Usage: go test ./internal/tui/session -run TestToolDetailMemoryBudget.
-// Related: internal/tui/session/tool_details.go, internal/processmemory/payload.go.
+// Related: internal/tui/session/tool_details.go, internal/processmemory/lease.go.
 package session
 
 import (

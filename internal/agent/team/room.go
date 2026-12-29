@@ -148,7 +148,7 @@ func (r *Room) wait() (cause error) {
 func (r *Room) initialize() error {
 	r.memberMu.Lock()
 	defer r.memberMu.Unlock()
-	size := max(2, r.options.InitialSize)
+	size := max(work.MinimumTeamSize, r.options.InitialSize)
 	limit := size
 	if r.options.Restore {
 		limit = 200

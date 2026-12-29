@@ -203,3 +203,30 @@ func TestLargeMemoryRoundTrip(t *testing.T) {
 		t.Fatalf("large summary changed: %v", err)
 	}
 }
+
+func TestProjectedTailRetainsCompleteGroups(t *testing.T) {
+	store := testStore(t)
+	ctx, id := t.Context(), store.Session().ID
+	call := toolapi.Call{ID: "inspect", Name: "codemode", Arguments: json.RawMessage(`{"code":"return 1"}`)}
+	for _, m := range []modelapi.Message{
+		{Role: "user", Content: "original"},
+		{Role: "assistant", Calls: []toolapi.Call{call}},
+		{Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: strings.Repeat("large result", 4096)},
+		{Role: "assistant", Content: "done"},
+	} {
+		if err := store.AppendMessage(ctx, id, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The large result is just a receipt in the projection. Reaching the
+	// target inside its native pair must include the matching assistant.
+	for _, tc := range []struct {
+		want   int64
+		target int
+	}{{1, 15}, {0, 24}} {
+		got, err := store.ProjectedBoundary(ctx, id, 4, tc.target, func(n int) (int, bool) { return [...]int{4, 8, 10, 8}[n], true })
+		if err != nil || got != tc.want {
+			t.Fatalf("boundary=%d want %d: %v", got, tc.want, err)
+		}
+	}
+}

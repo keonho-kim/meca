@@ -1,31 +1,31 @@
 // Purpose: Define the native team result shapes exposed to the model.
 // Pattern: Catalog-owned output contracts.
-// Usage: Definitions attaches these types to the corresponding tool inputs.
+// Usage: The Team catalog pairs these values with their actions, including handoffs.
 // Related: internal/tools/team/catalog/catalog.go, internal/tools/codemode/catalog.go.
 package catalog
 
 import "github.com/keonho-kim/meca/internal/agent/tool"
 
-var members = tool.EntriesPage("Member")
-var messages = tool.EntriesPage("TeamMessage")
-
-// Pending dependencies end the script. Only immediate results are accessible here.
-func resultType(name string) string {
-	switch name {
-	case "add_team_member":
-		return "ToolResult<{name?:string;domain?:string;workRef?:number;working?:number;reason?:string;invitedBy?:string},string>"
-	case "set_work":
-		return `ToolResult<{name:string;paths:string[]|null;sequence:number;domains?:WorkDomain[]},"acquired">|ToolResult<{next:string;owner:string;owned:string[]|null;paths:string[]|null;sequence:number},"conflict">|ToolResult<{sequence:number},"failed">`
-	case "finish_work":
-		return `ToolResult<{changed:boolean;sequence:number},"ready"|"failed">|ToolResult<{changed:false},"unassigned">`
-	case "wait":
-		return `ToolResult<{sequence:number},"ready"|"failed">|ToolResult<{sequence?:number},"notified"|"superseded">|ToolResult<{sequence?:number;candidates?:number[];next:string},"unassigned"|"ambiguous"|"blocked">`
-	case "discuss":
-		return "ToolResult<{sequence:number}>"
-
-	}
-	return "ToolResult<Record<string,unknown>>"
-}
+var (
+	pendingRead = tool.RecordShape(tool.Field("text", "string"), tool.Field("path", "string"), tool.Field("owner", "string"), tool.Field("workRef", "number")).Page("string", `"pending"`)
+	members     = tool.EntriesPage("Member").WithDeclaration(teamTypes)
+	messages    = tool.EntriesPage("TeamMessage").WithDeclaration(teamTypes)
+	seq         = tool.Field("sequence", "number")
+	sequence    = tool.RecordShape(seq)
+	paths       = tool.Field("paths", "string[]|null")
+	name        = tool.Field("name", "string")
+	next        = tool.Field("next", "string")
+	sequenceRef = tool.Field("sequence?", "number")
+	invite      = tool.RecordShape(tool.Field("name?", "string"), tool.Field("domain?", "string"), tool.Field("workRef?", "number"), tool.Field("working?", "number"), tool.Field("reason?", "string"), tool.Field("invitedBy?", "string")).Status("string")
+	claim       = tool.RecordShape(name, paths, seq, tool.Field("domains?", "WorkDomain[]")).Status(`"acquired"`).
+			Or(tool.RecordShape(next, tool.Field("owner", "string"), tool.Field("owned", "string[]|null"), paths, seq).Status(`"conflict"`)).
+			Or(sequence.Status(`"failed"`))
+	finish = tool.RecordShape(tool.Field("changed", "boolean"), seq).Status(`"ready"|"failed"`).
+		Or(tool.RecordShape(tool.Field("changed", "false")).Status(`"unassigned"`))
+	wait = sequence.Status(`"ready"|"failed"`).
+		Or(tool.RecordShape(sequenceRef).Status(`"notified"|"superseded"`)).
+		Or(tool.RecordShape(sequenceRef, tool.Field("candidates?", "number[]"), next).Status(`"unassigned"|"ambiguous"|"blocked"`))
+)
 
 const teamTypes = `type TeamWork={paths:string[]|null;contract?:string;domains?:WorkDomain[]};
 type Member={name:string;state?:"working"|"complete";domain?:string;workRef?:number;summary?:string;work?:TeamWork&{name:string;summary:string;sequence:number;replyTo?:number}};

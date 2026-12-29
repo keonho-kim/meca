@@ -44,13 +44,7 @@ func (e *Encoder) claudeRequest(base string, request modelapi.Request, messages 
 }
 
 func (e *Encoder) claudeBase(request modelapi.Request, messages []Message, controls Controls) (claude.Request, *claude.Prefix, error) {
-	var system []string
-	for _, message := range messages {
-		if message.Role == "system" {
-			text, _ := message.Content.(string)
-			system = append(system, text)
-		}
-	}
+	system := systemMessages(messages)
 	tools, err := e.EncodedTools(connection.Claude, request.Tools)
 	if err != nil {
 		return claude.Request{}, nil, err

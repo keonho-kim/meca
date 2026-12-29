@@ -1,4 +1,7 @@
 {
+  "Preparing tool input": {"other": "正在生成工具输入"},
+  "Executing tool": {"other": "正在执行工具"},
+  "Context compaction": {"other": "正在压缩上下文"},
   "Skipped": {"other": "已跳过"},
   "Cancel lookup": {"other": "取消查询"},
   "Edit queue": {"other": "编辑队列"},

@@ -97,10 +97,10 @@ func TestResultHistory(t *testing.T) {
 	}
 	preview := latestCodeOutput(g.requests[1])
 	var receipt struct {
-		Refs []string `json:"saved_outputs"`
+		Refs []string `json:"sources"`
 	}
-	if json.Unmarshal([]byte(preview), &receipt) != nil || len(receipt.Refs) != 2 || len(preview) > inlineOutputBytes {
-		t.Fatal("missing bounded receipt", len(preview))
+	if json.Unmarshal([]byte(preview), &receipt) != nil || len(receipt.Refs) != 2 || !strings.Contains(preview, "late-key-12345 MARK") {
+		t.Fatal("missing full text or provenance", len(preview))
 	}
 	if err = os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestResultHistory(t *testing.T) {
 	reference := regexp.MustCompile(`\br[1-9][0-9]*\b`)
 	var lookups []string
 	for _, r := range records {
-		if r.Role == "outcome" && strings.Contains(r.Text, "data.txt") {
+		if r.Role == "observation" && strings.Contains(r.Text, "data.txt") {
 			lookups = append(lookups, reference.FindAllString(r.Text, -1)...)
 		}
 	}
@@ -160,7 +160,7 @@ func TestResultHistory(t *testing.T) {
 	g.replies = append(g.replies, codeCall(`
  const read=(ref:string)=>tools.history({action:"read",ref});
  try {await read("0")} catch {}
- return [(await read("`+lookups[1]+`")).value.text, (await read("`+lookups[0]+`")).value.text!.slice(-4), (`+receipt.Refs[1]+`).value.text!.slice(-4)];
+ return [(await read("`+lookups[1]+`")).value.text, (await read("`+lookups[0]+`")).value.text!.slice(-4), (`+tool.RestoreCall(receipt.Refs[1])+`).value.text!.slice(-4)];
  `), "done")
 	var usage tool.HistoryUsage
 	if _, err = runner.Run(ctx, "retrieve", func(e record.Event) error {
@@ -204,7 +204,7 @@ func TestResultHistory(t *testing.T) {
 	var combined strings.Builder
 	cursor := ""
 	for {
-		body, e := s.history(ctx, ref, cursor, 1<<20, board.Query{})
+		body, e := s.history(tool.WithDecision(ctx, 256<<10, ""), ref, cursor, 1<<20, board.Query{})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -218,6 +218,9 @@ func TestResultHistory(t *testing.T) {
 			t.Fatal(e)
 		}
 		page := reply.Page
+		if len(body) > 256<<10 {
+			t.Fatal("history page exceeded the decision room")
+		}
 		combined.WriteString(page.Content)
 		if page.Next == "" {
 			break

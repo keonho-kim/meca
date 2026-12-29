@@ -76,13 +76,6 @@ export default function Skills({
         )
       ).skillFile,
   });
-  const openReference = (href: string) => {
-    const path = skillPath(href, file);
-    if (!path) return;
-    setFile(path);
-    setOffsets(['0']);
-    setRevision('');
-  };
   const select = (id: string) => {
     setId(id);
     setFile('');
@@ -184,7 +177,13 @@ export default function Skills({
                     <MarkdownText
                       key={file ? `${file}/${offset}` : id}
                       text={(file ? reference.data?.text : document.data.body) ?? ''}
-                      onReference={openReference}
+                      onReference={(href) => {
+                        const path = skillPath(href, file);
+                        if (!path) return;
+                        setFile(path);
+                        setOffsets(['0']);
+                        setRevision('');
+                      }}
                     />
                   </Suspense>
                 )}

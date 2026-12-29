@@ -19,7 +19,6 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
 	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -99,35 +98,12 @@ func start(ctx context.Context) (err error) {
 	if err := startup.CheckAgentUser(os.Geteuid()); err != nil {
 		return err
 	}
-	homeRoot, err := os.OpenRoot(home)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, homeRoot.Close()) }()
-	// This shared identity survives removal of the state directory, so startup
-	// cannot race pending key cleanup or create replacement state during it.
-	homeLease, err := statefs.Lease(homeRoot, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, homeLease.Close()) }()
-	if err := install.CheckReady(home); err != nil {
-		return err
-	}
-	root, err := statefs.Open(filepath.Join(home, statefs.DirectoryName))
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, root.Close()) }()
-	lease, err := statefs.Lease(root, false)
+	lease, err := install.OpenRuntime(home)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, lease.Close()) }()
-	if err := install.CheckReady(home); err != nil {
-		return err
-	}
-	state := filepath.Join(home, statefs.DirectoryName)
+	state := lease.State.Name()
 	if mode.Config != nil {
 		return runModelConfig(ctx, state, *mode.Config, os.Stdout)
 	}

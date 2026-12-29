@@ -1,7 +1,7 @@
 // Purpose: Verify browser observation identity, admission and count/byte retention boundaries.
 // Pattern: Deterministic resource contracts over isolated disk artifacts.
 // Usage: go test ./internal/tools/browser -run 'TestBrowser(Unchanged|Observation|MemoryAdmission)'.
-// Related: internal/tools/browser/results.go, internal/processmemory/payload.go.
+// Related: internal/tools/browser/results.go, internal/processmemory/lease.go.
 package browser
 
 import (

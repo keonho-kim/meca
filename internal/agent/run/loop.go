@@ -8,8 +8,6 @@ import (
 	"context"
 	"errors"
 
-	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -81,94 +79,14 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			continue
 		}
 		if len(reply.Calls) > 0 {
-			s.commandReview = ""
-			if err = s.checkInstructions(ctx, decision.instructionRevision); err != nil {
-				var failure *faults.Failure
-				if errors.As(err, &failure) && failure.Code == diagcatalog.InstructionChanged {
-					s.traceSwarm(ctx, "superseded")
-					if err = s.returnToolFeedback(ctx, reply, "An instruction changed before execution. Nothing in this response executed. Reconsider the candidates using the latest instructions.", nil); err != nil {
-						return err
-					}
-					continue
-				}
+			if err := s.handleToolDecision(ctx, &decision, reply); err != nil {
 				return err
 			}
-
-			call, problem := s.validateModelCall(reply.Calls, decision.request.Tools)
-			if problem != nil {
-				if err := s.rejectInvalidCall(ctx, reply, problem); err != nil {
-					return err
-				}
-				continue
-			}
-			callCtx := ctx
-			if s.context.webFetchAllowance >= 0 {
-				callCtx = toolapi.WithWebFetchDecision(ctx, s.context.webFetchAllowance, s.context.webFetchUserInput)
-			}
-			err = s.executeModelCall(callCtx, reply, call, decision.supplied)
-			if err != nil {
-				return err
-			}
-		} else {
-			// The parent joins pending work below. A decision request wakes the join.
-			joining := s.runner.Delegation != nil && s.runner.Delegation.Pending()
-			if !joining && s.runner.Board.Unread() {
-				if err = s.saveDecision(ctx, reply, decision.supplied); err != nil {
-					return err
-				}
-				continue
-			}
-			if changed, err := s.continueContext(ctx, reply, decision.supplied); err != nil {
-				return err
-			} else if changed {
-				continue
-			}
-			if queued, err := s.continueSteered(ctx, reply, decision.supplied); err != nil {
-				return err
-			} else if queued {
-				continue
-			}
-			if decision.commandRevision != s.commandRevision {
-				continue
-			}
-			if pending, pendingErr := s.pendingCommands(ctx); pendingErr != nil {
-				return pendingErr
-			} else if pending {
-				continue
-			}
-			if joining {
-				if err := s.saveDecision(ctx, reply, decision.supplied); err != nil {
-					return err
-				}
-				if err := s.emit(runrecord.Event{Kind: "progress", Text: reply.Text}); err != nil {
-					return err
-				}
-				if err := s.awaitChildren(ctx); err != nil {
-					return err
-				}
-				continue
-			}
-			if s.runner.Delegated && s.runner.OnAnswer == nil && !s.runner.Board.Seal() {
-				if err = s.saveDecision(ctx, reply, decision.supplied); err != nil {
-					return err
-				}
-				continue
-			}
-			if err := s.finish(ctx, reply, decision.supplied); err != nil {
-				return err
-			}
-			if s.runner.OnAnswer == nil {
-				return nil
-			}
-			// A peer can still receive a handoff at publication. Keep its
-			// projected prefix until the decision is final or pressure drops it.
-			again, err = s.runner.OnAnswer(ctx, s.result.Text)
-			if err != nil || !again {
-				return err
-			}
-			s.result.Text = ""
-			s.result.MessageRef = runrecord.MessageReference{}
-			s.checkpoint.Status = "running"
+			continue
+		}
+		again, err = s.settleAnswer(ctx, &decision, reply)
+		if err != nil || !again {
+			return err
 		}
 	}
 }

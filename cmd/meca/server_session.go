@@ -3,31 +3,23 @@
 // Purpose: Acquire exclusive server conversation resources using existing recovery and request factories.
 // Pattern: Composition root resource factory.
 // Usage: The server service adopts the returned conversation until close or replacement.
-// Related: cmd/meca/server_selection.go, cmd/meca/conversation.go, cmd/meca/team.go.
+// Related: internal/config/model.go, cmd/meca/conversation.go, cmd/meca/team.go.
 package main
 
 import (
 	"context"
 	"errors"
 
-	"github.com/keonho-kim/meca/internal/agent/prompt"
-	"github.com/keonho-kim/meca/internal/agent/session/recovery"
 	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/prompts"
-	"github.com/keonho-kim/meca/internal/host"
-	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
-	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
-func openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, vault *credentials.Vault, skillReader *skills.Reader, id string, create bool, web *browser.Engine, executionHost *host.Registry, connections *mcp.Runtime) (value *server.Conversation, resultErr error) {
+func (w workspaceTools) openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config, sessions *sqlite.Sessions, skillReader *skills.Reader, id string, create bool) (value *server.Conversation, resultErr error) {
 	var store *sqlite.Store
 	var err error
 	if create {
@@ -43,16 +35,10 @@ func openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config
 			resultErr = errors.Join(resultErr, store.Close())
 		}
 	}()
-	lease, err := store.LeaseSession()
-	if err != nil {
+	if err := store.ClaimSession(); err != nil {
 		return nil, err
 	}
-	defer func() {
-		if value == nil {
-			resultErr = errors.Join(resultErr, lease.Close())
-		}
-	}()
-	if err := recovery.Restore(ctx, store, store.Session().ID); err != nil {
+	if err := restoreConversation(ctx, store, nil); err != nil {
 		return nil, err
 	}
 	selected, err := store.Selection(ctx, store.Session().ID)
@@ -60,11 +46,11 @@ func openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config
 		return nil, err
 	}
 	inheritsModel := selected.InheritsDefault()
-	selected, err = serverSelection(selected, cfg.Model)
+	selected, err = cfg.Model.Resolve(selected)
 	if err != nil {
 		return nil, err
 	}
-	executor, err := local.NewExecutor(mode.Project, home, state, vault.Redact, local.Options{MCP: connections, Browser: web, Skills: skillReader, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
+	executor, err := w.executor(mode.Project, local.Options{Skills: skillReader})
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +63,10 @@ func openServerSession(ctx context.Context, mode startup.Mode, cfg config.Config
 	if err != nil {
 		return nil, err
 	}
-	c := &server.Conversation{Runtime: agentrequest.Runtime{Config: cfg, Selection: selected, Session: store.Session(), Tools: executor, Skills: executor.Skills(), Store: store, Vault: vault, LoadPrompts: func() (prompt.Templates, error) { return prompts.Load(state) }}, History: store, Models: store, Team: teamService(store, home, state, vault, web, executionHost, connections, executor.Services()), Mode: executionMode, InheritsModel: inheritsModel,
-		Close: func() error { return errors.Join(executor.Close(), store.Close(), lease.Close()) },
+	c := &server.Conversation{
+		Runtime: w.runtime(store, executor, cfg, selected), History: store, Models: store,
+		Team: w.team(store, executor.Services()), Mode: executionMode, InheritsModel: inheritsModel,
+		Close: func() error { return errors.Join(executor.Close(), store.Close()) },
 	}
 	if c.Mode == work.Swarm {
 		if err = c.Team.RestoreBoard(ctx); err != nil {

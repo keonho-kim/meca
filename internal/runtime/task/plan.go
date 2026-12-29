@@ -31,7 +31,7 @@ func Recover(ctx context.Context, store Ledger, id int) ([]work.Task, error) {
 		if err != nil {
 			return nil, err
 		}
-		if t.State == "cancelled" || t.State == "running" || t.ID != id || t.Predecessor >= id {
+		if t.State == work.Cancelled || t.State == work.Running || t.ID != id || t.Predecessor >= id {
 			return nil, fault.Errorf(diag.SwarmStale)
 		}
 		// Only the requested task may receive a new direction. Its earlier

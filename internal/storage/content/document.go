@@ -66,7 +66,8 @@ func (s *Document) Write(body []byte) (int, error) {
 			return len(body), nil
 		}
 		s.file = file
-		s.archive = newBlockArchive(file, s.budget, DocumentStorageBytes)
+		// The document owns the file. Its archive owns the codec and budget.
+		s.archive = &blockArchive{file: file, budget: s.budget, maximum: DocumentStorageBytes}
 		if _, err := s.archive.Write(s.memory); err != nil {
 			s.disable(err)
 		}
@@ -80,8 +81,7 @@ func (s *Document) Write(body []byte) (int, error) {
 	return len(body), nil
 }
 
-func (s *Document) disable(cause error) {
-	s.failure = errors.Join(s.failure, cause)
+func (s *Document) releaseStorage() {
 	if s.archive != nil {
 		s.archive.Close()
 		s.archive = nil
@@ -91,6 +91,11 @@ func (s *Document) disable(cause error) {
 		s.file = nil
 	}
 	s.memory = nil
+}
+
+func (s *Document) disable(cause error) {
+	s.failure = errors.Join(s.failure, cause)
+	s.releaseStorage()
 	s.cacheable = false
 }
 
@@ -140,14 +145,7 @@ func (s *Document) Close() error {
 		return s.cleanupErr
 	}
 	s.closed = true
-	if s.archive != nil {
-		s.archive.Close()
-		s.archive = nil
-	}
-	if s.file != nil {
-		s.cleanupErr = errors.Join(s.cleanupErr, s.file.Close())
-		s.file = nil
-	}
-	s.memory, s.page = nil, nil
+	s.releaseStorage()
+	s.page = nil
 	return s.cleanupErr
 }

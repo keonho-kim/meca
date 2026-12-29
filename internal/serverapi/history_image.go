@@ -5,19 +5,19 @@
 package serverapi
 
 import (
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/media/thumbnail"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/media/thumbnail"
 )
 
 func (t *Transport) historyImage(w http.ResponseWriter, r *http.Request) {
-	api, release, scopeErr := t.requestAPI(r)
-	if scopeErr != nil {
-		t.writeControlReply(w, r, t.api.errorReply("", scopeErr))
+	api, release := t.requestAPI(w, r)
+	if api == nil {
 		return
 	}
 	defer release()

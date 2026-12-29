@@ -16,15 +16,15 @@ func TestLiveCaptureRevision(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.redact = func(text string) string { return strings.ReplaceAll(text, "secret", "[redacted]") }
 	text := "secret\n" + strings.Repeat("line\n", 20000)
-	first, err := e.projectLiveCapture("cmd_test", "stdout", liveCapture{}, process.Capture{Revision: 1, Text: text})
+	first, err := e.projectCapture("cmd_test", "stdout", liveCapture{}, process.Capture{Revision: 1, Text: text}, outputExcerptBytes)
 	if err != nil || first.path == "" || len(first.excerpt) > outputExcerptBytes+128 {
 		t.Fatalf("invalid first capture: %+v %v", first, err)
 	}
-	next, err := e.projectLiveCapture("cmd_test", "stdout", first, process.Capture{Revision: 1})
+	next, err := e.projectCapture("cmd_test", "stdout", first, process.Capture{Revision: 1}, outputExcerptBytes)
 	if err != nil || next != first {
 		t.Fatal("unchanged capture lost its excerpt or path")
 	}
-	next, err = e.projectLiveCapture("cmd_test", "stdout", first, process.Capture{Revision: 2, Text: text + "updated"})
+	next, err = e.projectCapture("cmd_test", "stdout", first, process.Capture{Revision: 2, Text: text + "updated"}, outputExcerptBytes)
 	if err != nil || !strings.HasSuffix(next.excerpt, "updated") {
 		t.Fatal("updated capture reused an old excerpt")
 	}
@@ -43,7 +43,7 @@ func TestFinalCaptureReusesPathAndStopsStaleLiveWrites(t *testing.T) {
 	e, _ := testExecutor(t)
 	id := "cmd_final"
 	before := strings.Repeat("early output\n", 4000)
-	live, err := e.projectLiveCapture(id, "stdout", liveCapture{}, process.Capture{Revision: 1, Text: before})
+	live, err := e.projectCapture(id, "stdout", liveCapture{}, process.Capture{Revision: 1, Text: before}, outputExcerptBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

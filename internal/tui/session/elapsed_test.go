@@ -1,7 +1,7 @@
 // Purpose: Verify shared-clock elapsed time advances monotonically and freezes on stop or completion.
 // Pattern: Lifecycle tests with virtual time.
 // Usage: go test ./internal/tui/session -run TestElapsed.
-// Related: internal/tui/session/elapsed.go, internal/tui/session/app.go.
+// Related: internal/tui/session/worker_activity.go, internal/tui/session/app.go.
 package session
 
 import (

@@ -7,21 +7,36 @@ package serverapi
 import (
 	"context"
 
-	"github.com/keonho-kim/meca/internal/fileview"
-	"github.com/keonho-kim/meca/internal/processmemory"
-
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/fileview"
+	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/media/thumbnail"
+	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
-func modelSettings(r *v1.ModelRequest) server.ModelSettings {
-	return server.ModelSettings{External: hostReference(r.GetExternal()), Session: r.GetSessionId(), Provider: r.GetProvider(), Endpoint: r.GetEndpoint(), Name: r.GetModel(), Credential: r.GetCredential(), Thinking: r.Thinking, Effort: r.ReasoningEffort, Remember: r.GetRemember(), DefaultModel: r.GetDefaultModel()}
+// Discovery, diagnostics and saving accept the same connection fields.
+// Only the save command may attach persistence and reasoning choices.
+type modelInput interface {
+	GetExternal() *v1.HostReference
+	GetSessionId() string
+	GetProvider() string
+	GetEndpoint() string
+	GetModel() string
+	GetCredential() string
 }
+
+func modelSettings(r modelInput) server.ModelSettings {
+	return server.ModelSettings{
+		External: hostReference(r.GetExternal()), Session: r.GetSessionId(), Provider: r.GetProvider(),
+		Endpoint: r.GetEndpoint(), Name: r.GetModel(), Credential: r.GetCredential(),
+	}
+}
+
 func wireImage(index int, image media.Metadata) *v1.ImageMetadata {
 	return &v1.ImageMetadata{Index: int32(index), Path: image.Path, Mime: image.MIME, Width: int32(image.Width), Height: int32(image.Height), Digest: image.Digest, Bytes: image.Bytes}
 }
@@ -35,7 +50,29 @@ func (a *API) workspaceCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, er
 			return nil, err
 		}
 		concurrency, language := a.Service.ServerSettings()
-		reply.Result = &v1.Reply_Capabilities{Capabilities: &v1.Capabilities{Host: a.hostSupport(), ApiVersion: "meca.v1", Features: []string{"sessions", "tasks", "steering", "team-streams", "cursor-replay", "state-pages", "draft-pages", "model-discovery", "workspace-files", "history-images", "skills", "language", "command-activity", "resident-memory", "workspaces", "delete-session", "editor", "file-watch", "browser-commands", "model-diagnostics", "request-lookup", "skill-completion", "tool-execution-identity", "completion-measurements", "editor-probe", "file-mutation-receipts", "workspace-reference-events", "history-search", "detail-fields"}, ImageTypes: []string{"image/png", "image/jpeg", "image/webp", "image/gif", "image/tiff", "image/bmp"}, ImagePixels: media.MaxPixels, PreviewDecodePixels: 8 << 20, ThumbnailEdge: thumbnail.Edge, ImageBytes: media.MaxBytes, InputImageBytes: media.MaxInputBytes, InputImages: media.MaxImages, Concurrency: int64(concurrency), StatePageSize: 100, DetailPageBytes: 64 << 10, Language: language, RequestRecords: used, RequestCapacity: maximum, EditorBytes: fileview.EditorBytes, PromptBytes: server.MaxPromptBytes, CommandBytes: maxRequestBytes}}
+		reply.Result = &v1.Reply_Capabilities{Capabilities: &v1.Capabilities{
+			Host: &v1.HostSupport{
+				Enabled: a.Host != nil, Protocol: host.Protocol,
+				Kinds:    []string{"model.prepare", "model.generate", "model.tokens", "tool.prepare", "tool.execute", "cancel", "release"},
+				MaxCalls: host.MaxCalls, MaxRetainedBytes: host.MaxRetainedBytes,
+				MaxPayloadBytes: host.MaxPayloadBytes, MaxEventBytes: host.MaxEventBytes,
+			},
+			ApiVersion: "meca.v1",
+			Features: []string{
+				"sessions", "tasks", "steering", "team-streams", "cursor-replay",
+				"state-pages", "draft-pages", "model-discovery", "workspace-files", "history-images",
+				"skills", "language", "command-activity", "resident-memory", "workspaces",
+				"delete-session", "editor", "file-watch", "browser-commands", "model-diagnostics",
+				"request-lookup", "skill-completion", "tool-execution-identity", "completion-measurements", "editor-probe",
+				"file-mutation-receipts", "workspace-reference-events", "history-search", "detail-fields",
+			},
+			ImageTypes:  []string{"image/png", "image/jpeg", "image/webp", "image/gif", "image/tiff", "image/bmp"},
+			ImagePixels: media.MaxPixels, PreviewDecodePixels: 8 << 20, ThumbnailEdge: thumbnail.Edge,
+			ImageBytes: media.MaxBytes, InputImageBytes: media.MaxInputBytes, InputImages: media.MaxImages,
+			Concurrency: int64(concurrency), StatePageSize: 100, DetailPageBytes: 64 << 10, Language: language,
+			RequestRecords: used, RequestCapacity: maximum, EditorBytes: fileview.EditorBytes,
+			PromptBytes: server.MaxPromptBytes, CommandBytes: maxRequestBytes,
+		}}
 	case *v1.Command_Resources:
 		value := &v1.Resources{}
 		rss, err := processmemory.ResidentBytes()
@@ -67,13 +104,14 @@ func (a *API) workspaceCall(ctx context.Context, cmd *v1.Command) (*v1.Reply, er
 		}
 		reply.Result = &v1.Reply_Providers{Providers: providers}
 	case *v1.Command_DiscoverModels:
-		values, err := a.Service.Discover(ctx, server.ModelSettings{External: hostReference(op.DiscoverModels.GetExternal()), Session: op.DiscoverModels.GetSessionId(), Provider: op.DiscoverModels.GetProvider(), Endpoint: op.DiscoverModels.GetEndpoint(), Name: op.DiscoverModels.GetModel(), Credential: op.DiscoverModels.GetCredential()})
+		settings := modelSettings(op.DiscoverModels)
+		values, err := a.Service.Discover(ctx, settings)
 		if err != nil {
 			return nil, err
 		}
 		models := &v1.Models{}
 		for _, m := range values {
-			options := connection.ReasoningOptions(connection.ProviderKind(op.DiscoverModels.GetProvider()), &m)
+			options := connection.ReasoningOptions(connection.ProviderKind(settings.Provider), &m)
 			var ref *v1.HostReference
 			if requested := op.DiscoverModels.GetExternal(); requested != nil && a.Host != nil {
 				_, catalog := a.Host.Catalog()

@@ -1,7 +1,7 @@
 // Purpose: Charge context hydration and model projection to one execution-owned memory reservation.
 // Pattern: Runtime resource ownership boundary.
 // Usage: Memory refresh and request assembly reserve before allocating model context representations.
-// Related: internal/processmemory/context.go, internal/agent/run/memory.go, internal/agent/run/start.go.
+// Related: internal/processmemory/lease.go, internal/agent/run/memory.go, internal/agent/run/start.go.
 package run
 
 import (
@@ -12,10 +12,6 @@ import (
 	contextbuild "github.com/keonho-kim/meca/internal/agent/context"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 )
-
-func (s *execution) contextBaseBytes() int64 {
-	return int64(s.context.projection.WorkBytes() + len(s.context.system) + len(s.context.skillCatalog) + len(s.context.memoryContext) + len(s.checkpoint.Objective) + s.context.guidance.bytes)
-}
 
 func contextMessageBytes(messages []modelapi.Message) int64 {
 	var total int64
@@ -29,6 +25,12 @@ func (s *execution) reserveContext(bytes int64) error {
 	return s.reserveCopies(bytes, 2)
 }
 
+func (s *execution) reclaimReceipts() int64 {
+	released := s.context.projection.ReleaseReceipts(s.context.messages)
+	s.context.historyBytes -= released
+	return released
+}
+
 // History restoration also needs decode scratch. The decision owns its wire reservation.
 func (s *execution) reserveCopies(bytes, copies int64) error {
 	if s.context.contextMemory == nil {
@@ -36,11 +38,16 @@ func (s *execution) reserveCopies(bytes, copies int64) error {
 	}
 	// Account source values and sanitized projections.
 	// This logical bound complements input/result budgets; it is not an OS quota.
-	size := copies * (bytes + s.contextBaseBytes() + s.context.catalogBytes)
+	base := int64(s.context.projection.WorkBytes() + len(s.context.system) + len(s.context.skillCatalog) +
+		len(s.context.memoryContext) + len(s.checkpoint.Objective) + s.context.guidance.bytes)
+	size := copies * (bytes + base + s.context.catalogBytes)
 	if size == s.context.reservedBytes {
 		return nil
 	}
 	if err := s.context.contextMemory.Resize(size); err != nil {
+		if released := s.reclaimReceipts(); released > 0 {
+			return s.reserveCopies(max(0, bytes-released), copies)
+		}
 		if s.context.skillCatalog == "" {
 			return err
 		}
@@ -104,12 +111,6 @@ func (s *execution) loadContext(ctx context.Context, through int64) error {
 	return nil
 }
 
-// Dropping a catalog replaces the prefix. Only evict it when the prepared
-// request actually exceeds capacity. Normal compaction keeps the catalog.
-func (s *execution) dropOptionalCatalog(b modelapi.InputBudget) bool {
-	return b.Window > 0 && b.InputTokens > 0 && b.OutputTokens > b.Window-b.InputTokens && s.shedOptionalContext()
-}
-
 // Rebuild at most once per pressure event. A rejected request may originate
 // either in the provider or in local tokenization.
 func (s *execution) shedOptionalContext() bool {
@@ -122,11 +123,12 @@ func (s *execution) shedOptionalContext() bool {
 // Drop only exact duplicates at the compaction boundary. Preserve both native
 // call/result pairs and the most recent full copy in the current model context.
 func (s *execution) dropDuplicateObservations() bool {
+	const notice = `{"status":"completed","duplicate":true,"notice":"Identical output appears later in this history. Original retained."}`
 	seen := make(map[string]struct{})
 	changed := false
 	for i := len(s.context.messages) - 1; i >= 0; i-- {
 		m := &s.context.messages[i]
-		if m.Role != "tool" || m.ToolName != "codemode" || len(m.Content) < inlineOutputBytes || len(m.Images) != 0 || m.TransientObservation || !m.AcknowledgesInput {
+		if m.Role != "tool" || m.ToolName != "codemode" || len(m.Content) <= len(notice) || len(m.Images) != 0 || m.TransientObservation || !m.AcknowledgesInput {
 			continue
 		}
 		if _, found := seen[m.Content]; !found {
@@ -134,7 +136,7 @@ func (s *execution) dropDuplicateObservations() bool {
 			continue
 		}
 		s.context.historyBytes -= int64(m.ContextBytes())
-		m.Content = `{"status":"completed","duplicate":true,"notice":"Identical output appears later in this history. Original retained."}`
+		m.Content = notice
 		s.context.historyBytes += int64(m.ContextBytes())
 		s.context.projection.ForgetMessage(i)
 		changed = true

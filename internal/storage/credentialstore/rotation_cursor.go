@@ -7,7 +7,6 @@ package credentialstore
 import (
 	"context"
 	"errors"
-
 	"io"
 	"os"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func rotationCursor(root *os.Root) (cursor string, resultErr error) {
@@ -28,15 +28,11 @@ func rotationCursor(root *os.Root) (cursor string, resultErr error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 256 {
 		return "", faults.Errorf(diagcatalog.CredentialstoreInvalidPrivateRotationCursorContentsPreserved)
 	}
-	file, err := root.Open("cursor")
+	file, current, err := filemeta.Inspect(root.Open("cursor"))
 	if err != nil {
 		return "", err
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	current, err := file.Stat()
-	if err != nil {
-		return "", err
-	}
 	if !os.SameFile(info, current) {
 		return "", faults.Errorf(diagcatalog.CredentialstoreRotationCursorChangedWhileOpening)
 	}

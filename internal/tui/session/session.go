@@ -8,6 +8,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/provider/setup"
 )
 
 func (a *app) restore() error {
@@ -46,16 +47,18 @@ func (a *app) restore() error {
 	if err != nil {
 		return err
 	}
-	if a.connection.selection.InheritsDefault() && a.opts.Config.Model != nil {
-		a.connection.selection, err = a.opts.Config.Model.Selection()
-		if err != nil {
-			return err
-		}
+	a.connection.selection, err = a.opts.Config.Model.Resolve(a.connection.selection)
+	if err != nil {
+		return err
 	}
 	if a.connection.selection.Model != "" {
 		// The setup worker owns credential I/O so an OS unlock prompt never
 		// prevents the terminal event loop from processing cancellation.
-		a.connect(a.connection.selection.Connection, "", a.connection.selection.Model, false)
+		a.startModelSetup(modelSetupRequest{
+			connection: a.connection.selection.Connection, model: a.connection.selection.Model,
+			defaults: setup.Defaults{ContextLength: a.opts.Config.ContextLength, Thinking: a.opts.Config.Thinking},
+			previous: a.connection.selection,
+		})
 	}
 	paths, err := a.opts.Store.FileSelections(ctx, a.opts.Session.ID)
 	if err != nil {

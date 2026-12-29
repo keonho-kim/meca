@@ -13,6 +13,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/tools/vision"
 )
 
@@ -30,15 +31,11 @@ func (op *imageOperation) viewImage(ctx context.Context) (out toolapi.Result, er
 	if !info.Mode().IsRegular() {
 		return out, faults.Errorf(diagcatalog.LocalImageMustBeARegularFile)
 	}
-	file, err := op.source.root.OpenFile(op.source.relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	file, before, err := filemeta.Inspect(op.source.root.OpenFile(op.source.relative, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0))
 	if err != nil {
 		return out, err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	before, err := file.Stat()
-	if err != nil {
-		return out, err
-	}
 	if !before.Mode().IsRegular() {
 		return out, faults.Errorf(diagcatalog.LocalImageMustBeARegularFile)
 	}
@@ -54,7 +51,7 @@ func (op *imageOperation) viewImage(ctx context.Context) (out toolapi.Result, er
 	if err != nil {
 		return out, err
 	}
-	if current.absolute != op.source.absolute || !os.SameFile(before, after) || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+	if current.absolute != op.source.absolute || !filemeta.SameSnapshot(before, after) {
 		return out, &faults.Failure{Code: diagcatalog.StaleTarget, Detail: diagcatalog.Text(diagcatalog.LocalImageChangedWhileReadingItsSnapshot), Next: diagcatalog.Text(diagcatalog.LocalViewTheIntendedImageAgain)}
 	}
 	return vision.Snapshot(ctx, op.source.absolute, op.executor.redact(op.source.absolute), data)

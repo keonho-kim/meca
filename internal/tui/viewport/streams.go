@@ -7,7 +7,6 @@ package viewport
 import (
 	"cmp"
 	"slices"
-	"sort"
 )
 
 func (v *View) trackStream(id int, active bool) {
@@ -22,9 +21,8 @@ func (v *View) trackStream(id int, active bool) {
 }
 
 func (v *View) FinishStream(id int) {
-	i := sort.Search(len(v.Blocks), func(i int) bool { return v.Blocks[i].ID >= id })
-	if i < len(v.Blocks) && v.Blocks[i].ID == id {
-		v.Blocks[i].finishStream()
+	if block := v.blockByID(id); block != nil {
+		block.finishStream()
 	}
 	delete(v.streams, id)
 }
@@ -33,9 +31,8 @@ func (t *Transcript) activeStreams(v *View) {
 	clear(t.active)
 	t.active = t.active[:0]
 	for id := range v.streams {
-		i := sort.Search(len(v.Blocks), func(i int) bool { return v.Blocks[i].ID >= id })
-		if i < len(v.Blocks) && v.Blocks[i].ID == id {
-			t.active = append(t.active, &v.Blocks[i])
+		if block := v.blockByID(id); block != nil {
+			t.active = append(t.active, block)
 		}
 	}
 	slices.SortFunc(t.active, func(a, b *Block) int { return cmp.Compare(a.ID, b.ID) })

@@ -11,7 +11,7 @@ import (
 type peerDisplay struct {
 	message messageDisplay
 
-	compressing, active bool
+	active bool
 }
 type State struct {
 	peers   map[string]*peerDisplay
@@ -55,13 +55,4 @@ func appendBlock(output *viewport.View, block viewport.Block) int {
 		return 0
 	}
 	return output.Next
-}
-
-func (s *State) Compressing() bool {
-	for _, peer := range s.peers {
-		if peer.compressing {
-			return true
-		}
-	}
-	return false
 }

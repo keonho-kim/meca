@@ -16,14 +16,12 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/headless"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/prompts"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/mcp"
@@ -61,11 +59,9 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		return err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
-	lease, err := store.LeaseSession()
-	if err != nil {
+	if err := store.ClaimSession(); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, lease.Close()) }()
 	id := store.Session().ID
 	if mode.Export {
 		return store.Export(ctx, id, os.Stdout)
@@ -77,11 +73,9 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if err != nil {
 		return err
 	}
-	if selected.InheritsDefault() && cfg.Model != nil {
-		selected, err = cfg.Model.Selection()
-		if err != nil {
-			return err
-		}
+	selected, err = cfg.Model.Resolve(selected)
+	if err != nil {
+		return err
 	}
 	if selected.Model == "" {
 		return faults.Errorf(diagcatalog.MecaSelectAModelWithModelBeforeUsing)
@@ -95,19 +89,13 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		return err
 	}
 	defer prepared.Client.Close()
-	selected = *prepared.Selection
-	if selected.Identity != nil {
-		selected.Identity.Redact(vault.Redact)
-	}
-	if selected.Details != nil {
-		selected.Details.Notice = vault.Redact(selected.Details.Notice)
-	}
+	selected = prepared.Selection.Redacted(vault.Redact)
 	if err = store.SaveSelection(ctx, id, selected); err != nil {
 		return err
 	}
 	if mode.Diagnose {
 		inference := cfg.InferenceSettings()
-		_, err := diagnostic.Check(ctx, prepared.Client, selected.Model, selected.ThinkingSupported, selected.Details != nil && selected.Details.Reasoning != nil && selected.Details.Reasoning.Enabled(), &inference)
+		_, err := diagnostic.Check(ctx, prepared.Client, selected, &inference)
 		if mode.Output == "json" {
 			report := struct {
 				Kind   string `json:"kind"`
@@ -123,7 +111,8 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 		}
 		return err
 	}
-	executor, err := local.NewExecutor(mode.Project, home, state, vault.Redact, local.Options{MCP: connections, Browser: web, RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion, NewChunkMask: vault.NewChunkMask})
+	workspace := workspaceTools{home: home, state: state, vault: vault, connections: connections, web: web}
+	executor, err := workspace.executor(mode.Project, local.Options{})
 	if err != nil {
 		return err
 	}
@@ -132,13 +121,11 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if err != nil {
 		return err
 	}
-	options := agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Selection: selected, Session: store.Session(),
-		Tools: executor, Skills: executor.Skills(), Store: store, Vault: vault,
-		LoadPrompts: func() (prompt.Templates, error) { return prompts.Load(state) }}, Generator: prepared.Client}
+	options := agentrequest.Options{Runtime: workspace.runtime(store, executor, cfg, selected), Generator: prepared.Client}
 	options.BindInput(ctx, submission, nil)
 	executionMode, err := store.ExecutionMode(ctx)
 	if err != nil {
 		return err
 	}
-	return headless.Run(ctx, teamService(store, home, state, vault, web, nil, connections, executor.Services()), executionMode, options, os.Stdout, mode.Output == "json")
+	return headless.Run(ctx, workspace.team(store, executor.Services()), executionMode, options, os.Stdout, mode.Output == "json")
 }

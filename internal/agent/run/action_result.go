@@ -13,7 +13,6 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
 func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome toolapi.Result, toolErr error, operation *runrecord.Event) error {
@@ -82,7 +81,7 @@ func (s *execution) acceptResult(ctx context.Context, v validatedCall, outcome t
 	}
 	// Public team history omits private host requests. Retain the safe outcome
 	// on the enclosing script without copying the host arguments or response.
-	if s.code != nil && s.code.delivery == nil && operation != nil && codemode.NativeAction(v.call.Name).Group == "team" {
+	if s.code != nil && s.code.delivery == nil && operation != nil && toolapi.NativeAction(v.call.Name).Group == "team" {
 		if effect := operation.DisplayEffect(); effect.Kind != "" {
 			s.code.delivery = &effect
 		}

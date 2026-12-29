@@ -99,28 +99,47 @@ func TestPendingLimitIncludesAlreadyDispatchedCalls(t *testing.T) {
 
 func TestAdvertisedCommandRunsWithResolvedFields(t *testing.T) {
 	defs := catalogtest.Only("execute_command")
-	var example strings.Builder
-	writeExample(&example, &defs[0])
-	for _, role := range []Role{0, Child} {
-		c := Catalog{Shared: role, Tools: defs}
-		index := c.SizedDefinition(c.DefinitionBytes()).Description
-		for _, fact := range []string{example.String(), "project_root", "value.stdout", "value.exitCode"} {
-			if !strings.Contains(index, fact) {
-				t.Fatalf("role %d missing command contract %q", role, fact)
-			}
-		}
-	}
-	code := `const command = "pwd";` + example.String() + `
-	const {value: help} = await tools.catalog({action:"describe", path:"tools.command"});
-	return [status,value.stdout,value.exitCode,help.text.includes("project_root")];`
-	got, err := (Program{Code: code}).Run(t.Context(), defs, nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+	commandExample := defs[0].Example
+	defsRun := nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
 		if len(calls) != 1 || calls[0].Name != "execute_command" {
 			t.Fatal("invalid dispatch", calls)
 		}
-		return []Reply{{Value: json.RawMessage(`{"status":"exited","exit_code":0,"stdout":"ok","stderr":""}`)}}, nil
+		return []Reply{{Value: json.RawMessage(`{"status":"exited","exit_code":7,"stdout":"out","stderr":"err"}`)}}, nil
+	})
+	for _, role := range []Role{0, Child} {
+		c := Catalog{Shared: role, Tools: defs}
+		index := c.SizedDefinition(c.DefinitionBytes()).Description
+		if commandExample == "" || !strings.Contains(index, commandExample) {
+			t.Fatalf("role %d missing command example", role)
+		}
+		got, err := (Program{Role: role, Code: commandExample}).Run(t.Context(), defs, defsRun)
+		if err != nil || string(got.Value) != `["ok",7,"out","err"]` {
+			t.Fatal(string(got.Value), err)
+		}
+	}
+}
+
+func TestScopedActionHelp(t *testing.T) {
+	defs := catalogtest.Only("load_skill")
+	defs[0].Detail = "Read the requested runbook."
+	c := Catalog{Tools: defs}
+	index := c.SizedDefinition(c.DefinitionBytes()).Description
+	if !strings.Contains(index, defs[0].Description) || strings.Contains(index, defs[0].Detail) {
+		t.Fatal("initial guidance did not come from the selected action")
+	}
+	result, err := c.Bind().Run(t.Context(), Program{Code: `
+ const {value:{entries}}=await tools.catalog({action:"search",query:"runbook"});
+ const {value:{text}}=await tools.catalog({action:"describe",path:entries[0]});
+ if (!text.includes("runbook") || !text.includes("id:") || text.includes('action:"search"')) throw Error("scope mismatch");
+ const {value}=await tools.skill({action:"load",id:"demo"});
+ return value.id;`}, nativeScript(func(_ context.Context, calls []Call) ([]Reply, error) {
+		if len(calls) != 1 || calls[0].Name != "load_skill" || string(calls[0].Arguments) != `{"skill":"demo"}` {
+			t.Fatal("public id did not reach its owner", calls)
+		}
+		return []Reply{{Value: json.RawMessage(`{"id":"demo","name":"Demo"}`)}}, nil
 	}))
-	if err != nil || string(got.Value) != `["ok","ok",0,true]` {
-		t.Fatal(string(got.Value), err)
+	if err != nil || string(result.Value) != `"demo"` {
+		t.Fatal(err, string(result.Value))
 	}
 }
 

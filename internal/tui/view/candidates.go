@@ -1,7 +1,7 @@
 // Purpose: Render visible composer suggestions and model ID candidates.
 // Pattern: Terminal renderer.
 // Usage: Chat and settings render candidate labels at their input column.
-// Related: internal/tui/session/render_hints.go, internal/tui/view/chat.go, internal/tui/view/settings.go.
+// Related: internal/tui/session/render_chat.go, internal/tui/view/chat.go, internal/tui/view/settings.go.
 package view
 
 import (

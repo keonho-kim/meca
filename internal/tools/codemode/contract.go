@@ -14,13 +14,13 @@ import (
 
 const (
 	Name               = "codemode"
-	MaxCodeBytes       = 256 << 10
+	MaxCodeBytes       = 1 << 20
 	MaxArgumentBytes   = 4 << 20
-	MaxResultBytes     = 1 << 20
-	MaxFallbackBytes   = 512 << 10
+	MaxResultBytes     = MaxArgumentBytes
+	MaxFallbackBytes   = MaxResultBytes
 	MaxErrorBytes      = 16 << 10
 	MaxToolResultBytes = 8 << 20
-	MaxCalls           = 256
+	MaxCalls           = 4096
 	MaxPending         = 32
 	MaxEvaluationTime  = 10 * time.Second
 )

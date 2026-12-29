@@ -5,9 +5,6 @@
 package transcript
 
 import (
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"bytes"
 	"encoding/json"
 	"strings"
@@ -15,6 +12,8 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
@@ -60,7 +59,7 @@ func TestCommandOutcomeLocalized(t *testing.T) {
 						t.Fatalf("execution diagnostic lost: %s", shown)
 					}
 				}
-				if !bytes.Equal(raw, original) || f.Tool(event) != block.Text {
+				if !bytes.Equal(raw, original) || f.ToolBlock(event, true).Text != block.Text {
 					t.Fatal("presentation changed the record or differs on restoration")
 				}
 			}
@@ -71,7 +70,7 @@ func TestCommandOutcomeLocalized(t *testing.T) {
 func TestCommandOutcomePreservesLiteralExitText(t *testing.T) {
 	event := runrecord.Event{Kind: "tool_succeeded", Call: &tool.Call{Name: "execute_command", Arguments: []byte(`{"command":"printf output"}`)}, Output: []byte(`{"Stdout":"exit: 1\nexit: 0","ExitCode":0,"Status":"exited"}`)}
 	f := Formatter{Redact: func(s string) string { return s }}
-	shown := f.Tool(event)
+	shown := f.ToolBlock(event, true).Text
 	if !strings.Contains(shown, "exit: 1\n    exit: 0") || !strings.Contains(shown, "실행 성공") {
 		t.Fatalf("literal command output was changed: %s", shown)
 	}

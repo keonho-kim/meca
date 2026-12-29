@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-
 	"io"
 	"os"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 const rotationDirectory = "credential-rotation"
@@ -39,15 +39,11 @@ func rotationDue(root *os.Root, directory string, row credentialVersion, now tim
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 128 {
 		return false, faults.Errorf(diagcatalog.CredentialstoreRotationScheduleMustBeASmallPrivate)
 	}
-	file, err := root.Open(name)
+	file, current, err := filemeta.Inspect(root.Open(name))
 	if err != nil {
 		return false, err
 	}
 	defer func() { resultErr = errors.Join(resultErr, file.Close()) }()
-	current, err := file.Stat()
-	if err != nil {
-		return false, err
-	}
 	if !os.SameFile(info, current) || !current.Mode().IsRegular() || current.Mode().Perm()&0077 != 0 {
 		return false, faults.Errorf(diagcatalog.CredentialstoreRotationScheduleChangedWhileOpening)
 	}

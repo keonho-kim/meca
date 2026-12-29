@@ -23,9 +23,6 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/observation"
 )
 
-const FirstPageBytes = 2 << 10
-const DefaultPageBytes = 8 << 10
-const MaxPageBytes = 16 << 10
 const maxDocuments = 8
 
 type Input struct {
@@ -100,7 +97,7 @@ func (s *Documents) Read(ctx context.Context, r Request, render chromium.Render)
 }
 
 func (s *Documents) fetch(ctx context.Context, r Request, render chromium.Render) (Page, error) {
-	if _, err := pageLimit(ctx, DefaultPageBytes, "", ""); err != nil {
+	if _, err := pageLimit(ctx, "", ""); err != nil {
 		return Page{}, err
 	}
 	mask := s.maskVersion()
@@ -124,11 +121,7 @@ func (s *Documents) fetch(ctx context.Context, r Request, render chromium.Render
 		return Page{}, fault.New(diag.ResourceExhausted, diag.WebFetchBodyLimit)
 	}
 	// Avoid a disk-backed cursor when the whole document fits. Keep long previews small.
-	size := FirstPageBytes
-	if len(doc.text) <= MaxPageBytes {
-		size = MaxPageBytes
-	}
-	limit, err := pageLimit(ctx, size, doc.url, doc.title)
+	limit, err := pageLimit(ctx, doc.url, doc.title)
 	if err != nil {
 		return Page{}, err
 	}
@@ -166,7 +159,7 @@ func (s *Documents) next(ctx context.Context, r Request) (Page, error) {
 		if item.mask != mask {
 			break
 		}
-		limit, err := pageLimit(ctx, DefaultPageBytes, "", "")
+		limit, err := pageLimit(ctx, "", "")
 		if err != nil {
 			return Page{}, err
 		}
@@ -189,15 +182,10 @@ func (s *Documents) next(ctx context.Context, r Request) (Page, error) {
 	return Page{}, fault.Errorf(diag.WebFetchCursor)
 }
 
-func pageLimit(ctx context.Context, requested int, address, title string) (int, error) {
-	if allowance, ok := toolapi.WebFetchAllowance(ctx); ok {
-		// The envelope has fixed fields and bounded IDs. JSON can escape
-		// control characters in metadata and Markdown.
-		limit := (allowance - 256 - 6*(len(address)+len(title))) / 2
-		if limit < utf8.UTFMax {
-			return 0, fault.New(diag.ResourceExhausted, diag.WebFetchContext)
-		}
-		requested = min(requested, limit)
+func pageLimit(ctx context.Context, address, title string) (int, error) {
+	requested := toolapi.TextPage(ctx, MaxDocumentBytes, len(address)+len(title))
+	if requested < utf8.UTFMax {
+		return 0, fault.New(diag.ResourceExhausted, diag.WebFetchContext)
 	}
 	return requested, nil
 }

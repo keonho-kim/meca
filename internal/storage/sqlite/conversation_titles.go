@@ -32,8 +32,8 @@ func (s *Sessions) ConversationSummaries(ctx context.Context, project string, id
 	if len(ids) == 0 {
 		return titles, nil
 	}
-	directory, _, err := s.projectDirectory(project, false)
-	if errors.Is(err, os.ErrNotExist) {
+	directory, err := s.existingProject(project)
+	if err == nil && directory == "" {
 		return titles, nil
 	}
 	if err != nil {

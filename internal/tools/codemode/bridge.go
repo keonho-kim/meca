@@ -35,25 +35,24 @@ function install(o, invoke, write) {
  };
  const tools = Object.create(null);
 	const groups = Object.create(null);
+	const rename = (args, key, field) => {
+		if (Object.hasOwn(args,field)) throw new ToolError("Use "+key);
+		if (Object.hasOwn(args,key)) { args[field]=args[key]; delete args[key]; }
+		return args;
+	};
 
 	for (let i = 0; i < bindings.length; i++) {
 		// Each callable must keep its own native index, including grouped overloads.
 		const index = i;
-		const {Name: name, Path: path, Actions: actions, IDField: field, Operation: op, Continue: carry, Fields: fields} = bindings[i];
+		const {Name: name, Path: path, Actions: actions, Operation: op, Continue: carry, Fields: fields} = bindings[i];
 		const send = (args = {}, continuation = false) => {
-			if (fields) {
+			if (fields && !continuation) {
 				args = {...args};
-				for (const [key, field] of Object.entries(fields)) {
-					if (Object.hasOwn(args,field)) throw new ToolError("Use "+key);
-					if (Object.hasOwn(args,key)) { args[field]=args[key]; delete args[key]; }
+				for (const {Key:key, Name:field, List:list} of fields) {
+					if (list) {
+						if (Array.isArray(args[list])) args[list] = args[list].map(row => rename({...row}, key, field));
+					} else rename(args, key, field);
 				}
-			}
-			if (op === "set_work" && Array.isArray(args.domains)) {
-				args.domains = args.domains.map(domain => {
-					if (Object.hasOwn(domain,"work_ref")) throw new ToolError("Use workRef");
-					const {workRef,...rest}=domain;
-					return {...rest,work_ref:workRef};
-				});
 			}
 			const promise = invoke("call", null, index, stringify(args), !!carry && continuation);
 			if (carry && !continuation) {
@@ -76,13 +75,7 @@ function install(o, invoke, write) {
 				}
 				if (op === "browser_action") return send(input);
 				const {action, ...args} = input;
-				if (op === "discuss") {
-					if ("mentions" in args || "reply_to" in args) throw new ToolError("Use to and replyTo");
-					if (args.to !== undefined) args.mentions = Array.isArray(args.to) ? args.to : [args.to];
-					if (args.replyTo !== undefined) args.reply_to = args.replyTo;
-					delete args.to;
-					delete args.replyTo;
-				}
+				if (op === "discuss" && typeof args.to === "string") args.to = [args.to];
 				if (op === "execute_command") {
 					const {mode} = args;
 					if ("wait_seconds" in args || "service" in args || (mode !== undefined && mode !== "service" && mode !== "background"))
@@ -94,11 +87,6 @@ function install(o, invoke, write) {
 				if (op === "wait_command") {
 					if (Object.hasOwn(args, "wait_seconds")) throw new ToolError("Use action status to inspect or wait for completion.");
 					if (action === "status") args.wait_seconds = 0;
-				}
-				if (field) {
-					if (Object.hasOwn(args, field)) throw new ToolError("Use id for tools."+name);
-					args[field] = args.id;
-					delete args.id;
 				}
 				if (op === "browser_inspect") {
 					if (Object.hasOwn(args, "view")) throw new ToolError("Use action for tools.web");

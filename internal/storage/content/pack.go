@@ -60,31 +60,27 @@ func Pack(body []byte, sharedField string, put func([]byte) (string, error)) ([]
 		}
 		switch raw[0] {
 		case '{':
-			var fields map[string]json.RawMessage
-			if err := json.Unmarshal(raw, &fields); err != nil {
-				return nil, err
-			}
-			for key, value := range fields {
-				next, err := pack(value, appendPath(path, key))
-				if err != nil {
-					return nil, err
+			return rewriteContainer(raw, func(fields map[string]json.RawMessage) error {
+				for key, value := range fields {
+					next, err := pack(value, append(path, key))
+					if err != nil {
+						return err
+					}
+					fields[key] = next
 				}
-				fields[key] = next
-			}
-			return json.MarshalWithOption(fields, json.DisableHTMLEscape())
+				return nil
+			})
 		case '[':
-			var values []json.RawMessage
-			if err := json.Unmarshal(raw, &values); err != nil {
-				return nil, err
-			}
-			for i, value := range values {
-				next, err := pack(value, appendPath(path, strconv.Itoa(i)))
-				if err != nil {
-					return nil, err
+			return rewriteContainer(raw, func(values []json.RawMessage) error {
+				for i, value := range values {
+					next, err := pack(value, append(path, strconv.Itoa(i)))
+					if err != nil {
+						return err
+					}
+					values[i] = next
 				}
-				values[i] = next
-			}
-			return json.MarshalWithOption(values, json.DisableHTMLEscape())
+				return nil
+			})
 		}
 		return raw, nil
 	}
@@ -116,9 +112,15 @@ func embeddedJSONCandidate(raw []byte) bool {
 	return false
 }
 
-func appendPath(path []string, key string) []string {
-	next := make([]string, len(path)+1)
-	copy(next, path)
-	next[len(path)] = key
-	return next
+// Decode and encode each JSON container once. Pack visits all keys, while
+// Restore only visits paths containing selected references.
+func rewriteContainer[T map[string]json.RawMessage | []json.RawMessage](raw json.RawMessage, edit func(T) error) (json.RawMessage, error) {
+	var value T
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, err
+	}
+	if err := edit(value); err != nil {
+		return nil, err
+	}
+	return json.MarshalWithOption(value, json.DisableHTMLEscape())
 }

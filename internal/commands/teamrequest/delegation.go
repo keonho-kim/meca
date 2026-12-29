@@ -10,26 +10,29 @@ import (
 	"path/filepath"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/work"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local/filesystem"
 )
 
-const assignmentResult = `ToolResult<Record<number,{mode:"single"|"team";state:string}>>`
+var assignmentResult = tool.ValueShape{Type: `Record<number,{mode:"single"|"team";state:string}>`}.Result()
 
 func (c *coordinator) definition() tool.Definition {
 	free := c.free()
+	item := &tool.ItemType{Name: "SwarmTask"}
 	fields := []tool.Parameter{
 		{Name: "directory", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Optional child working directory under root. Created automatically. For files in the shared directory omit this and name them in objective."},
 		{Name: "objective", Description: "Use the user's language. Include the deliverable, exact user-specified names and values, constraints and observable outcome. The child does not see the parent chat.", Kind: tool.Text, Required: true, MaxBytes: tool.MaxArgumentsBytes},
-		{Name: "team", Description: "Initial equal peers. Omit for Single.", Kind: tool.Integer, Min: 2, Max: 200},
+		{Name: "team", Description: "Initial equal peers. Omit for Single.", Kind: tool.Integer, Min: work.MinimumTeamSize, Max: 200},
 		{Name: "share", Description: "Swarm shell or report references to grant this child.", Kind: tool.TextList, Max: 32, MaxBytes: 32},
 	}
 	if len(c.jobs) > len(c.activeIDs) {
 		fields = append(fields, tool.Parameter{Name: "from", Kind: tool.Integer, Min: 1, Max: c.maxID, Description: "Settled task number for a handoff."})
 	}
 	if free > 1 {
+		item.Constraint = "&({after?:never}|{afterReport?:never})"
 		fields = append(fields, tool.Parameter{Name: "afterReport", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Start on a directed report from an earlier task in this call, or its successful completion. Omit after."})
 		fields = append(fields, tool.Parameter{Name: "after", Kind: tool.Integer, Min: 1, Max: free - 1, Description: "Earlier task position in this call, starting at 1. Omit for independent work."})
 	}
@@ -45,11 +48,11 @@ func (c *coordinator) definition() tool.Definition {
 	}
 	return tool.Definition{Name: "delegate", Native: true, Effect: policy.Command,
 		Description: description,
-		ResultType:  assignmentResult,
+		Returns:     assignmentResult,
 		Parameters: []tool.Parameter{
 			{Name: "contract", Kind: tool.Text, MaxBytes: tool.MaxArgumentsBytes, Description: "Shared names, formats or constraints for every task in this batch."},
 			{Name: "root", Kind: tool.LiteralPath, MaxBytes: 4096, Description: "Only for a user-requested NEW project directory. Omit when assigning work in existing directories. Never repeat the workspace name."},
-			{Name: "tasks", Kind: tool.ObjectList, Required: true, MinItems: 1, Max: free, Fields: fields}}}
+			{Name: "tasks", Kind: tool.ObjectList, Item: item, Required: true, MinItems: 1, Max: free, Fields: fields}}}
 }
 
 type assignment struct {
@@ -166,11 +169,7 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 			}
 		}
 		t.Members, _ = fields["team"].(int)
-		if t.Members == 0 {
-			t.Mode = "single"
-		} else {
-			t.Mode = "team"
-		}
+		t.Mode = work.ChildMode(t.Members)
 	}
 	if err := op.planDirectories(values, tasks); err != nil {
 		return nil, err
@@ -199,20 +198,6 @@ func (c *coordinator) Prepare(ctx context.Context, _ policy.Scope, call tool.Cal
 		return nil, err
 	}
 	return op, ctx.Err()
-}
-
-func (c *coordinator) resolveRetry(t *assignment, add func(string, string, string)) {
-	for old := c.byObjective[bucket(t.key)]; old != nil; old = old.same {
-		id := old.task
-		same := t.matches(old.key, old.directory)
-		if same && (t.From != id || old.mode == t.Mode) {
-			if old.active() || c.reader != nil || old.started || old.mode != t.Mode {
-				add("objective", "distinct work or use resume", fmt.Sprintf("already assigned on board as task %d", id))
-				return
-			}
-			t.id = id
-		}
-	}
 }
 
 func (b *batch) Preparation() tool.Preparation {

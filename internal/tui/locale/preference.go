@@ -6,13 +6,14 @@ package locale
 
 import (
 	"context"
+	"os"
 
 	"github.com/keonho-kim/meca/internal/config"
 )
 
 func Resolve(ctx context.Context, preference config.Language) Language {
 	if preference == config.LanguageAuto {
-		return System(ctx)
+		return detect(os.Getenv, func() string { return nativeLanguage(ctx) })
 	}
 	for index, definition := range languages {
 		if definition.preference == preference {

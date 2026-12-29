@@ -43,13 +43,16 @@ func TestLanguageMenuAppliesAndPersists(t *testing.T) {
 	if a.configPanel == nil || a.configPanel.details == nil {
 		t.Fatal("!config did not open the session settings")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if shown := strings.Join(screenRows(a, 10), " "); !strings.Contains(shown, "Français") || !strings.Contains(shown, "한국어") {
+		t.Fatal("language choices not visible on opening")
+	}
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
 	a.compose.editor.Set("preserved draft")
 	for range languageChoices {
 		if languageChoices[a.configPanel.details.language].Value == config.LanguageFrench {
 			break
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+		a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
 	a.receive(<-a.events)
@@ -57,7 +60,7 @@ func TestLanguageMenuAppliesAndPersists(t *testing.T) {
 		t.Fatal("language did not apply without changing unrelated state")
 	}
 	a.render()
-	if a.configPanel == nil || !strings.Contains(strings.Join(screenRows(a, 3), " "), "Français") {
+	if a.configPanel == nil || !strings.Contains(strings.Join(screenRows(a, 10), " "), "Français") {
 		t.Fatal("saved language not displayed in settings")
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
@@ -77,10 +80,13 @@ func TestLanguageMenuPreservesPreferenceOnCancel(t *testing.T) {
 	a.language = locale.French
 	a.showConfig()
 	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-	if languageChoices[a.configPanel.details.language].Value != config.LanguageFrench {
-		t.Fatal("saved French preference was not selected")
+	if languageChoices[a.configPanel.details.language].Value == config.LanguageFrench {
+		t.Fatal("Right did not change the draft")
 	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+	if languageChoices[a.configPanel.details.language].Value == config.LanguageFrench {
+		t.Fatal("scroll changed the draft")
+	}
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
 	if a.opts.Config.Language != config.LanguageFrench || a.configPanel == nil || a.configPanel.details.language != -1 {
 		t.Fatal("cancelling the menu changed the saved web preference")

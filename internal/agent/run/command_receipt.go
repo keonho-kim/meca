@@ -23,7 +23,7 @@ type commandReceipt struct {
 // that arrived during generation. Compare the full masked result including its
 // command ID. Previously delivered context and pending or failed jobs stay intact.
 func (s *execution) linkCompletion(process *tool.ProcessOutcome, body []byte, ref string) {
-	if process == nil || process.Status != "exited" || process.ExitCode != 0 || process.Truncated || process.CommandID == "" || len(body) <= tool.InlineEvidenceBytes {
+	if process == nil || process.Status != "exited" || process.ExitCode != 0 || process.Truncated || process.CommandID == "" {
 		return
 	}
 	for i := s.code.observedThrough; i < len(s.context.messages); i++ {
@@ -77,7 +77,12 @@ func (s *execution) previewCompletions(ctx context.Context) {
 		var projection codeExecution
 		raw := []byte(m.Content)
 		projection.remember(raw, tool.HistoryCall(m.ResultSequence), nil)
-		filtered := projection.verbatim.project(ctx, raw, s.runner.Redact)
+		room := codemode.MaxResultBytes
+		if s.context.resultAllowance > 0 {
+			room = min(room, s.context.resultAllowance)
+		}
+		view := resultView{projection.verbatim, s.runner.Redact, room, len(raw)}
+		filtered := view.project(ctx, raw)
 		if len(filtered) == 0 || len(filtered) >= len(raw) {
 			continue
 		}

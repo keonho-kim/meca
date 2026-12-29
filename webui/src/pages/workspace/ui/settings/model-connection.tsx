@@ -14,7 +14,7 @@ import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { ExternalModelFields } from '@/pages/workspace/ui/settings/external-model-fields';
 import type { ProviderJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
-import { describeValidation } from '@/shared/lib/errors';
+import { validationStatus } from '@/shared/lib/errors';
 
 export function ModelConnection({
   form,
@@ -34,17 +34,13 @@ export function ModelConnection({
   environmentKey?: string;
 }) {
   const t = useLocale();
-  const error = (key: keyof ModelValues) =>
-    form.formState.errors[key]?.message
-      ? { type: 'error' as const, message: describeValidation(key, t) }
-      : undefined;
   return (
     <VStack gap={4}>
       <PanelHeading title={t('modelConnection')} />
       <Controller
         control={form.control}
         name="provider"
-        render={({ field }) => (
+        render={({ field, fieldState }) => (
           <RadioList
             size="sm"
             label={t('provider')}
@@ -52,7 +48,7 @@ export function ModelConnection({
             htmlName={field.name}
             isDisabled={busy}
             onChange={onProvider}
-            status={error('provider')}
+            status={validationStatus(fieldState.invalid, t('invalidProvider'))}
             controlClassName="meca-provider-grid"
           >
             {providers.map(({ id, name }) => (
@@ -81,7 +77,7 @@ export function ModelConnection({
           <Controller
             control={form.control}
             name="endpoint"
-            render={({ field }) => (
+            render={({ field, fieldState }) => (
               <TextInput
                 ref={field.ref}
                 htmlName={field.name}
@@ -103,14 +99,14 @@ export function ModelConnection({
                   field.onChange(value);
                 }}
                 onBlur={field.onBlur}
-                status={error('endpoint')}
+                status={validationStatus(fieldState.invalid, t('invalidEndpoint'))}
               />
             )}
           />
           <Controller
             control={form.control}
             name="credential"
-            render={({ field }) => (
+            render={({ field, fieldState }) => (
               <TextInput
                 ref={field.ref}
                 htmlName={field.name}
@@ -121,7 +117,7 @@ export function ModelConnection({
                 autoComplete="new-password"
                 onChange={field.onChange}
                 onBlur={field.onBlur}
-                status={error('credential')}
+                status={validationStatus(fieldState.invalid, t('invalidCredential'))}
                 description={
                   credentialSaved
                     ? t('keySaved')

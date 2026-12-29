@@ -33,10 +33,6 @@ type mentionIndex struct {
 	bytes int
 }
 
-func newMentionIndex() *mentionIndex {
-	return &mentionIndex{gate: semaphore.NewWeighted(1)}
-}
-
 // No watcher or worker stays alive between searches. An older callback must
 // never discard a newer traversal's pages, even if it raced with Stop.
 func (m *mentionIndex) release() {

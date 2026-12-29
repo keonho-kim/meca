@@ -27,7 +27,7 @@ func (a *childActivity) waiting() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if len(a.peers) == 0 {
-		a.owner.phase(a.slot, "waiting", "", "")
+		a.owner.phase(a.slot, "waiting", "")
 	}
 }
 
@@ -50,12 +50,10 @@ func (a *childActivity) update(agent, phase, tool string) {
 					break
 				}
 			}
-			if phase == "" {
-				phase = "running"
-			}
+
 		}
 	}
-	a.owner.phase(a.slot, phase, tool, "")
+	a.owner.phase(a.slot, phase, tool)
 }
 
 func (a *childActivity) observe(e record.Event) {
@@ -115,7 +113,7 @@ func (c *coordinator) checkSilence(now time.Time) {
 	defer c.publishing.Unlock()
 	for i, last := range c.receiving {
 		if !last.IsZero() && now.Sub(last) >= 30*time.Second {
-			c.publishPhase(i, "quiet", "", "", "", "", nil)
+			c.publishPhase(i, "quiet", "")
 		}
 	}
 }

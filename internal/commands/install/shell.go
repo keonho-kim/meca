@@ -6,13 +6,13 @@ package install
 
 import (
 	"bytes"
-	"crypto/rand"
 	"errors"
 
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/keonho-kim/meca/internal/atomicfile"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -106,19 +106,7 @@ func writeProfile(root *os.Root, change profileChange, remove bool) (err error) 
 	if remove && change.Created && len(change.body) == 0 {
 		return root.Remove(change.Name)
 	}
-	name := ".meca-profile-" + rand.Text()
-	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, change.mode)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if removeErr := root.Remove(name); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			err = errors.Join(err, removeErr)
-		}
-	}()
-	_, writeErr := file.Write(change.body)
-	if err = errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
-		return err
-	}
-	return root.Rename(name, change.Name)
+	return atomicfile.Publish(root, ".meca-profile-", change.mode, atomicfile.Bytes(change.body), func(tmp string) error {
+		return root.Rename(tmp, change.Name)
+	})
 }

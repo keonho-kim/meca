@@ -26,7 +26,14 @@ type PreparedLayout struct {
 func (r LayoutRequest) SourceBytes() int { return len(r.key.text) }
 
 func (r LayoutRequest) Matches(other *LayoutRequest) bool {
-	return other != nil && r == *other
+	if other == nil || r.key != other.key || r.follow != other.follow || r.live != other.live {
+		return false
+	}
+	if r.follow {
+		return r.after == other.after
+	}
+	margin := min(r.count, 64)
+	return other.start >= r.start-margin && other.start+other.count <= r.start+r.count+margin
 }
 
 func (t *Transcript) PendingLayout() *LayoutRequest {
@@ -61,7 +68,11 @@ func (r LayoutRequest) Prepare(ctx context.Context) (PreparedLayout, error) {
 	if r.follow {
 		start = max(0, count-r.after-r.count)
 	}
-	rows := b.Window(k.width, start, r.count)
+	// Keep adjacent rows when a large layout must discard its parser.
+	margin := min(r.count, 64)
+	end := min(count, start+r.count+margin)
+	start = max(0, start-margin)
+	rows := b.Window(k.width, start, end-start)
 	if err := ctx.Err(); err != nil {
 		return PreparedLayout{}, err
 	}

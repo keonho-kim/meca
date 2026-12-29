@@ -10,6 +10,13 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
+func platformKey(standard, mac string) string {
+	if localMac() {
+		return mac
+	}
+	return standard
+}
+
 func (a *app) shortcuts() []view.Shortcut {
 	keys := a.screenShortcuts()
 	for i := range keys {
@@ -28,7 +35,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 	}
 	focus := a.focus()
 	if a.textSelection.Active() {
-		keys := []view.Shortcut{{Key: "Ctrl+C", Label: "Copy"}, {Key: "Esc", Label: "Clear selection"}}
+		keys := []view.Shortcut{{Key: platformKey("Ctrl+C", "Cmd+C"), Label: "Copy"}, {Key: "Esc", Label: "Clear selection"}}
 		if _, _, ok := a.selectedInputRange(); ok {
 			keys = append(keys, view.Shortcut{Key: "Backspace/Delete", Label: "Delete selection"})
 		}
@@ -190,7 +197,7 @@ func (a *app) screenShortcuts() []view.Shortcut {
 }
 
 func (a *app) inputShortcuts() []view.Shortcut {
-	controls := []view.Shortcut{{Key: "Shift+Enter", Label: "Newline"}, {Key: "Ctrl+↑/↓", Label: "Input history"}}
+	controls := []view.Shortcut{{Key: "Shift+Enter", Label: "Newline"}, {Key: platformKey("Ctrl+↑/↓", "Opt+↑/↓"), Label: "Input history"}}
 	controls = a.appendImageShortcuts(controls)
 	label := "Send"
 	if a.compose.queued.Paused && !a.work.state.active() && a.compose.editor.Len() == 0 && len(a.compose.images) == 0 {

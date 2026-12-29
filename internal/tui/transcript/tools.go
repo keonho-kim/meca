@@ -12,10 +12,6 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
-func (f Formatter) Tool(event runrecord.Event) string {
-	return f.toolBlock(event).Text
-}
-
 // ToolBlock parses display arguments once for the selected summary/detail representation.
 func (f Formatter) ToolBlock(event runrecord.Event, expanded bool) viewport.Block {
 	c, compact := viewport.CommandOf(event)
@@ -36,12 +32,11 @@ func (f Formatter) formatTool(event runrecord.Event, expanded bool) viewport.Blo
 	if event.Call == nil {
 		return viewport.Block{}
 	}
+	args, err := toolapi.DisplayArgs(event.Call.Arguments)
+	summary := f.toolSummary(event, args, err)
 	if !expanded {
-		summary := f.toolSummary(event)
 		return viewport.Block{Text: summary, Summary: summary}
 	}
-	args, err := toolapi.DisplayArgs(event.Call.Arguments)
-	summary := f.toolSummaryWithArguments(event, args, err)
 	arguments := indentTool(f.Language.Text("Check argument format"))
 	if err == nil {
 		arguments = f.displayArguments(args)
@@ -51,13 +46,6 @@ func (f Formatter) formatTool(event runrecord.Event, expanded bool) viewport.Blo
 		block.Summary, block.Details = summary, block.Text
 	}
 	return block
-}
-
-func (f Formatter) toolBlock(event runrecord.Event) viewport.Block {
-	if event.Call == nil {
-		return viewport.Block{}
-	}
-	return f.toolBlockWithArguments(event, f.arguments(*event.Call))
 }
 
 func (f Formatter) toolBlockWithArguments(event runrecord.Event, arguments string) viewport.Block {

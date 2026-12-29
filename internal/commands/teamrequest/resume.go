@@ -49,7 +49,7 @@ func (b *batch) plan(ctx context.Context) error {
 func (c *coordinator) resumeTool() tool.Definition {
 	return tool.Definition{Name: "resume_task", Native: true, Effect: policy.Command,
 		Description: "Continue an unfinished task. Completed tasks require a new message and reuse their session, team and working directory.",
-		ResultType:  assignmentResult,
+		Returns:     assignmentResult,
 		Parameters: []tool.Parameter{{Name: "task", Kind: tool.Integer, Required: true, Min: 1, Max: c.maxID},
 			{Name: "message", Kind: tool.Text, Description: "New direction, required for completed work.", MaxBytes: tool.MaxArgumentsBytes}}}
 }

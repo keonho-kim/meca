@@ -46,10 +46,6 @@ func (s *Store) encodeValue(id string, body []byte) (storedValue, error) {
 	return value, nil
 }
 
-func (p *journalEncoder) pack(body []byte, shared string, nested bool) ([]byte, map[string]string, error) {
-	return content.Pack(body, shared, func(raw []byte) (string, error) { return p.payload(raw, nested) })
-}
-
 func (p *journalEncoder) payload(raw []byte, nested bool) (string, error) {
 	id := content.ID(raw)
 	value := p.payloads[id]

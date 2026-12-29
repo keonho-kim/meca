@@ -29,7 +29,7 @@ func (a *app) finishWorker(n notice) {
 	a.chat.finishUsage()
 	stopped := a.work.state.stopping()
 	a.work.state = workerIdle
-	a.stopCompression()
+	a.resetIndicators()
 	a.stopElapsed()
 	a.clearToolActivity()
 	a.work.cancel = nil

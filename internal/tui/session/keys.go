@@ -36,7 +36,7 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 		}
 		return
 	}
-	if a.pendingDeleteKey(e) || a.selectionKey(e) {
+	if a.pendingDeleteKey(e) || a.selectionKey(e) || commandCopy(e) {
 		return
 	}
 	if a.page == "chat" && a.team.mode == work.Swarm && (a.team.hud.BoardFocused() || a.focus() == focusChat) && !input.ExitKey(e) {
@@ -54,6 +54,9 @@ func (a *app) keyEvent(e *tcell.EventKey) {
 	if input.ExitKey(e) {
 		a.requestExit()
 		return
+	}
+	if a.focus().composer() {
+		e = a.composerShortcut(e)
 	}
 	if a.imageKey(e) {
 		return

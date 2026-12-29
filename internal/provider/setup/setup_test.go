@@ -1,7 +1,7 @@
 // Purpose: Verify opaque aliases and Thinking preferences survive image-only capability checks.
 // Pattern: Provider setup integration tests.
 // Usage: go test ./internal/provider/setup.
-// Related: internal/provider/setup/setup.go, internal/provider/diagnostic/control.go.
+// Related: internal/provider/setup/setup.go, internal/provider/connection/reasoning_options.go.
 package setup
 
 import (

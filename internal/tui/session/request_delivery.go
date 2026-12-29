@@ -25,11 +25,7 @@ func (d *requestDelivery) emit(ctx, presentation context.Context, queue chan<- n
 	if event.Kind == "stream" {
 		return d.stream(ctx, queue, event)
 	}
-	switch event.Kind {
-	case "user_message", "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished", "usage":
-		ctx = presentation
-	}
-	if event.HistorySequence > 0 || event.Statistics != nil {
+	if event.Kind == "user_message" || event.Kind == "usage" || runrecord.ToolReturned(event.Kind) || event.HistorySequence > 0 || event.Statistics != nil {
 		ctx = presentation
 	}
 	return d.post(ctx, queue, notice{Event: &event})

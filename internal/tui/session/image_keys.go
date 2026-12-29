@@ -13,10 +13,14 @@ func (a *app) imageKey(e *tcell.EventKey) bool {
 	if !a.focus().composer() {
 		return false
 	}
+	if localMac() && e.Key() == tcell.KeyCtrlV {
+		a.pasteImage(false)
+		return true
+	}
 	// Native paste arrives as a paste event. A forwarded shortcut alone
 	// supplies neither clipboard data nor a literal V for the draft.
 	if e.Key() == tcell.KeyRune && (e.Str() == "v" || e.Str() == "V" || e.Physical() == tcell.KeyV) {
-		switch e.Modifiers() {
+		switch e.Modifiers() & (tcell.ModAlt | tcell.ModMeta | tcell.ModCtrl | tcell.ModShift) {
 		case tcell.ModAlt:
 			a.pasteImage(false)
 			return true

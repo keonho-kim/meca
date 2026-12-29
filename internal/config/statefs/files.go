@@ -6,9 +6,10 @@
 package statefs
 
 import (
-	"crypto/rand"
 	"errors"
 	"os"
+
+	"github.com/keonho-kim/meca/internal/atomicfile"
 )
 
 func Write(directory, name string, content []byte) (err error) {
@@ -22,27 +23,12 @@ func Write(directory, name string, content []byte) (err error) {
 
 // Replace publishes one complete private file relative to an already-owned root.
 func Replace(root *os.Root, name string, content []byte) (err error) {
-	temporary := ".pending-" + rand.Text()
-	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if removeErr := root.Remove(temporary); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			err = errors.Join(err, removeErr)
+	return atomicfile.Publish(root, ".pending-", 0600, atomicfile.Bytes(content), func(tmp string) error {
+		if err := root.Rename(tmp, name); err != nil {
+			return err
 		}
-	}()
-	_, writeErr := file.Write(content)
-	if writeErr == nil {
-		writeErr = file.Sync()
-	}
-	if err = errors.Join(writeErr, file.Close()); err != nil {
-		return err
-	}
-	if err = root.Rename(temporary, name); err != nil {
-		return err
-	}
-	return SyncDirectory(root)
+		return SyncDirectory(root)
+	})
 }
 
 // PublishMissing exposes only complete content and never replaces an existing file.
@@ -82,35 +68,18 @@ func publishMissing(root *os.Root, name string, read func() ([]byte, error)) (ad
 	if err != nil {
 		return false, err
 	}
-	temporary := ".bootstrap-" + rand.Text()
-	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return false, err
-	}
-	defer func() {
-		removeErr := root.Remove(temporary)
-		if removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			err = errors.Join(err, removeErr)
+	err = atomicfile.Publish(root, ".bootstrap-", 0600, atomicfile.Bytes(content), func(tmp string) error {
+		err := root.Link(tmp, name)
+		if errors.Is(err, os.ErrExist) {
+			return nil
 		}
-	}()
-	_, writeErr := file.Write(content)
-	if writeErr == nil {
-		writeErr = file.Sync()
-	}
-	if err = errors.Join(writeErr, file.Close()); err != nil {
-		return false, err
-	}
-	if err = root.Link(temporary, name); errors.Is(err, os.ErrExist) {
-		return false, nil
-	}
-	return err == nil, err
+		added = err == nil
+		return err
+	})
+	return added, err
 }
 
 // SyncDirectory commits changes to the entries of an already-owned directory.
 func SyncDirectory(root *os.Root) error {
-	directory, err := root.Open(".")
-	if err != nil {
-		return err
-	}
-	return errors.Join(directory.Sync(), directory.Close())
+	return atomicfile.SyncDirectory(root, ".")
 }

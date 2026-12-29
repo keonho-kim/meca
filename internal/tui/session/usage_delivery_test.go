@@ -47,9 +47,25 @@ func TestUsageDeliveryCoalescesWithoutBreakingText(t *testing.T) {
 	}
 }
 
+func TestToolInputActivityIsTransientAndPerAgent(t *testing.T) {
+	a := screenFixture(t)
+	a.work.state = workerAgent
+	for _, peer := range []string{"one", "two"} {
+		a.receiveRuntime(&runrecord.Event{Kind: "tool_input_started", Agent: peer})
+	}
+	a.receiveRuntime(&runrecord.Event{Kind: "usage", Agent: "one"})
+	if !a.activity().PreparingTool || a.work.indicatorTicks == nil {
+		t.Fatal("peer stopped an active tool input")
+	}
+	a.receiveRuntime(&runrecord.Event{Kind: "generation_finished", Agent: "two"})
+	if a.work.indicatorTicks != nil || a.activity().PreparingTool || len(a.chat.output.Blocks) > 0 {
+		t.Fatal("tool input escaped the generation")
+	}
+}
+
 func TestGenerationCompactionDisplayStops(t *testing.T) {
 	a := screenFixture(t)
-	defer a.stopCompression()
+	defer a.resetIndicators()
 	a.receiveRuntime(&runrecord.Event{Kind: "compaction_started"})
 	if !a.activity().Compressing {
 		t.Fatal("compression did not start")
@@ -57,5 +73,27 @@ func TestGenerationCompactionDisplayStops(t *testing.T) {
 	a.receiveRuntime(&runrecord.Event{Kind: "compaction_finished"})
 	if a.activity().Compressing {
 		t.Fatal("compression display retained after completion")
+	}
+}
+
+func TestPeerPhaseRetirement(t *testing.T) {
+	a := screenFixture(t)
+	defer a.resetIndicators()
+	a.work.state = workerAgent
+	for _, peer := range []string{"Hana", "Ren"} {
+		a.receiveRuntime(&runrecord.Event{Kind: "compaction_started", Agent: peer})
+	}
+	a.receiveRuntime(&runrecord.Event{Kind: "compaction_finished", Agent: "Hana"})
+	if !a.activity().Compressing {
+		t.Fatal("remaining peer lost its phase")
+	}
+	a.receiveRuntime(&runrecord.Event{Kind: "tool_input_started", Agent: "Ren"})
+	a.receiveRuntime(&runrecord.Event{Kind: "compaction_finished", Agent: "Ren"})
+	if !a.activity().PreparingTool || a.activity().Compressing {
+		t.Fatal("late completion changed the new phase")
+	}
+	a.receiveRuntime(&runrecord.Event{Kind: "team_notice", Agent: "Ren", Text: runrecord.TeamComplete})
+	if a.work.indicatorTicks != nil {
+		t.Fatal("peer left a live indicator")
 	}
 }

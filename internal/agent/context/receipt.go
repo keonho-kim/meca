@@ -84,7 +84,12 @@ func archivedReceipt(body string, source *model.Message) []byte {
 		restore = tool.HistoryCall(sequence)
 		// The enclosing event restores both channels. Preserve small
 		// selected findings even alongside a verbose console log.
-		v.Refs, v.Sources = nil, nil
+		v.Refs = nil
+		// The whole script and the individual file selections have distinct
+		// identities. An agent can recover a single file without the whole batch.
+		if e == nil || len(e.Reads) < 2 || len(e.Reads) != len(v.Sources) || len(e.Writes)+len(e.Checks) != 0 {
+			v.Sources = nil
+		}
 		if len(v.Result) > tool.InlineEvidenceBytes {
 			v.Result = nil
 		}

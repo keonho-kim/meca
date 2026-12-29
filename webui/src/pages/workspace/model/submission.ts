@@ -1,7 +1,7 @@
 // Purpose: Reconcile durable request identities before retrying an uncertain native submission.
 // Pattern: Per-conversation stable submission lifecycle.
 // Usage: Direct requests and queued follow-ups share startRequest.
-// Related: webui/src/pages/workspace/model/execution.ts, internal/commands/server/request_lookup.go.
+// Related: webui/src/pages/workspace/model/execution.ts, internal/commands/server/submission.go.
 
 import { inputBytes, rememberInputBytes } from '@/pages/workspace/model/input-usage';
 import { waitSelections } from '@/pages/workspace/model/reference-queue';

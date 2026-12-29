@@ -71,9 +71,6 @@ func (b *sourceBuffer) add(record Record, redact func(string) string) error {
 			available = min(available, b.optional)
 			// Leave room for other decisions, unresolved failures and outcomes.
 			limit = max(512, b.optional/8)
-			if record.Role == "assistant" || record.Role == "failure" {
-				limit = min(limit, 1024)
-			}
 		}
 		if available >= 512 {
 			limit = min(limit, available)

@@ -9,6 +9,7 @@ import (
 	"math"
 
 	"github.com/gdamore/tcell/v3"
+
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
@@ -63,10 +64,6 @@ func (a *app) receiveUsage(r *usageResult) {
 	r.owner.cancel()
 	r.owner.failed = r.err != nil
 	r.owner.report = &r.report
-}
-
-func (p *usagePanel) render(a *app, w, h int) {
-	p.offset, p.page = view.Usage(a.screen, a.language, p.report, p.all, p.failed, p.details, p.offset, w, h)
 }
 
 func (a *app) usageKey(k tcell.Key) {

@@ -7,15 +7,18 @@ package clipboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 
+	native "golang.design/x/clipboard"
+
+	"github.com/keonho-kim/meca/internal/agent/media"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host/wsl"
-	native "golang.design/x/clipboard"
 )
 
 // Let WSL resolve the distribution's actual drive mounts. Never interpolate a
@@ -41,7 +44,11 @@ func readWSL(ctx context.Context) (native.Image, error) {
 	if err != nil {
 		return native.Image{}, faults.New(diag.Unavailable, diag.ClipboardImageWSLUnavailable)
 	}
-	cmd := exec.CommandContext(ctx, path, "-NoProfile", "-NonInteractive", "-STA", "-Command", windowsImageScript())
+	script := fmt.Sprintf(windowsImageScriptTemplate,
+		media.MaxBytes, media.MaxPixels, workerEmpty, workerLimit, workerFailed,
+		windowsResourceTypes, int64(media.MaxPixels)*8+int64(media.MaxBytes)*2,
+	)
+	cmd := exec.CommandContext(ctx, path, "-NoProfile", "-NonInteractive", "-STA", "-Command", script)
 	value, err := readProcess(ctx, cmd)
 	var failure *faults.Error
 	if errors.As(err, &failure) {

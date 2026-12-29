@@ -119,6 +119,45 @@ func commandOutputUnavailable(result toolapi.Result) bool {
 
 // Never infer a process lifetime from its command line or elapsed time.
 // A plain final reply is not an instruction to wait or to leave a process alive.
+// commandStatus is a live snapshot. Service ownership and archival belong to
+// the runtime. Only commands the agent can still settle need a decision.
+func (s *execution) commandStatus() string {
+	commands, ok := s.runner.Tools.(toolapi.CommandExecutor)
+	if !ok || !commands.HasCommands() {
+		return ""
+	}
+	ids, _ := unsettledCommands(commands.CommandActivity())
+	if ids == "" {
+		return ""
+	}
+	if s.commandReview != "" {
+		return diag.Text(diag.CommandReview, ids, toolapi.CommandManagementHint)
+	}
+	return "Outstanding commands: " + ids + ". Settle by ID before answering."
+}
+
+func unsettledCommands(runs []toolapi.CommandRun) (string, bool) {
+	var ids strings.Builder
+	services := false
+	for _, cmd := range runs {
+		if cmd.Status != "running" && cmd.Status != "waiting" {
+			continue
+		}
+		if cmd.Service {
+			services = true
+			continue
+		}
+		if ids.Len() > 0 {
+			ids.WriteString(", ")
+		}
+		ids.WriteString(cmd.ID)
+		ids.WriteString(" (")
+		ids.WriteString(cmd.Status)
+		ids.WriteByte(')')
+	}
+	return ids.String(), services
+}
+
 func (s *execution) pendingCommands(ctx context.Context) (bool, error) {
 	commands, ok := s.runner.Tools.(toolapi.CommandExecutor)
 	if !ok || !commands.HasCommands() {
@@ -127,19 +166,8 @@ func (s *execution) pendingCommands(ctx context.Context) (bool, error) {
 	if changed, err := s.collectCommands(ctx); changed || err != nil {
 		return changed, err
 	}
-	var pending []string
-	var services bool
-	for _, cmd := range commands.CommandActivity() {
-		if cmd.Status == "running" || cmd.Status == "waiting" {
-			if cmd.Service {
-				services = true
-				continue
-			}
-			pending = append(pending, cmd.ID+" ("+cmd.Status+")")
-		}
-	}
-	if len(pending) > 0 {
-		ids := strings.Join(pending, ", ")
+	ids, services := unsettledCommands(commands.CommandActivity())
+	if ids != "" {
 		if ids == s.commandReview {
 			return false, fault.New(diag.FailedPrecondition, diag.CommandUnresolved, ids)
 		}

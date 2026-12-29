@@ -6,7 +6,7 @@ import { expect, test } from 'bun:test';
 import { commandCounts } from '@/pages/workspace/model/command-runs';
 import { draftPositions } from '@/pages/workspace/model/draft-positions';
 import { liveTimeline } from '@/pages/workspace/model/live-timeline';
-import { snapshotDrafts } from '@/pages/workspace/model/stream-projection';
+import { snapshotDrafts } from '@/pages/workspace/model/stream-drafts';
 import type { Draft } from '@/pages/workspace/model/types';
 import type { EventJson } from '@/shared/api';
 
@@ -142,4 +142,18 @@ test('a confirmed stop replaces its request even when history lists the script f
     const { effects } = commandCounts(events);
     expect([...effects.values()]).toMatchObject([{ key: 'effect_stopped', target: '#3' }]);
   }
+});
+
+test('a final process event supersedes delayed start events in one command group', () => {
+  const task = { name: 'execute_command', executionId: 'script-1', parentExecutionId: 'code' };
+  const launch: EventJson = {
+    kind: 'tool_succeeded',
+    tool: { ...task, phase: 'TOOL_PHASE_RUNNING', effect: { kind: 'processStarted' } },
+  };
+  const end: EventJson = {
+    kind: 'command_finished',
+    tool: { ...task, phase: 'TOOL_PHASE_SUCCEEDED' },
+  };
+  expect(commandCounts([launch]).running).toBe(0);
+  expect(commandCounts([launch, end, launch])).toMatchObject({ running: 0, complete: 1 });
 });

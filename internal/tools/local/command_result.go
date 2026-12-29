@@ -24,13 +24,17 @@ func (e *Executor) encodeCommand(id string, output process.Output, runErr error,
 	texts := [2]string{output.Stdout, output.Stderr}
 	for i, stream := range []string{"stdout", "stderr"} {
 		previous := capture.streams[i]
+		// Share unused space with the longer stream. Capture integrity and
+		// final diagnostics still take precedence when the model has no room.
+		limit := max(outputExcerptBytes, output.ViewBytes-min(output.ViewBytes/2, len(texts[1-i])))
+		widen := limit > outputExcerptBytes && previous.bytes > len(previous.excerpt)
 		revision := output.Revisions[i]
 		if revision == 0 {
 			revision = previous.revision + 1
 		}
-		if previous.incremental || revision != previous.revision || e.commandVersion() < 0 || previous.version != e.commandVersion() {
+		if widen || previous.incremental || revision != previous.revision || e.commandVersion() < 0 || previous.version != e.commandVersion() {
 			previous.revision = 0
-			previous, archiveErr = e.projectLiveCapture(id, stream, previous, process.Capture{Revision: revision, Text: texts[i]})
+			previous, archiveErr = e.projectCapture(id, stream, previous, process.Capture{Revision: revision, Text: texts[i]}, limit)
 			projectionErr = errors.Join(projectionErr, archiveErr)
 		}
 		capture.streams[i] = previous

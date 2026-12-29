@@ -5,7 +5,6 @@
 package input
 
 import (
-	"runtime"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -47,7 +46,7 @@ func TestExitKey(t *testing.T) {
 		{tcell.NewEventKeyEx(tcell.KeyRune, "c", tcell.ModCtrl, false, tcell.KeyC, 1), false},
 		{tcell.NewEventKey(tcell.KeyRune, "c", 0), false},
 		{tcell.NewEventKeyEx(tcell.KeyRune, "c", tcell.ModCtrl|tcell.ModShift, true, tcell.KeyC, 1), false},
-		{tcell.NewEventKey(tcell.KeyRune, "c", tcell.ModMeta), runtime.GOOS == "darwin"},
+		{tcell.NewEventKey(tcell.KeyRune, "c", tcell.ModMeta), false},
 		{tcell.NewEventKey(tcell.KeyRune, "c", tcell.ModAlt), false},
 	} {
 		if got := ExitKey(test.event); got != test.want {

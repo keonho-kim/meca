@@ -13,15 +13,20 @@ import (
 	"time"
 )
 
+func localMac() bool {
+	return runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION") == "" && os.Getenv("SSH_TTY") == "" && os.Getenv("SSH_CLIENT") == ""
+}
+
 func (a *app) copySelection(text string) {
-	a.screen.SetClipboard([]byte(text))
 	a.stopNotice = a.language.Text("Clipboard copy requested")
 	// OSC 52 targets the user's terminal even over SSH. Do not modify a remote
 	// Mac's desktop clipboard when the terminal is on another machine.
-	if a.screen.HasClipboard() || runtime.GOOS != "darwin" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+	if !localMac() || a.screen.HasClipboard() && !a.copyOnSelect {
+		a.screen.SetClipboard([]byte(text))
 		return
 	}
 	if a.clipboardBusy {
+		a.clipboardNext = text
 		return
 	}
 	a.clipboardBusy = true

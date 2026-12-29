@@ -33,29 +33,12 @@ type toolActivity struct {
 	views       map[string]transcript.CommandView
 }
 
-func toolCallID(event *runrecord.Event) string {
-	if event.Call != nil && event.Call.ExecutionID != "" {
-		return event.Call.ExecutionID
-	}
-	if event.CallID != "" || event.Call == nil {
-		return event.CallID
-	}
-	return event.Call.ID
-}
-
-func (a *app) startToolActivity(event *runrecord.Event) {
-	if event.Call == nil || a.work.state.stopping() {
-		return
-	}
-	a.chat.toolActivity.start(event, transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact})
-}
-
 func (t *toolActivity) start(event *runrecord.Event, formatter transcript.Formatter) {
 	if id := transcript.PendingCommand(*event.Call); id != "" && slices.ContainsFunc(t.commands, func(run toolapi.CommandRun) bool { return run.ID == id }) {
 		return
 	}
 	block := formatter.ToolBlock(*event, false)
-	entry := pendingTool{run: event.RunID, callID: toolCallID(event), kind: event.Kind, call: *event.Call, summary: block.Summary, details: block.Details}
+	entry := pendingTool{run: event.RunID, callID: event.ExecutionKey(), kind: event.Kind, call: *event.Call, summary: block.Summary, details: block.Details}
 	if index := slices.IndexFunc(t.pending, func(p pendingTool) bool { return p.callID == entry.callID }); index >= 0 {
 		t.pending[index] = entry
 	} else {
@@ -64,17 +47,8 @@ func (t *toolActivity) start(event *runrecord.Event, formatter transcript.Format
 	t.dirty = true
 }
 
-func (a *app) finishToolActivity(event *runrecord.Event) {
-	a.chat.toolActivity.finish(event)
-	a.updateCommandActivity()
-}
-
-func (a *app) liveToolActivity() string {
-	return a.chat.toolActivity.render(transcript.Formatter{Language: a.language, Redact: a.opts.Vault.Redact, RedactionVersion: a.opts.Vault.RedactionVersion}, !a.chat.output.LiveExpanded())
-}
-
 func (t *toolActivity) finish(event *runrecord.Event) {
-	id := toolCallID(event)
+	id := event.ExecutionKey()
 	if index := slices.IndexFunc(t.pending, func(p pendingTool) bool { return p.callID == id }); index >= 0 {
 		t.pending = slices.Delete(t.pending, index, index+1)
 		t.dirty = true
@@ -135,7 +109,7 @@ func (t *toolActivity) render(f transcript.Formatter, collapsed bool) string {
 	for _, pending := range t.pending {
 		// A running command snapshot replaces its start row without duplicating it.
 		index := slices.IndexFunc(t.commands, func(run toolapi.CommandRun) bool {
-			return pending.callID != "" && commandExecutionKey(run) == pending.callID && toolapi.CommandActive(run.Status)
+			return pending.callID != "" && run.ExecutionKey() == pending.callID && toolapi.CommandActive(run.Status)
 		})
 		if index >= 0 {
 			text.WriteString(t.commandText(t.commands[index], f, collapsed))
@@ -149,7 +123,7 @@ func (t *toolActivity) render(f transcript.Formatter, collapsed bool) string {
 	}
 	for _, run := range t.commands {
 		if !slices.ContainsFunc(t.pending, func(p pendingTool) bool {
-			return commandExecutionKey(run) != "" && p.callID == commandExecutionKey(run)
+			return run.ExecutionKey() != "" && p.callID == run.ExecutionKey()
 		}) {
 			text.WriteString(t.commandText(run, f, collapsed))
 		}
@@ -157,13 +131,6 @@ func (t *toolActivity) render(f transcript.Formatter, collapsed bool) string {
 	t.text, t.dirty = text.String(), false
 	t.collapsed, t.maskVersion = collapsed, version
 	return t.text
-}
-
-func commandExecutionKey(run toolapi.CommandRun) string {
-	if run.ExecutionID != "" {
-		return run.ExecutionID
-	}
-	return run.CallID
 }
 
 func (t *toolActivity) commandText(run toolapi.CommandRun, f transcript.Formatter, collapsed bool) string {

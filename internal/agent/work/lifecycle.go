@@ -7,6 +7,9 @@ package work
 import "strconv"
 
 const (
+	Queued    = "queued"
+	Running   = "running"
+	Blocked   = "blocked"
 	Suspended = "suspended"
 	Cancelled = "cancelled"
 )
@@ -20,9 +23,12 @@ func InterruptedState(discard bool) string {
 	return Suspended
 }
 
+// ActiveAssignment includes admitted dependencies waiting to launch.
+func ActiveAssignment(state string) bool { return state == Queued || state == Running }
+
 // RestoredState describes a durable snapshot before a new executor has started.
 func RestoredState(state string) string {
-	if state == "queued" || state == "running" {
+	if ActiveAssignment(state) {
 		return Suspended
 	}
 	return state

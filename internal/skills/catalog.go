@@ -126,9 +126,9 @@ func (r *Reader) catalog(ctx context.Context, preview *modelPreview) ([]catalogE
 	return items, diagnostics, truncated, ctx.Err()
 }
 
-func metadataBytes(m instruction.Metadata) int {
+func newCatalogEntry(m instruction.Metadata) catalogEntry {
 	body, _ := json.Marshal(m)
-	return len(body) + 64
+	return catalogEntry{Metadata: m, bytes: len(body) + 64}
 }
 
 func (r *Reader) List(ctx context.Context, cursor string, limit int) (Page, error) {

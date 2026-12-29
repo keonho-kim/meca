@@ -76,7 +76,7 @@ func connectLegacyTasks(ctx context.Context, tx *sql.Tx, path, id string) error 
 			return e
 		}
 		if j.mode == "team" {
-			members = max(2, members)
+			members = max(work.MinimumTeamSize, members)
 		} else {
 			members = 0
 		}
@@ -107,10 +107,7 @@ func (s *Store) SavedAssignments(ctx context.Context) ([]work.Assignment, error)
 			return nil, err
 		}
 		a.Slot, a.ID, a.Revision = uint32(len(out)+1), work.TaskKey(id), 1
-		a.Mode = "single"
-		if n >= 2 {
-			a.Mode = "team"
-		}
+		a.Mode = work.ChildMode(n)
 		a.Status = work.RestoredState(a.Status)
 		if a.Status == "completed" && report > 0 {
 			a.Progress = board.RefPrefix + strconv.FormatInt(report, 10)

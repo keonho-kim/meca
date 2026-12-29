@@ -1,7 +1,7 @@
 // Purpose: Bound aggregate context reservations and release them exactly once.
 // Pattern: Process memory ownership contract test.
 // Usage: go test -race ./internal/processmemory -run TestContextReservations.
-// Related: internal/processmemory/context.go, internal/agent/run/context_memory.go.
+// Related: internal/processmemory/lease.go, internal/agent/run/context_memory.go.
 package processmemory
 
 import (

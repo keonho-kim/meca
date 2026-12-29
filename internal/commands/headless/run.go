@@ -6,6 +6,7 @@ package headless
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 
 	"github.com/keonho-kim/meca/internal/agent/work"
@@ -15,11 +16,14 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func Run(ctx context.Context, service *teamrequest.Service, mode work.Mode, request agentrequest.Options, output io.Writer, jsonMode bool) error {
+func Run(ctx context.Context, service *teamrequest.Service, mode work.Mode, request agentrequest.Options, writer io.Writer, jsonMode bool) error {
 	if request.Vault == nil {
 		return faults.Errorf(diagcatalog.HeadlessASecretRedactorIsRequired)
 	}
-	view := newOutput(output, jsonMode, request.Vault.Redact)
+	view := output{writer: writer, redact: request.Vault.Redact}
+	if jsonMode {
+		view.encoder = json.NewEncoder(writer)
+	}
 	if err := view.begin(request.Session.ID, request.Session.ProjectRoot); err != nil {
 		return err
 	}

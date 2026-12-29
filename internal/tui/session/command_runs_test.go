@@ -48,7 +48,7 @@ func TestCommandRuns(t *testing.T) {
 		t.Fatal(s)
 	}
 	send("tool_started", "last", "")
-	if s := shown(); !strings.Contains(s, "Running 1  │  Completed 1") {
+	if s := shown(); !strings.Contains(s, "Running 1  │  Completed 1/2") {
 		t.Fatal(s)
 	}
 	send("tool_succeeded", "last", "")
@@ -61,6 +61,22 @@ func TestCommandRuns(t *testing.T) {
 	}
 	a.toggleToolDetails()
 	if s := shown(); strings.Count(s, "›_") != 2 || strings.Contains(s, "readme.txt") {
+		t.Fatal(s)
+	}
+}
+
+func TestCommandLaunchIsNotPermanentActivity(t *testing.T) {
+	call := &tool.Call{ExecutionID: "child", ParentExecutionID: "code", Name: "execute_command"}
+	event := record.Event{Kind: "tool_succeeded", Call: call, Operation: &tool.Operation{Process: &tool.ProcessOutcome{Status: "running"}}}
+	launch, _ := viewport.CommandOf(event)
+	if s := viewport.CommandSummary([]viewport.Command{launch}, locale.English); strings.Contains(s, "Running") || !strings.Contains(s, "started") {
+		t.Fatal(s)
+	}
+	event.Kind = "command_finished"
+	event.Operation.Status = "tool_succeeded"
+	event.Operation.Process.Status = "exited"
+	done, _ := viewport.CommandOf(event)
+	if s := viewport.CommandSummary([]viewport.Command{launch, done, launch}, locale.English); !strings.Contains(s, "Command executed") || strings.Contains(s, "started") {
 		t.Fatal(s)
 	}
 }

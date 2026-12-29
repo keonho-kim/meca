@@ -6,7 +6,6 @@ package admission
 
 import (
 	"context"
-
 	"sync"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -39,18 +38,7 @@ func (b *Budget) resize(previous, next int64) bool {
 
 func (b *Budget) take(weight int64) func() {
 	b.used += weight
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			b.used -= weight
-			if b.wake != nil {
-				close(b.wake)
-				b.wake = nil
-			}
-		})
-	}
+	return sync.OnceFunc(func() { b.resize(weight, 0) })
 }
 
 func (b *Budget) Try(weight int64) (func(), bool) {

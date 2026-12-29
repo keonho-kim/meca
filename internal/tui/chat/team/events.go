@@ -37,6 +37,13 @@ func (s *State) Apply(event runrecord.Event, f transcript.Formatter, output *vie
 		if !joined {
 			output.FinishStream(peer.message.body)
 			delete(s.peers, event.Agent)
+			// Release any pending arguments even when the peer was interrupted
+			// before its last tool produced a result.
+			for key := range s.tools {
+				if strings.HasPrefix(key, event.Agent+"/") {
+					delete(s.tools, key)
+				}
+			}
 		}
 	case "generation_started":
 		peer := s.peer(event.Agent)
@@ -64,13 +71,12 @@ func (s *State) Apply(event runrecord.Event, f transcript.Formatter, output *vie
 		}
 		appendBlock(output, blocks[0])
 		appendBlock(output, blocks[1])
-	case "compaction_started":
-		s.peer(event.Agent).compressing = true
-	case "compaction_finished", "compaction":
-		s.peer(event.Agent).compressing = false
 	case "tool_started", "tool_waiting":
 		s.startTool(event, f, output)
-	case "tool_succeeded", "tool_failed", "tool_interrupted", "tool_skipped", "command_finished":
+	default:
+		if !runrecord.ToolReturned(event.Kind) {
+			return
+		}
 		s.finishTool(event, f, output)
 	}
 }

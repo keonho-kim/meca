@@ -23,6 +23,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 const manifestName = "skills-manifest.json"
@@ -108,7 +109,7 @@ func prepareRefresh(state *os.Root) (*skillRefresh, error) {
 	if err = errors.Join(readErr, statErr, f.Close()); err != nil {
 		return nil, err
 	}
-	if !sameSkillFile(info, now) {
+	if !filemeta.SameSnapshot(info, now) {
 		return nil, fault.Errorf(diag.BootstrapChangedDuringInitialization, manifestName)
 	}
 	if bytes.Equal(data, plan.encoded) && info.Mode().Perm() == 0600 {
@@ -164,14 +165,10 @@ func (p *skillRefresh) refresh(root *os.Root, name, relative string, read func(s
 	if err != nil {
 		return err
 	}
-	if !sameSkillFile(info, now) {
+	if !filemeta.SameSnapshot(info, now) {
 		return fault.Errorf(diag.BootstrapChangedDuringInitialization, relative)
 	}
 	return statefs.Replace(root, name, content)
-}
-
-func sameSkillFile(a, b fs.FileInfo) bool {
-	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
 func (p *skillRefresh) digest(root *os.Root, name string, info fs.FileInfo) (string, error) {
@@ -185,7 +182,7 @@ func (p *skillRefresh) digest(root *os.Root, name string, info fs.FileInfo) (str
 	if err = errors.Join(readErr, statErr, f.Close()); err != nil {
 		return "", err
 	}
-	if n != info.Size() || !sameSkillFile(info, now) {
+	if n != info.Size() || !filemeta.SameSnapshot(info, now) {
 		return "", fault.Errorf(diag.BootstrapChangedDuringInitialization, name)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -209,7 +206,7 @@ func (p *skillRefresh) preserve(relative string, info fs.FileInfo) error {
 	if err != nil {
 		return err
 	}
-	if !sameSkillFile(saved, info) {
+	if !filemeta.SameSnapshot(saved, info) {
 		return fault.Errorf(diag.BootstrapChangedDuringInitialization, relative)
 	}
 	directory, err := p.root.OpenRoot(path.Dir(target))

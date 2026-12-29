@@ -16,7 +16,6 @@ import (
 
 type History func(context.Context, string, string, int, board.Query) ([]byte, error)
 
-const historyHelp = `Reuse complete evidence. For missing details, read a source ref and return the needed fields. List by metadata if the ref is unknown.`
 const historySource = `
  attach(globalThis,"agent",{value:Object.freeze({name:agentName})});
  const historyCall=async (input, continuation=false)=>{

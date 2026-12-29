@@ -17,7 +17,7 @@ func (op *fileOperation) prepareChange() error {
 	if op.spec.Name == "patch_file" && textedit.IsTail(op.input.Content) {
 		extra = len(op.input.Content)
 	}
-	op.original, before, err = captureWithSpace(op.source, true, extra)
+	op.original, before, err = capture(op.source, true, extra)
 	if err != nil {
 		return err
 	}

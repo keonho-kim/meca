@@ -19,6 +19,7 @@ type Controller struct {
 	projectedInput         int64
 	coldProjection         bool
 	ProjectedSpan          func(int) (int64, bool)
+	ProjectedTail          func(int) (int, bool)
 	unproductiveThrough    int64
 	ContextWindow          int
 	Inference              *inference.Settings
@@ -131,15 +132,12 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 	}
 	keep := 0
 	if mode != manualCompaction {
-		keep = c.Settings.KeepRecentTokens
-		if window > 0 {
-			keep = min(keep, window/4)
-		}
+		keep = c.Settings.RecentTokens(window)
 		if rejectedOutput := input.OutputBudget; mode == capacityCompaction && window > 0 && rejectedOutput > 0 {
 			keep = min(keep, max(1, (window-rejectedOutput)/2))
 		}
 	}
-	boundary, err := c.Repository.CompactionBoundary(ctx, c.Session, mark.Timeline, keep*int(bytesPerToken))
+	boundary, err := c.tailBoundary(ctx, mark.Timeline, c.Occupancy.TextBytes(keep))
 	// A rejected request can be shorter than the preferred recent tail in bytes.
 	// Keep the newest complete group, then compact only the eligible prefix.
 	if err == nil && mode == capacityCompaction && boundary <= c.memory.Through && keep > 0 {
@@ -176,7 +174,9 @@ func (c *Controller) refresh(ctx context.Context, started func(modelapi.ContextM
 			return false, err
 		}
 	}
-	sources := sourceBuffer{limit: budget.sourceBytes, optional: budget.observations(window)}
+	// Keep a summary-sized slice of evidence alongside required instructions.
+	optional := min(budget.sourceBytes, max(8192, window*summaryPercent/100))
+	sources := sourceBuffer{limit: budget.sourceBytes, optional: optional}
 	if err := c.collect(ctx, &next, boundary, &sources); err != nil {
 		return false, err
 	}

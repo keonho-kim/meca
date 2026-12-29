@@ -39,7 +39,7 @@ func prepareExternalServerModel(r *host.Registry, selected connection.Selection,
 	}
 	next.Thinking, next.ReasoningEffort = selected.Thinking, selected.ReasoningEffort
 	options := connection.ReasoningOptions("", next.Details)
-	next.ThinkingSupported = options.Enabled() && options.Off
+	next.ThinkingSupported = options.Toggleable()
 	if err := selectioncheck.Validate(next); err != nil {
 		return server.PreparedModel{}, err
 	}
@@ -56,8 +56,7 @@ func diagnoseExternalServerModel(ctx context.Context, r *host.Registry, s connec
 	}
 	defer p.Close()
 	settings := cfg.InferenceSettings()
-	native := p.Selection.Details.Reasoning != nil && p.Selection.Details.Reasoning.Enabled()
-	return diagnostic.Check(ctx, p.Generator, p.Selection.Model, p.Selection.ThinkingSupported, native, &settings)
+	return diagnostic.Check(ctx, p.Generator, p.Selection, &settings)
 }
 func discoverExternalServerModels(r *host.Registry, s connection.Selection, key string) ([]connection.ModelInfo, *connection.Selection, error) {
 	if r == nil {

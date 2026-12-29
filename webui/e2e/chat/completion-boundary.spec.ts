@@ -34,6 +34,7 @@ test('completion rows preserve status without detail actions through later updat
                 activeMillis: '3000',
                 tps: 10,
                 usage: { input: '32', output: '30' },
+                lastContext: { input: '16', window: '128', source: 'usage' },
               },
             },
           },
@@ -50,6 +51,7 @@ test('completion rows preserve status without detail actions through later updat
   const completion = page.locator('[data-testid="completion-row"]');
   await expect(completion).toHaveCount(1);
   await expect(completion).toContainText('00:00:09');
+  await expect(completion).toContainText('12.5%');
   await expect(completion).toContainText('10.0 tok/s');
   await expect(completion.getByRole('button')).toHaveCount(0);
   await expect(completion).toContainText('중단됨');

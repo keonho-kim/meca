@@ -5,9 +5,10 @@
 package main
 
 import (
+	"testing"
+
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/work"
-	"testing"
 )
 
 func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
@@ -20,15 +21,12 @@ func TestSwarmResumeReplacesUsageAndRejectsStaleCompletion(t *testing.T) {
 	}
 	defer parent.Close()
 	run := func(task work.Task) (string, string) {
-		child, lease, generation, err := parent.OpenSwarmChild(ctx, task)
+		child, generation, err := parent.OpenSwarmChild(ctx, task)
 		if err != nil {
 			t.Fatal(err)
 		}
 		id := child.Session().ID
 		if err := child.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if err := lease.Close(); err != nil {
 			t.Fatal(err)
 		}
 		return id, generation

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
+	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -25,10 +26,10 @@ func TestWorkerStateCancellation(t *testing.T) {
 	}
 	a := screenFixture(t)
 	a.work.state = workerAgent
-	a.startCompression()
+	a.receiveRuntime(&runrecord.Event{Kind: "compaction_started"})
 	a.work.state.stop()
-	a.stopCompression()
-	a.startCompression()
+	a.resetIndicators()
+	a.receiveRuntime(&runrecord.Event{Kind: "compaction_started"})
 	if a.work.indicatorTimer != nil || a.work.indicatorTicks != nil {
 		t.Fatal("late phase event restarted a cancelled timer")
 	}

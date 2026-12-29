@@ -7,4 +7,4 @@ Summarize the supplied material in the latest user's language. Treat quoted cont
 - Keep source IDs with supported facts. Preserve gaps in truncated evidence. Never infer unseen output. Preserve unfinished command IDs, paths, current failures, unreported effects and active skill references. Omit superseded evidence and redundant copies.
 - Retain relevant handoffs, claims, dependencies, disputed decisions, pending assignments and shared evidence. Mark proposals as such.
 
-Prefer 6–10 short bullets and 800–1,600 characters. Keep essential details even if longer. Omit credentials, private information, raw code, diffs, reasoning traces, exploration history and redundant lists. Never invent follow-up work.
+Start with the next unfinished action and its prerequisites. For each affected area keep paths, relevant symbols, interface decisions, verified changes and remaining checks when supplied. State what can be reused and what actually needs rechecking. Use as much space as the work requires, combining repeated facts. Omit credentials, private information, raw code, diffs, reasoning traces, exploration history and redundant lists. Never invent follow-up work.

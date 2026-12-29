@@ -17,7 +17,7 @@ func (r *Runtime) sample(ctx context.Context, c *connection, p *sdk.CreateMessag
 	clock := c.caller(ctx)
 	var active context.Context
 	if clock != nil && clock.token != "" {
-		active = clock.ctx
+		active = clock.Context()
 	}
 	r.mu.Unlock()
 	if active == nil || model.Samples(active) == nil || p.MaxTokens < 1 || len(p.Messages) > 128 {

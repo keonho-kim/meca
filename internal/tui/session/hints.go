@@ -1,7 +1,7 @@
 // Purpose: Own command suggestion state and keyboard selection for input candidates.
 // Pattern: Presentation state transitions.
 // Usage: Refreshed after input edits; consumes selection keys before editor or submission handling.
-// Related: internal/commands/catalog.go, internal/tui/session/keys.go, internal/tui/session/render_hints.go.
+// Related: internal/commands/catalog.go, internal/tui/session/keys.go, internal/tui/session/render_chat.go.
 package session
 
 import (

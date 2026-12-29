@@ -139,7 +139,7 @@ func (x Notice_Code) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Notice_Code.Descriptor instead.
 func (Notice_Code) EnumDescriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{8, 0}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{9, 0}
 }
 
 type RunCompletion_Status int32
@@ -194,7 +194,7 @@ func (x RunCompletion_Status) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RunCompletion_Status.Descriptor instead.
 func (RunCompletion_Status) EnumDescriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{9, 0}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{10, 0}
 }
 
 type Tool struct {
@@ -662,17 +662,18 @@ type Statistics struct {
 	GenerationMillis int64                  `protobuf:"varint,3,opt,name=generation_millis,json=generationMillis,proto3" json:"generation_millis,omitempty"`
 	Usage            *Usage                 `protobuf:"bytes,4,opt,name=usage,proto3" json:"usage,omitempty"`
 	// Model wall time counts overlapping calls once. Session totals are live projections only.
-	ActiveMillis      int64    `protobuf:"varint,7,opt,name=active_millis,json=activeMillis,proto3" json:"active_millis,omitempty"`
-	Tps               *float64 `protobuf:"fixed64,8,opt,name=tps,proto3,oneof" json:"tps,omitempty"`
-	FirstOutputMillis *int64   `protobuf:"varint,9,opt,name=first_output_millis,json=firstOutputMillis,proto3,oneof" json:"first_output_millis,omitempty"`
-	SessionUsage      *Usage   `protobuf:"bytes,10,opt,name=session_usage,json=sessionUsage,proto3" json:"session_usage,omitempty"`
-	ThroughputTps     *float64 `protobuf:"fixed64,11,opt,name=throughput_tps,json=throughputTps,proto3,oneof" json:"throughput_tps,omitempty"`
-	AverageTps        *float64 `protobuf:"fixed64,12,opt,name=average_tps,json=averageTps,proto3,oneof" json:"average_tps,omitempty"`
-	ActiveCalls       int32    `protobuf:"varint,13,opt,name=active_calls,json=activeCalls,proto3" json:"active_calls,omitempty"`
-	PendingUsage      int32    `protobuf:"varint,14,opt,name=pending_usage,json=pendingUsage,proto3" json:"pending_usage,omitempty"`
-	ReceivedBytes     int64    `protobuf:"varint,15,opt,name=received_bytes,json=receivedBytes,proto3" json:"received_bytes,omitempty"`
-	ModelWaitMillis   int64    `protobuf:"varint,16,opt,name=model_wait_millis,json=modelWaitMillis,proto3" json:"model_wait_millis,omitempty"`
-	PreparationMillis int64    `protobuf:"varint,17,opt,name=preparation_millis,json=preparationMillis,proto3" json:"preparation_millis,omitempty"`
+	ActiveMillis      int64         `protobuf:"varint,7,opt,name=active_millis,json=activeMillis,proto3" json:"active_millis,omitempty"`
+	Tps               *float64      `protobuf:"fixed64,8,opt,name=tps,proto3,oneof" json:"tps,omitempty"`
+	FirstOutputMillis *int64        `protobuf:"varint,9,opt,name=first_output_millis,json=firstOutputMillis,proto3,oneof" json:"first_output_millis,omitempty"`
+	SessionUsage      *Usage        `protobuf:"bytes,10,opt,name=session_usage,json=sessionUsage,proto3" json:"session_usage,omitempty"`
+	ThroughputTps     *float64      `protobuf:"fixed64,11,opt,name=throughput_tps,json=throughputTps,proto3,oneof" json:"throughput_tps,omitempty"`
+	AverageTps        *float64      `protobuf:"fixed64,12,opt,name=average_tps,json=averageTps,proto3,oneof" json:"average_tps,omitempty"`
+	ActiveCalls       int32         `protobuf:"varint,13,opt,name=active_calls,json=activeCalls,proto3" json:"active_calls,omitempty"`
+	PendingUsage      int32         `protobuf:"varint,14,opt,name=pending_usage,json=pendingUsage,proto3" json:"pending_usage,omitempty"`
+	ReceivedBytes     int64         `protobuf:"varint,15,opt,name=received_bytes,json=receivedBytes,proto3" json:"received_bytes,omitempty"`
+	ModelWaitMillis   int64         `protobuf:"varint,16,opt,name=model_wait_millis,json=modelWaitMillis,proto3" json:"model_wait_millis,omitempty"`
+	PreparationMillis int64         `protobuf:"varint,17,opt,name=preparation_millis,json=preparationMillis,proto3" json:"preparation_millis,omitempty"`
+	LastContext       *ContextUsage `protobuf:"bytes,18,opt,name=last_context,json=lastContext,proto3" json:"last_context,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -826,6 +827,82 @@ func (x *Statistics) GetPreparationMillis() int64 {
 	return 0
 }
 
+func (x *Statistics) GetLastContext() *ContextUsage {
+	if x != nil {
+		return x.LastContext
+	}
+	return nil
+}
+
+// One completed agent request. Never summed across retries, peers or tasks.
+type ContextUsage struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Input            int64                  `protobuf:"varint,1,opt,name=input,proto3" json:"input,omitempty"`
+	Window           int64                  `protobuf:"varint,2,opt,name=window,proto3" json:"window,omitempty"`
+	CompactThreshold int64                  `protobuf:"varint,3,opt,name=compact_threshold,json=compactThreshold,proto3" json:"compact_threshold,omitempty"`
+	Source           string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ContextUsage) Reset() {
+	*x = ContextUsage{}
+	mi := &file_meca_v1_events_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContextUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContextUsage) ProtoMessage() {}
+
+func (x *ContextUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_meca_v1_events_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContextUsage.ProtoReflect.Descriptor instead.
+func (*ContextUsage) Descriptor() ([]byte, []int) {
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ContextUsage) GetInput() int64 {
+	if x != nil {
+		return x.Input
+	}
+	return 0
+}
+
+func (x *ContextUsage) GetWindow() int64 {
+	if x != nil {
+		return x.Window
+	}
+	return 0
+}
+
+func (x *ContextUsage) GetCompactThreshold() int64 {
+	if x != nil {
+		return x.CompactThreshold
+	}
+	return 0
+}
+
+func (x *ContextUsage) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
 type GenerationMeasurement struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -839,7 +916,7 @@ type GenerationMeasurement struct {
 
 func (x *GenerationMeasurement) Reset() {
 	*x = GenerationMeasurement{}
-	mi := &file_meca_v1_events_proto_msgTypes[4]
+	mi := &file_meca_v1_events_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -851,7 +928,7 @@ func (x *GenerationMeasurement) String() string {
 func (*GenerationMeasurement) ProtoMessage() {}
 
 func (x *GenerationMeasurement) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[4]
+	mi := &file_meca_v1_events_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -864,7 +941,7 @@ func (x *GenerationMeasurement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenerationMeasurement.ProtoReflect.Descriptor instead.
 func (*GenerationMeasurement) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{4}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GenerationMeasurement) GetId() string {
@@ -919,7 +996,7 @@ type Team struct {
 
 func (x *Team) Reset() {
 	*x = Team{}
-	mi := &file_meca_v1_events_proto_msgTypes[5]
+	mi := &file_meca_v1_events_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -931,7 +1008,7 @@ func (x *Team) String() string {
 func (*Team) ProtoMessage() {}
 
 func (x *Team) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[5]
+	mi := &file_meca_v1_events_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -944,7 +1021,7 @@ func (x *Team) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Team.ProtoReflect.Descriptor instead.
 func (*Team) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{5}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Team) GetReplyTo() int64 {
@@ -1025,7 +1102,7 @@ type TranscriptMessage struct {
 
 func (x *TranscriptMessage) Reset() {
 	*x = TranscriptMessage{}
-	mi := &file_meca_v1_events_proto_msgTypes[6]
+	mi := &file_meca_v1_events_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1037,7 +1114,7 @@ func (x *TranscriptMessage) String() string {
 func (*TranscriptMessage) ProtoMessage() {}
 
 func (x *TranscriptMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[6]
+	mi := &file_meca_v1_events_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1050,7 +1127,7 @@ func (x *TranscriptMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscriptMessage.ProtoReflect.Descriptor instead.
 func (*TranscriptMessage) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{6}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *TranscriptMessage) GetRole() string {
@@ -1105,7 +1182,7 @@ type TeamContribution struct {
 
 func (x *TeamContribution) Reset() {
 	*x = TeamContribution{}
-	mi := &file_meca_v1_events_proto_msgTypes[7]
+	mi := &file_meca_v1_events_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1117,7 +1194,7 @@ func (x *TeamContribution) String() string {
 func (*TeamContribution) ProtoMessage() {}
 
 func (x *TeamContribution) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[7]
+	mi := &file_meca_v1_events_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1130,7 +1207,7 @@ func (x *TeamContribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TeamContribution.ProtoReflect.Descriptor instead.
 func (*TeamContribution) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{7}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TeamContribution) GetSummary() string {
@@ -1157,7 +1234,7 @@ type Notice struct {
 
 func (x *Notice) Reset() {
 	*x = Notice{}
-	mi := &file_meca_v1_events_proto_msgTypes[8]
+	mi := &file_meca_v1_events_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1169,7 +1246,7 @@ func (x *Notice) String() string {
 func (*Notice) ProtoMessage() {}
 
 func (x *Notice) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[8]
+	mi := &file_meca_v1_events_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1182,7 +1259,7 @@ func (x *Notice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notice.ProtoReflect.Descriptor instead.
 func (*Notice) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{8}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Notice) GetCode() Notice_Code {
@@ -1209,7 +1286,7 @@ type RunCompletion struct {
 
 func (x *RunCompletion) Reset() {
 	*x = RunCompletion{}
-	mi := &file_meca_v1_events_proto_msgTypes[9]
+	mi := &file_meca_v1_events_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1298,7 @@ func (x *RunCompletion) String() string {
 func (*RunCompletion) ProtoMessage() {}
 
 func (x *RunCompletion) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[9]
+	mi := &file_meca_v1_events_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1311,7 @@ func (x *RunCompletion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunCompletion.ProtoReflect.Descriptor instead.
 func (*RunCompletion) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{9}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RunCompletion) GetStatus() RunCompletion_Status {
@@ -1280,7 +1357,7 @@ type SwarmAssignment struct {
 
 func (x *SwarmAssignment) Reset() {
 	*x = SwarmAssignment{}
-	mi := &file_meca_v1_events_proto_msgTypes[10]
+	mi := &file_meca_v1_events_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1292,7 +1369,7 @@ func (x *SwarmAssignment) String() string {
 func (*SwarmAssignment) ProtoMessage() {}
 
 func (x *SwarmAssignment) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[10]
+	mi := &file_meca_v1_events_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1305,7 +1382,7 @@ func (x *SwarmAssignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwarmAssignment.ProtoReflect.Descriptor instead.
 func (*SwarmAssignment) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{10}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SwarmAssignment) GetId() string {
@@ -1458,7 +1535,7 @@ type AssignmentUpdate struct {
 
 func (x *AssignmentUpdate) Reset() {
 	*x = AssignmentUpdate{}
-	mi := &file_meca_v1_events_proto_msgTypes[11]
+	mi := &file_meca_v1_events_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1470,7 +1547,7 @@ func (x *AssignmentUpdate) String() string {
 func (*AssignmentUpdate) ProtoMessage() {}
 
 func (x *AssignmentUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[11]
+	mi := &file_meca_v1_events_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1483,7 +1560,7 @@ func (x *AssignmentUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssignmentUpdate.ProtoReflect.Descriptor instead.
 func (*AssignmentUpdate) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{11}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AssignmentUpdate) GetReplace() bool {
@@ -1511,7 +1588,7 @@ type ExecutionPreferences struct {
 
 func (x *ExecutionPreferences) Reset() {
 	*x = ExecutionPreferences{}
-	mi := &file_meca_v1_events_proto_msgTypes[12]
+	mi := &file_meca_v1_events_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1523,7 +1600,7 @@ func (x *ExecutionPreferences) String() string {
 func (*ExecutionPreferences) ProtoMessage() {}
 
 func (x *ExecutionPreferences) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[12]
+	mi := &file_meca_v1_events_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1536,7 +1613,7 @@ func (x *ExecutionPreferences) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutionPreferences.ProtoReflect.Descriptor instead.
 func (*ExecutionPreferences) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{12}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ExecutionPreferences) GetTeam() bool {
@@ -1608,7 +1685,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_meca_v1_events_proto_msgTypes[13]
+	mi := &file_meca_v1_events_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1620,7 +1697,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[13]
+	mi := &file_meca_v1_events_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1633,7 +1710,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{13}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Event) GetPreferences() *ExecutionPreferences {
@@ -1929,7 +2006,7 @@ type ToolEffect struct {
 
 func (x *ToolEffect) Reset() {
 	*x = ToolEffect{}
-	mi := &file_meca_v1_events_proto_msgTypes[14]
+	mi := &file_meca_v1_events_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1941,7 +2018,7 @@ func (x *ToolEffect) String() string {
 func (*ToolEffect) ProtoMessage() {}
 
 func (x *ToolEffect) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[14]
+	mi := &file_meca_v1_events_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1954,7 +2031,7 @@ func (x *ToolEffect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolEffect.ProtoReflect.Descriptor instead.
 func (*ToolEffect) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{14}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ToolEffect) GetKind() string {
@@ -1990,7 +2067,7 @@ type UsageTrends struct {
 
 func (x *UsageTrends) Reset() {
 	*x = UsageTrends{}
-	mi := &file_meca_v1_events_proto_msgTypes[15]
+	mi := &file_meca_v1_events_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2002,7 +2079,7 @@ func (x *UsageTrends) String() string {
 func (*UsageTrends) ProtoMessage() {}
 
 func (x *UsageTrends) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[15]
+	mi := &file_meca_v1_events_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2015,7 +2092,7 @@ func (x *UsageTrends) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageTrends.ProtoReflect.Descriptor instead.
 func (*UsageTrends) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{15}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UsageTrends) GetDays() []*UsageDay {
@@ -2045,7 +2122,7 @@ type UsageDay struct {
 
 func (x *UsageDay) Reset() {
 	*x = UsageDay{}
-	mi := &file_meca_v1_events_proto_msgTypes[16]
+	mi := &file_meca_v1_events_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2057,7 +2134,7 @@ func (x *UsageDay) String() string {
 func (*UsageDay) ProtoMessage() {}
 
 func (x *UsageDay) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[16]
+	mi := &file_meca_v1_events_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2070,7 +2147,7 @@ func (x *UsageDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageDay.ProtoReflect.Descriptor instead.
 func (*UsageDay) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{16}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UsageDay) GetDate() string {
@@ -2120,7 +2197,7 @@ type ProviderTrend struct {
 
 func (x *ProviderTrend) Reset() {
 	*x = ProviderTrend{}
-	mi := &file_meca_v1_events_proto_msgTypes[17]
+	mi := &file_meca_v1_events_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2132,7 +2209,7 @@ func (x *ProviderTrend) String() string {
 func (*ProviderTrend) ProtoMessage() {}
 
 func (x *ProviderTrend) ProtoReflect() protoreflect.Message {
-	mi := &file_meca_v1_events_proto_msgTypes[17]
+	mi := &file_meca_v1_events_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2145,7 +2222,7 @@ func (x *ProviderTrend) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderTrend.ProtoReflect.Descriptor instead.
 func (*ProviderTrend) Descriptor() ([]byte, []int) {
-	return file_meca_v1_events_proto_rawDescGZIP(), []int{17}
+	return file_meca_v1_events_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ProviderTrend) GetProvider() string {
@@ -2238,7 +2315,7 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\x0emeasured_input\x18\x1b \x01(\x03R\rmeasuredInput\x12,\n" +
 	"\x06trends\x18\x1c \x01(\v2\x14.meca.v1.UsageTrendsR\x06trendsB\a\n" +
 	"\x05_costB\x0e\n" +
-	"\f_session_tps\"\xfd\x05\n" +
+	"\f_session_tps\"\xb7\x06\n" +
 	"\n" +
 	"Statistics\x12'\n" +
 	"\x0fcode_executions\x18\x05 \x01(\x03R\x0ecodeExecutions\x12'\n" +
@@ -2261,11 +2338,17 @@ const file_meca_v1_events_proto_rawDesc = "" +
 	"\rpending_usage\x18\x0e \x01(\x05R\fpendingUsage\x12%\n" +
 	"\x0ereceived_bytes\x18\x0f \x01(\x03R\rreceivedBytes\x12*\n" +
 	"\x11model_wait_millis\x18\x10 \x01(\x03R\x0fmodelWaitMillis\x12-\n" +
-	"\x12preparation_millis\x18\x11 \x01(\x03R\x11preparationMillisB\x06\n" +
+	"\x12preparation_millis\x18\x11 \x01(\x03R\x11preparationMillis\x128\n" +
+	"\flast_context\x18\x12 \x01(\v2\x15.meca.v1.ContextUsageR\vlastContextB\x06\n" +
 	"\x04_tpsB\x16\n" +
 	"\x14_first_output_millisB\x11\n" +
 	"\x0f_throughput_tpsB\x0e\n" +
-	"\f_average_tps\"\xa5\x01\n" +
+	"\f_average_tps\"\x81\x01\n" +
+	"\fContextUsage\x12\x14\n" +
+	"\x05input\x18\x01 \x01(\x03R\x05input\x12\x16\n" +
+	"\x06window\x18\x02 \x01(\x03R\x06window\x12+\n" +
+	"\x11compact_threshold\x18\x03 \x01(\x03R\x10compactThreshold\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\"\xa5\x01\n" +
 	"\x15GenerationMeasurement\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x18\n" +
@@ -2441,7 +2524,7 @@ func file_meca_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_meca_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_meca_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_meca_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_meca_v1_events_proto_goTypes = []any{
 	(ToolPhase)(0),                // 0: meca.v1.ToolPhase
 	(Notice_Code)(0),              // 1: meca.v1.Notice.Code
@@ -2450,61 +2533,63 @@ var file_meca_v1_events_proto_goTypes = []any{
 	(*ModelCost)(nil),             // 4: meca.v1.ModelCost
 	(*Usage)(nil),                 // 5: meca.v1.Usage
 	(*Statistics)(nil),            // 6: meca.v1.Statistics
-	(*GenerationMeasurement)(nil), // 7: meca.v1.GenerationMeasurement
-	(*Team)(nil),                  // 8: meca.v1.Team
-	(*TranscriptMessage)(nil),     // 9: meca.v1.TranscriptMessage
-	(*TeamContribution)(nil),      // 10: meca.v1.TeamContribution
-	(*Notice)(nil),                // 11: meca.v1.Notice
-	(*RunCompletion)(nil),         // 12: meca.v1.RunCompletion
-	(*SwarmAssignment)(nil),       // 13: meca.v1.SwarmAssignment
-	(*AssignmentUpdate)(nil),      // 14: meca.v1.AssignmentUpdate
-	(*ExecutionPreferences)(nil),  // 15: meca.v1.ExecutionPreferences
-	(*Event)(nil),                 // 16: meca.v1.Event
-	(*ToolEffect)(nil),            // 17: meca.v1.ToolEffect
-	(*UsageTrends)(nil),           // 18: meca.v1.UsageTrends
-	(*UsageDay)(nil),              // 19: meca.v1.UsageDay
-	(*ProviderTrend)(nil),         // 20: meca.v1.ProviderTrend
-	(*SkillRead)(nil),             // 21: meca.v1.SkillRead
-	(*EventReference)(nil),        // 22: meca.v1.EventReference
-	(*ImageMetadata)(nil),         // 23: meca.v1.ImageMetadata
-	(*RunOutcome)(nil),            // 24: meca.v1.RunOutcome
+	(*ContextUsage)(nil),          // 7: meca.v1.ContextUsage
+	(*GenerationMeasurement)(nil), // 8: meca.v1.GenerationMeasurement
+	(*Team)(nil),                  // 9: meca.v1.Team
+	(*TranscriptMessage)(nil),     // 10: meca.v1.TranscriptMessage
+	(*TeamContribution)(nil),      // 11: meca.v1.TeamContribution
+	(*Notice)(nil),                // 12: meca.v1.Notice
+	(*RunCompletion)(nil),         // 13: meca.v1.RunCompletion
+	(*SwarmAssignment)(nil),       // 14: meca.v1.SwarmAssignment
+	(*AssignmentUpdate)(nil),      // 15: meca.v1.AssignmentUpdate
+	(*ExecutionPreferences)(nil),  // 16: meca.v1.ExecutionPreferences
+	(*Event)(nil),                 // 17: meca.v1.Event
+	(*ToolEffect)(nil),            // 18: meca.v1.ToolEffect
+	(*UsageTrends)(nil),           // 19: meca.v1.UsageTrends
+	(*UsageDay)(nil),              // 20: meca.v1.UsageDay
+	(*ProviderTrend)(nil),         // 21: meca.v1.ProviderTrend
+	(*SkillRead)(nil),             // 22: meca.v1.SkillRead
+	(*EventReference)(nil),        // 23: meca.v1.EventReference
+	(*ImageMetadata)(nil),         // 24: meca.v1.ImageMetadata
+	(*RunOutcome)(nil),            // 25: meca.v1.RunOutcome
 }
 var file_meca_v1_events_proto_depIdxs = []int32{
-	17, // 0: meca.v1.Tool.effect:type_name -> meca.v1.ToolEffect
-	21, // 1: meca.v1.Tool.skill:type_name -> meca.v1.SkillRead
+	18, // 0: meca.v1.Tool.effect:type_name -> meca.v1.ToolEffect
+	22, // 1: meca.v1.Tool.skill:type_name -> meca.v1.SkillRead
 	0,  // 2: meca.v1.Tool.phase:type_name -> meca.v1.ToolPhase
-	22, // 3: meca.v1.Tool.reference:type_name -> meca.v1.EventReference
+	23, // 3: meca.v1.Tool.reference:type_name -> meca.v1.EventReference
 	4,  // 4: meca.v1.Usage.costs:type_name -> meca.v1.ModelCost
-	18, // 5: meca.v1.Usage.trends:type_name -> meca.v1.UsageTrends
+	19, // 5: meca.v1.Usage.trends:type_name -> meca.v1.UsageTrends
 	5,  // 6: meca.v1.Statistics.usage:type_name -> meca.v1.Usage
 	5,  // 7: meca.v1.Statistics.session_usage:type_name -> meca.v1.Usage
-	23, // 8: meca.v1.TranscriptMessage.images:type_name -> meca.v1.ImageMetadata
-	8,  // 9: meca.v1.TranscriptMessage.team:type_name -> meca.v1.Team
-	8,  // 10: meca.v1.TeamContribution.details:type_name -> meca.v1.Team
-	1,  // 11: meca.v1.Notice.code:type_name -> meca.v1.Notice.Code
-	21, // 12: meca.v1.Notice.skill:type_name -> meca.v1.SkillRead
-	2,  // 13: meca.v1.RunCompletion.status:type_name -> meca.v1.RunCompletion.Status
-	6,  // 14: meca.v1.RunCompletion.statistics:type_name -> meca.v1.Statistics
-	13, // 15: meca.v1.AssignmentUpdate.rows:type_name -> meca.v1.SwarmAssignment
-	15, // 16: meca.v1.Event.preferences:type_name -> meca.v1.ExecutionPreferences
-	14, // 17: meca.v1.Event.assignment_update:type_name -> meca.v1.AssignmentUpdate
-	9,  // 18: meca.v1.Event.message:type_name -> meca.v1.TranscriptMessage
-	10, // 19: meca.v1.Event.work:type_name -> meca.v1.TeamContribution
-	11, // 20: meca.v1.Event.notice:type_name -> meca.v1.Notice
-	3,  // 21: meca.v1.Event.tool:type_name -> meca.v1.Tool
-	12, // 22: meca.v1.Event.completion:type_name -> meca.v1.RunCompletion
-	22, // 23: meca.v1.Event.original_reference:type_name -> meca.v1.EventReference
-	24, // 24: meca.v1.Event.outcome:type_name -> meca.v1.RunOutcome
-	5,  // 25: meca.v1.Event.usage:type_name -> meca.v1.Usage
-	6,  // 26: meca.v1.Event.statistics:type_name -> meca.v1.Statistics
-	7,  // 27: meca.v1.Event.measurement:type_name -> meca.v1.GenerationMeasurement
-	19, // 28: meca.v1.UsageTrends.days:type_name -> meca.v1.UsageDay
-	20, // 29: meca.v1.UsageTrends.providers:type_name -> meca.v1.ProviderTrend
-	30, // [30:30] is the sub-list for method output_type
-	30, // [30:30] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	7,  // 8: meca.v1.Statistics.last_context:type_name -> meca.v1.ContextUsage
+	24, // 9: meca.v1.TranscriptMessage.images:type_name -> meca.v1.ImageMetadata
+	9,  // 10: meca.v1.TranscriptMessage.team:type_name -> meca.v1.Team
+	9,  // 11: meca.v1.TeamContribution.details:type_name -> meca.v1.Team
+	1,  // 12: meca.v1.Notice.code:type_name -> meca.v1.Notice.Code
+	22, // 13: meca.v1.Notice.skill:type_name -> meca.v1.SkillRead
+	2,  // 14: meca.v1.RunCompletion.status:type_name -> meca.v1.RunCompletion.Status
+	6,  // 15: meca.v1.RunCompletion.statistics:type_name -> meca.v1.Statistics
+	14, // 16: meca.v1.AssignmentUpdate.rows:type_name -> meca.v1.SwarmAssignment
+	16, // 17: meca.v1.Event.preferences:type_name -> meca.v1.ExecutionPreferences
+	15, // 18: meca.v1.Event.assignment_update:type_name -> meca.v1.AssignmentUpdate
+	10, // 19: meca.v1.Event.message:type_name -> meca.v1.TranscriptMessage
+	11, // 20: meca.v1.Event.work:type_name -> meca.v1.TeamContribution
+	12, // 21: meca.v1.Event.notice:type_name -> meca.v1.Notice
+	3,  // 22: meca.v1.Event.tool:type_name -> meca.v1.Tool
+	13, // 23: meca.v1.Event.completion:type_name -> meca.v1.RunCompletion
+	23, // 24: meca.v1.Event.original_reference:type_name -> meca.v1.EventReference
+	25, // 25: meca.v1.Event.outcome:type_name -> meca.v1.RunOutcome
+	5,  // 26: meca.v1.Event.usage:type_name -> meca.v1.Usage
+	6,  // 27: meca.v1.Event.statistics:type_name -> meca.v1.Statistics
+	8,  // 28: meca.v1.Event.measurement:type_name -> meca.v1.GenerationMeasurement
+	20, // 29: meca.v1.UsageTrends.days:type_name -> meca.v1.UsageDay
+	21, // 30: meca.v1.UsageTrends.providers:type_name -> meca.v1.ProviderTrend
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_meca_v1_events_proto_init() }
@@ -2518,22 +2603,22 @@ func file_meca_v1_events_proto_init() {
 	file_meca_v1_workspace_proto_init()
 	file_meca_v1_events_proto_msgTypes[2].OneofWrappers = []any{}
 	file_meca_v1_events_proto_msgTypes[3].OneofWrappers = []any{}
-	file_meca_v1_events_proto_msgTypes[10].OneofWrappers = []any{}
-	file_meca_v1_events_proto_msgTypes[13].OneofWrappers = []any{
+	file_meca_v1_events_proto_msgTypes[11].OneofWrappers = []any{}
+	file_meca_v1_events_proto_msgTypes[14].OneofWrappers = []any{
 		(*Event_Message)(nil),
 		(*Event_Work)(nil),
 		(*Event_Notice)(nil),
 		(*Event_Tool)(nil),
 		(*Event_Completion)(nil),
 	}
-	file_meca_v1_events_proto_msgTypes[16].OneofWrappers = []any{}
+	file_meca_v1_events_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_meca_v1_events_proto_rawDesc), len(file_meca_v1_events_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

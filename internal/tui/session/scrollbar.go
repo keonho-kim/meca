@@ -42,7 +42,7 @@ func (a *app) scrollbarMouse(e *tcell.EventMouse) bool {
 		}
 		return true
 	}
-	if e.Buttons()&tcell.Button1 == 0 || x != state.x || y < state.y || y >= state.y+state.bar.Height {
+	if e.Buttons()&tcell.Button1 == 0 || (x < state.x || x > state.x+1) || y < state.y || y >= state.y+state.bar.Height {
 		return false
 	}
 	a.clearSelection()

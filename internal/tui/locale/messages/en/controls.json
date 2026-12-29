@@ -1,4 +1,7 @@
 {
+  "Preparing tool input": {"other": "Preparing tool input"},
+  "Executing tool": {"other": "Executing tool"},
+  "Context compaction": {"other": "Context compaction"},
   "Skipped": {"other": "Skipped"},
   "Cancel lookup": {"other": "Cancel lookup"},
   "Edit queue": {"other": "Edit queue"},

@@ -24,7 +24,7 @@ func TestCapturedSourceMatchesExecutionVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		captured, content, err := capture(path, true)
+		captured, content, err := capture(path, true, 0)
 		if err != nil || !bytes.Equal(content, body) || captured.digest != sha256.Sum256(body) {
 			t.Fatalf("source capture: %d bytes, %v", len(content), err)
 		}
@@ -62,7 +62,7 @@ func TestCaptureMissingDirectoryAndOversizedSource(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		value, body, err := capture(path, true)
+		value, body, err := capture(path, true, 0)
 		if name == "large" {
 			if err == nil {
 				t.Fatal("oversized source accepted")

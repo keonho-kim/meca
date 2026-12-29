@@ -20,13 +20,12 @@ func TestLanguagePickerProtectsActiveWork(t *testing.T) {
 	a.language = locale.English
 	a.work.state = workerAgent
 	a.showConfig()
-	a.configKey(tcell.KeyTab)
-	a.configKey(tcell.KeyDown)
+	a.configKey(tcell.KeyRight)
 	a.configKey(tcell.KeyEnter)
 	if a.work.state != workerAgent || a.configPanel.saving || a.configPanel.message == "" || a.opts.Config.Language != config.LanguageAuto {
 		t.Fatal("language save interfered with current work")
 	}
-	a.configKey(tcell.KeyLeft)
+	a.configKey(tcell.KeyEscape)
 	a.configKey(tcell.KeyEscape)
 	if a.configPanel != nil || a.work.state != workerAgent {
 		t.Fatal("closing settings cancelled the active task")

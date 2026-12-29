@@ -1,7 +1,7 @@
 // Purpose: Freeze request-scoped app context before durable task admission.
 // Pattern: Request boundary values with explicit propagation.
 // Usage: Server API binds context; admission hashes it and execution copies it to peers.
-// Related: internal/commands/server/attachment_request.go, internal/commands/agentrequest/request.go.
+// Related: internal/commands/server/submission.go, internal/commands/agentrequest/request.go.
 package host
 
 import (

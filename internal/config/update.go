@@ -16,16 +16,11 @@ func Update(ctx context.Context, directory string, apply func(*Config)) (next Co
 	if err := ctx.Err(); err != nil {
 		return Config{}, err
 	}
-	root, err := statefs.Open(filepath.Join(directory, "config-write"))
+	locked, err := statefs.OpenLocked(ctx, filepath.Join(directory, "config-write"))
 	if err != nil {
 		return Config{}, err
 	}
-	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
-	lease, err := statefs.Lock(ctx, root)
-	if err != nil {
-		return Config{}, err
-	}
-	defer func() { resultErr = errors.Join(resultErr, lease.Close()) }()
+	defer func() { resultErr = errors.Join(resultErr, locked.Close()) }()
 	next, err = Load(directory)
 	if err != nil {
 		return Config{}, err

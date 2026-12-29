@@ -58,9 +58,18 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 		style = tcell.StyleDefault.Bold(true)
 	}
 
-	input := metric(l.Format("%s %d", l.Text("INPUT"), usage.Input), 1)
+	input := metric("Σ "+l.Format("%s %d", l.Text("INPUT"), usage.Input), 1)
 	output := metric(l.Format("%s %d", l.Text("OUTPUT"), usage.Output), 2)
 	memory := metric(a.MemoryUsage, 0)
+	var window counter
+	if c := a.LastContext; c != nil && c.Window > 0 {
+		prefix := "CTX "
+		if c.Source == "estimate" {
+			prefix += "≈"
+		}
+		percent := fmt.Sprintf("%.1f%%", 100*float64(c.Input)/float64(c.Window))
+		window = metric(prefix+percent, 0)
+	}
 	speed := metric(a.speedLabel(), 0)
 	var cost counter
 	if usage.Cost != nil {
@@ -68,27 +77,30 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 	}
 
 	available := width - uniseg.StringWidth(label) - 1
-	if a.Compressing && counterWidth(memory, input, output) > available {
+	if (a.Compressing || a.PreparingTool || a.Executing) && counterWidth(memory, window, input, output) > available {
 		label = a.indicatorLabel()
 		available = width - uniseg.StringWidth(label) - 1
 	}
-	if counterWidth(memory, input, output, cost, speed) > available {
+	if counterWidth(memory, window, input, output, cost, speed) > available {
 		memory = counter{}
 	}
-	if counterWidth(input, output, cost, speed) > available && !a.Compressing {
-		smallIn := metric("↑"+compactTokens(usage.Input), 1)
+	if counterWidth(window, input, output, cost, speed) > available && !a.Compressing {
+		smallIn := metric("Σ↑"+compactTokens(usage.Input), 1)
 		smallOut := metric("↓"+compactTokens(usage.Output), 2)
-		if counterWidth(smallIn, smallOut, cost, speed) <= available || counterWidth(input, output, speed) > available {
+		if counterWidth(window, smallIn, smallOut, cost, speed) <= available || counterWidth(window, input, output, speed) > available {
 			input, output = smallIn, smallOut
 		}
 	}
-	if counterWidth(input, output, cost, speed) > available {
+	if counterWidth(window, input, output, cost, speed) > available {
 		cost = counter{}
 	}
-	if counterWidth(input, output, speed) > available {
+	if counterWidth(window, input, output, speed) > available {
 		speed = counter{}
 	}
-	stats := [...]counter{memory, input, output, cost, speed}
+	if counterWidth(window, input, output) > available && window.width > 0 {
+		input, output = counter{}, counter{}
+	}
+	stats := [...]counter{memory, window, input, output, cost, speed}
 	space := counterWidth(stats[:]...)
 	if space > available {
 		space = 0

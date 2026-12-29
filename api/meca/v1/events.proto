@@ -77,6 +77,14 @@ message Statistics {
   int64 received_bytes = 15;
   int64 model_wait_millis = 16;
   int64 preparation_millis = 17;
+  ContextUsage last_context = 18;
+}
+// One completed agent request. Never summed across retries, peers or tasks.
+message ContextUsage {
+  int64 input = 1;
+  int64 window = 2;
+  int64 compact_threshold = 3;
+  string source = 4;
 }
 message GenerationMeasurement {
   string id = 1;

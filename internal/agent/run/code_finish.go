@@ -46,6 +46,8 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	if cause == nil && status == "completed" && state.lastFailure == nil {
 		state.identifyRead(value)
 	}
+	allowance := toolapi.OutputRoom(ctx, codemode.MaxResultBytes)
+	view := resultView{sources: state.verbatim, redact: s.runner.Redact, room: allowance, total: len(value) + len(state.console)}
 	var fallback *codeFallback
 	if state.returnStatus == "undefined" && status == "completed" && cause == nil && state.lastFailure == nil && len(state.console) > 0 {
 		// Saved sources and committed paths cover intermediate reads. Keep process alerts.
@@ -53,14 +55,18 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		state.fallback = codeFallback{}
 	} else if state.returnStatus == "undefined" || status == "needs_model" {
 		failed := cause != nil || state.lastFailure != nil || len(state.commandAlerts) > 0
-		if err := state.previewFallback(ctx, s.runner.Redact, !failed && status == "completed"); err != nil {
+		view.total = len(state.console)
+		for i := range state.fallback.pending {
+			view.total += len(state.fallback.pending[i].Value)
+		}
+		if err := state.previewFallback(ctx, view, !failed && status == "completed"); err != nil {
 			return errors.Join(errRuntimeRecord, err)
 		}
 		if !failed && status == "completed" && len(state.observations) == 0 {
-			if err := state.fallback.previewBatch(); err != nil {
+			if err := state.fallback.previewBatch(allowance); err != nil {
 				return errors.Join(errRuntimeRecord, err)
 			}
-		} else if failed && state.fallback.held > inlineOutputBytes {
+		} else if failed && state.fallback.held > allowance {
 			for i := range state.fallback.pending {
 				o := &state.fallback.pending[i]
 				if o.Saved != "" && o.readPath != "" {
@@ -149,14 +155,14 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 		return err
 	}
 	message := modelapi.Message{ID: state.messageID, Role: "tool", ToolCallID: state.call.ID, ToolName: codemode.Name, Images: state.images}
-	state.projectResult(&message, body, status, cause)
+	state.projectResult(&message, body, allowance, status, cause)
 	omitted := message.Content != ""
 	// Preserve the journal and explicit History recovery. A preview must also
 	// improve on any smaller receipt already chosen for an oversized result.
 	if status == "completed" && cause == nil && state.lastFailure == nil && !state.toolRejected &&
 		len(state.commandAlerts) == 0 && len(state.images) == 0 && len(state.observations) == 0 {
-		short := state.verbatim.project(ctx, value, s.runner.Redact)
-		log := state.verbatim.projectConsole(ctx, state.console, state.stdoutSegments, s.runner.Redact)
+		short := view.project(ctx, value)
+		log := view.projectConsole(ctx, state.console, state.stdoutSegments)
 		if short != nil {
 			envelope.Result = short
 		}
@@ -182,8 +188,9 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 			}
 		}
 	}
-	if omitted || state.fallback.Truncated || state.returnStatus == "undefined" && state.observedBytes > inlineOutputBytes {
+	if omitted || state.fallback.Truncated || state.returnStatus == "undefined" && state.observedBytes > allowance && !state.verbatim.complete() {
 		state.evidence.ReadKey = nil
+		state.evidence.ReadParts = nil
 	}
 	hasSources := len(state.sources) > 0 && (len(state.written) > 0 || len(state.evidence.Reads) > 0 || len(state.evidence.Checks) > 0)
 	if cause == nil && state.lastFailure == nil && (hasSources || state.evidence.ReadKey != nil) {
@@ -202,7 +209,7 @@ func (s *execution) finishCode(ctx context.Context, state *codeExecution, value 
 	message.AcknowledgesInput = cause == nil
 	message.CompactScript = status == "completed" && cause == nil && state.lastFailure == nil &&
 		len(state.written) > 0 && len(state.commandAlerts) == 0 && len(state.observations) == 0 &&
-		len(state.call.Arguments) > toolapi.InlineEvidenceBytes
+		len(state.call.Arguments) > max(allowance, toolapi.InlineEvidenceBytes)
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.save(recordCtx, message, event, checkpoint); err != nil {

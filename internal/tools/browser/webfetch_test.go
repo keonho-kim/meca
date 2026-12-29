@@ -89,7 +89,7 @@ fetch("/data").then(r => r.json()).then(data => {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := toolapi.WithWebFetchDecision(testCtx, 64<<10, server.URL+"/manual")
+	ctx := toolapi.WithDecision(testCtx, 6<<10, server.URL+"/manual")
 	first, err := session.ReadDocument(ctx, prepared)
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ fetch("/data").then(r => r.json()).then(data => {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, err := reader.ReadDocument(toolapi.WithWebFetchDecision(testCtx, 64<<10, url), req)
+		body, err := reader.ReadDocument(toolapi.WithDecision(testCtx, 64<<10, url), req)
 		if err != nil || body.Text != "isolated" {
 			t.Fatal("document state crossed readers", body, err)
 		}

@@ -27,10 +27,6 @@ type localPreview struct {
 	done               chan struct{}
 }
 
-func previewHTML(name string) bool {
-	return visiblePath(name) && strings.HasPrefix(mime.TypeByExtension(path.Ext(name)), "text/html")
-}
-
 func visiblePath(name string) bool {
 	return fs.ValidPath(name) && !strings.HasPrefix(name, ".") && !strings.Contains(name, "/.") && !strings.ContainsAny(name, "\\\x00\r\n")
 }

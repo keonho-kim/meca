@@ -56,7 +56,7 @@ func TestRestartWithPendingWork(t *testing.T) {
 	if err := db.Plan(ctx, tasks, contract); err != nil {
 		t.Fatal(err)
 	}
-	child, lease, gen, err := db.OpenSwarmChild(ctx, tasks[0])
+	child, gen, err := db.OpenSwarmChild(ctx, tasks[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,6 @@ func TestRestartWithPendingWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	child.Close()
-	lease.Close()
 	db = reopen()
 	chain, err := task.Recover(ctx, db, tasks[1].ID)
 	if err != nil || len(chain) != 2 || chain[0].Session != id || chain[0].Members != 3 ||
@@ -80,7 +79,7 @@ func TestRestartWithPendingWork(t *testing.T) {
 	if err != nil || len(early) != 1 || early[0].Objective != "Draft examples" || early[0].Contract != contract {
 		t.Fatalf("%+v %v", early, err)
 	}
-	child, lease, gen, err = db.OpenSwarmChild(ctx, chain[0])
+	child, gen, err = db.OpenSwarmChild(ctx, chain[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +88,10 @@ func TestRestartWithPendingWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	child.Close()
-	lease.Close()
 	stale := tasks[0]
 	stale.Session = id
-	if child2, l2, _, e := db.OpenSwarmChild(ctx, stale); e == nil {
+	if child2, _, e := db.OpenSwarmChild(ctx, stale); e == nil {
 		child2.Close()
-		l2.Close()
 		t.Fatal("stale attempt reopened completed work")
 	}
 	chain, err = task.Recover(ctx, db, tasks[1].ID)
@@ -129,7 +126,7 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 	if err := db.AmendTask(ctx, tasks[1].ID, 0, "Check the revised API"); err != nil {
 		t.Fatal(err)
 	}
-	child, lease, _, err := db.OpenSwarmChild(ctx, tasks[0])
+	child, _, err := db.OpenSwarmChild(ctx, tasks[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +141,6 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 	}
 	// Simulate process loss between durable final output and parent settlement.
 	child.Close()
-	lease.Close()
 	available, err := db.SuspendedTasks(ctx)
 	if err != nil || len(available) != 2 || available[0].Report == 0 {
 		t.Fatal(available, err)
@@ -176,9 +172,8 @@ func TestRecoverAnswerBeforeParentSettlement(t *testing.T) {
 	if err != nil || pending.State != work.Suspended || pending.Session != done.Session || pending.Objective != "Follow up" || pending.Report != 0 {
 		t.Fatal("follow-up lost", pending, err)
 	}
-	if stale, lease, _, err := reopened.OpenSwarmChild(ctx, done); err == nil {
+	if stale, _, err := reopened.OpenSwarmChild(ctx, done); err == nil {
 		stale.Close()
-		lease.Close()
 		t.Fatal("stale direction admitted")
 	}
 	if cancelled, err := reopened.CancelTask(ctx, done.ID); err != nil || !cancelled {

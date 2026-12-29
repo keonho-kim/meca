@@ -115,7 +115,7 @@ func TestSwarmAdmission(t *testing.T) {
 		if _, err := b.Execute(ctx); err != nil {
 			t.Fatal(err)
 		}
-		c.phase(0, "model", "", "")
+		c.phase(0, "model", "")
 		synctest.Wait()
 		if len(started) != 1 || <-started != "team" || service.Assignments()[1].Phase != "memory" {
 			t.Fatal(service.Assignments())
@@ -140,6 +140,11 @@ func TestSwarmAdmission(t *testing.T) {
 		// A parent failure can close the coordinator before its context is cancelled.
 		c.Close()
 		cancel()
+		finished := service.Assignments()[0]
+		c.phase(0, "receiving", "late")
+		if service.Assignments()[0] != finished {
+			t.Fatal("late transport activity reopened a settled attempt")
+		}
 		for _, a := range service.Assignments() {
 			if a.Status != work.Suspended || a.LaunchedMillis == nil || a.FinishedMillis == nil || a.QueuedMillis > *a.LaunchedMillis || *a.LaunchedMillis > *a.FinishedMillis {
 				t.Fatal(a)
