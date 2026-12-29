@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
@@ -71,8 +72,8 @@ func Worker(args []string) (bool, int) {
 	}
 	s.mode = "win32"
 	ctx := surface.WithConversation(context.Background(), "worker")
-	defer s.Close(ctx)
-	if serveWorker(ctx, s, path, os.Stdin, os.Stdout) != nil {
+	err = serveWorker(ctx, s, path, os.Stdin, os.Stdout)
+	if closeErr := s.Close(ctx); err != nil || closeErr != nil {
 		return true, 1
 	}
 	return true, 0
@@ -103,7 +104,7 @@ func serveWorker(ctx context.Context, s *Session, path string, r io.Reader, w io
 			resp.Data, err = s.Run(surface.WithName(ctx, req.Name), input)
 		}
 		if err != nil {
-			resp.Failure = "unavailable"
+			resp.Failure = fault.PublicMessage(err, s.redact)
 		}
 		err = sink.Encode(resp)
 		if err == nil && resp.Bytes != 0 {

@@ -5,6 +5,7 @@
 package browser
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -54,7 +55,7 @@ func TestNativeGroup(t *testing.T) {
 	if t.Failed() {
 		return
 	}
-	if peers[0].member == nil || peers[1].member == nil || peers[0].member.owner != peers[1].member.owner {
+	if peers[0].member.owner == nil || peers[0].member.owner != peers[1].member.owner {
 		t.Fatal("no shared browser")
 	}
 	check := func(i int, s *Session) {
@@ -64,7 +65,11 @@ func TestNativeGroup(t *testing.T) {
 		}
 	}
 	wave(peers, check)
-	run(peers[0], Request{Action: "close"})
+	interrupted, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := peers[0].Close(interrupted); err != nil {
+		t.Fatal(err)
+	}
 	run(peers[1], Request{Action: "fill", Target: "#entry", Value: "2"})
 	run(peers[1], Request{Action: "click", Target: "#save"})
 	check(2, peers[1])

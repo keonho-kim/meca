@@ -68,7 +68,7 @@ func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, u
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	all := []string{"--json", "--no-webmcp", "--pin-tab", "--config", s.config, "--session", s.name}
-	if s.member == nil {
+	if s.member.owner == nil {
 		all = append(all, "--executable-path", s.paths.Browser)
 	} else if len(args) == 0 || args[0] != "close" {
 		all = append(all, "--cdp", s.member.owner.endpoint)
@@ -120,7 +120,7 @@ func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, u
 	}
 	if err != nil || !result.Success {
 		message := result.Error
-		if s.member != nil {
+		if s.member.owner != nil {
 			message = strings.ReplaceAll(message, s.member.owner.endpoint, "[private browser]")
 		}
 		if dependency := runtime.MissingLibrary([]byte(message)); dependency != nil {

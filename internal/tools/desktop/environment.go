@@ -11,11 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
-
-	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 type environment struct {
@@ -23,7 +19,7 @@ type environment struct {
 	env               []string
 	pid               int
 	cleanup           []func() error
-	guest             string
+	guest, share      string
 	desktopName       string
 }
 
@@ -55,7 +51,7 @@ func (e *environment) launch(ctx context.Context, path string) error {
 		return err
 	}
 	if e.guest != "" {
-		return e.guestLaunch(ctx, path)
+		return e.stageGuestApp(ctx, path)
 	}
 	path, err := appPath(ctx, path)
 	if err != nil {
@@ -105,12 +101,4 @@ func (e *environment) command(ctx context.Context, args ...string) *exec.Cmd {
 	}
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
-}
-
-// Sandbox names are assigned by MECA and never supplied by a tool call.
-func (e *environment) guestLaunch(ctx context.Context, path string) error {
-	if !strings.HasSuffix(path, ".app") {
-		return fault.Errorf(diag.DesktopPath)
-	}
-	return e.stageGuestApp(ctx, path)
 }

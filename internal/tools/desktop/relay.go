@@ -136,7 +136,11 @@ func (b *relay) Run(ctx context.Context, r Request) (Result, error) {
 		return Result{}, errors.Join(fault.Errorf(diag.DesktopFailure, r.Action, "worker disconnected"), b.stop())
 	}
 	if resp.Failure != "" {
-		return Result{}, fault.Errorf(diag.DesktopFailure, r.Action, "Windows")
+		err := fault.Errorf(diag.DesktopWorker, b.redact(resp.Failure))
+		if r.Action == "launch" {
+			err = errors.Join(err, b.stop())
+		}
+		return Result{}, err
 	}
 	out := resp.Data
 	out.Text = b.redact(out.Text)

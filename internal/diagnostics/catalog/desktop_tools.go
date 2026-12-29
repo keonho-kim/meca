@@ -16,6 +16,7 @@ const (
 	DesktopUnavailable   Message = "desktop is unavailable for this request or scope"
 	DesktopLinux         Message = "isolated display requires Xvfb, dbus-daemon, AT-SPI and a working X11 app"
 	DesktopFailure       Message = "desktop %s failed (%s); inspect the window before retrying a change"
+	DesktopWorker        Message = "Windows worker: %s"
 	DesktopDenied        Message = "desktop access denied; check platform accessibility permissions or whether the action requires foreground input"
 	DesktopWindow        Message = "window is unavailable or has changed; list windows and take a new snapshot"
 	DesktopTarget        Message = "select a current window or an element from its latest snapshot"

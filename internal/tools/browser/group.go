@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +64,15 @@ func (g *group) start(ctx context.Context, paths runtime.Paths) error {
 func (g *group) borrow(ctx context.Context, paths runtime.Paths) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.host != nil && g.endpoint == "" {
+		// A partially closed host may only be retired by its last member.
+		if g.users != 0 {
+			return "", fault.Errorf(diag.BrowserClosed)
+		}
+		if err := g.stop(ctx); err != nil {
+			return "", err
+		}
+	}
 	if g.host == nil {
 		if err := g.start(ctx, paths); err != nil {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
@@ -78,41 +88,61 @@ func (g *group) stop(ctx context.Context) error {
 	if g.host == nil {
 		return nil
 	}
-	host := g.host
-	g.host = nil
 	g.endpoint = ""
-	return host.closeLocked(ctx)
+	if err := g.host.closeLocked(ctx); err != nil {
+		return err
+	}
+	g.host = nil
+	return nil
 }
 
 func (m *membership) leave(ctx context.Context) error {
-	if m == nil {
-		return nil
-	}
 	// Chromium disposes the context when this exact CDP connection detaches.
 	if m.link != nil {
 		_ = m.link.CloseNow()
+		m.link = nil
 	}
 	g := m.owner
+	if g == nil {
+		return nil
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.users--
-	if g.users == 0 {
-		return g.stop(ctx)
+	if g.users == 1 {
+		if err := g.stop(ctx); err != nil {
+			return err
+		}
 	}
+	g.users--
+	m.owner = nil
 	return nil
 }
 
 func (s *Session) join(ctx context.Context) error {
 	g, _ := ctx.Value(groupKey{}).(*group)
 	if g == nil || os.Getenv("MECA_BROWSER_ISOLATION") == "process" {
-		return nil
+		if err := s.ready(ctx); err != nil || goruntime.GOOS != "windows" {
+			return err
+		}
+		// A blank startup URL alone did not prevent aborted first navigations
+		// in Windows. Pin a target created for this session before navigation.
+		address, err := s.debugAddress(ctx)
+		if err != nil {
+			return err
+		}
+		return s.bindPage(ctx, nil, address)
 	}
 	address, err := g.borrow(ctx, s.paths)
 	if err != nil {
 		return err
 	}
-	member := &membership{owner: g}
-	s.member = member
+	return s.bindPage(ctx, g, address)
+}
+
+// A standalone browser keeps its own daemon. Only a shared process needs
+// a separate owner. Both dispose of their page when its CDP link closes.
+func (s *Session) bindPage(ctx context.Context, owner *group, address string) error {
+	s.member.owner = owner
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{DisableKeepAlives: true}}
@@ -120,7 +150,7 @@ func (s *Session) join(ctx context.Context) error {
 	if err != nil {
 		return fault.Errorf(diag.BrowserContext)
 	}
-	member.link = link
+	s.member.link = link
 	var contextID, target string
 	for i, method := range []string{"Target.createBrowserContext", "Target.createTarget"} {
 		params := map[string]any{"disposeOnDetach": true}

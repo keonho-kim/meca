@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -27,7 +28,7 @@ func (s *Session) start(ctx context.Context) (err error) {
 		return fault.Errorf(diag.BrowserClosed)
 	}
 	defer func() {
-		if err != nil {
+		if err != nil && s.work == "" {
 			s.engine.forget(s)
 		}
 	}()
@@ -61,10 +62,15 @@ func (s *Session) start(ctx context.Context) (err error) {
 	s.stopped = false
 	s.releaseBrowser = release
 	started = true
-	return s.join(ctx)
+	if err = s.join(ctx); err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+		defer cancel()
+		return errors.Join(err, s.closeLocked(cleanup))
+	}
+	return nil
 }
 
-// Ready is a read-only handshake. Only then may the caller send the
+// ready is a read-only handshake. Only then may the caller send the
 // first requested URL. Never replay navigation after an ambiguous result.
 func (s *Session) ready(ctx context.Context) error {
 	address, err := s.url(ctx)

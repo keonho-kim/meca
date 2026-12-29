@@ -24,12 +24,20 @@ function New-DesktopFixture {
     Write-Host "Mode=$env:MECA_DESKTOP Interactive=$([Environment]::UserInteractive) Session=$((Get-Process -Id $PID).SessionId)"
 }
 
+function Confirm-DesktopCleanup {
+    if (Get-Process -Name 'MecaDesktopFixture' -ErrorAction SilentlyContinue) {
+        throw 'A fixture outlived its desktop session.'
+    }
+    Write-Host 'No test application remained after shutdown.'
+}
+
 if ($Suite -in 'Project', 'Win32') {
     if ((go env GOHOSTARCH) -ne 'amd64') { throw 'Expected native Windows x64.' }
     $env:MECA_DESKTOP = $Suite.ToLowerInvariant()
     $env:MECA_TEST_DESKTOP = 'install'
     New-DesktopFixture
-    Invoke-MecaCheck go @('test', '-v', '-parallel=2', '-count=1', '-timeout=3m', '-run', '^Test(IndependentDisplays|ApplicationLease|InvalidInstallation)', './internal/tools/desktop')
+    Invoke-MecaCheck go @('test', '-v', '-parallel=2', '-count=3', '-timeout=3m', '-run', '^Test(IndependentDisplays|ApplicationLease|InvalidInstallation)', './internal/tools/desktop')
+    Confirm-DesktopCleanup
 } elseif ($Suite -eq 'Install') {
     $source = (Resolve-Path '.\bin\meca.exe').Path
     $installed = Join-Path $env:USERPROFILE '.local\bin\meca.exe'
@@ -41,6 +49,7 @@ if ($Suite -in 'Project', 'Win32') {
     New-DesktopFixture
     $env:MECA_TEST_DESKTOP_RELAY = $installed
     Invoke-MecaCheck go @('test', '-count=1', '-v', '-parallel=2', '-run', '^TestWindowsDisplayWorker$', './internal/tools/desktop')
+    Confirm-DesktopCleanup
     $paths = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     if (@($paths | Where-Object { $_ -eq (Split-Path $installed) }).Count -ne 1) { throw 'Invalid user PATH entry.' }
     foreach ($iteration in 1..120) {

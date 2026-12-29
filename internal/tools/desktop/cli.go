@@ -9,9 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
@@ -74,9 +78,30 @@ func (s *Session) call(ctx context.Context, out any, args ...string) error {
 	return s.env.invoke(ctx, cmd, args[0], out)
 }
 
-func (s *Session) interact(ctx context.Context, r Request) error {
+// On Windows the helper creates and secures a per-user interaction lease
+// directory on its first effect. Coordinate that one initialization across
+// both native agents and worker processes, never a complete UI workflow.
+var interactionReady atomic.Bool
+
+func (s *Session) interact(ctx context.Context, r Request) (err error) {
 	if !s.validRef(r.Target) {
 		return fault.Errorf(diag.DesktopTarget)
+	}
+	if runtime.GOOS == "windows" && !interactionReady.Load() {
+		lock, cause := statefs.OpenLocked(ctx, filepath.Join(s.state, "desktop-runtime"))
+		if cause != nil {
+			return cause
+		}
+		if interactionReady.Load() {
+			_ = lock.Close()
+		} else {
+			defer func() {
+				if err == nil {
+					interactionReady.Store(true)
+				}
+				_ = lock.Close()
+			}()
+		}
 	}
 	// The helper resolves a qualified ref against the observed process. A
 	// private display has no other app owner. Host attachments additionally

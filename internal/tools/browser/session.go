@@ -25,7 +25,7 @@ import (
 )
 
 type Session struct {
-	member                                   *membership
+	member                                   membership
 	env                                      []string
 	observer                                 surface.Observer
 	view                                     *surface.Source
@@ -85,7 +85,7 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 			s.engine.used(s)
 			if err == nil && telemetry.Enabled(ctx) {
 				owner := s
-				if s.member != nil {
+				if s.member.owner != nil {
 					owner = s.member.owner.host
 				}
 				if data, readErr := os.ReadFile(filepath.Join(owner.sockets, owner.name+".pid")); readErr == nil {
@@ -135,12 +135,7 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	if err := s.start(ctx); err != nil {
 		return out, err
 	}
-	if fresh && s.member == nil {
-		if err := s.ready(ctx); err != nil {
-			return out, err
-		}
-	}
-	if s.member != nil {
+	if s.member.owner != nil {
 		if err := s.member.owner.refresh(ctx); err != nil {
 			return out, err
 		}
@@ -205,6 +200,11 @@ func (s *Session) url(ctx context.Context) (string, error) {
 }
 
 func (s *Session) Close(ctx context.Context) error {
+	if ctx.Err() != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+		defer cancel()
+		ctx = cleanup
+	}
 	select {
 	case s.gate <- struct{}{}:
 		defer func() { <-s.gate }()
@@ -227,7 +227,6 @@ func (s *Session) closeLocked(ctx context.Context) error {
 	if s.work == "" {
 		return nil
 	}
-	var groupErr error
 	if !s.stopped {
 		if s.helperStarted {
 			receipt, err := s.invoke(ctx, "close")
@@ -236,20 +235,22 @@ func (s *Session) closeLocked(ctx context.Context) error {
 			}
 			receipt.Close()
 		}
-		groupErr = s.member.leave(ctx)
-		s.member = nil
+		s.helperStarted = false
 		s.detach()
-		s.engine.forget(s)
 		s.stopped = true
 		s.results = nil
 		s.snapshot = snapshotBaseline{}
 		s.setAddress("")
-		if s.releaseBrowser != nil {
-			s.releaseBrowser()
-			s.releaseBrowser = nil
-		}
 	}
-	err := errors.Join(groupErr, s.paths.Close(), os.RemoveAll(s.work), os.RemoveAll(s.sockets))
+	if err := s.member.leave(ctx); err != nil {
+		return err
+	}
+	s.engine.forget(s)
+	if s.releaseBrowser != nil {
+		s.releaseBrowser()
+		s.releaseBrowser = nil
+	}
+	err := errors.Join(s.paths.Close(), os.RemoveAll(s.work), os.RemoveAll(s.sockets))
 	if err != nil {
 		return err
 	}

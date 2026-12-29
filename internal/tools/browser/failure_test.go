@@ -71,6 +71,27 @@ func TestBrowserFailedExecNeverOccupiesSessionSlot(t *testing.T) {
 	}
 }
 
+func TestLastBrowserMemberKeepsCleanupOwnership(t *testing.T) {
+	host := New("", "", func(v string) string { return v }, nil, nil)
+	host.work, host.sockets = t.TempDir(), t.TempDir()
+	host.helperStarted = true
+	host.paths.Agent = filepath.Join(t.TempDir(), "missing-helper")
+	g := &group{host: host, users: 1, endpoint: "retiring"}
+	peer := New("", "", nil, nil, nil)
+	peer.work, peer.sockets = t.TempDir(), t.TempDir()
+	peer.member.owner = g
+	if err := peer.Close(t.Context()); err == nil || g.host == nil {
+		t.Fatal("lost ownership of an unconfirmed shutdown")
+	}
+	if _, err := g.borrow(t.Context(), host.paths); err == nil {
+		t.Fatal("joined a retiring host")
+	}
+	host.helperStarted = false
+	if err := peer.Close(t.Context()); err != nil || g.host != nil || g.users != 0 {
+		t.Fatal("could not retire the last process", err)
+	}
+}
+
 func TestFailedShutdownCanRetry(t *testing.T) {
 	s := New("", "", func(text string) string { return text }, nil, nil)
 	s.work, s.sockets = t.TempDir(), t.TempDir()
