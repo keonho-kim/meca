@@ -178,7 +178,8 @@ func (s *Session) snapshot(ctx context.Context, target string) (string, string, 
 	if err = s.call(ctx, &snap, "snapshot", "--window-id", w.ID, "--include-bounds"); err != nil {
 		return "", "", false, err
 	}
-	if snap.Window.ID != w.ID {
+	if snap.Window.ID != w.ID || snap.Window.PID != 0 && snap.Window.PID != w.PID ||
+		snap.Window.Instance != "" && w.Instance != "" && snap.Window.Instance != w.Instance {
 		return "", "", false, fault.Errorf(diag.DesktopWindow)
 	}
 	s.positions = make(map[string]bounds)

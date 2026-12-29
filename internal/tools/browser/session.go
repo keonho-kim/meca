@@ -200,23 +200,15 @@ func (s *Session) url(ctx context.Context) (string, error) {
 }
 
 func (s *Session) Close(ctx context.Context) error {
-	if ctx.Err() != nil {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
-		defer cancel()
-		ctx = cleanup
-	}
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	var documentsErr error
-	if s.documents != nil {
-		documentsErr = s.documents.Close()
-	}
-	return errors.Join(documentsErr, s.closeLocked(ctx))
+	return surface.Shutdown(ctx, s.gate, func(ctx context.Context) error {
+		var documentsErr error
+		if s.documents != nil {
+			documentsErr = s.documents.Close()
+		}
+		return errors.Join(documentsErr, s.closeLocked(ctx))
+	})
 }
+
 func (s *Session) closeLocked(ctx context.Context) error {
 	s.stopPreview()
 	s.recent = documentView{}

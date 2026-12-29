@@ -105,26 +105,74 @@ func (e *environment) stageGuestApp(ctx context.Context, path string) error {
 			return fault.Errorf(diag.DesktopVM)
 		}
 	}
-	staging, err := os.MkdirTemp(e.share, "application-")
+	// The macOS adapter accepts an app name or bundle ID, never a path.
+	// The template launcher has exactly one fixed input in this clone.
+	staging := filepath.Join(e.share, "meca")
+	if err := os.Mkdir(staging, 0700); err != nil {
+		return fault.Errorf(diag.DesktopVM)
+	}
+	staging, err := filepath.EvalSymlinks(staging)
 	if err != nil {
 		return err
 	}
-	name := filepath.Base(path)
-	copyApp := exec.CommandContext(ctx, "/usr/bin/ditto", path, filepath.Join(staging, name))
+	staged := filepath.Join(staging, "Project.app")
+	copyApp := exec.CommandContext(ctx, "/usr/bin/ditto", path, staged)
 	copyApp.Env = e.env
 	if err := copyApp.Run(); err != nil {
 		return err
 	}
-	var result struct{ PID int }
-	err = e.invoke(ctx, e.command(ctx, "launch", "--no-attach", filepath.Join("/Volumes/My Shared Files", filepath.Base(staging), name)), "launch", &result)
-	if err != nil {
+	if _, err := appPath(ctx, staged); err != nil {
 		return err
 	}
-	if result.PID <= 0 {
-		return fault.Errorf(diag.DesktopVM)
+	id, err := bundleField(ctx, staged, "CFBundleIdentifier")
+	if err != nil || len(id) == 0 || id[0] == '-' || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
+		return fault.Errorf(diag.DesktopPath)
 	}
-	e.pid = result.PID
-	return nil
+	// Refuse any preexisting instance. The launcher's PID is never used
+	// to select a target or to route actions to an existing application.
+	find := func() (int, error) {
+		var result struct {
+			Apps []struct {
+				PID int
+				ID  string `json:"bundle_id"`
+			}
+		}
+		if err := e.invoke(ctx, e.command(ctx, "list-apps", "--app", id), "list-apps", &result); err != nil {
+			return 0, err
+		}
+		if len(result.Apps) == 0 {
+			return 0, nil
+		}
+		if len(result.Apps) != 1 || result.Apps[0].ID != id || result.Apps[0].PID < 1 {
+			return 0, fault.Errorf(diag.DesktopVM)
+		}
+		return result.Apps[0].PID, nil
+	}
+	if pid, err := find(); err != nil || pid != 0 {
+		return errors.Join(err, fault.Errorf(diag.DesktopVM))
+	}
+	if err := e.invoke(ctx, e.command(ctx, "launch", "--no-attach", "MECA Guest"), "launch", nil); err != nil {
+		return errors.Join(err, fault.Errorf(diag.DesktopVM))
+	}
+	until := time.Now().Add(10 * time.Second)
+	for {
+		pid, err := find()
+		if err != nil {
+			return err
+		}
+		if pid > 0 {
+			e.pid = pid
+			return nil
+		}
+		if time.Now().After(until) {
+			return fault.Errorf(diag.DesktopVM)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
 }
 
 // Resolve CFBundleExecutable locally. Launching the binary directly prevents
@@ -133,18 +181,10 @@ func appPath(ctx context.Context, path string) (string, error) {
 	if !strings.HasSuffix(path, ".app") {
 		return path, nil
 	}
-	plist, err := filepath.EvalSymlinks(filepath.Join(path, "Contents", "Info.plist"))
-	if err != nil || !strings.HasPrefix(plist, path+"/") {
-		return "", fault.Errorf(diag.DesktopPath)
+	name, err := bundleField(ctx, path, "CFBundleExecutable")
+	if err != nil {
+		return "", err
 	}
-	cmd := exec.CommandContext(ctx, "/usr/bin/plutil", "-extract", "CFBundleExecutable", "raw", "-o", "-", plist)
-	cmd.Env = []string{"PATH=/usr/bin:/bin"}
-	out := &surface.Output{Limit: 4096}
-	cmd.Stdout = out
-	if err := cmd.Run(); err != nil {
-		return "", fault.Errorf(diag.DesktopPath)
-	}
-	name := strings.TrimSpace(string(out.Bytes()))
 	if !filepath.IsLocal(name) || filepath.Base(name) != name {
 		return "", fault.Errorf(diag.DesktopPath)
 	}
@@ -156,4 +196,19 @@ func appPath(ctx context.Context, path string) (string, error) {
 		return "", fault.Errorf(diag.DesktopPath)
 	}
 	return exe, nil
+}
+
+func bundleField(ctx context.Context, path, field string) (string, error) {
+	plist, err := filepath.EvalSymlinks(filepath.Join(path, "Contents", "Info.plist"))
+	if err != nil || !strings.HasPrefix(plist, path+"/") {
+		return "", fault.Errorf(diag.DesktopPath)
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/plutil", "-extract", field, "raw", "-o", "-", plist)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	out := &surface.Output{Limit: 4096}
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil {
+		return "", fault.Errorf(diag.DesktopPath)
+	}
+	return strings.TrimSpace(string(out.Bytes())), nil
 }

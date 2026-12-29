@@ -229,18 +229,7 @@ func (s *Session) Close(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	// An already cancelled request can still release an uncontended session.
-	select {
-	case s.gate <- struct{}{}:
-	default:
-		select {
-		case s.gate <- struct{}{}:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	defer func() { <-s.gate }()
-	return s.closeLocked()
+	return surface.Shutdown(ctx, s.gate, func(context.Context) error { return s.closeLocked() })
 }
 
 func (s *Session) closeLocked() error {

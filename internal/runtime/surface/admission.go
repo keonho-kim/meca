@@ -8,6 +8,7 @@ import (
 	"container/list"
 	"context"
 	"sync"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -133,5 +134,22 @@ func (p *Pool) Acquire(ctx context.Context, stop <-chan struct{}, wait bool) (fu
 		if cycle {
 			return nil, Busy
 		}
+	}
+}
+
+// Shutdown joins an in-flight action or preview. Cancellation of the parent
+// request leaves a separate, bounded opportunity for cleanup.
+func Shutdown(ctx context.Context, gate chan struct{}, stop func(context.Context) error) error {
+	if ctx.Err() != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+		defer cancel()
+		ctx = cleanup
+	}
+	select {
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+		return stop(ctx)
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }

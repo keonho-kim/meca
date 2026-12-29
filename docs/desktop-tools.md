@@ -26,11 +26,24 @@ The terminal, noninteractive CLI, desktop application and directly bound local W
 
 For Linux, install Xvfb, D-Bus, AT-SPI and the accessibility support for the application toolkit. Openbox is used when available. For example, on Debian or Ubuntu run `sudo apt install xvfb dbus-daemon at-spi2-core libatk-bridge2.0-0 openbox`. Use an init process in a container to reap children of desktop services. The private X server uses a random authorization cookie and disables TCP. It does not inherit the WSLg display or the host session bus.
 
-On macOS, grant Accessibility to the process responsible for launching the helper. Window previews can also require Screen Recording. Without access, MECA stops before launching the host app. For an isolated guest, use the installed helper to [prepare a stopped macOS base image](https://agent-browser.dev/desktop/sandboxes/macos) once. MECA clones that base, starts the guest, stages only the selected bundle in its read-only share, then stops and removes its own clone. Guest provisioning is experimental. The guest must have its own authorization. Live window previews are available for local sessions, not inside the macOS VM.
+On macOS, grant Accessibility to the process responsible for launching the helper. Window previews can also require Screen Recording. Without access, MECA stops before launching the host app. See [macOS guest setup](#macos-guest-setup) for the optional VM environment.
 
 On Windows, use an unlocked interactive session with the same privilege level as the application. MECA places the executable and its UI Automation helper on the same private desktop. The desktop controls window visibility and input routing. The Windows account, file access and clipboard still belong to the same login. MECA never switches the input desktop, grants elevation or retries with physical input. Apps requiring a foreground window or a single global instance may need `MECA_DESKTOP=project`. Use `MECA_DESKTOP=host` only to attach to a running app. No virtualization software is required.
 
 To test a Windows application from WSL, install the matching Windows build and its desktop extension on Windows. Enable WSL interop and use an absolute Linux path to that trusted Windows `meca.exe`. Put the project on a mounted local Windows drive. The worker uses local pipes and starts only the selected executable on a private Win32 desktop. It has no network listener. Windows-host mode does not attach to an existing user window.
+
+### macOS guest setup
+
+This optional environment is experimental. Use the installed helper to [prepare a macOS base image](https://agent-browser.dev/desktop/sandboxes/macos). The guest needs its own permissions. Before stopping the template, run this once **inside the guest**. Agent Desktop on macOS launches apps by name. This small launcher opens only the project bundle at the fixed location on the guest's read-only share.
+
+```sh
+mkdir -p "$HOME/Applications"
+test ! -e "$HOME/Applications/MECA Guest.app" &&
+  /usr/bin/osacompile -s -o "$HOME/Applications/MECA Guest.app" \
+    -e 'do shell script "/usr/bin/open -n -g " & quoted form of "/Volumes/My Shared Files/meca/Project.app"'
+```
+
+Open the guest’s Applications folder so Launch Services can discover the launcher. Keep its name unique. Stop the base and start MECA on the host with `MECA_DESKTOP=macos:base`, replacing `base` with the template name. Set `AGENT_DESKTOP_HOME` to the same absolute state directory used during setup if you changed the default. MECA clones the base, stages the selected app and checks that exactly one new process matches its bundle identifier. On exit it stops and removes its own clone. If shutdown fails, inspect the clone with `agent-desktop sandbox list` before removing it. Live previews are limited to local sessions. Keep credentials out of guest form actions because the guest transport uses process arguments.
 
 ## Run a check
 

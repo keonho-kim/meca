@@ -36,6 +36,9 @@ func TestIndependentDisplays(t *testing.T) {
 		if s == nil {
 			t.Fatal("install the helper in the fixture state")
 		}
+		if runtime.GOOS == "windows" && os.Getenv("MECA_DESKTOP") == "" && s.mode != "win32" {
+			t.Fatal("private desktops must be the Windows default")
+		}
 		return s
 	}
 	verifyDisplays(t, app, newSession)
@@ -49,6 +52,17 @@ func verifyDisplays(t *testing.T, app string, create func(surface.Observer) Clie
 	registry := &surface.Registry{}
 	observer := surface.Observer{Registry: registry, Workspace: "project"}
 	a, b := create(observer), create(observer)
+	for _, phase := range []string{"open", "reopen"} {
+		if !t.Run(phase, func(t *testing.T) {
+			exerciseDisplays(t, registry, a, b, app)
+		}) {
+			return
+		}
+	}
+}
+
+func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b Client, app string) {
+	t.Helper()
 	ctx := surface.WithConversation(t.Context(), "room")
 	defer a.Close(ctx)
 	defer b.Close(ctx)
