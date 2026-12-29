@@ -1,5 +1,5 @@
-# Purpose: Exercise Windows source builds on both native runner architectures without publishing.
-# Pattern: Read-only host verification matrix.
+# Purpose: Exercise Windows source builds on native AMD64 runners without publishing.
+# Pattern: Read-only host verification.
 # Usage: Push to the Windows work branch or dispatch a validation run.
 # Related: scripts/build.ps1, docs/development.md.
 name: Windows verification
@@ -18,15 +18,7 @@ concurrency:
 
 jobs:
   windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            arch: amd64
-          - os: windows-11-arm
-            arch: arm64
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     timeout-minutes: 30
     env:
       GIT_CONFIG_COUNT: 1
@@ -39,7 +31,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          architecture: ${{ matrix.arch == 'amd64' && 'x64' || matrix.arch }}
+          architecture: x64
           cache-dependency-path: |
             go.sum
             devtools/go.sum
@@ -50,5 +42,5 @@ jobs:
         shell: pwsh
         run: |
           go version
-          if ((go env GOHOSTARCH) -ne '${{ matrix.arch }}') { throw 'Unexpected Go host architecture' }
+          if ((go env GOHOSTARCH) -ne 'amd64') { throw 'Unexpected Go host architecture' }
           ./scripts/build.ps1 -Test

@@ -8,7 +8,7 @@ const workerRelease = "1.20261223.1"
 const workerDir = "../internal/tools/codemode/workerd"
 
 func workerdFile(target string) asset {
-	if _, win := windowsTargets[target]; win {
+	if target == windowsTarget {
 		return asset{workerDir, "worker", target, "cloudflare/workerd/releases/download/v" + workerRelease + "/workerd-windows-64.gz", "eeb88a1eced0f471bf604881aa5d57a2a46b97f70e993ac6aa5106878c63415d"}
 	}
 	a := map[string]struct{ name, digest string }{

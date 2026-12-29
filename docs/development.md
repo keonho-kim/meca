@@ -27,7 +27,7 @@ Use a normal Windows account, a local NTFS checkout, Go and Bun. Run these comma
 
 Omit `-Test` for a build only. The checks cover real PowerShell launches, cancellation, temporary and persisted data, the terminal, file operations, TS7 and workerd. Windows must allow the test account to create symbolic links for alias fixtures. Use Developer Mode on a test machine if needed. Keep the agent itself unelevated.
 
-Use `go -C devtools run ./cmd/tsbundle -target windows_amd64` or `-target windows_arm64` to cross-compile the matching assets from a different host. Then set `GOOS=windows`, `GOARCH=amd64` or `arm64` and `CGO_ENABLED=0` for the product build. Do not set the cross target while running the generator. Windows ARM64 uses native MECA, TS7, ripgrep and ast-grep. The pinned workerd, RTK, agent-browser and managed Chrome binaries use Windows 11 x64 emulation there. Windows is a source target only. `-all` continues to cover the three published targets.
+Windows supports AMD64 only. To cross-build on another host, first generate the native Windows inputs with `go -C devtools run ./cmd/tsbundle -target windows_amd64`. Then use `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags=godbus_no_tcp -o bin/meca.exe ./cmd/meca` after building the embedded UI. Each of TS7, workerd, RTK, ripgrep, ast-grep and the optional browser helper has its own Windows x64 executable. The `-all` generator still targets only the three published platforms.
 
 ### Operating system boundaries
 

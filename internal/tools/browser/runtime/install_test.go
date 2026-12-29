@@ -110,13 +110,19 @@ func TestCancellationRemovesStage(t *testing.T) {
 	}
 }
 func TestPlatformSelection(t *testing.T) {
-	for _, goos := range []string{"linux", "darwin", "windows"} {
+	for _, goos := range []string{"linux", "darwin"} {
 		for _, arch := range []string{"amd64", "arm64"} {
 			a, err := agentAsset(goos, arch, false)
 			if err != nil || len(a.digest) != 64 {
 				t.Fatal(a, err)
 			}
 		}
+	}
+	if _, err := agentAsset("windows", "arm64", false); err == nil {
+		t.Fatal("Windows helper accepted an unsupported architecture")
+	}
+	if _, err := chromeAsset("windows", "arm64", "157.0.8103.78"); err == nil {
+		t.Fatal("Windows browser accepted an unsupported architecture")
 	}
 	if a, err := chromeAsset("linux", "arm64", "157.0.8103.78"); err != nil || a.digest != "" || !a.zip {
 		t.Fatal(a, err)

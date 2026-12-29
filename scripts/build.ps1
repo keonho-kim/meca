@@ -17,8 +17,8 @@ function Invoke-MecaBuildStep {
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     if ((go env GOHOSTOS) -ne 'windows' -or (go env GOOS) -ne 'windows' -or
-        (go env GOARCH) -notin @('arm64', 'amd64')) {
-        throw 'Run this build with Go for Windows AMD64 or ARM64.'
+        (go env GOARCH) -ne 'amd64' -or (go env GOHOSTARCH) -ne 'amd64') {
+        throw 'Run this build with Go for Windows AMD64.'
     }
     Invoke-MecaBuildStep go @('-C', 'devtools', 'run', './cmd/tsbundle')
     Invoke-MecaBuildStep bun @('run', '--cwd', 'webui', 'deps')
@@ -31,8 +31,13 @@ try {
         # Run workers under an isolated profile. The system PATH and registry stay unchanged.
         $profileDir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
         $saved = @{}
+        $cache = @{ GOPATH = (go env GOPATH); GOCACHE = (go env GOCACHE); GOMODCACHE = (go env GOMODCACHE) }
         try {
             New-Item -ItemType Directory -Path $profileDir | Out-Null
+            foreach ($key in $cache.Keys) {
+                $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
+                [Environment]::SetEnvironmentVariable($key, $cache[$key], 'Process')
+            }
             foreach ($key in 'USERPROFILE', 'HOME', 'LOCALAPPDATA', 'APPDATA') {
                 $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
                 [Environment]::SetEnvironmentVariable($key, $profileDir, 'Process')

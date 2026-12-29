@@ -23,23 +23,21 @@ const searchDir = "../internal/tools/searchbin"
 
 type searchTarget struct{ triple, rg, ast string }
 
+// Windows is built from source and stays outside the distribution matrix.
+const windowsTarget = "windows_amd64"
+
 var targets = map[string]searchTarget{
 	"darwin_arm64": {"aarch64-apple-darwin", "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1", "84f40ecf1732d4c3adf62a1a5e4b4d02f825f05cf82acdfcd71a85e7100fea2c"},
 	"linux_arm64":  {"aarch64-unknown-linux-musl", "374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110", "f69f77886e2facaf1ef953566f2dc50cbdc8a6ee0f491d77bbb213443fc7113b"},
 	"linux_amd64":  {"x86_64-unknown-linux-musl", "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0", "d45e3e09868fe7feda84a8d3ea507529c651b5a251e4a39b628a4030180b02e1"},
-}
 
-// Windows is an explicit source build, outside the release matrix.
-var windowsTargets = map[string]searchTarget{
-	"windows_amd64": {"x86_64-pc-windows-msvc", "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931", "815abb95d923b4468dc5cae419b8e5af337de2622711cff51545539294114295"},
-	"windows_arm64": {"aarch64-pc-windows-msvc", "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a", "6b7802e86c7a954222471320ddcceea1937d8f1932667bec2e0a0dbd815d9de5"},
+	windowsTarget: {"x86_64-pc-windows-msvc", "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931", "815abb95d923b4468dc5cae419b8e5af337de2622711cff51545539294114295"},
 }
 
 func nativeFiles(target string) []asset {
 	t := targets[target]
 	ext := ".tar.gz"
-	if win, ok := windowsTargets[target]; ok {
-		t = win
+	if target == windowsTarget {
 		ext = ".zip"
 	}
 	astTarget := strings.Replace(t.triple, "-linux-musl", "-linux-gnu", 1)
@@ -104,7 +102,7 @@ func executable(raw []byte, a asset) (io.ReadCloser, error) {
 		if name == "ast" {
 			name = "ast-grep"
 		}
-		if _, win := windowsTargets[a.target]; win {
+		if a.target == windowsTarget {
 			name += ".exe"
 		}
 		z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))

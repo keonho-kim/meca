@@ -113,12 +113,7 @@ func (a asset) record(key string) (string, error) {
 	if _, err := io.ReadFull(io.TeeReader(gz, hash), header[:]); err != nil {
 		return "", err
 	}
-	if _, win := windowsTargets[a.target]; win {
-		// The upstream Windows worker and RTK ship as x64, including on Windows on Arm.
-		machine := uint16(pe.IMAGE_FILE_MACHINE_AMD64)
-		if a.target == "windows_arm64" && a.name != "worker" && a.name != "rtk" {
-			machine = pe.IMAGE_FILE_MACHINE_ARM64
-		}
+	if a.target == windowsTarget {
 		var dos [64]byte
 		copy(dos[:], header[:])
 		in := io.TeeReader(gz, hash)
@@ -133,7 +128,7 @@ func (a asset) record(key string) (string, error) {
 			return "", err
 		}
 		var sig [6]byte
-		if _, err = io.ReadFull(in, sig[:]); err != nil || string(sig[:4]) != "PE\x00\x00" || binary.LittleEndian.Uint16(sig[4:]) != machine {
+		if _, err = io.ReadFull(in, sig[:]); err != nil || string(sig[:4]) != "PE\x00\x00" || binary.LittleEndian.Uint16(sig[4:]) != pe.IMAGE_FILE_MACHINE_AMD64 {
 			return "", fmt.Errorf("unexpected PE target for %s", a.path())
 		}
 	} else if !matchesTarget(header, a.target) {

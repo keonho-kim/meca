@@ -5,7 +5,7 @@
 package main
 
 func rtkFile(target string) asset {
-	if _, win := windowsTargets[target]; win {
+	if target == windowsTarget {
 		return asset{"../internal/tools/rtk", "rtk", target, "rtk-ai/rtk/releases/download/v1.4.0/rtk-oss-x86_64-pc-windows-msvc.zip", "21b784caca5ade58b7db59ef91cd57d6ba453fe16f4416d47351526b0f65ae37"}
 	}
 	digest := map[string]string{

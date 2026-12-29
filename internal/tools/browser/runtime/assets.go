@@ -32,7 +32,7 @@ func agentAsset(goos, arch string, musl bool) (asset, error) {
 			target = "linux-musl-x64"
 		}
 	}
-	if goos == "windows" && (arch == "amd64" || arch == "arm64") {
+	if goos == "windows" && arch == "amd64" {
 		return asset{name: "agent-browser-" + AgentVersion + "-win32-x64", url: "https://github.com/vercel-labs/agent-browser/releases/download/v" + AgentVersion + "/agent-browser-win32-x64.exe", digest: "a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29", executable: "agent-browser.exe"}, nil
 	}
 	hashes := map[string]string{
@@ -51,7 +51,7 @@ func agentAsset(goos, arch string, musl bool) (asset, error) {
 }
 
 func chromeAsset(goos, arch, version string) (asset, error) {
-	platform := map[string]string{"darwin/arm64": "mac-arm64", "darwin/amd64": "mac-x64", "linux/amd64": "linux64", "linux/arm64": "linux-arm64", "windows/amd64": "win64", "windows/arm64": "win64"}[goos+"/"+arch]
+	platform := map[string]string{"darwin/arm64": "mac-arm64", "darwin/amd64": "mac-x64", "linux/amd64": "linux64", "linux/arm64": "linux-arm64", "windows/amd64": "win64"}[goos+"/"+arch]
 	if platform == "" {
 		return asset{}, fault.Errorf(diag.BrowserUnsupported, goos+"/"+arch)
 	}

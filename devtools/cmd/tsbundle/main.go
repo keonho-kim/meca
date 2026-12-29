@@ -23,7 +23,9 @@ func main() {
 	if *all {
 		list = nil
 		for name := range targets {
-			list = append(list, name)
+			if name != windowsTarget {
+				list = append(list, name)
+			}
 		}
 		slices.Sort(list)
 	}
@@ -35,9 +37,7 @@ func main() {
 func generate(list []string, keysOnly bool) error {
 	for _, target := range list {
 		if _, ok := targets[target]; !ok {
-			if _, ok := windowsTargets[target]; !ok {
-				return fmt.Errorf("unsupported target %q", target)
-			}
+			return fmt.Errorf("unsupported target %q", target)
 		}
 	}
 	for _, group := range []string{"native", "compiler"} {
