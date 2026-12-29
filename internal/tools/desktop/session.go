@@ -25,6 +25,20 @@ type Request struct {
 	Action, Path, Target, Value, Direction string
 	Recheck                                func() (string, error)
 }
+
+func (r Request) checkPath() error {
+	if r.Recheck != nil {
+		actual, err := r.Recheck()
+		if err != nil {
+			return err
+		}
+		if actual != r.Path {
+			return fault.Errorf(diag.DesktopPath)
+		}
+	}
+	return nil
+}
+
 type Result struct {
 	Windows   []Item `json:"windows,omitempty"`
 	Window    string `json:"window,omitempty"`
@@ -40,7 +54,6 @@ type Session struct {
 	env               *environment
 	release           func()
 	id                string
-	pid               int
 	window            window
 	lease             *os.File
 	view              *surface.Source
@@ -57,9 +70,13 @@ func New(state, base string, redact func(string) string, observer surface.Observ
 		return nil
 	}
 	if mode == "" {
-		mode = "project"
-		if runtime.GOOS == "linux" {
+		switch runtime.GOOS {
+		case "windows":
+			mode = "win32"
+		case "linux":
 			mode = "xvfb"
+		default:
+			mode = "project"
 		}
 	}
 	return &Session{state: state, base: base, mode: mode, redact: redact, observer: observer, gate: make(chan struct{}, 1)}
@@ -81,9 +98,6 @@ var capacity = sync.OnceValues(func() (*surface.Pool, error) {
 })
 
 func (s *Session) open(ctx context.Context) (err error) {
-	if err = verify(directory(s.state)); err != nil {
-		return fault.Errorf(diag.DesktopHelperMissing)
-	}
 	slots, err := capacity()
 	if err != nil {
 		return err
@@ -97,6 +111,10 @@ func (s *Session) open(ctx context.Context) (err error) {
 			err = errors.Join(err, s.closeLocked())
 		}
 	}()
+	// Verify the launched version after queueing. A waiter may span an update.
+	if err = verify(directory(s.state)); err != nil {
+		return fault.Errorf(diag.DesktopHelperMissing)
+	}
 	if high, cause := processmemory.Pressure(); cause != nil {
 		return cause
 	} else if high {
@@ -158,6 +176,9 @@ func (s *Session) Run(ctx context.Context, r Request) (out Result, err error) {
 	if r.Action == "close" {
 		return out, s.closeLocked()
 	}
+	if r.Action == "launch" && (r.Path == "" || strings.HasPrefix(s.mode, "macos:") && !strings.HasSuffix(r.Path, ".app")) {
+		return out, fault.Errorf(diag.DesktopPath)
+	}
 	if s.env == nil {
 		if r.Action != "launch" && !(s.mode == "host" && r.Action == "windows") {
 			return out, fault.Errorf(diag.DesktopPath)
@@ -177,20 +198,16 @@ func (s *Session) Run(ctx context.Context, r Request) (out Result, err error) {
 	out.Untrusted = true
 	switch r.Action {
 	case "launch":
-		if r.Path == "" || s.pid != 0 || s.lease != nil {
+		if s.env.pid != 0 || s.lease != nil {
 			return out, fault.Errorf(diag.DesktopPath)
 		}
-		if r.Recheck != nil {
-			actual, check := r.Recheck()
-			if check != nil || actual != r.Path {
-				return out, errors.Join(fault.Errorf(diag.DesktopPath), check, s.closeLocked())
-			}
+		if err = r.checkPath(); err != nil {
+			return out, errors.Join(err, s.closeLocked())
 		}
 		if err = s.env.launch(ctx, r.Path); err != nil {
 			return out, errors.Join(err, s.closeLocked())
 		}
-		s.pid = s.env.pid
-		if claimed, cause := s.claim(window{PID: s.pid}); !claimed {
+		if claimed, cause := s.claim(window{PID: s.env.pid}); !claimed {
 			return Result{Busy: cause == nil}, errors.Join(cause, s.closeLocked())
 		}
 		out.Windows, err = s.list(ctx, true)
@@ -212,12 +229,17 @@ func (s *Session) Close(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
+	// An already cancelled request can still release an uncontended session.
 	select {
 	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	case <-ctx.Done():
-		return ctx.Err()
+	default:
+		select {
+		case s.gate <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
+	defer func() { <-s.gate }()
 	return s.closeLocked()
 }
 
@@ -231,20 +253,12 @@ func (s *Session) closeLocked() error {
 		err = errors.Join(err, s.env.close())
 	}
 	if s.lease != nil {
-		// Remove only our locked inode. An opener racing the unlink must
-		// confirm identity after locking before it can act.
-		if runtime.GOOS != "windows" {
-			_ = os.Remove(s.lease.Name())
-		}
-		err = errors.Join(err, s.lease.Close())
-		if runtime.GOOS == "windows" {
-			_ = os.Remove(s.lease.Name())
-		}
+		err = errors.Join(err, s.releaseClaim())
 	}
 	if s.release != nil {
 		s.release()
 	}
-	s.id, s.pid, s.window, s.point = "", 0, window{}, bounds{}
+	s.id, s.window, s.point = "", window{}, bounds{}
 	s.positions, s.lease, s.env, s.release, s.view = nil, nil, nil, nil, nil
 	return err
 }

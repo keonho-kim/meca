@@ -5,9 +5,8 @@
 package desktop
 
 import (
-	"bytes"
 	"context"
-	"image/png"
+	"image"
 	"os"
 	"path/filepath"
 
@@ -29,34 +28,27 @@ func (s *Session) captureView(ctx context.Context, source *surface.Source) (out 
 	if err != nil {
 		return out, err
 	}
-	lease := processmemory.NewPayloadLease()
-	defer func() {
-		if err != nil {
-			lease.Close()
-		}
-	}()
-	if err = lease.Resize(surface.FrameLimit); err != nil {
-		return out, err
-	}
 	path := filepath.Join(s.env.dir, "window.png")
 	defer os.Remove(path)
 	if err = s.call(ctx, nil, "screenshot", path, "--window-id", w.ID); err != nil {
 		return out, err
 	}
-	if out.PNG, err = surface.ReadPNG(path); err != nil {
+	if err = ctx.Err(); err != nil {
 		return out, err
 	}
-	if err = lease.Resize(len(out.PNG)); err != nil {
+	var cfg image.Config
+	lease := processmemory.NewPayloadLease()
+	out.PNG, cfg, err = surface.ReadPNG(path, lease)
+	if err != nil {
+		lease.Close()
 		return out, err
 	}
 	out.Release = lease.Close
 	b, p := w.Bounds, s.point
 	if b.Width > 0 && b.Height > 0 && p.Width > 0 && p.Height > 0 {
-		if cfg, cause := png.DecodeConfig(bytes.NewReader(out.PNG)); cause == nil {
-			out.X = (p.X + p.Width/2 - b.X) * float64(cfg.Width) / b.Width
-			out.Y = (p.Y + p.Height/2 - b.Y) * float64(cfg.Height) / b.Height
-			out.Pointer = true
-		}
+		out.X = (p.X + p.Width/2 - b.X) * float64(cfg.Width) / b.Width
+		out.Y = (p.Y + p.Height/2 - b.Y) * float64(cfg.Height) / b.Height
+		out.Pointer = out.X >= 0 && out.Y >= 0 && out.X < float64(cfg.Width) && out.Y < float64(cfg.Height)
 	}
 	return out, nil
 }

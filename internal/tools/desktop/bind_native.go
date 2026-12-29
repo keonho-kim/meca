@@ -3,7 +3,7 @@
 // Purpose: Bind a local desktop when its native executable is installed.
 // Pattern: Build-selected capability composition.
 // Usage: Local executors omit an unavailable capability.
-// Related: internal/tools/desktop/relay_linux.go, internal/tools/local/executor.go.
+// Related: internal/tools/desktop/relay.go, internal/tools/local/executor.go.
 package desktop
 
 import "github.com/keonho-kim/meca/internal/runtime/surface"

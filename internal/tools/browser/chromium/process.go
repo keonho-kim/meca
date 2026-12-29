@@ -71,7 +71,6 @@ func start(ctx context.Context, executable, base string) (_ *pipe, _ func() erro
 		"--disable-component-update", "--disable-default-apps", "--disable-extensions",
 		"--disable-breakpad", "--disable-crash-reporter", "--disable-domain-reliability", "--disable-client-side-phishing-detection",
 		"--disable-features=MediaRouter,OptimizationHints,AutofillServerCommunication",
-		"--no-startup-window",
 	}
 	args = append(args, IsolationArgs()...)
 	command := exec.CommandContext(lifetime, executable, args...)

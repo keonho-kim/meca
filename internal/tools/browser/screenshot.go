@@ -21,9 +21,6 @@ func (s *Session) screenshot(ctx context.Context, observeURL bool) (out Page, er
 			memory.Close()
 		}
 	}()
-	if err = memory.Resize(surface.FrameLimit); err != nil {
-		return Page{}, err
-	}
 	path := filepath.Join(s.work, "viewport.png")
 	defer os.Remove(path)
 	var receipt captured
@@ -36,14 +33,11 @@ func (s *Session) screenshot(ctx context.Context, observeURL bool) (out Page, er
 	if err != nil {
 		return Page{}, err
 	}
-	data, err := surface.ReadPNG(path)
+	data, _, err := surface.ReadPNG(path, memory)
 	if err != nil {
 		return Page{}, err
 	}
 	if err = ctx.Err(); err != nil {
-		return Page{}, err
-	}
-	if err = memory.Resize(len(data)); err != nil {
 		return Page{}, err
 	}
 	return Page{URL: s.redact(s.Current()), Text: diag.Text(diag.BrowserScreenshot), Untrusted: true, Image: data, memory: memory}, nil

@@ -37,11 +37,9 @@ func checkBlankPage(ctx context.Context, session *Session) (err error) {
 		err = errors.Join(err, session.Close(cleanup))
 	}()
 	// This fixed internal URL has no web-server, project, or credential dependency.
-	opened, err := session.invoke(ctx, "open", "about:blank")
-	if err != nil {
+	if err := session.ready(ctx); err != nil {
 		return err
 	}
-	opened.Close()
 	page, err := session.Run(ctx, Request{View: "snapshot"}, "")
 	if err != nil {
 		return err

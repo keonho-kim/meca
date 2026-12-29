@@ -1,7 +1,7 @@
 // Purpose: Keep optional Windows interop on local child pipes with one project app per worker.
 // Pattern: Request/reply adapter over the same session, without a listener or arbitrary CLI arguments.
 // Usage: The Linux WSL client invokes a configured Windows MECA executable.
-// Related: internal/tools/desktop/relay_linux.go, cmd/meca/main.go.
+// Related: internal/tools/desktop/relay.go, cmd/meca/main.go.
 package desktop
 
 import (
@@ -17,6 +17,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
@@ -43,7 +44,7 @@ func Worker(args []string) (bool, int) {
 	if runtime.GOOS != "windows" || len(args) < 2 || args[1] != "--desktop-worker" {
 		return false, 0
 	}
-	if len(args) != 3 || !filepath.IsLocal(args[2]) || filepath.Base(args[2]) != args[2] || !strings.EqualFold(filepath.Ext(args[2]), ".exe") {
+	if len(args) != 3 || !platform.ValidPath(args[2]) || !filepath.IsLocal(args[2]) || filepath.Base(args[2]) != args[2] || !strings.EqualFold(filepath.Ext(args[2]), ".exe") {
 		return true, 1
 	}
 	home, err := os.UserHomeDir()
@@ -68,7 +69,7 @@ func Worker(args []string) (bool, int) {
 	if s == nil {
 		return true, 1
 	}
-	s.mode = "project"
+	s.mode = "win32"
 	ctx := surface.WithConversation(context.Background(), "worker")
 	defer s.Close(ctx)
 	if serveWorker(ctx, s, path, os.Stdin, os.Stdout) != nil {

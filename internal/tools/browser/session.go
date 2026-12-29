@@ -135,6 +135,11 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	if err := s.start(ctx); err != nil {
 		return out, err
 	}
+	if fresh && s.member == nil {
+		if err := s.ready(ctx); err != nil {
+			return out, err
+		}
+	}
 	if s.member != nil {
 		if err := s.member.owner.refresh(ctx); err != nil {
 			return out, err

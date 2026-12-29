@@ -64,6 +64,19 @@ func (s *Session) start(ctx context.Context) (err error) {
 	return s.join(ctx)
 }
 
+// Ready is a read-only handshake. Only then may the caller send the
+// first requested URL. Never replay navigation after an ambiguous result.
+func (s *Session) ready(ctx context.Context) error {
+	address, err := s.url(ctx)
+	if err != nil {
+		return err
+	}
+	if address != "about:blank" {
+		return fault.Errorf(diag.BrowserProbePage)
+	}
+	return nil
+}
+
 func (s *Session) initFiles() error {
 	work, err := os.MkdirTemp(s.base, "browser-")
 	if err != nil {

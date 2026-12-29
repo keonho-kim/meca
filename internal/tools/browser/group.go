@@ -48,9 +48,7 @@ func (g *group) start(ctx context.Context, paths runtime.Paths) error {
 		return err
 	}
 	g.host = host
-	page, err := host.invoke(ctx, "open", "about:blank")
-	page.Close()
-	if err != nil {
+	if err := host.ready(ctx); err != nil {
 		return err
 	}
 	address, err := host.debugAddress(ctx)

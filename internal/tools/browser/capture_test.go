@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
@@ -72,12 +73,9 @@ func TestViewportPixels(t *testing.T) {
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
-		file, err := os.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := surface.ReadViewport(file, int64(len(data)))
-		file.Close()
+		lease := processmemory.NewPayloadLease()
+		got, _, err := surface.ReadPNG(path, lease)
+		lease.Close()
 		if huge {
 			if err == nil || got != nil {
 				t.Fatal("oversized pixels admitted")

@@ -5,5 +5,7 @@
 package chromium
 
 func IsolationArgs() []string {
-	return []string{"--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--password-store=basic", "--use-mock-keychain", "--disable-sync"}
+	// Both controllers create their own blank page. A Chrome startup tab
+	// can otherwise finish navigating after the first requested navigation.
+	return []string{"--no-startup-window", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--password-store=basic", "--use-mock-keychain", "--disable-sync"}
 }

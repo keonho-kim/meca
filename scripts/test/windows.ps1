@@ -14,10 +14,7 @@ function Invoke-MecaCheck {
     if ($LASTEXITCODE -ne 0) { throw "$Program exited with $LASTEXITCODE" }
 }
 
-if ($Suite -in 'Project', 'Win32') {
-    if ((go env GOHOSTARCH) -ne 'amd64') { throw 'Expected native Windows x64.' }
-    $env:MECA_DESKTOP = $Suite.ToLowerInvariant()
-    $env:MECA_TEST_DESKTOP = 'install'
+function New-DesktopFixture {
     $env:MECA_TEST_DESKTOP_APP = Join-Path $env:RUNNER_TEMP 'MecaDesktopFixture.exe'
     $env:MECA_DESKTOP_CURSOR = 'off'
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -25,7 +22,14 @@ if ($Suite -in 'Project', 'Win32') {
         '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
         "/out:$env:MECA_TEST_DESKTOP_APP", (Join-Path $PSScriptRoot 'desktop-window.cs'))
     Write-Host "Mode=$env:MECA_DESKTOP Interactive=$([Environment]::UserInteractive) Session=$((Get-Process -Id $PID).SessionId)"
-    Invoke-MecaCheck go @('test', '-v', '-parallel=2', '-count=1', '-timeout=3m', './internal/tools/desktop')
+}
+
+if ($Suite -in 'Project', 'Win32') {
+    if ((go env GOHOSTARCH) -ne 'amd64') { throw 'Expected native Windows x64.' }
+    $env:MECA_DESKTOP = $Suite.ToLowerInvariant()
+    $env:MECA_TEST_DESKTOP = 'install'
+    New-DesktopFixture
+    Invoke-MecaCheck go @('test', '-v', '-parallel=2', '-count=1', '-timeout=3m', '-run', '^Test(IndependentDisplays|ApplicationLease|InvalidInstallation)', './internal/tools/desktop')
 } elseif ($Suite -eq 'Install') {
     $source = (Resolve-Path '.\bin\meca.exe').Path
     $installed = Join-Path $env:USERPROFILE '.local\bin\meca.exe'
@@ -34,6 +38,9 @@ if ($Suite -in 'Project', 'Win32') {
     $before = [Environment]::GetEnvironmentVariable('Path', 'User')
     Invoke-MecaCheck $source @('install')
     Invoke-MecaCheck $source @('install', '--ext', 'desktop')
+    New-DesktopFixture
+    $env:MECA_TEST_DESKTOP_RELAY = $installed
+    Invoke-MecaCheck go @('test', '-count=1', '-v', '-parallel=2', '-run', '^TestWindowsDisplayWorker$', './internal/tools/desktop')
     $paths = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     if (@($paths | Where-Object { $_ -eq (Split-Path $installed) }).Count -ne 1) { throw 'Invalid user PATH entry.' }
     foreach ($iteration in 1..120) {
@@ -52,6 +59,6 @@ if ($Suite -in 'Project', 'Win32') {
     $binary = Get-Content -Raw $env:MECA_BROWSER_RUNTIME_DESCRIPTOR | ConvertFrom-Json
     $env:MECA_BROWSER_NATIVE_AGENT = $binary.Agent
     $env:MECA_BROWSER_EXECUTABLE = $binary.Browser
-    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-run', '^Test(NativeBrowser|NativeGroup|WindowsChromium)$',
+    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=2', '-v', '-run', '^Test(NativeBrowser|NativeGroup|WindowsChromium)$',
         './internal/tools/browser', './internal/tools/browser/chromium')
 }

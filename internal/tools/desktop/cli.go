@@ -78,13 +78,13 @@ func (s *Session) interact(ctx context.Context, r Request) error {
 	if !s.validRef(r.Target) {
 		return fault.Errorf(diag.DesktopTarget)
 	}
-	before := s.window
-	w, err := s.selectWindow(ctx, before.ID)
-	if err != nil {
-		return err
-	}
-	if w.Instance != before.Instance || w.PID != before.PID {
-		return fault.Errorf(diag.DesktopWindow)
+	// The helper resolves a qualified ref against the observed process. A
+	// private display has no other app owner. Host attachments additionally
+	// check current window ownership before dispatching an effect.
+	if s.mode == "host" || s.mode == "project" {
+		if _, err := s.selectWindow(ctx, s.window.ID); err != nil {
+			return err
+		}
 	}
 	s.point = s.positions[r.Target]
 	switch r.Action {

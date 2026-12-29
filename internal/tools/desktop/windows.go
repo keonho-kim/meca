@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -44,10 +45,10 @@ func (s *Session) windows(ctx context.Context) ([]window, error) {
 		if w.ID == "" || w.PID <= 0 || w.Minimized || strings.HasPrefix(w.ID, "-") {
 			continue
 		}
-		if s.pid != 0 && w.PID != s.pid {
+		if s.env.pid != 0 && w.PID != s.env.pid {
 			continue
 		}
-		if s.pid == 0 && s.mode != "host" {
+		if s.env.pid == 0 && s.mode != "host" {
 			continue
 		}
 		if s.window.PID != 0 && (s.window.PID != w.PID || s.window.Instance != w.Instance) {
@@ -68,7 +69,7 @@ func (s *Session) list(ctx context.Context, wait bool) ([]Item, error) {
 			return nil, err
 		}
 		if len(windows) > 0 || !wait || time.Now().After(until) {
-			if s.pid != 0 && s.window.ID == "" && len(windows) == 1 {
+			if s.env.pid != 0 && s.window.ID == "" && len(windows) == 1 {
 				s.bindWindow(ctx, windows[0])
 			}
 			out := make([]Item, 0, len(windows))
@@ -108,9 +109,10 @@ func (s *Session) claim(w window) (bool, error) {
 	if s.lease != nil || s.env.guest != "" || s.mode == "xvfb" || s.mode == "win32" {
 		return true, nil
 	}
-	// Never unlink a lock while another process could already hold its inode.
+	// Recheck the locked file so an opener racing the previous release
+	// cannot claim an obsolete inode.
 	path := filepath.Join(s.state, "desktop-runtime", "app-"+strconv.Itoa(w.PID)+".lock")
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	f, err := filemeta.OpenLeaf(nil, path, os.O_RDWR|os.O_CREATE, 0600)
 	if err != nil {
 		return false, err
 	}
@@ -129,6 +131,24 @@ func (s *Session) claim(w window) (bool, error) {
 	}
 	s.lease = f
 	return true, nil
+}
+
+func (s *Session) releaseClaim() error {
+	file := s.lease
+	path := file.Name()
+	if runtime.GOOS == "windows" {
+		// An open handle prevents deletion on Windows. A waiting process
+		// may have acquired the file by the time Close returns.
+		err := file.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if owned, err := file.Stat(); err == nil {
+		if now, err := os.Lstat(path); err == nil && os.SameFile(owned, now) {
+			_ = os.Remove(path)
+		}
+	}
+	return file.Close()
 }
 
 type node struct {
