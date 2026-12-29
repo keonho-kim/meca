@@ -1,7 +1,7 @@
-// Purpose: Select WSL or native clipboard input and map dependency errors to central diagnostics.
+// Purpose: Read native clipboard input and map platform errors to central diagnostics.
 // Pattern: Concrete input adapter composition.
 // Usage: ReadImage keeps clipboard access behind explicit TUI paste actions.
-// Related: internal/tui/clipboard/worker.go, internal/tui/clipboard/wsl.go.
+// Related: internal/tui/clipboard/worker.go, internal/tui/clipboard/native_unix.go.
 package clipboard
 
 import (
@@ -16,10 +16,9 @@ import (
 func readLocalImage(ctx context.Context) ([]byte, error) {
 	var value imageSnapshot
 	var err error
-	switch {
-	case runtime.GOOS == "darwin":
+	if runtime.GOOS == "darwin" {
 		value, err = readNativeWorker(ctx)
-	default:
+	} else {
 		value, err = nativeSelection(ctx)
 	}
 	if ctx.Err() != nil {

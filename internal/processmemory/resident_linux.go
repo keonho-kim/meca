@@ -1,6 +1,6 @@
 // Purpose: Read current resident memory by PID from Linux procfs.
 // Pattern: Native OS adapter.
-// Usage: ResidentBytes samples MECA and its active compiler on Linux and WSL.
+// Usage: ResidentBytes samples MECA and its active compiler on Linux.
 // Related: internal/processmemory/pressure_linux_test.go, internal/processmemory/resident.go.
 package processmemory
 

@@ -38,4 +38,4 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ "$ready" = 1 ] || { cat /tmp/xclip.log; exit 1; }
 /case/clipboard.test -test.v -test.timeout=60s \
-    -test.run '^TestFixture((Native|WSL)Clipboard|TextCopy)$'
+    -test.run '^TestFixture(NativeClipboard|TextCopy)$'

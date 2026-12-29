@@ -1,7 +1,7 @@
 // Purpose: Receive one size-prefixed clipboard snapshot and join its owned subprocess on every exit.
 // Pattern: Bounded binary IPC adapter.
-// Usage: macOS reader workers and WSL PowerShell use the same frame contract.
-// Related: internal/tui/clipboard/worker.go, internal/tui/clipboard/wsl.go, internal/processmemory/lease.go.
+// Usage: A macOS worker returns one framed clipboard snapshot.
+// Related: internal/tui/clipboard/worker.go, internal/processmemory/lease.go.
 package clipboard
 
 import (
@@ -21,8 +21,6 @@ import (
 
 func readProcess(ctx context.Context, cmd *exec.Cmd) (imageSnapshot, error) {
 	cmd.WaitDelay = time.Second
-	// WSL forwards an interrupt through its interop channel. An immediate
-	// SIGKILL can destroy only the proxy and strand the Windows process.
 	if runtime.GOOS != "windows" {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	}
@@ -34,8 +32,7 @@ func readProcess(ctx context.Context, cmd *exec.Cmd) (imageSnapshot, error) {
 	if err = cmd.Start(); err != nil {
 		return imageSnapshot{}, err
 	}
-	// WSL's host process can outlive its Linux proxy and retain stdout. Closing
-	// our read end on cancellation makes frame reads independent of that proxy.
+	// Interrupt a pending frame read even before the worker exits.
 	stop := context.AfterFunc(ctx, func() { _ = pipe.Close() })
 	defer stop()
 	memory := processmemory.NewPayloadLease()

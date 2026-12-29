@@ -1,6 +1,6 @@
-// Purpose: Give Linux and WSL workers independent X11, D-Bus and accessibility sessions.
+// Purpose: Give Linux workers independent X11, D-Bus and accessibility sessions.
 // Pattern: On-demand display with server-assigned number and private X authentication.
-// Usage: Start before the project app. WSLg and the host session are never inherited.
+// Usage: Start before the project app. Never inherit the host display or session bus.
 // Related: internal/tools/desktop/environment.go, internal/tools/desktop/process_unix.go.
 package desktop
 

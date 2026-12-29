@@ -25,13 +25,9 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
-	"github.com/keonho-kim/meca/internal/tools/desktop"
 )
 
 func main() {
-	if handled, code := desktop.Worker(os.Args); handled {
-		os.Exit(code)
-	}
 	if handled, code := runClipboardWorker(os.Args); handled {
 		os.Exit(code)
 	}

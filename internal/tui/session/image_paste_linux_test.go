@@ -1,7 +1,7 @@
-// Purpose: Exercise Linux clipboard input and WSL path conversion in the composer.
-// Pattern: Terminal event tests with an isolated WSL path resolver.
+// Purpose: Exercise native Linux clipboard and file input in the composer.
+// Pattern: Terminal event tests using local file fixtures.
 // Usage: Run the session tests on Linux without a host clipboard.
-// Related: internal/tui/clipboard/wsl.go, internal/tui/session/paste_attachment.go.
+// Related: internal/tui/clipboard/paste.go, internal/tui/session/paste_attachment.go.
 package session
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 )
 
-func TestLinuxPasteClipboardAndWSLPaths(t *testing.T) {
+func TestLinuxPasteClipboardAndPaths(t *testing.T) {
 	for _, key := range []string{"SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT", "TMUX", "STY"} {
 		t.Setenv(key, "")
 	}
@@ -53,28 +53,16 @@ func TestLinuxPasteClipboardAndWSLPaths(t *testing.T) {
 	if err := os.WriteFile(file, pngData.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	const drive = `D:\Pictures\한글 screenshot.png`
-	const resolver = `#!/bin/sh
-[ "$#" = 3 ] && [ "$1" = -a ] && [ "$2" = -u ] && [ "$3" = "$DRIVE_IMAGE" ] || exit 1
-printf '%s\n' "$LOCAL_IMAGE"
-`
-	if err := os.WriteFile(filepath.Join(dir, "wslpath"), []byte(resolver), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	t.Setenv("WSL_DISTRO_NAME", "Test")
-	t.Setenv("DRIVE_IMAGE", drive)
-	t.Setenv("LOCAL_IMAGE", file)
 	paste := func(text string) {
 		a.pasteBoundary(true)
 		typeInput(a, text)
 		a.pasteBoundary(false)
 	}
-	for _, text := range []string{drive, `"` + drive + `"`, "D:/Pictures/한글 screenshot.png", "file:///D:/Pictures/한글%20screenshot.png"} {
+	for _, text := range []string{file, `"` + file + `"`, "file://" + filepath.ToSlash(file)} {
 		paste(text)
 		checkImage()
 	}
-	for _, text := range []string{`C:\missing.png`, `\\server\capture.png`, `D:relative.png`, "view " + drive, drive + " " + drive} {
+	for _, text := range []string{`C:\Pictures\image.png`, `D:/Pictures/image.png`, "view " + file, file + " " + file} {
 		a.compose.editor.Set("")
 		paste(text)
 		if a.imagePasteBusy {

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"unsafe"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
@@ -123,7 +122,4 @@ func bitmapBytes(bitmap uintptr) ([]byte, error) {
 		return nil, io.ErrUnexpectedEOF
 	}
 	return data, nil
-}
-func nativeDrivePath(_ context.Context, path string) (string, error) {
-	return filepath.FromSlash(path), nil
 }

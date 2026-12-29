@@ -40,13 +40,7 @@ func snapshotFile(ctx context.Context, path string) ([]byte, error) {
 	if !platform.ValidPath(path) || len(path) > 4096 || strings.ContainsAny(path, "\x00\r\n") || strings.HasPrefix(path, "//") {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}
-	if windowsDrivePath(path) {
-		resolved, err := nativeDrivePath(ctx, path)
-		if err != nil {
-			return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
-		}
-		path = resolved
-	}
+	path = filepath.FromSlash(path)
 	if !filepath.IsAbs(path) || runtime.GOOS == "windows" && !windowsDrivePath(path) {
 		return nil, faults.New(diag.InvalidArgument, diag.ClipboardImageUnavailable)
 	}

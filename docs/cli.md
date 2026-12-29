@@ -104,7 +104,7 @@ meca develop --skill project:review "database"
 
 On native Windows use the [source build](development.md#native-windows-development). From PowerShell in the checkout, run `.\bin\meca.exe install`. This copies the binary to `%USERPROFILE%\.local\bin\meca.exe` and registers that directory on the user PATH when needed. Open a new terminal and run `meca --help`. If your installation home differs from the Windows profile, the installer leaves the registry untouched and prints the executable path to use. To update, close running sessions, rebuild and run the new copy's install command. Windows has no release feed for `meca upgrade`. For removal, run `.\bin\meca.exe uninstall` from the build directory after closing the installed app. The same [data removal warning](#uninstall) applies.
 
-For Linux, WSL and macOS use the downloaded executable.
+For Linux and macOS use the downloaded executable.
 
 ```sh
 ./meca install

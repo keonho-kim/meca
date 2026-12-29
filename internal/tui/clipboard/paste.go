@@ -22,7 +22,6 @@ func LocalPaste() bool {
 }
 
 // PastedImagePath parses a single candidate without doing I/O on the event loop.
-// Keep Windows separators intact until the worker can check for WSL.
 func PastedImagePath(text string) string {
 	if len(text) > 8192 {
 		return ""
@@ -38,11 +37,11 @@ func PastedImagePath(text string) string {
 	switch {
 	case strings.HasPrefix(s, "file://"):
 		s = localFilePath(s)
-	case !filepath.IsAbs(s) && !windowsDrivePath(s):
+	case !filepath.IsAbs(s):
 		return ""
 	case runtime.GOOS == "windows" && !windowsDrivePath(s):
 		return ""
-	case runtime.GOOS != "windows" && filepath.IsAbs(s) && !quoted && strings.Contains(s, "\\"):
+	case runtime.GOOS != "windows" && !quoted && strings.Contains(s, "\\"):
 		var path strings.Builder
 		for i := 0; i < len(s); i++ {
 			if s[i] == '\\' {
@@ -68,7 +67,7 @@ func PastedImagePath(text string) string {
 }
 
 func windowsDrivePath(s string) bool {
-	if (runtime.GOOS != "linux" && runtime.GOOS != "windows") || len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
+	if runtime.GOOS != "windows" || len(s) < 3 || s[1] != ':' || (s[2] != '\\' && s[2] != '/') {
 		return false
 	}
 	drive := s[0]

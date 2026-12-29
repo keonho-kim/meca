@@ -73,8 +73,8 @@ func TestAlreadyCancelledReadAndFaultIdentity(t *testing.T) {
 	if _, err := readImage(ctx, func(context.Context) ([]byte, error) { return fixturePNG(t), nil }); err == nil {
 		t.Fatal("cancellation ignored")
 	}
-	err := faults.New(diag.Unavailable, diag.ClipboardImageWSLUnavailable)
+	err := faults.New(diag.Unavailable, diag.ClipboardImageNativeUnavailable)
 	if clipboardError(err) != err {
-		t.Fatal("WSL failure identity replaced")
+		t.Fatal("native failure identity replaced")
 	}
 }

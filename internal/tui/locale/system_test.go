@@ -14,7 +14,7 @@ func TestDetect(t *testing.T) {
 		want   Language
 	}{
 		{"Korean Linux", map[string]string{"LANG": "ko_KR.UTF-8"}, "", Korean},
-		{"Korean WSL", map[string]string{"LANG": "ko_KR.utf8"}, "", Korean},
+		{"Korean Linux", map[string]string{"LANG": "ko_KR.utf8"}, "", Korean},
 		{"messages override", map[string]string{"LANG": "en_US.UTF-8", "LC_MESSAGES": "ko_KR.UTF-8"}, "", Korean},
 		{"all override", map[string]string{"LANG": "ko_KR.UTF-8", "LC_MESSAGES": "ko_KR.UTF-8", "LC_ALL": "en_US.UTF-8"}, "", English},
 		{"GNU preference", map[string]string{"LANG": "en_US.UTF-8", "LANGUAGE": "fr:ko:en"}, "", French},

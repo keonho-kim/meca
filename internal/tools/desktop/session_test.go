@@ -41,7 +41,7 @@ func TestApplicationLeaseSurvivesBetweenActions(t *testing.T) {
 func TestInvalidInstallationNeverStartsADisplay(t *testing.T) {
 	t.Setenv("MECA_DESKTOP", "project")
 	state, dir := t.TempDir(), t.TempDir()
-	if client := Bind(state, dir, nil, surface.Observer{}); client != nil {
+	if client := New(state, dir, nil, surface.Observer{}); client != nil {
 		t.Fatal("missing helper advertised")
 	}
 	if err := os.MkdirAll(directory(state), 0700); err != nil {
@@ -58,7 +58,7 @@ func TestInvalidInstallationNeverStartsADisplay(t *testing.T) {
 		t.Fatal("unverified helper admitted")
 	}
 	t.Setenv("MECA_DESKTOP", "off")
-	if Bind(state, dir, nil, surface.Observer{}) != nil {
+	if New(state, dir, nil, surface.Observer{}) != nil {
 		t.Fatal("disabled tool advertised")
 	}
 }

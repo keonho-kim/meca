@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/media"
-	"github.com/keonho-kim/meca/internal/host/wsl"
 	native "golang.design/x/clipboard"
 )
 
@@ -43,18 +42,6 @@ func WriteText(ctx context.Context, text string) error {
 			}
 		}
 		return sendText(ctx, text, "/usr/bin/pbcopy")
-	}
-	if wsl.Available() {
-		path, err := wsl.PowerShell()
-		if err != nil {
-			return err
-		}
-		// Decode the byte stream without a pipeline, implicit newline or script interpolation.
-		const script = `$ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Windows.Forms
-$inputText=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false,$true))
-[Windows.Forms.Clipboard]::SetText($inputText.ReadToEnd())`
-		return sendText(ctx, text, path, "-NoProfile", "-NonInteractive", "-STA", "-Command", script)
 	}
 	return writeDesktopText(ctx, text)
 }

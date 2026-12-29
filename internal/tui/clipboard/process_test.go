@@ -63,9 +63,6 @@ func TestClipboardProcessHelper(t *testing.T) {
 	case "frame":
 		_ = writeFrame(os.Stdout, imageSnapshot{Data: []byte("pixels")})
 		os.Exit(0)
-	case "png":
-		_ = writeFrame(os.Stdout, imageSnapshot{Data: fixturePNG(t)})
-		os.Exit(0)
 	case "empty":
 		_, _ = os.Stdout.Write(makeStatusFrame(workerEmpty))
 		os.Exit(0)

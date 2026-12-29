@@ -140,7 +140,7 @@ Each `tools.command({action:"run", command})` starts a fresh shell in `project_r
 
 | MECA host | Shell | Example command |
 | --- | --- | --- |
-| macOS, Linux and WSL | POSIX `/bin/sh` | `cd src && pwd` |
+| macOS and Linux | POSIX `/bin/sh` | `cd src && pwd` |
 | Native Windows | PowerShell 7 when on PATH, otherwise Windows PowerShell | `Set-Location -LiteralPath 'src' -ErrorAction Stop; Get-Location` |
 
 Use `cmd.exe /d /c` explicitly for a Windows batch command. PowerShell profiles are disabled. Prefer forward slashes for file action paths, such as `src/app.ts`. Quote Windows command paths containing spaces. File tools reject drive-relative paths, alternate streams and device paths. Network paths must belong to an explicitly opened UNC workspace. Pasting a path never opens a network share.

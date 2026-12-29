@@ -31,42 +31,34 @@ func TestIndependentDisplays(t *testing.T) {
 	}
 	app := nativeApp(t)
 	base := t.TempDir()
-	newSession := func(observer surface.Observer) Client {
-		s := New(state, base, func(v string) string { return v }, observer)
-		if s == nil {
-			t.Fatal("install the helper in the fixture state")
-		}
-		if runtime.GOOS == "windows" && os.Getenv("MECA_DESKTOP") == "" && s.mode != "win32" {
-			t.Fatal("private desktops must be the Windows default")
-		}
-		return s
-	}
-	verifyDisplays(t, app, newSession)
-	if files, err := os.ReadDir(base); err != nil || len(files) > 0 {
-		t.Fatal(files, err)
-	}
-}
-
-func verifyDisplays(t *testing.T, app string, create func(surface.Observer) Client) {
-	t.Helper()
 	registry := &surface.Registry{}
 	observer := surface.Observer{Registry: registry, Workspace: "project"}
-	a, b := create(observer), create(observer)
+	redact := func(v string) string { return v }
+	a, b := New(state, base, redact, observer), New(state, base, redact, observer)
+	if a == nil || b == nil {
+		t.Fatal("install the helper in the fixture state")
+	}
+	if runtime.GOOS == "windows" && os.Getenv("MECA_DESKTOP") == "" && a.mode != "win32" {
+		t.Fatal("private desktops must be the Windows default")
+	}
 	for _, phase := range []string{"open", "reopen"} {
 		if !t.Run(phase, func(t *testing.T) {
 			exerciseDisplays(t, registry, a, b, app)
 		}) {
 			return
 		}
+		if files, err := os.ReadDir(base); err != nil || len(files) > 0 {
+			t.Fatal(files, err)
+		}
 	}
 }
 
-func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b Client, app string) {
+func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b *Session, app string) {
 	t.Helper()
 	ctx := surface.WithConversation(t.Context(), "room")
 	defer a.Close(ctx)
 	defer b.Close(ctx)
-	perform := func(t *testing.T, s Client, ctx context.Context, r Request) Result {
+	perform := func(t *testing.T, s *Session, ctx context.Context, r Request) Result {
 		t.Helper()
 		out, err := s.Run(ctx, r)
 		if err != nil {
@@ -75,7 +67,7 @@ func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b Client, app
 		return out
 	}
 	t.Run("workers", func(t *testing.T) {
-		for name, s := range map[string]Client{"Aria": a, "Hana": b} {
+		for name, s := range map[string]*Session{"Aria": a, "Hana": b} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				c := surface.WithName(ctx, name)
@@ -83,7 +75,7 @@ func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b Client, app
 				if len(launched.Windows) != 1 {
 					t.Fatalf("expected one app window, got %d", len(launched.Windows))
 				}
-				if s, native := s.(*Session); native && runtime.GOOS == "windows" {
+				if runtime.GOOS == "windows" {
 					actual, err := os.ReadFile(filepath.Join(s.env.dir, "application", "desktop"))
 					expected := strings.TrimPrefix(s.env.desktopName, "WinSta0\\")
 					if s.mode == "project" {
@@ -110,7 +102,7 @@ func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b Client, app
 				if got := snap(); !strings.Contains(got, "Saved "+name) {
 					t.Fatal(got)
 				}
-				if s, native := s.(*Session); native && runtime.GOOS == "windows" {
+				if runtime.GOOS == "windows" {
 					saved, err := os.ReadFile(filepath.Join(s.env.dir, "application", "saved"))
 					if err != nil || string(saved) != name {
 						t.Fatal("unexpected saved value", err)
@@ -123,17 +115,14 @@ func exerciseDisplays(t *testing.T, registry *surface.Registry, a, b Client, app
 	if t.Failed() {
 		return
 	}
-	if first, native := a.(*Session); native {
-		second := b.(*Session)
-		if first.env.pid == second.env.pid || first.id == second.id || first.mode == "win32" && first.env.desktopName == second.env.desktopName {
-			t.Fatal("workers shared a session or application")
+	if a.env.pid == b.env.pid || a.id == b.id || a.mode == "win32" && a.env.desktopName == b.env.desktopName {
+		t.Fatal("workers shared a session or application")
+	}
+	for ref := range a.positions {
+		if _, err := b.Run(ctx, Request{Action: "click", Target: ref}); err == nil {
+			t.Fatal("accepted a foreign snapshot ref")
 		}
-		for ref := range first.positions {
-			if _, err := second.Run(ctx, Request{Action: "click", Target: ref}); err == nil {
-				t.Fatal("accepted a foreign snapshot ref")
-			}
-			break
-		}
+		break
 	}
 	views := registry.List("project", "room")
 	if len(views) != 2 || views[0].Name != "Aria" || views[1].Name != "Hana" {

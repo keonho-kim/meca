@@ -11,8 +11,8 @@ Every archive bundles TypeScript 7, Cloudflare workerd, ripgrep, ast-grep and RT
 | Platform suffix | Target |
 | --- | --- |
 | `macos_arm64` | Apple Silicon Mac |
-| `linux_arm64` | Linux or WSL on ARM64 |
-| `linux_amd64` | Linux or WSL on AMD64 |
+| `linux_arm64` | Linux on ARM64 |
+| `linux_amd64` | Linux on AMD64 |
 
 The [upstream workerd build](https://github.com/cloudflare/workerd#readme) targets macOS 13.5+ and Linux with glibc 2.35+. AMD64 requires SSE4.2 and CLMUL. ARM64 requires CRC instructions (ARMv8.1-A). Allow about 150 MiB of free space for the extracted workerd executable in addition to the application and other tools.
 

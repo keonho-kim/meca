@@ -42,12 +42,3 @@ func TestCanceledAndSSHRequestsDoNotOpenDesktop(t *testing.T) {
 		t.Fatal("SSH forwarded request opened a desktop")
 	}
 }
-func TestNativeOutputCannotGrowPastItsBound(t *testing.T) {
-	out := &pathOutput{}
-	if _, err := out.Write(make([]byte, 16<<10)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := out.Write([]byte("overflow")); err == nil || len(out.body) != 16<<10 {
-		t.Fatal(len(out.body), err)
-	}
-}

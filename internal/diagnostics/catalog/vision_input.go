@@ -15,7 +15,6 @@ const (
 	ClipboardImageReadFailed        Message = "could not read the local image clipboard"
 	ClipboardImageRemote            Message = "remote terminals cannot read the local desktop clipboard; upload or attach an image file"
 	ClipboardImageNativeUnavailable Message = "the desktop clipboard is unavailable; check the graphical session or attach an image file"
-	ClipboardImageWSLUnavailable    Message = "Windows clipboard interop is unavailable; make Windows PowerShell reachable from WSL"
 	ClipboardImageTooLarge          Message = "clipboard image exceeds its byte or pixel limit"
 	ClipboardImageChanged           Message = "the copied image file changed while it was being read; copy it again"
 	ClipboardImagePasted            Message = "image attached"

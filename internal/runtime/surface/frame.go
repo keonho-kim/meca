@@ -31,25 +31,13 @@ func ReadPNG(path string, lease *processmemory.PayloadLease) ([]byte, image.Conf
 	if err := lease.Resize(int(info.Size())); err != nil {
 		return nil, image.Config{}, err
 	}
-	data, cfg, err := ReadFrame(file, int(info.Size()))
-	if err != nil {
+	data := make([]byte, int(info.Size()))
+	if _, err := io.ReadFull(file, data); err != nil {
 		return nil, image.Config{}, err
 	}
 	var extra [1]byte
 	if n, err := file.Read(extra[:]); n != 0 || err != io.EOF {
 		return nil, image.Config{}, fault.Errorf(diag.SurfaceFrame)
-	}
-	return data, cfg, nil
-}
-
-// ReadFrame consumes exactly the published payload, never the next message.
-func ReadFrame(src io.Reader, size int) ([]byte, image.Config, error) {
-	if size <= 0 || size > FrameLimit {
-		return nil, image.Config{}, fault.Errorf(diag.SurfaceFrame)
-	}
-	data := make([]byte, size)
-	if _, err := io.ReadFull(src, data); err != nil {
-		return nil, image.Config{}, err
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 3840*2160 {

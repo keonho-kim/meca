@@ -80,7 +80,7 @@ func (s *Session) call(ctx context.Context, out any, args ...string) error {
 
 // On Windows the helper creates and secures a per-user interaction lease
 // directory on its first effect. Coordinate that one initialization across
-// both native agents and worker processes, never a complete UI workflow.
+// concurrent MECA processes, never a complete UI workflow.
 var interactionReady atomic.Bool
 
 func (s *Session) interact(ctx context.Context, r Request) (err error) {

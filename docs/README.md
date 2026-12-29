@@ -9,7 +9,7 @@
 ![Release](https://img.shields.io/github/v/release/keonho-kim/meca)
 ![Go version](https://img.shields.io/github/go-mod/go-version/keonho-kim/meca)
 ![Apache 2.0 license](https://img.shields.io/badge/license-Apache%202.0-4f6478)
-![macOS ARM64, Linux and WSL ARM64 or AMD64](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20WSL-4f6478)
+![macOS ARM64 and Linux ARM64 or AMD64](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-4f6478)
 
 MECA works in your project from the terminal, a browser or a script. Connect a local or hosted model to explore code, make changes and run checks.
 
@@ -45,8 +45,8 @@ MECA works in your project from the terminal, a browser or a script. Connect a l
 | Platform | Archive |
 | --- | --- |
 | macOS on Apple Silicon | `meca_<version>_macos_arm64.tar.gz` |
-| Linux or WSL on ARM64 | `meca_<version>_linux_arm64.tar.gz` |
-| Linux or WSL on AMD64 | `meca_<version>_linux_amd64.tar.gz` |
+| Linux on ARM64 | `meca_<version>_linux_arm64.tar.gz` |
+| Linux on AMD64 | `meca_<version>_linux_amd64.tar.gz` |
 
 [Check the requirements and verify the archive](releases.md#release-archives), then extract it. Run the installer from the extracted directory as your usual user.
 

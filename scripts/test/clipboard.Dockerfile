@@ -1,4 +1,4 @@
-# Purpose: Supply an isolated Linux X11 display for clipboard and WSL-fixture verification.
+# Purpose: Supply an isolated Linux X11 display for native clipboard verification.
 # Pattern: Disposable development-only image with a pinned operating-system base.
 # Usage: The Linux integration profile builds and removes a unique image from this file.
 # Related: scripts/test/integration_linux.py, scripts/test/clipboard-display.sh.

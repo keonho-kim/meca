@@ -1,7 +1,7 @@
-// Purpose: Select a local desktop folder through XDG portals or the WSL Windows host.
+// Purpose: Select a local desktop folder through XDG portals.
 // Pattern: Platform adapter with one owned D-Bus connection per user action.
-// Usage: Pick uses the portal on Linux; WSL uses its built-in Windows folder chooser.
-// Related: internal/desktop/folderpicker/picker.go, internal/host/wsl/discovery.go.
+// Usage: Pick uses the portal on Linux.
+// Related: internal/desktop/folderpicker/picker.go.
 package folderpicker
 
 import (
@@ -15,13 +15,9 @@ import (
 	"github.com/godbus/dbus/v5"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
-	"github.com/keonho-kim/meca/internal/host/wsl"
 )
 
 func pick(ctx context.Context) (string, error) {
-	if wsl.Available() {
-		return pickWSL(ctx)
-	}
 	conn, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
 	if err != nil {
 		return "", fault.New(diag.Unavailable, diag.FolderPickerUnavailable)
@@ -94,24 +90,4 @@ func localURI(raw string) (string, error) {
 		return "", fault.New(diag.Internal, diag.FolderPickerFailed)
 	}
 	return uri.Path, nil
-}
-
-func pickWSL(ctx context.Context) (string, error) {
-	path, err := wsl.PowerShell()
-	if err != nil {
-		return "", err
-	}
-	// EOF from the Linux-owned input pipe terminates the Windows process even
-	// if a WSL proxy is killed while the WinForms dialog is blocking.
-	const script = `$ErrorActionPreference='Stop'; [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false);
-Add-Type -TypeDefinition 'using System; using System.Threading; public class MecaLifetime { public static void Watch() { new Thread(() => { try { var s=Console.OpenStandardInput(); while(s.ReadByte()!=-1){} } finally { Environment.Exit(0); } }) { IsBackground=true }.Start(); } }';
-[MecaLifetime]::Watch(); Add-Type -AssemblyName System.Windows.Forms;
-$d=New-Object System.Windows.Forms.FolderBrowserDialog;
-try { if($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Write($d.SelectedPath) } } finally { $d.Dispose() }`
-	selected, err := run(ctx, path, "-NoProfile", "-NonInteractive", "-STA", "-Command", script)
-	if err != nil || selected == "" {
-		return "", err
-	}
-	value, err := run(ctx, "wslpath", "-a", "-u", selected)
-	return strings.TrimSuffix(value, "\n"), err
 }

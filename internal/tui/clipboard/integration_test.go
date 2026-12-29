@@ -1,6 +1,6 @@
 //go:build linux
 
-// Purpose: Verify real native Linux and simulated Windows clipboard paths against an explicit fixture.
+// Purpose: Verify native image reads and text copy against a private Linux display.
 // Pattern: Opt-in isolated display and subprocess integration tests.
 // Usage: Set MECA_CLIPBOARD_FIXTURE only inside the private Linux display test container.
 // Related: internal/tui/clipboard/reader.go, internal/tui/clipboard/process.go.
@@ -12,8 +12,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -22,7 +20,7 @@ import (
 
 func TestFixtureNativeClipboard(t *testing.T) {
 	path := os.Getenv("MECA_CLIPBOARD_FIXTURE")
-	if path == "" || runtime.GOOS != "linux" {
+	if path == "" {
 		t.Skip("isolated Linux clipboard fixture required")
 	}
 	data, err := os.ReadFile(path)
@@ -68,53 +66,5 @@ func TestFixtureTextCopy(t *testing.T) {
 				t.Fatalf("clipboard mismatch %q, %v", got, err)
 			}
 		})
-	}
-}
-
-func TestFixtureWSLClipboard(t *testing.T) {
-	if os.Getenv("MECA_CLIPBOARD_FIXTURE") == "" || runtime.GOOS != "linux" {
-		t.Skip("isolated Linux fixture required")
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	script := `#!/bin/sh
-[ "$1" = -NoProfile ] && [ "$2" = -NonInteractive ] && [ "$3" = -STA ] && [ "$4" = -Command ] || exit 1
-if [ "$MECA_TEST_COPY" ]; then
-  [ "$#" = 5 ] || exit 1
-  exec /bin/cat > "$MECA_TEST_COPY"
-fi
-exec "$MECA_TEST_CLIPBOARD_EXE" -test.run=^TestClipboardProcessHelper$
-`
-	if err = os.WriteFile(filepath.Join(dir, "powershell.exe"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	t.Setenv("WSL_DISTRO_NAME", "IsolatedFixture")
-	// Keep the X11 fixture live. WSL must return the Windows capture even
-	// when the Linux display holds a different image.
-	t.Setenv("MECA_TEST_CLIPBOARD_EXE", exe)
-	t.Setenv("MECA_TEST_CLIPBOARD_PROCESS", "png")
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	value, err := ReadImage(ctx)
-	if err != nil || !bytes.Equal(value.Data, fixturePNG(t)) {
-		t.Fatal("WSL raster bridge mismatch", err)
-	}
-	t.Setenv("MECA_TEST_CLIPBOARD_PROCESS", "empty")
-	if _, err = ReadImage(ctx); err == nil {
-		t.Fatal("empty Windows clipboard attached the unrelated Linux selection")
-	}
-
-	out := filepath.Join(dir, "copied")
-	t.Setenv("MECA_TEST_COPY", out)
-	const text = "  안녕하세요 🧪\n'$value' | \"example\"  "
-	if err := WriteText(ctx, text); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := os.ReadFile(out); err != nil || string(got) != text {
-		t.Fatal("incorrect Windows clipboard input", err)
 	}
 }

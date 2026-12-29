@@ -1,6 +1,6 @@
 // Purpose: Observe Linux host and cgroup-v2 memory headroom before new external work.
 // Pattern: Bounded procfs and cgroup read adapter.
-// Usage: Browser admission checks Pressure on Linux and WSL.
+// Usage: Browser admission checks Pressure on Linux.
 // Related: internal/tools/browser/admission.go, internal/processmemory/pressure_test.go.
 package processmemory
 
