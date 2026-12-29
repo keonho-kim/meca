@@ -44,48 +44,48 @@ type Options struct {
 	Vault        *credentials.Vault
 }
 type app struct {
-	inputPaint, outputPaint     bool
-	requestClock                context.Context
-	sentAt                      time.Time
-	configPanel                 *configPanel
-	question                    *mcpPrompt
-	mcp                         mcpScreen
-	skills                      skillBrowserState
-	team                        teamMode
-	files                       fileBrowserState
-	compose                     requestState
-	chat                        chatState
-	thinkingSave                thinkingPreferenceSave
-	connection                  connectionState
-	work                        workerActivity
-	memory                      memoryUsage
-	headerTitle                 string
-	language                    locale.Language
-	pasted                      pasteInput
-	scrollbar                   scrollbarState
-	inputRegion, selectionInput inputRegion
-	footerRows                  int
-	selectionSources            map[int]textlayout.Fragment
-	clipboardBusy, copyOnSelect bool
-	clipboardNext               string
-	modifiers                   func() tcell.ModMask
-	imagePasteBusy              bool
-	selectionPage               string
-	textSelection               selection.Selection
-	stopNotice                  string
-	opts                        Options
-	screen                      tcell.Screen
-	ctx                         context.Context
-	cancel                      context.CancelFunc
-	workers                     sync.WaitGroup
-	events                      chan notice
-	page                        string
-	choices                     []string
-	choice                      int
-	menuInput                   input.Editor
-	exit                        bool
-	newSession                  bool
-	paste                       bool
-	status                      string
-	previewOffset               int
+	inputPaint, outputPaint       bool
+	requestClock                  context.Context
+	sentAt                        time.Time
+	configPanel                   *configPanel
+	question                      *mcpPrompt
+	mcp                           mcpScreen
+	skills                        skillBrowserState
+	team                          teamMode
+	files                         fileBrowserState
+	compose                       requestState
+	chat                          chatState
+	thinkingSave                  thinkingPreferenceSave
+	connection                    connectionState
+	work                          workerActivity
+	memory                        memoryUsage
+	headerTitle                   string
+	language                      locale.Language
+	pasted                        pasteInput
+	scrollbar                     scrollbarState
+	inputRegion, selectionInput   inputRegion
+	footerRows                    int
+	selectionSources              map[int]textlayout.Fragment
+	clipboardBusy, copyOnSelect   bool
+	clipboardNext                 string
+	modifiers                     func() tcell.ModMask
+	imagePasteBusy, textPasteBusy bool
+	selectionPage                 string
+	textSelection                 selection.Selection
+	stopNotice                    string
+	opts                          Options
+	screen                        tcell.Screen
+	ctx                           context.Context
+	cancel                        context.CancelFunc
+	workers                       sync.WaitGroup
+	events                        chan notice
+	page                          string
+	choices                       []string
+	choice                        int
+	menuInput                     input.Editor
+	exit                          bool
+	newSession                    bool
+	paste                         bool
+	status                        string
+	previewOffset                 int
 }

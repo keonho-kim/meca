@@ -10,7 +10,7 @@ import (
 )
 
 func (a *app) submit() {
-	if a.imagePasteBusy {
+	if a.imagePasteBusy || a.textPasteBusy {
 		return
 	}
 	command, err := a.inputCommand()

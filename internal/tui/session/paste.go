@@ -5,6 +5,9 @@
 package session
 
 import (
+	"errors"
+	"io"
+
 	"strings"
 
 	"github.com/gdamore/tcell/v3"
@@ -20,23 +23,29 @@ type pasteInput struct {
 	singleLine, overflow, sawKey bool
 }
 
+func (a *app) pasteTarget() (*input.Editor, bool) {
+	switch {
+	case a.configPanel != nil || a.page == "chat" && a.team.hud.BoardFocused():
+		return nil, false
+	case a.question != nil:
+		return &a.question.editor, true
+	case a.page == "mcp" && a.mcp.editing:
+		return &a.mcp.editor, true
+	case a.page == "chat" || a.page == "files" && a.files.browser.Input && a.files.filePreview == nil && !a.files.fileSendConfirm:
+		return &a.compose.editor, false
+	case a.page == "model" && a.connection.modelForm != nil && a.connection.modelForm.Editing && !a.connection.modelForm.Confirm:
+		return a.connection.modelForm.Editor(), true
+	default:
+		return nil, false
+	}
+}
+
 func (a *app) pasteBoundary(start bool) {
 	if start {
 		a.clearSelection()
 		a.paste = true
 		a.pasted = pasteInput{}
-		switch {
-		case a.configPanel != nil || a.page == "chat" && a.team.hud.BoardFocused():
-			return
-		case a.question != nil:
-			a.pasted.editor, a.pasted.singleLine = &a.question.editor, true
-		case a.page == "mcp" && a.mcp.editing:
-			a.pasted.editor, a.pasted.singleLine = &a.mcp.editor, true
-		case a.page == "chat" || a.page == "files" && a.files.browser.Input && a.files.filePreview == nil && !a.files.fileSendConfirm:
-			a.pasted.editor = &a.compose.editor
-		case a.page == "model" && a.connection.modelForm != nil && a.connection.modelForm.Editing && !a.connection.modelForm.Confirm:
-			a.pasted.editor, a.pasted.singleLine = a.connection.modelForm.Editor(), true
-		}
+		a.pasted.editor, a.pasted.singleLine = a.pasteTarget()
 		if a.pasted.editor != nil {
 			a.pasted.limit = input.MaxBytes - len(a.pasted.editor.String())
 		}
@@ -86,4 +95,38 @@ func (a *app) pasteKey(e *tcell.EventKey) {
 		return
 	}
 	a.pasted.text.WriteString(text)
+}
+
+// A completed desktop read belongs to the exact draft that requested it.
+type textPaste struct {
+	editor          *input.Editor
+	revision, epoch uint64
+	cursor          int
+	page, text      string
+	err             error
+}
+
+func (a *app) receiveTextPaste(n *textPaste) {
+	a.textPasteBusy = false
+	editor, _ := a.pasteTarget()
+	if a.paste || editor == nil || editor != n.editor || a.page != n.page || a.compose.imageEpoch != n.epoch || editor.Revision() != n.revision || editor.Cursor != n.cursor {
+		a.stopNotice = a.language.Text("Input changed. Paste again.")
+		return
+	}
+	switch {
+	case errors.Is(n.err, io.EOF) && editor == &a.compose.editor:
+		a.pasteImage(false)
+		return
+	case n.err != nil && !errors.Is(n.err, io.ErrShortBuffer):
+		a.stopNotice = a.language.Text("Clipboard unavailable. Try pasting again.")
+		return
+	}
+	a.pasteBoundary(true)
+	a.pasted.sawKey = true
+	if n.err != nil || len(n.text) > a.pasted.limit {
+		a.pasted.overflow = true
+	} else {
+		a.pasted.text.WriteString(n.text)
+	}
+	a.pasteBoundary(false)
 }

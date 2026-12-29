@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "没有可折叠或展开的工具结果"},
   "Thinking · collapsed": {"other": "推理 · 已折叠"},
   "Could not save Thinking folding preference: ": {"other": "无法保存推理折叠设置： "},
+  "Clipboard unavailable. Try pasting again.": {"other": "无法读取剪贴板。请重试。"},
+  "Input changed. Paste again.": {"other": "输入已更改。请重新粘贴。"},
+  "Paste in progress": {"other": "正在粘贴。"},
   "Clipboard copy requested": {"other": "已请求复制到剪贴板"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "粘贴已取消：输入上限为 16 MiB"},
   "[Preview limited to the first 16 MiB]": {"other": "[仅预览前 16 MiB]"}

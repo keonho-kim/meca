@@ -7,6 +7,9 @@
 package local
 
 import (
+	"context"
+	"github.com/keonho-kim/meca/internal/agent/tool"
+
 	"path/filepath"
 	"strings"
 
@@ -62,4 +65,24 @@ func (e *Executor) literalOutputs(command string, simpleOnly bool) ([]string, bo
 		return true
 	})
 	return paths, valid
+}
+
+func (e *Executor) shellOutputs(_ context.Context, calls []tool.Call, simpleOnly bool) ([]shellOutput, error) {
+	plans := make([]shellOutput, len(calls))
+	for i, c := range calls {
+		if c.Name != "execute_command" {
+			continue
+		}
+		_, in, err := e.parsedCall(c)
+		if err != nil {
+			continue
+		}
+		paths, ok := e.literalOutputs(in.Command, simpleOnly)
+		if ok {
+			plans[i].Paths = paths
+		} else if !simpleOnly {
+			plans[i].Unknown = true
+		}
+	}
+	return plans, nil
 }

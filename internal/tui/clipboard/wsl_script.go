@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Frame typed Windows clipboard reads under native and encoded-memory admission.
 // Pattern: Ephemeral Windows PowerShell script with embedded resource guards.
 // Usage: The WSL adapter passes this fixed script to the host PowerShell process.

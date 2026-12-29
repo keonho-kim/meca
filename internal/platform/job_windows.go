@@ -14,7 +14,14 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Go closes the primary thread handle inside Cmd.Start. Resume only the
+// suspended process we just assigned, without scanning other processes.
+var resumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
+
 func StartJob(cmd *exec.Cmd) (func() error, error) {
+	if err := resumeProcess.Find(); err != nil {
+		return nil, err
+	}
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return nil, err
@@ -51,7 +58,7 @@ func StartJob(cmd *exec.Cmd) (func() error, error) {
 }
 
 func joinAndResume(job windows.Handle, pid uint32) error {
-	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, pid)
+	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE|windows.PROCESS_SUSPEND_RESUME, false, pid)
 	if err != nil {
 		return err
 	}
@@ -59,24 +66,9 @@ func joinAndResume(job windows.Handle, pid uint32) error {
 	if err = windows.AssignProcessToJobObject(job, process); err != nil {
 		return err
 	}
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
-	if err != nil {
-		return err
+	status, _, _ := resumeProcess.Call(uintptr(process))
+	if int32(status) < 0 {
+		return windows.NTStatus(status).Errno()
 	}
-	defer windows.CloseHandle(snapshot)
-	var entry windows.ThreadEntry32
-	entry.Size = uint32(unsafe.Sizeof(entry))
-	for e := windows.Thread32First(snapshot, &entry); e == nil; e = windows.Thread32Next(snapshot, &entry) {
-		if entry.OwnerProcessID != pid {
-			continue
-		}
-		thread, err := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, entry.ThreadID)
-		if err != nil {
-			return err
-		}
-		defer windows.CloseHandle(thread)
-		_, err = windows.ResumeThread(thread)
-		return err
-	}
-	return os.ErrProcessDone
+	return nil
 }

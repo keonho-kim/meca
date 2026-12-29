@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "No tool results to fold or expand"},
   "Thinking · collapsed": {"other": "Thinking · collapsed"},
   "Could not save Thinking folding preference: ": {"other": "Could not save Thinking folding preference: "},
+  "Clipboard unavailable. Try pasting again.": {"other": "Clipboard unavailable. Try pasting again."},
+  "Input changed. Paste again.": {"other": "Input changed. Paste again."},
+  "Paste in progress": {"other": "Paste in progress"},
   "Clipboard copy requested": {"other": "Clipboard copy requested"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "Paste cancelled: input is limited to 16 MiB"},
   "[Preview limited to the first 16 MiB]": {"other": "[Preview limited to the first 16 MiB]"}

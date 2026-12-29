@@ -126,7 +126,9 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 	case "execute_command":
 		op := &commandOperation{admit: admit}
 		initialize(&op.operation)
-		op.prepareCommand()
+		if err := op.prepareCommand(ctx, call); err != nil {
+			return nil, err
+		}
 		return op, nil
 	case "list_command_runs", "wait_command", "keep_command", "cancel_command":
 		op := &commandControlOperation{}

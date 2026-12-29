@@ -42,12 +42,15 @@ func (op *commandOperation) Execute(ctx context.Context) (toolapi.Result, error)
 	op.environment, op.search = env, search
 	return op.command(ctx)
 }
-func (op *commandOperation) prepareCommand() {
+func (op *commandOperation) prepareCommand(ctx context.Context, call toolapi.Call) error {
 	op.preparation.Target = op.input.Command
 	if op.admit != nil {
-		if paths, ok := op.executor.literalOutputs(op.input.Command, true); ok {
-			op.preparation.Paths = paths
+		plans, err := op.executor.shellOutputs(ctx, []toolapi.Call{call}, true)
+		if err != nil {
+			return err
 		}
+		op.preparation.Paths = plans[0].Paths
+		op.preparation.UnresolvedWrite = plans[0].Unknown
 	}
 	op.environment = slices.DeleteFunc(os.Environ(), func(item string) bool {
 		name, _, _ := strings.Cut(item, "=")
@@ -56,4 +59,5 @@ func (op *commandOperation) prepareCommand() {
 		}
 		return name == "MECA_SCRATCH" || connection.IsProviderKey(name)
 	})
+	return nil
 }

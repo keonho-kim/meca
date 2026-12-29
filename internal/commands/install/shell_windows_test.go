@@ -4,6 +4,10 @@
 // Related: internal/commands/install/shell_windows.go.
 package install
 
+import (
+	"os"
+)
+
 import "testing"
 
 func TestWindowsPathOwnership(t *testing.T) {
@@ -21,5 +25,21 @@ func TestWindowsPathOwnership(t *testing.T) {
 	}
 	if _, own := pathChange("c:/users/name with space/.local/bin", dir, false, false); own {
 		t.Fatal("claimed pre-existing path")
+	}
+}
+
+func TestWindowsRelocatedHome(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	names, err := profileNames(root, "")
+	if err != nil || len(names) != 0 {
+		t.Fatal(names, err)
+	}
+	changes, err := planProfiles(root, []string{environmentPath}, []registration{{Name: environmentPath}}, true)
+	if err != nil || len(changes) != 0 {
+		t.Fatal(changes, err)
 	}
 }

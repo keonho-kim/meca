@@ -1,16 +1,21 @@
-// Purpose: Hand a preconnected Winsock listener to workerd and authenticate the private WebSocket.
-// Pattern: Build-selected platform adapter.
-// Usage: Only the MECA dialer receives the per-run capability. No endpoint is chosen by probing a free port.
+// Purpose: Let workerd bind a private loopback endpoint and report readiness through stdout.
+// Pattern: One-use capability with native workerd control events.
+// Usage: Only the bound socket's port is accepted, never a probed or externally supplied address.
 // Related: internal/tools/codemode/workerd/process.go.
 package workerd
 
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
 	"net"
+	"os"
 	"os/exec"
 	"strconv"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -23,37 +28,37 @@ func capability() (string, string) {
 }
 
 func launch(ctx context.Context, path, dir string) (*exec.Cmd, net.Conn, error) {
-	// A fresh socket has no parent I/O completion port attached to it.
-	socket, err := windows.WSASocket(windows.AF_INET, windows.SOCK_STREAM, windows.IPPROTO_TCP, nil, 0, windows.WSA_FLAG_OVERLAPPED|windows.WSA_FLAG_NO_HANDLE_INHERIT)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer windows.Closesocket(socket)
-	if err = windows.Bind(socket, &windows.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
-		return nil, nil, err
-	}
-	if err = windows.Listen(socket, 1); err != nil {
-		return nil, nil, err
-	}
-	addr, err := windows.Getsockname(socket)
-	if err != nil {
-		return nil, nil, err
-	}
-	peer, err := (&net.Dialer{}).DialContext(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(addr.(*windows.SockaddrInet4).Port)))
-	if err != nil {
-		return nil, nil, err
-	}
-	if err = windows.SetHandleInformation(socket, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
-		peer.Close()
-		return nil, nil, err
-	}
-	cmd := exec.CommandContext(ctx, path, "serve", "--socket-fd=meca="+strconv.FormatUint(uint64(socket), 10), "runtime.capnp")
-	cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(socket)}, CreationFlags: windows.CREATE_NO_WINDOW}
-	cmd.Env = []string{"TEMP=" + dir, "TMP=" + dir}
+	cmd := exec.CommandContext(ctx, path, "serve", "--socket-addr=meca=127.0.0.1:0", "--control-fd=1", "runtime.capnp")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	cmd.Dir = dir
-	if err = cmd.Start(); err != nil {
-		peer.Close()
+	cmd.Env = []string{"TEMP=" + dir, "TMP=" + dir, "USERPROFILE=" + dir, "LOCALAPPDATA=" + dir, "APPDATA=" + dir}
+	control, err := cmd.StdoutPipe()
+	if err != nil {
 		return nil, nil, err
 	}
-	return cmd, peer, nil
+	defer control.Close()
+	if err = cmd.Start(); err != nil {
+		return nil, nil, err
+	}
+	ready, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	stop := context.AfterFunc(ready, func() { _ = cmd.Process.Kill() })
+	defer stop()
+	var event struct {
+		Event, Socket string
+		Port          uint16
+	}
+	err = json.NewDecoder(io.LimitReader(control, 4096)).Decode(&event)
+	if err == nil && (event.Event != "listen" || event.Socket != "meca" || event.Port == 0) {
+		err = os.ErrInvalid
+	}
+	if err == nil {
+		peer, connectErr := (&net.Dialer{}).DialContext(ready, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(event.Port))))
+		if connectErr == nil {
+			return cmd, peer, nil
+		}
+		err = connectErr
+	}
+	_ = cmd.Process.Kill()
+	return nil, nil, errors.Join(ready.Err(), err, cmd.Wait())
 }

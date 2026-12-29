@@ -26,6 +26,7 @@ type notice struct {
 	MCP             *mcpNotice
 	LanguageSave    *languageSaveResult
 	ImagePaste      *imagePasteNotice
+	TextPaste       *textPaste
 	Skills          *skillNotice
 	Commit          *modelchange.Committed
 	Config          *config.Config
@@ -102,6 +103,10 @@ func (a *app) receive(n notice) {
 	}
 	if n.LanguageSave != nil {
 		a.receiveLanguageSave(n.LanguageSave)
+		return
+	}
+	if n.TextPaste != nil {
+		a.receiveTextPaste(n.TextPaste)
 		return
 	}
 	if n.ImagePaste != nil {

@@ -52,7 +52,7 @@ try {
             )
             Invoke-MecaBuildStep go @('test', '-short', '-count=1', '-tags=godbus_no_tcp', '-run', ($cases -join '|'),
                 './internal/platform', './internal/processmemory', './internal/mcp', './internal/commands/install', './internal/tools/local',
-                './internal/tools/local/process', './internal/tools/codemode', './internal/tools/codemode/tscompiler',
+                './internal/tools/local/process', './internal/tools/team', './internal/tools/codemode', './internal/tools/codemode/tscompiler',
                 './internal/tools/browser/runtime', './internal/tui/clipboard', './internal/tui/session',
                 './internal/storage/credentialkeys', './internal/storage/privatedb', './internal/storage/content',
                 './internal/storage/sqlite', './internal/serverapi')

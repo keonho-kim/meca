@@ -24,10 +24,11 @@ type argumentKey struct {
 	id   string
 }
 type parsedArguments struct {
-	raw   []byte
-	spec  toolcatalog.Specification
-	input toolcatalog.Arguments
-	bytes int
+	outputs *shellOutput
+	raw     []byte
+	spec    toolcatalog.Specification
+	input   toolcatalog.Arguments
+	bytes   int
 }
 type argumentCache struct {
 	mu         sync.Mutex

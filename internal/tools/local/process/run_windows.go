@@ -21,7 +21,7 @@ import (
 const preamble = `[Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
 `
 
-func shellCommand(ctx context.Context, text string) (*exec.Cmd, func(), error) {
+func ShellCommand(ctx context.Context, text string) (*exec.Cmd, func(), error) {
 	path, err := exec.LookPath("pwsh.exe")
 	if err != nil || !filepath.IsAbs(path) {
 		path, err = platform.WindowsPowerShell()

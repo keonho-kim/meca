@@ -19,12 +19,31 @@ func (e *Executor) checkCommandOutputs(outputs []string) error {
 
 func (op *localOperation) admitCommand(ctx context.Context) (func(), error) {
 	e := op.executor
-	held, err := e.reservePaths(ctx, op.call, op.paths, true)
+	meta := op.operation.Preparation()
+	leasePaths := op.paths
+	if meta.UnresolvedWrite {
+		leasePaths = []string{e.Project}
+	}
+	held, err := e.reservePaths(ctx, op.call, leasePaths, true)
 	if err != nil {
 		return nil, err
 	}
 	if err := e.Peer.CheckUserDecision(); err != nil {
 		return held.Release, err
 	}
-	return held.Release, e.Peer.CheckWork(op.paths)
+	if err := e.checkCommandOutputs(meta.Paths); err != nil {
+		return held.Release, err
+	}
+	if err := e.Peer.CheckWork(op.paths); err != nil {
+		return held.Release, err
+	}
+	if !meta.UnresolvedWrite {
+		return held.Release, nil
+	}
+	// A dynamic write has no narrower trustworthy boundary. Hold a transient
+	// project reservation without changing the peer's declared contribution.
+	if err := e.Peer.BeginWrite(e.Project); err != nil {
+		return held.Release, err
+	}
+	return func() { e.Peer.EndWrite(e.Project); held.Release() }, nil
 }

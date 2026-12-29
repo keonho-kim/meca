@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "Keine Werkzeugergebnisse zum Ein- oder Ausklappen"},
   "Thinking · collapsed": {"other": "Überlegungen · eingeklappt"},
   "Could not save Thinking folding preference: ": {"other": "Einklappen der Überlegungen konnte nicht gespeichert werden: "},
+  "Clipboard unavailable. Try pasting again.": {"other": "Zwischenablage nicht verfügbar. Erneut einfügen."},
+  "Input changed. Paste again.": {"other": "Eingabe geändert. Erneut einfügen."},
+  "Paste in progress": {"other": "Wird eingefügt"},
   "Clipboard copy requested": {"other": "Kopieren in die Zwischenablage angefordert"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "Einfügen abgebrochen: Eingabe auf 16 MiB begrenzt"},
   "[Preview limited to the first 16 MiB]": {"other": "[Vorschau auf die ersten 16 MiB begrenzt]"}

@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "折りたたみ・展開するツール結果がありません"},
   "Thinking · collapsed": {"other": "推論 · 折りたたみ"},
   "Could not save Thinking folding preference: ": {"other": "推論の折りたたみ設定を保存できません： "},
+  "Clipboard unavailable. Try pasting again.": {"other": "クリップボードを読み取れません。もう一度貼り付けてください。"},
+  "Input changed. Paste again.": {"other": "入力が変わりました。もう一度貼り付けてください。"},
+  "Paste in progress": {"other": "貼り付け中です。"},
   "Clipboard copy requested": {"other": "クリップボードへのコピーを要求しました"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "貼り付けを取消：入力は最大 16 MiB です"},
   "[Preview limited to the first 16 MiB]": {"other": "[プレビューは先頭 16 MiB のみ]"}

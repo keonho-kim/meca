@@ -27,7 +27,7 @@ func start(ctx context.Context, input Command, stdout, stderr *cappedOutput) (st
 	if !filepath.IsAbs(input.Directory) {
 		return startedCommand{}, faults.Errorf(diagcatalog.ProcessCommandWorkingDirectoryMustBeAbsolute)
 	}
-	command, cleanup, err := shellCommand(ctx, input.Text)
+	command, cleanup, err := ShellCommand(ctx, input.Text)
 	if err != nil {
 		return startedCommand{}, err
 	}

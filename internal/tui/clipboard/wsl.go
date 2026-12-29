@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Read images through Windows PowerShell locally and from WSL.
 // Pattern: Bounded native image bridge.
 // Usage: The native desktop and WSL share a binary framing contract.

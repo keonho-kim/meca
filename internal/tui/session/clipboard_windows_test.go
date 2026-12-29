@@ -5,6 +5,9 @@
 package session
 
 import (
+	"context"
+	"os"
+
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -26,9 +29,22 @@ func TestWindowsTerminalKeys(t *testing.T) {
 	if !commandCopy(tcell.NewEventKey(tcell.KeyInsert, "", tcell.ModCtrl)) {
 		t.Fatal("missing copy key")
 	}
-	a.pasteWindowsText(func() (string, bool, bool) { return "!exit\r\n두 번째 줄", false, true })
+	a.startTextPaste(func(context.Context, int) (string, error) { return "!exit\r\n두 번째 줄", nil })
+	a.receive(<-a.events)
 	if a.exit || a.compose.editor.String() != "!exit\n두 번째 줄" {
 		t.Fatal(a.compose.editor.String())
+	}
+	a.startTextPaste(func(context.Context, int) (string, error) { return "old", nil })
+	a.compose.editor.Set("new")
+	a.receive(<-a.events)
+	if a.compose.editor.String() != "new" || a.stopNotice == "" {
+		t.Fatal("late read changed the draft")
+	}
+	a.stopNotice = ""
+	a.startTextPaste(func(context.Context, int) (string, error) { return "", os.ErrPermission })
+	a.receive(<-a.events)
+	if a.compose.editor.String() != "new" || a.stopNotice == "" {
+		t.Fatal("unreported clipboard failure")
 	}
 	t.Setenv("SSH_CONNECTION", "remote")
 	if a.windowsPaste(tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModCtrl)) {

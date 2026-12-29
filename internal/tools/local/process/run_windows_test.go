@@ -21,13 +21,15 @@ func TestWindowsShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := Run(t.Context(), project, "[Console]::Write((Get-Location).Path)", os.Environ())
-	if err != nil || out.ExitCode != 0 || !strings.EqualFold(out.Stdout, project) {
+	want, expectedErr := os.Stat(project)
+	got, actualErr := os.Stat(strings.TrimSpace(out.Stdout))
+	if err != nil || out.ExitCode != 0 || expectedErr != nil || actualErr != nil || !os.SameFile(want, got) {
 		t.Fatalf("project=%q exit=%d err=%v", out.Stdout, out.ExitCode, err)
 	}
 	for _, padding := range []int{0, 40000} {
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
-		cmd, cleanup, err := shellCommand(ctx, "#"+strings.Repeat("x", padding)+"\n[Console]::Write('작업 '+[Console]::In.ReadLine()); cmd.exe /d /c exit 17")
+		cmd, cleanup, err := ShellCommand(ctx, "#"+strings.Repeat("x", padding)+"\n[Console]::Write('작업 '+[Console]::In.ReadLine()); cmd.exe /d /c exit 17")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "No hay resultados que plegar o desplegar"},
   "Thinking · collapsed": {"other": "Razonamiento · plegado"},
   "Could not save Thinking folding preference: ": {"other": "No se pudo guardar el plegado del razonamiento: "},
+  "Clipboard unavailable. Try pasting again.": {"other": "Portapapeles no disponible. Vuelve a pegar."},
+  "Input changed. Paste again.": {"other": "La entrada cambió. Vuelve a pegar."},
+  "Paste in progress": {"other": "Pegando"},
   "Clipboard copy requested": {"other": "Se solicitó copiar al portapapeles"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "Pegado cancelado: la entrada está limitada a 16 MiB"},
   "[Preview limited to the first 16 MiB]": {"other": "[Vista previa limitada a los primeros 16 MiB]"}

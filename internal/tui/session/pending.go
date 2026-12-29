@@ -11,7 +11,7 @@ import (
 )
 
 func (a *app) reserveInput() {
-	if a.imagePasteBusy {
+	if a.imagePasteBusy || a.textPasteBusy {
 		return
 	}
 	command, err := a.inputCommand()

@@ -41,6 +41,11 @@ func ValidPath(path string) bool {
 		if name == "" || name == "." || name == ".." {
 			continue
 		}
+		// NT versions differ on reserved device stems with an extension.
+		// Apply Go's platform predicate to the stem as well as the whole name.
+		if stem, _, hasExt := strings.Cut(name, "."); hasExt && stem != "" && !filepath.IsLocal(strings.TrimRight(stem, " ")) {
+			return false
+		}
 		if strings.ContainsAny(name, "<>:\"|?*") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") || !filepath.IsLocal(name) {
 			return false
 		}

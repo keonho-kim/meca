@@ -36,6 +36,7 @@ type Installed struct {
 	// Binary is set after the base installation succeeds, even if an extension fails.
 	Binary      string
 	PathMissing bool
+	ManualPath  bool
 }
 
 func Install(ctx context.Context, options Options) (result Installed, err error) {
@@ -70,11 +71,13 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 	for _, r := range previous.Profiles {
 		names = append(names, r.Name)
 	}
+	manualPath := false
 	if pathMissing {
 		selected, err := profileNames(root, options.Shell)
 		if err != nil {
 			return result, err
 		}
+		manualPath = len(selected) == 0
 		for _, name := range selected {
 			if !slices.Contains(names, name) {
 				names = append(names, name)
@@ -139,7 +142,7 @@ func Install(ctx context.Context, options Options) (result Installed, err error)
 	workerd.Prune(state)
 	searchbin.Prune(state)
 	rtk.Prune(state)
-	result = Installed{Binary: binary, PathMissing: pathMissing}
+	result = Installed{Binary: binary, PathMissing: pathMissing, ManualPath: manualPath}
 	if options.PrepareExtension != nil {
 		return result, options.PrepareExtension(ctx, state.Name())
 	}

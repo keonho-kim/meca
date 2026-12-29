@@ -5,9 +5,10 @@
 package runtime
 
 import (
+	"os/exec"
+
 	"encoding/json"
 	"os"
-	"os/exec"
 	"runtime"
 	"testing"
 )
@@ -36,10 +37,8 @@ func TestNativeRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if output, err := exec.CommandContext(t.Context(), browser, "--version").CombinedOutput(); err != nil {
-		t.Fatal(string(output), err)
-	} else {
-		t.Log(string(output))
+	if err := verifyChrome(t.Context(), browser, chrome.version); err != nil {
+		t.Fatal(err)
 	}
 	if descriptor := os.Getenv("MECA_BROWSER_RUNTIME_DESCRIPTOR"); descriptor != "" {
 		data, err := json.Marshal(struct{ Agent, Browser string }{agent, browser})

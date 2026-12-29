@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "Não há resultados para recolher ou expandir"},
   "Thinking · collapsed": {"other": "Raciocínio · recolhido"},
   "Could not save Thinking folding preference: ": {"other": "Não foi possível salvar o recolhimento do raciocínio: "},
+  "Clipboard unavailable. Try pasting again.": {"other": "Área de transferência indisponível. Cole novamente."},
+  "Input changed. Paste again.": {"other": "O texto mudou. Cole novamente."},
+  "Paste in progress": {"other": "Colando"},
   "Clipboard copy requested": {"other": "Cópia para a área de transferência solicitada"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "Colagem cancelada: entrada limitada a 16 MiB"},
   "[Preview limited to the first 16 MiB]": {"other": "[Prévia limitada aos primeiros 16 MiB]"}

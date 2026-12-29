@@ -127,6 +127,9 @@
   "No tool results to fold or expand": {"other": "접거나 펼칠 도구 결과가 없습니다"},
   "Thinking · collapsed": {"other": "추론 · 접힘"},
   "Could not save Thinking folding preference: ": {"other": "추론 접기 설정 저장 실패: "},
+  "Clipboard unavailable. Try pasting again.": {"other": "클립보드를 읽을 수 없습니다. 다시 붙여넣어 주세요."},
+  "Input changed. Paste again.": {"other": "입력 내용이 바뀌었습니다. 다시 붙여넣어 주세요."},
+  "Paste in progress": {"other": "붙여넣는 중입니다."},
   "Clipboard copy requested": {"other": "클립보드에 복사를 요청했습니다"},
   "Paste cancelled: input is limited to 16 MiB": {"other": "붙여넣기 취소: 입력은 최대 16MiB입니다"},
   "[Preview limited to the first 16 MiB]": {"other": "[미리보기는 처음 16MiB까지만 표시]"}

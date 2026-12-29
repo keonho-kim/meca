@@ -25,8 +25,17 @@ type profileChange struct {
 	kind          uint32
 }
 
-func validProfile(name string) bool                   { return name == environmentPath }
-func profileNames(*os.Root, string) ([]string, error) { return []string{environmentPath}, nil }
+func validProfile(name string) bool { return name == environmentPath }
+func profileNames(root *os.Root, _ string) ([]string, error) {
+	profile, err := windows.KnownFolderPath(windows.FOLDERID_Profile, 0)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(filepath.Clean(root.Name()), filepath.Clean(profile)) {
+		return nil, nil
+	}
+	return []string{environmentPath}, nil
+}
 
 func pathValue() (string, uint32, error) {
 	key, err := registry.OpenKey(registry.CURRENT_USER, "Environment", registry.QUERY_VALUE)
@@ -72,12 +81,9 @@ func planProfiles(root *os.Root, names []string, previous []registration, remove
 		return nil, nil
 	}
 	// A relocated or test home never edits the interactive user's registry.
-	profile, err := windows.KnownFolderPath(windows.FOLDERID_Profile, 0)
-	if err != nil {
+	allowed, err := profileNames(root, "")
+	if err != nil || len(allowed) == 0 {
 		return nil, err
-	}
-	if !strings.EqualFold(filepath.Clean(root.Name()), filepath.Clean(profile)) {
-		return nil, nil
 	}
 	dir := filepath.Dir(BinaryPath(root.Name()))
 	if strings.ContainsAny(dir, ";%") {

@@ -25,7 +25,7 @@ func stopGroup(pid int) error {
 	return os.NewSyscallError("kill process group", err)
 }
 
-func shellCommand(ctx context.Context, text string) (*exec.Cmd, func(), error) {
+func ShellCommand(ctx context.Context, text string) (*exec.Cmd, func(), error) {
 	return exec.CommandContext(ctx, "/bin/sh", "-c", text), func() {}, nil
 }
 func launch(command *exec.Cmd) (func() error, error) {

@@ -5,57 +5,57 @@
 package local
 
 import (
-	"runtime"
-	"strings"
+	"context"
+	"github.com/keonho-kim/meca/internal/platform"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-func (e *Executor) redirectWave(active, calls []tool.Call, maximum int) int {
+type shellOutput struct {
+	Paths   []string
+	Unknown bool
+}
+
+// Analyze a command wave once. A dynamic destination cannot share its wave.
+func (e *Executor) redirectWave(ctx context.Context, active, calls []tool.Call, maximum int) (int, error) {
 	if len(active)+len(calls) < 2 {
-		return maximum
+		return maximum, nil
 	}
-	var writes map[string]bool
-	check := func(call tool.Call) bool {
+	size := 0
+	for _, call := range calls[:min(len(calls), maximum)] {
 		if call.Name != "execute_command" {
-			return true
+			break
 		}
-		_, in, err := e.parsedCall(call)
-		if err != nil {
-			return true
-		}
-		paths, valid := e.literalOutputs(in.Command, false)
-		if !valid {
-			return false
-		}
-		for index, path := range paths {
-			if runtime.GOOS == "windows" {
-				paths[index] = strings.ToUpper(path)
-			}
-			if writes[paths[index]] {
-				return false
-			}
-		}
-		if len(paths) > 0 && writes == nil {
-			writes = map[string]bool{}
-		}
-		for _, path := range paths {
-			writes[path] = true
-		}
-		return true
+		size++
 	}
-	for _, call := range active {
-		if !check(call) {
-			return 0
-		}
+	batch := make([]tool.Call, 0, len(active)+size)
+	batch = append(batch, active...)
+	batch = append(batch, calls[:size]...)
+	plans, err := e.shellOutputs(ctx, batch, false)
+	if err != nil {
+		return 0, err
 	}
-	for i, call := range calls[:min(maximum, len(calls))] {
-		if !check(call) {
-			if len(active) == 0 && i == 0 {
-				return 1
+	var writes []string
+	for i, plan := range plans {
+		conflict := plan.Unknown
+		for _, path := range plan.Paths {
+			for _, prior := range writes {
+				if platform.Contains(prior, path) || platform.Contains(path, prior) {
+					conflict = true
+					break
+				}
 			}
-			return i
+			if conflict {
+				break
+			}
 		}
+		if conflict {
+			if i == 0 && len(active) == 0 {
+				return 1, nil
+			}
+			return max(0, i-len(active)), nil
+		}
+		writes = append(writes, plan.Paths...)
 	}
-	return maximum
+	return maximum, nil
 }

@@ -36,7 +36,7 @@ func (a *app) pasteImage(implicit bool) {
 }
 
 func (a *app) readImages(read func(context.Context) ([]media.Image, error), caption, fallback string) {
-	if a.imagePasteBusy {
+	if a.imagePasteBusy || a.textPasteBusy {
 		a.stopNotice = a.language.Text("Draft changed; paste the image again")
 		return
 	}

@@ -20,6 +20,7 @@ import (
 type Preparation struct {
 	Name, Target, Preview string
 	Diff, Unchanged       bool
+	UnresolvedWrite       bool
 	Paths                 []string
 }
 

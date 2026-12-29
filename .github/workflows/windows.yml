@@ -39,8 +39,17 @@ jobs:
         with:
           bun-version-file: webui/package.json
       - name: Build and run the Windows contracts
+        env:
+          MECA_TEST_WINDOWS_DESKTOP: "1"
         shell: pwsh
         run: |
           go version
           if ((go env GOHOSTARCH) -ne 'amd64') { throw 'Unexpected Go host architecture' }
           ./scripts/build.ps1 -Test
+
+      - name: Check installation and process exits
+        if: ${{ !cancelled() && hashFiles('bin/meca.exe') != '' }}
+        run: ./scripts/test/windows.ps1 -Suite Install
+      - name: Check the managed browser and native pipes
+        if: ${{ !cancelled() && hashFiles('bin/meca.exe') != '' }}
+        run: ./scripts/test/windows.ps1 -Suite Browser

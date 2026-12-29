@@ -81,6 +81,8 @@ func maintenance(ctx context.Context, mode startup.Mode, home string) error {
 	switch {
 	case distribution.Name == distribution.Server:
 		_, err = fmt.Fprintf(os.Stdout, "API 서버 시작: %s [path] --server\n", result.Binary)
+	case result.ManualPath:
+		_, err = fmt.Fprintf(os.Stdout, "사용자 프로필과 설치 위치가 달라 PATH를 변경하지 않았습니다. 다음 경로로 실행하세요.\n%s\n", result.Binary)
 	case result.PathMissing:
 		_, err = fmt.Fprintln(os.Stdout, "새 터미널에서 meca를 실행하세요.")
 	default:

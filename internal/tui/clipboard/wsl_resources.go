@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Limit the Windows clipboard process and PNG buffer before native image conversion grows memory.
 // Pattern: Embedded C# adapter for built-in Windows Job Objects and bounded streams.
 // Usage: The fixed PowerShell script compiles these guards in its ephemeral child process.
