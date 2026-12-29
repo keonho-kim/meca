@@ -30,6 +30,7 @@
   "effect_imageViewed": {"other": "이미지 확인 %d회"},
   "effect_pageFetched": {"other": "웹 문서 조회 %d회"},
   "effect_pageInspected": {"other": "페이지 확인 %d회"},
+  "effect_desktopAction": {"other": "데스크톱 조작 %d회"},
   "effect_browserAction": {"other": "브라우저 조작 %d회"},
   "effect_skillSearch": {"other": "스킬 검색 %d회"},
   "effect_skillRead": {"other": "스킬 자료 확인 %d회"},

@@ -16,17 +16,46 @@ import {
   ChartNoAxesCombined,
   FolderOpen,
   MessageSquare,
+  MonitorPlay,
   Network,
   PanelLeft,
 } from 'lucide-react';
-import type { Ref } from 'react';
+import { lazy, type Ref, Suspense, useState } from 'react';
+import { useServerSession } from '@/entities/server-session';
 import { view } from '@/pages/workspace/model/commands';
 import type { Target } from '@/pages/workspace/model/store';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
+import { activeTask } from '@/pages/workspace/model/task-state';
 import { LanguageMenu } from '@/pages/workspace/ui/navigation/language-menu';
 import { WorkspaceHeading } from '@/pages/workspace/ui/navigation/workspace-heading';
 import type { WorkspaceJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
+
+const Screens = lazy(() => import('@/pages/workspace/ui/chat/live-views'));
+function ViewControl({ target }: { target: Target }) {
+  const t = useLocale();
+  const [open, setOpen] = useState(false);
+  const local = useServerSession((s) => s.views && s.connected);
+  const running = useWorkspaceStore((s) => !!activeTask(target, s.tasks));
+  if (!local || !running) return null;
+  return (
+    <>
+      <IconButton
+        label={t('liveViews')}
+        tooltip={t('liveViews')}
+        icon={<Icon icon={MonitorPlay} />}
+        size="sm"
+        variant="ghost"
+        onClick={() => setOpen(true)}
+      />
+      {open && (
+        <Suspense fallback={null}>
+          <Screens target={target} close={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}
 export function WorkspaceToolbar({
   target,
   workspaces,
@@ -66,6 +95,9 @@ export function WorkspaceToolbar({
       }
       endContent={
         <HStack gap={1} align="center">
+          {target.session && (
+            <ViewControl key={target.workspace + target.session} target={target} />
+          )}
           {board && (
             <ToggleButton
               isIconOnly

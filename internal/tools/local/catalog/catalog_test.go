@@ -12,7 +12,7 @@ import (
 )
 
 func TestCatalogDefinitionsDoNotExposePrivateSchema(t *testing.T) {
-	before, err := json.Marshal(AvailableDefinitions(true, true, "sample"))
+	before, err := json.Marshal(AvailableDefinitions(Capabilities{Browser: true, WebFetch: true, Servers: "sample"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,10 +26,10 @@ func TestCatalogDefinitionsDoNotExposePrivateSchema(t *testing.T) {
 			mutate(parameters[i].Fields)
 		}
 	}
-	for _, definition := range AvailableDefinitions(true, true, "sample") {
+	for _, definition := range AvailableDefinitions(Capabilities{Browser: true, WebFetch: true, Servers: "sample"}) {
 		mutate(definition.Parameters)
 	}
-	after, err := json.Marshal(AvailableDefinitions(true, true, "sample"))
+	after, err := json.Marshal(AvailableDefinitions(Capabilities{Browser: true, WebFetch: true, Servers: "sample"}))
 	if err != nil || string(before) != string(after) {
 		t.Fatal("returned definitions exposed shared mutable schemas")
 	}

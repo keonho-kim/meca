@@ -63,6 +63,8 @@ func (e Event) DisplayEffect() tool.Effect {
 		effect.Kind = "pageFetched"
 	case tool.BrowserInspect:
 		effect.Kind = "pageInspected"
+	case tool.Desktop:
+		effect.Kind = "desktopAction"
 	case tool.BrowserAction:
 		effect.Kind = "browserAction"
 	case "search_skills":

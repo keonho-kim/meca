@@ -31,7 +31,7 @@ func captureCatalog(t *testing.T, shared *SharedCatalog, browser, images bool) m
 	templates := prompt.Defaults()
 	templates.System = "fixture policy"
 	r.Prompts, r.SharedCatalog, r.ImageInput = &templates, shared, images
-	r.Tools = catalogTools{&executor{}, local.AvailableDefinitions(browser, false, "sample-server")}
+	r.Tools = catalogTools{&executor{}, local.AvailableDefinitions(local.Capabilities{Browser: browser, WebFetch: false, Servers: "sample-server"})}
 	if _, err := r.Run(t.Context(), "Inspect", emit); err != nil {
 		t.Fatal(err)
 	}

@@ -80,7 +80,7 @@ func modelOutput(name string, raw json.RawMessage, saved bool) (json.RawMessage,
 	case "", "view_image", "read_file", "list_directory", "read_skill_file", "search_skills",
 		"write_file", "patch_file", "create_directory", "keep_command", "wait_command", "execute_command", "cancel_command",
 		"add_team_member", "list_team_members", "read_team_messages", "set_work", "finish_work", "wait", "discuss",
-		tool.BrowserAction, tool.BrowserInspect, tool.WebFetch:
+		tool.Desktop, tool.BrowserAction, tool.BrowserInspect, tool.WebFetch:
 	default:
 		return ExternalOutput(raw), nil
 	}

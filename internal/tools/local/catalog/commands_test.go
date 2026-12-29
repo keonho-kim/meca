@@ -19,7 +19,7 @@ func TestCommandWaitArgument(t *testing.T) {
 			t.Fatalf("%s: %v", value, err)
 		}
 	}
-	for _, definition := range AvailableDefinitions(true, true, "sample") {
+	for _, definition := range AvailableDefinitions(Capabilities{Browser: true, WebFetch: true, Servers: "sample"}) {
 		if definition.Name != "wait_command" {
 			continue
 		}

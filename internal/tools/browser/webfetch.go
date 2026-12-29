@@ -44,7 +44,7 @@ func (s *Session) ReadDocument(ctx context.Context, request webfetch.Request) (w
 	mask := s.maskVersion()
 	page, err := s.documents.Read(ctx, request, func(ctx context.Context, address string, main chromium.Response, load chromium.LoadResource) (string, error) {
 		next.address = address
-		return s.engine.render(ctx, s.state, address, main, load, &next.text)
+		return s.engine.render(ctx, s.releaseBrowser != nil, s.state, address, main, load, &next.text)
 	})
 	if request.StartsDocument() {
 		s.recent = documentView{}

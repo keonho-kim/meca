@@ -191,6 +191,8 @@ func checkSelection(name string, v toolapi.Values) toolapi.ArgumentError {
 				require("params", "parameters for this action")
 			}
 		}
+	case toolapi.Desktop:
+		validateDesktop(v, &issues)
 	case toolapi.BrowserAction:
 		if v["action"] != "open" {
 			omit("path", "only for open")

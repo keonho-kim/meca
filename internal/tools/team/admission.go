@@ -31,7 +31,7 @@ func (e *Executor) reserve(ctx context.Context, call toolapi.Call) (*workspace.L
 	case "wait_command", "keep_command", "cancel_command", "list_command_runs", "search_skills", "load_skill", "read_skill_file":
 		return nil, nil, nil
 	}
-	if call.Name == "view_image" || toolapi.IsBrowserTool(call.Name) {
+	if call.Name == "view_image" || toolapi.IsSurfaceTool(call.Name) {
 		return nil, nil, nil
 	}
 	if call.Name == "mcp" {

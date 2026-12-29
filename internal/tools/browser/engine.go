@@ -21,6 +21,7 @@ import (
 // Keep one render lane for bursts. Interactive pages have independent gates
 // because their pinned refs, storage, cookies and navigation must not mix.
 type Engine struct {
+	stop     chan struct{}
 	client   *webfetch.Client
 	lane     chan struct{}
 	renderer *chromium.Renderer
@@ -42,7 +43,7 @@ const (
 )
 
 func NewEngine() *Engine {
-	return &Engine{client: webfetch.NewClient(), lane: make(chan struct{}, 1), active: make(map[*Session]time.Time)}
+	return &Engine{stop: make(chan struct{}), client: webfetch.NewClient(), lane: make(chan struct{}, 1), active: make(map[*Session]time.Time)}
 }
 
 func (e *Engine) stopRenderer() error {
@@ -74,13 +75,24 @@ func (e *Engine) evictIdleRenderer() error {
 	}
 }
 
-func (e *Engine) render(ctx context.Context, state, address string, main chromium.Response, load chromium.LoadResource, visible *string) (html string, err error) {
-	select {
-	case e.lane <- struct{}{}:
-		defer func() { <-e.lane }()
-	case <-ctx.Done():
-		return "", ctx.Err()
+func (e *Engine) render(ctx context.Context, holdsSlot bool, state, address string, main chromium.Response, load chromium.LoadResource, visible *string) (html string, err error) {
+	// A slot owner must never wait behind a renderer requesting that slot.
+	if holdsSlot {
+		select {
+		case e.lane <- struct{}{}:
+		default:
+			return "", fault.New(diag.ResourceExhausted, diag.BrowserCapacityFull)
+		}
+	} else {
+		select {
+		case e.lane <- struct{}{}:
+		case <-e.stop:
+			return "", context.Canceled
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 	}
+	defer func() { <-e.lane }()
 	e.mu.Lock()
 	closed := e.closed
 	e.mu.Unlock()
@@ -91,7 +103,7 @@ func (e *Engine) render(ctx context.Context, state, address string, main chromiu
 		return "", err
 	}
 	if e.renderer == nil {
-		release, err := acquireBrowser()
+		release, err := e.acquire(ctx, holdsSlot)
 		if err != nil {
 			return "", err
 		}
@@ -214,6 +226,9 @@ func (e *Engine) sweep() {
 
 func (e *Engine) Close() error {
 	e.mu.Lock()
+	if !e.closed && e.stop != nil {
+		close(e.stop)
+	}
 	e.closed = true
 	if e.timer != nil && e.timer.Stop() {
 		e.workers.Done()

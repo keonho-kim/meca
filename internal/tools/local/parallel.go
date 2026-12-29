@@ -50,7 +50,7 @@ func (e *Executor) ParallelBatch(ctx context.Context, scope policy.Scope, active
 	commands := true
 	for _, call := range active {
 		commands = commands && call.Name == "execute_command"
-		if call.Name == "mcp" || toolapi.IsBrowserTool(call.Name) || catalog.ProcessControl(call.Name) || call.Name == "view_image" {
+		if call.Name == "mcp" || toolapi.IsSurfaceTool(call.Name) || catalog.ProcessControl(call.Name) || call.Name == "view_image" {
 			return idle, nil
 		}
 	}
@@ -90,7 +90,7 @@ func (e *Executor) planBatch(ctx context.Context, scope policy.Scope, calls []to
 	if len(calls) == 0 {
 		return plan(0, nil)
 	}
-	if toolapi.IsBrowserTool(calls[0].Name) {
+	if toolapi.IsSurfaceTool(calls[0].Name) {
 		return plan(1, nil)
 	}
 	if catalog.ProcessControl(calls[0].Name) {
@@ -130,7 +130,7 @@ func (e *Executor) planBatch(ctx context.Context, scope policy.Scope, calls []to
 	end := min(len(calls), maximum)
 	reads := catalog.ParallelRead(calls[0].Name)
 	for i, call := range calls[:end] {
-		if catalog.ParallelRead(call.Name) != reads || call.Name == "mcp" || call.Name == "view_image" || toolapi.IsBrowserTool(call.Name) {
+		if catalog.ParallelRead(call.Name) != reads || call.Name == "mcp" || call.Name == "view_image" || toolapi.IsSurfaceTool(call.Name) {
 			return plan(max(1, i), nil)
 		}
 		if err := ctx.Err(); err != nil {

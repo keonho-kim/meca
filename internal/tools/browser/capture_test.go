@@ -15,14 +15,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
 func TestCaptureByteLimit(t *testing.T) {
 	const limit = 8192
 	t.Run("accepted", func(t *testing.T) {
 		body := strings.Repeat("x", limit)
-		capture := &boundedBuffer{remaining: limit}
-		if n, err := io.Copy(capture, struct{ io.Reader }{strings.NewReader(body)}); err != nil || n != limit || string(capture.Bytes()) != body || capture.limited {
+		capture := &surface.Output{Limit: limit}
+		if n, err := io.Copy(capture, struct{ io.Reader }{strings.NewReader(body)}); err != nil || n != limit || string(capture.Bytes()) != body || capture.Limited {
 			t.Fatal("bounded content changed", n, err)
 		}
 	})
@@ -44,10 +46,10 @@ func TestCaptureByteLimit(t *testing.T) {
 				}
 				source = file
 			}
-			capture := &boundedBuffer{remaining: limit}
+			capture := &surface.Output{Limit: limit}
 			_, err := io.Copy(capture, source)
-			if err == nil || !capture.limited || len(capture.Bytes()) > limit {
-				t.Fatalf("capture bypassed ceiling: error=%v, limited=%v, bytes=%d", err, capture.limited, len(capture.Bytes()))
+			if err == nil || !capture.Limited || len(capture.Bytes()) > limit {
+				t.Fatalf("capture bypassed ceiling: error=%v, limited=%v, bytes=%d", err, capture.Limited, len(capture.Bytes()))
 			}
 		})
 	}
@@ -74,7 +76,7 @@ func TestViewportPixels(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := readViewport(file, int64(len(data)))
+		got, err := surface.ReadViewport(file, int64(len(data)))
 		file.Close()
 		if huge {
 			if err == nil || got != nil {

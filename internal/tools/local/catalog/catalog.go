@@ -35,7 +35,7 @@ func buildSpecifications() []operation {
 	ops = append(ops, fileSpecifications()...)
 	ops = append(ops, inspectionSpecifications()...)
 	ops = append(ops, commandSpecifications()...)
-	ops = append(ops, mcpSpecification())
+	ops = append(ops, mcpSpecification(), desktopSpecification())
 	ops = append(ops, browserSpecifications()...)
 	for i := range ops {
 		ops[i].Native = true
@@ -58,19 +58,25 @@ func specification(name string) *operation {
 	return nil
 }
 
+// Capabilities snapshots installed tools for one local executor.
+type Capabilities struct {
+	Browser, WebFetch, Desktop bool
+	Servers                    string
+}
+
 // AvailableDefinitions returns independent copies of the enabled contracts.
-func AvailableDefinitions(browser, webFetch bool, servers string) []toolapi.Definition {
+func AvailableDefinitions(c Capabilities) []toolapi.Definition {
 	out := make([]toolapi.Definition, 0, len(catalog))
 	for i := range catalog {
 		op := &catalog[i]
-		if servers == "" && op.Name == "mcp" ||
-			!browser && (op.Name == toolapi.BrowserAction || op.Name == toolapi.BrowserInspect) ||
-			!webFetch && op.Name == toolapi.WebFetch {
+		if !c.Desktop && op.Name == toolapi.Desktop || c.Servers == "" && op.Name == "mcp" ||
+			!c.Browser && (op.Name == toolapi.BrowserAction || op.Name == toolapi.BrowserInspect) ||
+			!c.WebFetch && op.Name == toolapi.WebFetch {
 			continue
 		}
 		d := op.Clone()
 		if op.Name == "mcp" {
-			d.Description = "MCP servers: " + servers + ". " + d.Description
+			d.Description = "MCP servers: " + c.Servers + ". " + d.Description
 		}
 		out = append(out, d)
 	}

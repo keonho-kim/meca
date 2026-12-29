@@ -37,11 +37,21 @@ type nativeSnapshot struct {
 }
 
 func (s *Session) inspectWithURL(ctx context.Context, limit int, args []string) (captured, error) {
-	input, err := json.Marshal([2][]string{{"get", "url"}, args})
+	return s.batchWithURL(ctx, limit, args, false)
+}
+
+// Keep the pre-action URL check independent. Only the post-action
+// observation shares a helper launch. Never repeat the action on error.
+func (s *Session) batchWithURL(ctx context.Context, limit int, args []string, urlLast bool) (captured, error) {
+	pair := [2][]string{{"get", "url"}, args}
+	if urlLast {
+		pair[0], pair[1] = pair[1], pair[0]
+	}
+	input, err := json.Marshal(pair)
 	if err != nil {
 		return captured{}, err
 	}
-	return s.capture(ctx, input, limit, "batch", "--bail", "--omit-command")
+	return s.capture(ctx, input, limit, urlLast, "batch", "--bail", "--omit-command")
 }
 
 func (s *Session) inspect(ctx context.Context, r Request) (Page, error) {
@@ -49,7 +59,7 @@ func (s *Session) inspect(ctx context.Context, r Request) (Page, error) {
 	case "snapshot":
 		return s.inspectSnapshot(ctx, r)
 	case "screenshot":
-		return s.screenshot(ctx)
+		return s.screenshot(ctx, true)
 	}
 	data, err := s.inspectWithURL(ctx, maxCapture+(32<<10), r.args())
 	if err != nil {

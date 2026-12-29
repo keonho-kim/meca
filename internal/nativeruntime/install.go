@@ -72,22 +72,9 @@ func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
 	} else if !trustedDirectory(filepath.Join(dir, name), info) {
 		return "", fault.New(diag.RuntimeIntegrityFailed, diag.RuntimeIntegrity)
 	}
-	current, err := identify(path)
+	current, err := verifyFile(path, b.Digest, root, name+"/"+b.File+Suffix)
 	if err != nil {
 		return "", err
-	}
-	file, err := root.Open(name + "/" + b.File + Suffix)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	h := sha256.New()
-	if _, err = io.Copy(h, file); err != nil {
-		return "", err
-	}
-	after, err := identify(path)
-	if err != nil || current != after || hex.EncodeToString(h.Sum(nil)) != b.Digest {
-		return "", fault.New(diag.RuntimeIntegrityFailed, diag.RuntimeIntegrity)
 	}
 	b.verified = current
 	return path, nil
@@ -121,4 +108,53 @@ func (b *Binary) install(ctx context.Context, root *os.Root, name string) error 
 		return err
 	}
 	return root.Rename(temp, name)
+}
+
+// Verification retains only the file identity of one pinned executable.
+type Verification struct {
+	mu       sync.Mutex
+	verified identity
+	digest   string
+}
+
+func (v *Verification) Check(path, digest string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.verified.path == path && v.digest == digest {
+		if id, err := identify(path); err == nil && id == v.verified {
+			return nil
+		}
+	}
+	current, err := verifyFile(path, digest, nil, "")
+	if err == nil {
+		v.verified = current
+		v.digest = digest
+	}
+	return err
+}
+
+func verifyFile(path, digest string, root *os.Root, relative string) (identity, error) {
+	current, err := identify(path)
+	if err != nil {
+		return identity{}, err
+	}
+	var file *os.File
+	if root != nil {
+		file, err = root.Open(relative)
+	} else {
+		file, err = os.Open(path)
+	}
+	if err != nil {
+		return identity{}, err
+	}
+	defer file.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, file); err != nil {
+		return identity{}, err
+	}
+	after, err := identify(path)
+	if err != nil || current != after || hex.EncodeToString(h.Sum(nil)) != digest {
+		return identity{}, fault.New(diag.RuntimeIntegrityFailed, diag.RuntimeIntegrity)
+	}
+	return current, nil
 }

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,6 +28,7 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/runtime/launch"
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/serverapi"
 	"github.com/keonho-kim/meca/internal/serverapi/detail"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
@@ -104,6 +106,9 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 	}
 	feed, capacity, effects := server.NewFeed(), server.NewCapacity(mode.ServerOptions.Concurrency), &workspacegate.Gate{}
 	projects := projectDependencies{host: executionHost, browsers: web, home: home, state: state, sessions: sessions, vault: vault, pages: pages, feed: feed, capacity: capacity, effects: effects, attachments: attachments, current: snapshot, update: update}
+	if address, parseErr := netip.ParseAddrPort(o.Listen); parseErr == nil && address.Addr().IsLoopback() && o.UI && !o.ExternalHost && len(o.Origins) == 0 && len(o.Hosts) == 0 {
+		projects.views = &surface.Registry{}
+	}
 	if shell != nil {
 		projects.onFinished = shell.finished
 		pickFolder = shell.pick
@@ -145,7 +150,7 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 	if err := vault.Remember(token); err != nil {
 		return err
 	}
-	api := &serverapi.API{UsageReport: sessions.UsageReport, Host: executionHost, PickFolder: pickFolder, ScopeID: application.State().Workspace, Service: application, Workspaces: workspaces, Remember: vault.Remember, Redact: vault.Redact, RedactRange: vault.RedactRange, NewMask: vault.NewChunkMask, RedactPreview: func(text string) string { return vault.NewStreamMask()(text, true) }, RedactionVersion: vault.RedactionVersion, Details: pages}
+	api := &serverapi.API{Views: projects.views, UsageReport: sessions.UsageReport, Host: executionHost, PickFolder: pickFolder, ScopeID: application.State().Workspace, Service: application, Workspaces: workspaces, Remember: vault.Remember, Redact: vault.Redact, RedactRange: vault.RedactRange, NewMask: vault.NewChunkMask, RedactPreview: func(text string) string { return vault.NewStreamMask()(text, true) }, RedactionVersion: vault.RedactionVersion, Details: pages}
 	var tickets launch.Tickets
 	if o.UI {
 		api.ClaimLaunch = tickets.Claim

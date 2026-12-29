@@ -24,8 +24,10 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/skills/instruction"
+	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 	"github.com/keonho-kim/meca/internal/tools/rtk"
@@ -34,7 +36,10 @@ import (
 
 // Execute chooses the request once, before creating any mode-specific runner.
 func Execute(ctx context.Context, s *Service, mode work.Mode, options agentrequest.Options, emit func(runrecord.Event) error) (run.Result, error) {
-	ctx = rtk.WithSummaries(ctx)
+	ctx = surface.WithConversation(rtk.WithSummaries(ctx), options.Session.ID)
+	if mode != work.Single {
+		ctx = browser.WithGroup(ctx)
+	}
 	if store, ok := options.Store.(board.Store); ok && mode != work.Team && !options.CompactOnly {
 		root := channel.Client{Store: store, Actor: channel.Actor{Space: mode.String()}}
 		if mode == work.Swarm {

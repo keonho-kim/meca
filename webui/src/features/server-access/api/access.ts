@@ -16,5 +16,7 @@ export async function login(token: string) {
   });
   await response.body?.cancel();
   if (!response.ok) throw failure(response.status === 403 ? 'forbidden' : 'network');
-  if (!(await browserSession()).authenticated) throw failure('browser_cookie');
+  const session = await browserSession();
+  if (!session.authenticated) throw failure('browser_cookie');
+  return session;
 }

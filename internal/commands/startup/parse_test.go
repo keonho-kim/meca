@@ -55,6 +55,9 @@ func TestUpgradeRejectsArguments(t *testing.T) {
 }
 
 func TestInstallArguments(t *testing.T) {
+	if mode, err := Parse([]string{"install", "--ext", "desktop", "--ext", "browser"}, "/missing/project"); err != nil || !mode.DesktopExtension || !mode.BrowserExtension {
+		t.Fatal(mode, err)
+	}
 	for _, args := range [][]string{{"install", "--ext", "browser"}, {"install", "--ext=browser"}} {
 		mode, err := Parse(args, "/missing/project")
 		if err != nil || mode.Action != Install || !mode.BrowserExtension || mode.Project != "" {
@@ -62,7 +65,7 @@ func TestInstallArguments(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		{"install", "extra"}, {"install", "--unknown"}, {"install", "--ext"},
+		{"install", "--ext", "desktop", "--ext", "desktop"}, {"install", "extra"}, {"install", "--unknown"}, {"install", "--ext"},
 		{"install", "--ext", "other"}, {"install", "--ext="},
 		{"install", "--ext", "browser", "extra"}, {"install", "--ext", "browser", "--ext", "browser"},
 	} {

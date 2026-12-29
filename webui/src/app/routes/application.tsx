@@ -26,7 +26,7 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController();
     void browserSession(controller.signal)
-      .then(async ({ authenticated, desktopTheme }) => {
+      .then(async ({ authenticated, desktopTheme, views }) => {
         if (!authenticated || controller.signal.aborted) return;
         setStartup('preparing');
         // Mount the resolved component directly so restoration never suspends a second time.
@@ -37,7 +37,7 @@ export function App() {
         controller.signal.throwIfAborted();
         setRestored(workspace);
         queries.setQueryData(['capabilities'], reply.capabilities);
-        return establishSession(reply.capabilities.language ?? 'auto', desktopTheme);
+        return establishSession(reply.capabilities.language ?? 'auto', desktopTheme, views);
       })
       .catch(() => {})
       .finally(() => {

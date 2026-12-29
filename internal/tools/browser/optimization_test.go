@@ -58,19 +58,19 @@ func TestBrowserAdmissionReleasesFailedStart(t *testing.T) {
 			release()
 		}
 	}()
-	for range cap(slots) {
-		release, err := acquireBrowser()
+	for range slots.Limit() {
+		release, err := slots.Acquire(t.Context(), nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		releases = append(releases, release)
 	}
-	if _, err := acquireBrowser(); err == nil {
+	if _, err := slots.Acquire(t.Context(), nil, false); err == nil {
 		t.Fatal("external browser admission unbounded")
 	}
 	releases[0]()
 	releases[0]()
-	release, err := acquireBrowser()
+	release, err := slots.Acquire(t.Context(), nil, false)
 	if err != nil {
 		t.Fatal("capacity not reusable", err)
 	}

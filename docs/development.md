@@ -15,6 +15,12 @@ sh scripts/build-ui.sh
 go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 ```
 
+### Desktop automation checks
+
+The [native app tool](desktop-tools.md) has an independent lifetime from the Wails shell. Test against a disposable profile. On Linux install the desktop extension and GTK 3 Python bindings, then run `MECA_TEST_DESKTOP="$HOME/.meca" go test -count=1 -run TestIndependentDisplays ./internal/tools/desktop`. In a container use an init process. On an interactive Windows AMD64 test host, compile the [test form](../scripts/test/desktop-window.cs), set `MECA_TEST_DESKTOP_APP` to its absolute path and `MECA_TEST_DESKTOP` to the installed state directory. Use the same test first in the default environment, then with `MECA_DESKTOP=win32`. The latter verifies compatibility with an inactive desktop. Do not grant permissions on a developer's behalf.
+
+For a same-origin collaboration test, set `MECA_BROWSER_NATIVE_AGENT` and `MECA_BROWSER_EXECUTABLE` to the installed helper and an isolated test Chrome. Run `go test -count=1 -run '^TestNative(Group|Browser)$' ./internal/tools/browser`. Verify a surviving peer can still change its page after another peer releases its browser context.
+
 ### Desktop source build
 
 The desktop companion uses [Wails v3](https://github.com/wailsapp/wails/releases/tag/v3.2.0). It shares the embedded WebUI, local agent engine and server transport with the CLI. The default build does not link Wails. The desktop build is local only. The installer and release pipeline continue to handle the CLI independently.

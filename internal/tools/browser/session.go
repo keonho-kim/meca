@@ -18,12 +18,18 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
 	"github.com/keonho-kim/meca/internal/tools/browser/telemetry"
 	"github.com/keonho-kim/meca/internal/tools/browser/webfetch"
 )
 
 type Session struct {
+	member                                   *membership
+	env                                      []string
+	observer                                 surface.Observer
+	view                                     *surface.Source
+	pointer                                  surface.Frame
 	preview                                  *localPreview
 	recent                                   documentView
 	pending                                  string
@@ -78,7 +84,11 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 		if s.work != "" && !s.stopped {
 			s.engine.used(s)
 			if err == nil && telemetry.Enabled(ctx) {
-				if data, readErr := os.ReadFile(filepath.Join(s.sockets, s.name+".pid")); readErr == nil {
+				owner := s
+				if s.member != nil {
+					owner = s.member.owner.host
+				}
+				if data, readErr := os.ReadFile(filepath.Join(owner.sockets, owner.name+".pid")); readErr == nil {
 					if pid, parseErr := strconv.Atoi(strings.TrimSpace(string(data))); parseErr == nil {
 						telemetry.Observe(ctx, pid, "interactive")
 					}
@@ -125,6 +135,14 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	if err := s.start(ctx); err != nil {
 		return out, err
 	}
+	if s.member != nil {
+		if err := s.member.owner.refresh(ctx); err != nil {
+			return out, err
+		}
+	}
+	if s.view == nil && s.observer.Registry != nil {
+		s.view = s.observer.Attach(ctx, "browser", s.captureView)
+	}
 	if r.Path != "" {
 		r.URL, err = s.previewURL(r.Project, r.Path)
 		if err != nil {
@@ -158,15 +176,13 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	if r.Action == "open" || r.Action == "reload" || r.Action == "back" || r.Action == "forward" {
 		s.snapshot = snapshotBaseline{}
 	}
-	data, err := s.invoke(ctx, r.args()...)
+	s.track(ctx, r)
+	data, err := s.batchWithURL(ctx, 64<<10, r.args(), true)
 	if err != nil {
 		return out, err
 	}
 
 	data.Close()
-	if _, err := s.url(ctx); err != nil {
-		return out, err
-	}
 	return Page{URL: s.redact(s.Current()), Text: diag.Text(diag.BrowserActionCompleted)}, nil
 }
 func (s *Session) url(ctx context.Context) (string, error) {
@@ -206,6 +222,7 @@ func (s *Session) closeLocked(ctx context.Context) error {
 	if s.work == "" {
 		return nil
 	}
+	var groupErr error
 	if !s.stopped {
 		if s.helperStarted {
 			receipt, err := s.invoke(ctx, "close")
@@ -214,6 +231,9 @@ func (s *Session) closeLocked(ctx context.Context) error {
 			}
 			receipt.Close()
 		}
+		groupErr = s.member.leave(ctx)
+		s.member = nil
+		s.detach()
 		s.engine.forget(s)
 		s.stopped = true
 		s.results = nil
@@ -224,12 +244,13 @@ func (s *Session) closeLocked(ctx context.Context) error {
 			s.releaseBrowser = nil
 		}
 	}
-	err := errors.Join(s.paths.Close(), os.RemoveAll(s.work), os.RemoveAll(s.sockets))
+	err := errors.Join(groupErr, s.paths.Close(), os.RemoveAll(s.work), os.RemoveAll(s.sockets))
 	if err != nil {
 		return err
 	}
 	s.work, s.sockets, s.config, s.name = "", "", "", ""
 	s.paths = runtime.Paths{}
+	s.env = nil
 	return nil
 }
 

@@ -26,7 +26,7 @@ func parseResponse(body []byte) (response, error) {
 	return result, nil
 }
 
-func parseReadBatch(body []byte) (response, string, error) {
+func parseBatch(body []byte, urlLast bool) (response, string, error) {
 	decoder := jsontext.NewDecoder(bytes.NewBuffer(body))
 	token, err := decoder.ReadToken()
 	if err != nil || token.Kind() != '[' {
@@ -39,13 +39,22 @@ func parseReadBatch(body []byte) (response, string, error) {
 	result := first
 	var address string
 	if first.Success {
-		address, err = responseURL(first.Data)
-		if err != nil {
-			return response{}, "", err
-		}
 		result, err = readEnvelope(decoder, body, "result")
 		if err != nil || result.Index == nil || *result.Index != 1 {
 			return response{}, "", invalidResponse()
+		}
+		if urlLast {
+			if !result.Success {
+				return response{}, "", fault.Errorf(diag.BrowserPostAction)
+			}
+			first, result = result, first
+		}
+		address, err = responseURL(first.Data)
+		if err != nil {
+			if urlLast {
+				return response{}, "", fault.Errorf(diag.BrowserPostAction)
+			}
+			return response{}, "", err
 		}
 	}
 	if token, err := decoder.ReadToken(); err != nil || token.Kind() != ']' {

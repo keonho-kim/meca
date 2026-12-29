@@ -12,6 +12,6 @@ import (
 )
 
 func Only(names ...string) []tool.Definition {
-	defs := catalog.AvailableDefinitions(true, true, "sample")
+	defs := catalog.AvailableDefinitions(catalog.Capabilities{Desktop: true, Browser: true, WebFetch: true, Servers: "sample"})
 	return slices.DeleteFunc(defs, func(d tool.Definition) bool { return !slices.Contains(names, d.Name) })
 }

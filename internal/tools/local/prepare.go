@@ -106,6 +106,20 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		op := &skillOperation{}
 		initialize(&op.operation)
 		return op, nil
+	case toolapi.Desktop:
+		if executor.desktop == nil || scope != policy.System {
+			return nil, faults.Errorf(diagcatalog.DesktopUnavailable)
+		}
+		op := &desktopOperation{}
+		initialize(&op.operation)
+		op.preparation.Target = input.Action
+		if input.Action == "launch" {
+			op.path, err = op.executable()
+			if err != nil {
+				return nil, err
+			}
+		}
+		return op, nil
 	case "browser_action", "browser_inspect":
 		op := &browserOperation{}
 		initialize(&op.operation)

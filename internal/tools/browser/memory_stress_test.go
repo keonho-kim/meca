@@ -98,7 +98,7 @@ func TestBrowserMemoryAdmission(t *testing.T) {
 	if _, err := s.invoke(t.Context(), "snapshot"); err == nil {
 		t.Fatal("capture ignored exhausted memory admission")
 	}
-	if _, err := s.screenshot(t.Context()); err == nil {
+	if _, err := s.screenshot(t.Context(), true); err == nil {
 		t.Fatal("screenshot ignored exhausted memory admission")
 	}
 	files, err := os.ReadDir(s.work)

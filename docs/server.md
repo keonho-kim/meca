@@ -26,6 +26,8 @@ Each standalone server writes a fresh token to `~/.meca/server.token` or the pat
 
 Outside loopback, provide both `--tls-cert` and `--tls-key`. Use repeatable `--allow-host` and `--allow-origin` options for exact additional authorities and origins.
 
+The [local screen viewer](desktop-tools.md#watch-a-running-task) uses a same-origin browser cookie, the UI request header and direct loopback checks. `POST /v1/ui/views` lists the live sources for a workspace and session or returns a selected PNG. The transport rejects forwarded requests. A matching `X-Meca-Frame` digest suppresses unchanged image bytes. The viewer cannot send keyboard or pointer events.
+
 ## Common commands
 
 Send one operation per request to `POST /v1/command`. With the default listener and token file, create a session in the startup workspace.

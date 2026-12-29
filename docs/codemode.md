@@ -101,6 +101,7 @@ On a successful write MECA records the changed paths. When an earlier read of th
 | [Search](#searching-a-project), inspect and change files | `io` (search, list, read, image with a vision model, mkdir, write, patch) |
 | Read instructions | `skill` (search, load, read) |
 | Use enabled servers | `mcp` (list and supported protocol actions) |
+| Inspect and operate a local application | [`desktop`](desktop-tools.md#run-a-check) when installed and enabled |
 | Read and interact with pages | `web` (fetch, open, snapshot, click and other browser actions when available) |
 | [Coordinate a team](#team-coordination) | `team` (discuss, messages, members, invite, claim, wait, finish) |
 | [Recover evidence](#reusing-tool-results) | `history` (list, read) |
@@ -518,7 +519,8 @@ Stop running MECA processes and run `meca install --ext browser` as the executio
 - Open a static page with `tools.web({action: "open", path: "site/index.html"})`. Supply either a project-relative HTML path or an HTTP(S) URL. The file path may be relative or absolute within the project. Local previews use a session-owned loopback server restricted to the page directory and static resources. Hidden entries and symbolic links are excluded. Use the application’s own server for API calls and root-relative routes.
 - Read `value.text` for text. If the managed browser is unavailable, reuse existing project checks or inspect the files and report which interactions remain unverified.
 - In Swarm, assign browser checks to a worker. Opening the current page preserves its state. A recent document can return `reused: true` for read-only inspection. Request a snapshot or reload before interacting.
-- Interactive sessions use private profiles. Close the session when finished. `MECA_BROWSER_MAX_SESSIONS` sets the combined browser slot limit, which defaults to three.
+- Single uses a dedicated browser. In one Team or Swarm request, workers can share the Chromium process. Each has a separate disposable browser context, pinned target, storage, cookies and helper session. A browser crash can affect the entire group. Set `MECA_BROWSER_ISOLATION=process` for independent processes. Never share live element references between agents.
+- Close the session when finished. `MECA_BROWSER_MAX_SESSIONS` sets the combined interactive and document session limit, which defaults to three. Capacity waits are cancellable. A deferred open can return `value.busy` when it would block an owner. An already open interactive session cannot wait for itself to release a WebFetch slot.
 
 ## App-provided tools
 

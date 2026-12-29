@@ -19,6 +19,9 @@ func (e *Executor) EndObservations(ctx context.Context) error {
 	if e.browser != nil {
 		err = e.browser.Close(ctx)
 	}
+	if e.desktop != nil {
+		err = errors.Join(err, e.desktop.Close(ctx))
+	}
 	if e.artifacts != "" {
 		err = errors.Join(err, os.RemoveAll(filepath.Join(e.artifacts, "scratch")))
 	}

@@ -22,15 +22,9 @@ func StartJob(cmd *exec.Cmd) (func() error, error) {
 	if err := resumeProcess.Find(); err != nil {
 		return nil, err
 	}
-	job, err := windows.CreateJobObject(nil, nil)
+	job, err := NewProcessJob()
 	if err != nil {
 		return nil, err
-	}
-	var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))
-	if err != nil {
-		return nil, errors.Join(err, windows.CloseHandle(job))
 	}
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = new(syscall.SysProcAttr)
@@ -73,4 +67,20 @@ func joinAndResume(job windows.Handle, pid uint32) error {
 		return windows.NTStatus(status).Errno()
 	}
 	return nil
+}
+
+// NewProcessJob owns only explicitly assigned children. Closing the last
+// handle stops their descendants, including a partially launched UI helper.
+func NewProcessJob() (windows.Handle, error) {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))
+	if err != nil {
+		return 0, errors.Join(err, windows.CloseHandle(job))
+	}
+	return job, nil
 }

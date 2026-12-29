@@ -17,18 +17,18 @@ import (
 )
 
 type Mode struct {
-	ImagePaths              []string
-	Config                  *ModelConfig
-	Print, Export, Diagnose bool
-	Server, Desktop         bool
-	ServerOptions           ServerOptions
-	MigrateSessions         bool
-	BrowserExtension        bool
-	Execution               *work.Mode
-	Output, Prompt, Session string
-	Action                  Action
-	DevelopArgs             []string
-	Project, Display        string
+	ImagePaths                         []string
+	Config                             *ModelConfig
+	Print, Export, Diagnose            bool
+	Server, Desktop                    bool
+	ServerOptions                      ServerOptions
+	MigrateSessions                    bool
+	BrowserExtension, DesktopExtension bool
+	Execution                          *work.Mode
+	Output, Prompt, Session            string
+	Action                             Action
+	DevelopArgs                        []string
+	Project, Display                   string
 }
 
 type Action string
@@ -63,11 +63,15 @@ func Parse(args []string, cwd string) (Mode, error) {
 		flags := flag.NewFlagSet("meca install", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
 		flags.BoolVar(&mode.MigrateSessions, "migrate-sessions", false, "upgrade saved session schemas after installation")
-		flags.Func("ext", "prepare a browser extension as part of installation", func(name string) error {
-			if name != "browser" || mode.BrowserExtension {
+		flags.Func("ext", "prepare an optional runtime as part of installation", func(name string) error {
+			switch {
+			case name == "browser" && !mode.BrowserExtension:
+				mode.BrowserExtension = true
+			case name == "desktop" && !mode.DesktopExtension:
+				mode.DesktopExtension = true
+			default:
 				return faults.Errorf(diagcatalog.StartupUsageMecaInstall)
 			}
-			mode.BrowserExtension = true
 			return nil
 		})
 		if err := flags.Parse(args[1:]); err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/runtime/workspace"
 	"github.com/keonho-kim/meca/internal/serverapi/detail"
 	"github.com/keonho-kim/meca/internal/storage/filemutations"
@@ -30,6 +31,7 @@ import (
 )
 
 type projectDependencies struct {
+	views       *surface.Registry
 	onFinished  func(receipt.Task)
 	host        *host.Registry
 	browsers    *browser.Engine
@@ -89,6 +91,8 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 	cleanup = append(cleanup, files.Close)
 	skillReader := files.SkillReader(vault.RedactRange, vault.RedactionVersion)
 	project := workspace.New(mode.Project, home, state, vault, d.browsers, d.host)
+	project.DisableDesktop = d.views == nil
+	project.Views = surface.Observer{Registry: d.views, Workspace: workspaceID}
 	project.MCP.Apps = mode.ServerOptions.UI
 	cleanup = append(cleanup, project.Close)
 	store := projectSessions{workspace: project, project: mode.Project, display: mode.Display, stores: sessions, pages: d.pages, skills: skillReader, current: d.current}

@@ -6,6 +6,6 @@
 import { establishSession } from '@/entities/server-session';
 import { login } from '@/features/server-access/api/access';
 export async function authenticate(token: string) {
-  await login(token);
-  await establishSession();
+  const session = await login(token);
+  await establishSession(undefined, session.desktopTheme, session.views);
 }

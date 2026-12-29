@@ -116,6 +116,7 @@ Every [release archive](releases.md#release-archives) includes these components.
 
 - **[Skills](skills.md)** — Browse with `!skills` or type `$` to select a skill. Put project-wide instructions in `AGENTS.md`.
 - **[MCP](configuration.md#mcp-servers)** — Use `!mcp` to connect tools and resources. Team peers can [reuse identical read-only results](configuration.md#concurrent-access) or request a fresh check.
+- **[Native apps](desktop-tools.md)** — Run `meca install --ext desktop` to test project applications through their accessibility trees. Follow a worker in **Agent screens**.
 - **[Browser](codemode.md#browser-tools)** — Stop MECA and run `meca install --ext browser` to prepare Chrome or Chromium for page inspection and interaction.
 
 ## Automation and API

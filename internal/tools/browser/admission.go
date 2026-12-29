@@ -1,10 +1,11 @@
 // Purpose: Bound simultaneous external browser sessions independently of task concurrency.
-// Pattern: Process-wide nonblocking admission with session-owned release.
+// Pattern: Cancellable admission with a nonblocking path for existing slot owners.
 // Usage: Session.start acquires before provisioning and Close releases after confirmed shutdown.
 // Related: internal/tools/browser/session.go, internal/diagnostics/catalog/browser.go.
 package browser
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"sync"
@@ -12,9 +13,10 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
-var browserCapacity = sync.OnceValues(func() (chan struct{}, error) {
+var browserCapacity = sync.OnceValues(func() (*surface.Pool, error) {
 	maximum := 3
 	if value := os.Getenv("MECA_BROWSER_MAX_SESSIONS"); value != "" {
 		parsed, err := strconv.Atoi(value)
@@ -23,7 +25,7 @@ var browserCapacity = sync.OnceValues(func() (chan struct{}, error) {
 		}
 		maximum = parsed
 	}
-	return make(chan struct{}, maximum), nil
+	return surface.NewPool("browser", maximum), nil
 })
 
 func checkPressure() error {
@@ -37,22 +39,23 @@ func checkPressure() error {
 	return nil
 }
 
-func acquireBrowser() (func(), error) {
-	if err := checkPressure(); err != nil {
-		return nil, err
-	}
-	return reserveBrowser()
-}
+func (e *Engine) acquire(ctx context.Context, holdsSlot bool) (func(), error) {
 
-func reserveBrowser() (func(), error) {
 	slots, err := browserCapacity()
 	if err != nil {
 		return nil, err
 	}
-	select {
-	case slots <- struct{}{}:
-		return sync.OnceFunc(func() { <-slots }), nil
-	default:
-		return nil, fault.New(diag.ResourceExhausted, diag.BrowserCapacityFull)
+	var stop <-chan struct{}
+	if e != nil {
+		stop = e.stop
 	}
+	release, err := slots.Acquire(ctx, stop, !holdsSlot)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkPressure(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }

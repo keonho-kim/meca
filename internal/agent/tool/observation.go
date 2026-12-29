@@ -7,6 +7,7 @@ package tool
 import "context"
 
 const (
+	Desktop         = "desktop"
 	BrowserAction   = "browser_action"
 	BrowserInspect  = "browser_inspect"
 	BrowserMore     = "more"
@@ -15,7 +16,9 @@ const (
 )
 
 func IsPagedObservation(name string) bool { return name == BrowserInspect || name == WebFetch }
-func IsBrowserTool(name string) bool      { return name == BrowserAction || IsPagedObservation(name) }
+func IsSurfaceTool(name string) bool {
+	return name == Desktop || name == BrowserAction || IsPagedObservation(name)
+}
 
 type ObservationCursor struct {
 	Tool   string `json:"tool"`

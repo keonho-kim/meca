@@ -66,7 +66,7 @@ func TestBrowserFailedExecNeverOccupiesSessionSlot(t *testing.T) {
 	if _, err := s.Run(t.Context(), Request{Action: "open", URL: "http://localhost"}, ""); err == nil {
 		t.Fatal("missing executable accepted")
 	}
-	if len(slots) != 0 || s.work != "" || s.sockets != "" {
+	if slots.InUse() != 0 || s.work != "" || s.sockets != "" {
 		t.Fatal("failed exec retained a slot or session directories")
 	}
 }

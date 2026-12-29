@@ -12,12 +12,15 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/mcp"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/tools/browser"
+	"github.com/keonho-kim/meca/internal/tools/desktop"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
 type Executor struct {
+	desktop desktop.Client
 	*FileAccess
 	scoped           bool
 	mcp              *mcp.Runtime
@@ -43,6 +46,8 @@ type Executor struct {
 }
 
 type Options struct {
+	Views            surface.Observer
+	DisableDesktop   bool
 	Services         *process.Services
 	Scoped           bool
 	MCP              *mcp.Runtime
@@ -80,6 +85,10 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 		return nil, errors.Join(err, executor.Close())
 	}
 	executor.browser = browser.New(private, executor.artifacts, redact, executor.redactionVersion, options.Browser)
+	executor.browser.Observe(options.Views)
+	if !options.DisableDesktop {
+		executor.desktop = desktop.Bind(private, executor.artifacts, redact, options.Views)
+	}
 	executor.commands.CaptureDirectory = executor.artifacts
 	return executor, nil
 }

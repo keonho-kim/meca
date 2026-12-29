@@ -18,7 +18,7 @@ import (
 )
 
 func TestCatalogDeclarationsAreUsable(t *testing.T) {
-	definitions := team.Extend(local.AvailableDefinitions(true, true, "sample"))
+	definitions := team.Extend(local.AvailableDefinitions(local.Capabilities{Desktop: true, Browser: true, WebFetch: true, Servers: "sample"}))
 	// A valid app name can begin with a digit. Text supplied by the app must
 	// stay inside the comment even when it contains a comment terminator.
 	definitions = append(definitions, tool.Definition{
@@ -122,7 +122,7 @@ func TestAppActionsPreserveHostArguments(t *testing.T) {
 }
 
 func TestMCPDiscoveryCanCallSelectedTool(t *testing.T) {
-	defs := local.AvailableDefinitions(false, false, "sample")
+	defs := local.AvailableDefinitions(local.Capabilities{Browser: false, WebFetch: false, Servers: "sample"})
 	program := codemode.Program{Code: `
  const {value: servers}=await tools.mcp({action:"list"});
  const [server]=servers.entries;
@@ -189,7 +189,7 @@ func TestSwarmCatalogMatchesRole(t *testing.T) {
 
 func TestParentCanOnlyCoordinate(t *testing.T) {
 	// The runtime must enforce the role even if given the full worker catalog.
-	defs := team.Extend(local.AvailableDefinitions(true, true, "sample"))
+	defs := team.Extend(local.AvailableDefinitions(local.Capabilities{Browser: true, WebFetch: true, Servers: "sample"}))
 	defs = append(defs, tool.Definition{Name: "registered"})
 	bindings := (codemode.Catalog{Tools: defs, Shared: codemode.Parent}).Bind()
 	program := codemode.Program{Role: codemode.Parent, Code: `
@@ -222,12 +222,12 @@ func TestParentCanOnlyCoordinate(t *testing.T) {
 // Discovery must describe the same return path as the initial catalog,
 // even for a worker that has not looked up the full declarations.
 func TestCatalogResultsAgreeAcrossRoles(t *testing.T) {
-	defs := team.Extend(local.AvailableDefinitions(true, true, "sample"))
+	defs := team.Extend(local.AvailableDefinitions(local.Capabilities{Browser: true, WebFetch: true, Servers: "sample"}))
 	defs = append(defs, tool.Definition{Name: "lookup"})
 	for _, c := range []codemode.Catalog{
-		{Tools: local.AvailableDefinitions(false, false, "")},
+		{Tools: local.AvailableDefinitions(local.Capabilities{Browser: false, WebFetch: false, Servers: ""})},
 		{Tools: defs},
-		{Shared: codemode.Child, Tools: local.AvailableDefinitions(false, false, "")},
+		{Shared: codemode.Child, Tools: local.AvailableDefinitions(local.Capabilities{Browser: false, WebFetch: false, Servers: ""})},
 		{Shared: codemode.Parent, Tools: defs},
 	} {
 		size := c.DefinitionBytes()

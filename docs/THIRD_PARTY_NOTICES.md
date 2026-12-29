@@ -6599,6 +6599,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Optional desktop execution
+
+`meca install --ext desktop` downloads [agent-desktop v1.4.1](https://github.com/vercel-labs/agent-desktop/releases/tag/v1.4.1) and the companion supplied for that platform. The runtime installer includes the upstream [Apache License 2.0](../internal/tools/desktop/agent-desktop.LICENSE) verbatim.
+
 ## Optional browser execution
 
 The optional `meca install --ext browser` command installs the pinned [agent-browser](https://github.com/vercel-labs/agent-browser) native helper. The managed installation includes its Apache-2.0 LICENSE. The setup uses an installed Chrome or Chromium when available. If it downloads Chrome for Testing, it retains the notices from that distribution. Browser runtime files are provisioned separately from MECA release archives.

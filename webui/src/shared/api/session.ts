@@ -23,6 +23,7 @@ export async function browserSession(signal?: AbortSignal) {
       : null;
   return {
     authenticated: value.authenticated,
+    views: value.authenticated && 'views' in value && value.views === true,
     desktopTheme,
     buildId: 'buildId' in value && typeof value.buildId === 'string' ? value.buildId : undefined,
   };

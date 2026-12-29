@@ -13,11 +13,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
 func TestNativeBrowser(t *testing.T) {
 	session := nativeSession(t, func(s string) string { return strings.ReplaceAll(s, "SECRET", "MASKED") })
-	testCtx := nativeTestContext(t)
+	testCtx := surface.WithConversation(nativeTestContext(t), "conversation")
+	views := &surface.Registry{}
+	session.Observe(surface.Observer{Registry: views, Workspace: "project"})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<html><head><title>Fixture</title></head><body><h1>Browser fixture</h1><input id="entry" aria-label="Entry"><button onclick="document.querySelector('#status').textContent=document.querySelector('#entry').value">Apply</button><p id="status">Ready</p><main>` + strings.Repeat(`<p>Bounded output 😀 paragraph</p>`, 800) + `</main></body></html>`))
@@ -33,8 +37,21 @@ func TestNativeBrowser(t *testing.T) {
 		return out
 	}
 	invoke(Request{Action: "open", URL: server.URL})
+	active := views.List("project", "conversation")
+	if len(active) != 1 || views.Lookup("project", "elsewhere", active[0].ID) != nil {
+		t.Fatal("invalid view ownership")
+	}
+	capture := views.Lookup("project", "conversation", active[0].ID)
 	invoke(Request{Action: "fill", Target: "#entry", Value: "--cdp SECRET"})
 	invoke(Request{Action: "click", Target: "button"})
+	frame, err := capture(testCtx)
+	if err != nil || len(frame.PNG) == 0 {
+		t.Fatal("missing browser frame", err)
+	}
+	frame.Release()
+	if !frame.Pointer || frame.X <= 0 || frame.Y <= 0 {
+		t.Fatal("pointer not bound to clicked button", frame.Pointer, frame.X, frame.Y)
+	}
 	// Reopening the live location must preserve edits and scroll state.
 	invoke(Request{Action: "open", URL: server.URL})
 	out := invoke(Request{View: "text", Selector: "#status"})
@@ -52,6 +69,7 @@ func TestNativeBrowser(t *testing.T) {
 	}
 	invoke(Request{Action: "fill", Target: "#entry", Value: "Second status"})
 	invoke(Request{Action: "click", Target: "button"})
+
 	changed := invoke(Request{View: "snapshot"})
 	if changed.Unchanged || !strings.Contains(changed.Text, "Second status") || changed.id == snapshot.id {
 		t.Fatal("native snapshot failed to reflect changed state", changed)

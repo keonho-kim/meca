@@ -11,21 +11,28 @@ import { ApiError, captureError, failure, isCancelled } from '@/shared/lib/error
 
 interface ServerSession {
   connected: boolean;
+  views: boolean;
   desktopTheme: Appearance | null;
   language: string;
   notice: Error | string;
 }
 export const useServerSession = create<ServerSession>(() => ({
   connected: false,
+  views: false,
   desktopTheme: null,
   language: 'auto',
   notice: '',
 }));
-export function establishSession(language?: string, desktopTheme: Appearance | null = null) {
+export function establishSession(
+  language?: string,
+  desktopTheme: Appearance | null = null,
+  views = false
+) {
   const restoring = !requestAccessAllowed();
   setRequestAccess(true);
   useServerSession.setState({
     connected: true,
+    views,
     desktopTheme,
     notice: '',
     ...(language ? { language } : {}),
@@ -50,7 +57,7 @@ export function reportError(error: unknown) {
   useServerSession.setState({
     notice: captureError(error),
     ...(error instanceof ApiError && error.code === 'unauthorized'
-      ? { connected: false, desktopTheme: null }
+      ? { connected: false, views: false, desktopTheme: null }
       : {}),
   });
 }

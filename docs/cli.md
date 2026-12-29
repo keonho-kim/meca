@@ -109,13 +109,14 @@ For Linux, WSL and macOS use the downloaded executable.
 ```sh
 ./meca install
 ./meca install --ext browser
+./meca install --ext desktop
 ```
 
 Run one command as the account that will use MECA. Installation puts `meca` in `~/.local/bin` and returns to the caller. If that directory is missing from PATH, MECA uses `SHELL` to register it in the startup files for zsh, bash, sh or dash.
 
 Open a new terminal to pick up the updated PATH. In a script or the current terminal, use `"$HOME/.local/bin/meca" --help` immediately. In a minimal environment, set `SHELL` to the path of a supported shell or include `$HOME/.local/bin` in PATH before installing.
 
-The optional `--ext browser` prepares [browser tools](codemode.md#browser-tools). If setup fails, check `meca --help` before retrying. The base installation may already be available.
+You can combine the two extensions. The optional `--ext desktop` installs the [native app automation helper](desktop-tools.md). The optional `--ext browser` prepares [browser tools](codemode.md#browser-tools). If setup fails, check `meca --help` before retrying. The base installation may already be available.
 
 Installation checks the compiler and workerd under `~/.meca/runtime/`. See [runtime recovery](configuration.md#troubleshooting) if either fails to start.
 

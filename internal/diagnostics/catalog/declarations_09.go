@@ -25,7 +25,7 @@ const (
 	StartupServerOptionsRequireServer                              Message = "server options require --server"
 	StartupTerminal                                                Message = "terminal: %w"
 	StartupTlsCertAndTlsKeyMustBe                                  Message = "--tls-cert and --tls-key must be provided together"
-	StartupUsageMecaInstall                                        Message = "usage: meca install [--migrate-sessions] [--ext browser]"
+	StartupUsageMecaInstall                                        Message = "usage: meca install [--migrate-sessions] [--ext browser] [--ext desktop]"
 	StartupUsageConversation                                       Message = "%w; usage: " + conversationUsage
 	StartupUsageMecaUpgrade                                        Message = "usage: meca upgrade"
 	StatefsAnotherMECAProcessIsUsingApplicationState               Message = "another MECA process is using application state; close MECA before installing, upgrading, or uninstalling: %w"

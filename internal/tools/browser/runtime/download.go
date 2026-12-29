@@ -6,20 +6,14 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/nativeruntime"
 )
-
-const maxDownload = 256 << 20
 
 var downloadClient = &http.Client{Timeout: 10 * time.Minute, CheckRedirect: runtimeRedirect}
 
@@ -43,40 +37,5 @@ func download(ctx context.Context, client *http.Client, value asset, path string
 	if value.zip && !strings.HasPrefix(value.url, "https://storage.googleapis.com/chrome-for-testing-public/") {
 		return fault.Errorf(diag.BrowserStableMetadata)
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, value.url, nil)
-	if err != nil {
-		return err
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, response.Body.Close()) }()
-	if response.StatusCode != http.StatusOK {
-		return fault.Errorf(diag.BrowserDownload, response.StatusCode)
-	}
-	if response.ContentLength > maxDownload {
-		return fault.Errorf(diag.BrowserLimit)
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, file.Close()) }()
-	digest := sha256.New()
-	var writer io.Writer = file
-	if value.digest != "" {
-		writer = io.MultiWriter(file, digest)
-	}
-	n, err := io.Copy(writer, io.LimitReader(response.Body, maxDownload+1))
-	if err != nil {
-		return err
-	}
-	if n > maxDownload {
-		return fault.Errorf(diag.BrowserLimit)
-	}
-	if value.digest != "" && hex.EncodeToString(digest.Sum(nil)) != value.digest {
-		return fault.Errorf(diag.BrowserIntegrity)
-	}
-	return file.Sync()
+	return nativeruntime.Download(ctx, client, value.url, value.digest, path)
 }

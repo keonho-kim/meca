@@ -75,7 +75,7 @@ func TestNativeBrowserLifetime(t *testing.T) {
 		}
 	}
 	slots, err := browserCapacity()
-	if err != nil || len(slots) != 0 {
+	if err != nil || slots.InUse() != 0 {
 		t.Fatal("lifecycle leaked admission", err)
 	}
 }

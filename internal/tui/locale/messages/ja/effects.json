@@ -30,6 +30,7 @@
   "effect_imageViewed": {"other": "画像確認 %d 回"},
   "effect_pageFetched": {"other": "ウェブ取得 %d 回"},
   "effect_pageInspected": {"other": "ページ確認 %d 回"},
+  "effect_desktopAction": {"other": "デスクトップ操作 %d 回"},
   "effect_browserAction": {"other": "ブラウザー操作 %d 回"},
   "effect_skillSearch": {"other": "スキル検索 %d 回"},
   "effect_skillRead": {"other": "スキル参照 %d 回"},

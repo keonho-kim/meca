@@ -242,6 +242,8 @@ Branching requires a completed answer. A branch carries the summary and visible 
 
 ## Desktop application
 
+The local WebUI and MECA desktop app both offer [Agent screens](desktop-tools.md#watch-a-running-task) for the active conversation. Select a worker to follow its current browser or application. This requires no separate viewer service.
+
 Use the [desktop source build](development.md#desktop-source-build) and keep both outputs together. Run `./bin/meca /path/to/project --desktop` or `.\bin\meca.exe C:\work\project --desktop`. You can also start `bin/MECA.app` on macOS, `bin/meca-desktop` on Linux or `bin/meca-desktop.exe` on Windows. Opening the app without arguments creates or opens the MECA folder in your home directory. A second launch brings the existing window forward. Use the sidebar to change projects. Desktop windows sign in automatically. If the local session ends, use **New Window** to reconnect.
 
 - **New Window** (Cmd+N or Ctrl+N) opens another independent view. **Open in Browser** (Cmd+Shift+B or Ctrl+Shift+B) connects a browser to this same local server without exposing its bearer token. Closing a view leaves the running task with the server. Save drafts before closing their window.

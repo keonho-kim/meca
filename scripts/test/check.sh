@@ -42,7 +42,7 @@ case "$profile" in
         set -- ./internal/agent/... ./internal/processmemory ./internal/skills/... \
             ./internal/commands/agentrequest ./internal/commands/teamrequest ./internal/commands/develop
         ;;
-    tools) set -- ./internal/mcp ./internal/tools/... ./internal/policy ./internal/fileview ./internal/media/... ;;
+    tools) set -- ./internal/runtime/surface ./internal/mcp ./internal/tools/... ./internal/policy ./internal/fileview ./internal/media/... ;;
     provider) set -- ./internal/provider/... ./internal/host ./internal/redaction/... ;;
     server) set -- ./internal/commands/server/... ./internal/serverapi/... ./internal/httpencoding ;;
     storage) set -- ./internal/storage/... ;;
@@ -57,7 +57,7 @@ case "$profile" in
             ./internal/host ./internal/provider/external ./internal/provider/httpclient \
             ./internal/provider/transport ./internal/provider/discovery \
             ./internal/tools/external ./internal/tools/routing ./internal/tools/team ./internal/tools/workspacegate ./internal/mcp \
-            ./internal/tools/browser ./internal/tools/browser/chromium \
+            ./internal/runtime/surface ./internal/tools/desktop ./internal/tools/browser ./internal/tools/browser/chromium \
             ./internal/commands/server ./internal/serverapi ./internal/agent/run \
             ./internal/commands/teamrequest ./internal/commands/develop \
             ./internal/tui/viewport ./internal/tui/clipboard

@@ -9,8 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/diagnostics"
@@ -18,9 +16,11 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/mcp"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/serverapi/admission"
 	"github.com/keonho-kim/meca/internal/serverapi/detail"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
+	"google.golang.org/protobuf/proto"
 )
 
 // Desktop is supplied only by the native host. HTTP credential policy and
@@ -33,6 +33,7 @@ type Desktop interface {
 }
 
 type API struct {
+	Views            *surface.Registry
 	ClaimLaunch      func(origin, key string) (native, ok bool)
 	Desktop          Desktop
 	UsageReport      func(context.Context, string, string) (model.UsageReport, error)

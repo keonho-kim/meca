@@ -18,28 +18,11 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
 )
 
 const maxCapture = 4 << 20
-
-type boundedBuffer struct {
-	buffer    bytes.Buffer
-	remaining int
-	limited   bool
-}
-
-func (b *boundedBuffer) Bytes() []byte { return b.buffer.Bytes() }
-
-func (b *boundedBuffer) Write(p []byte) (int, error) {
-	if len(p) > b.remaining {
-		b.limited = true
-		return 0, fault.Errorf(diag.BrowserLimit)
-	}
-	n, err := b.buffer.Write(p)
-	b.remaining -= n
-	return n, err
-}
 
 type captured struct {
 	data   json.RawMessage
@@ -66,10 +49,10 @@ func (s *Session) invoke(ctx context.Context, args ...string) (out captured, err
 	if len(args) > 0 && (args[0] == "snapshot" || args[0] == "errors" || len(args) > 1 && args[0] == "get" && args[1] == "text") {
 		limit = maxCapture
 	}
-	return s.capture(ctx, nil, limit, args...)
+	return s.capture(ctx, nil, limit, false, args...)
 }
 
-func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, args ...string) (out captured, err error) {
+func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, urlLast bool, args ...string) (out captured, err error) {
 	memory := processmemory.NewPayloadLease()
 	defer func() {
 		if err != nil {
@@ -84,21 +67,32 @@ func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, a
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	all := []string{"--json", "--no-webmcp", "--pin-tab", "--config", s.config, "--session", s.name, "--executable-path", s.paths.Browser, "--idle-timeout", "5m"}
+	all := []string{"--json", "--no-webmcp", "--pin-tab", "--config", s.config, "--session", s.name}
+	if s.member == nil {
+		all = append(all, "--executable-path", s.paths.Browser)
+	} else if len(args) == 0 || args[0] != "close" {
+		all = append(all, "--cdp", s.member.owner.endpoint)
+	}
+	if s.base != "" {
+		all = append(all, "--idle-timeout", "5m")
+	}
 	all = append(all, args...)
 	command := exec.CommandContext(ctx, s.paths.Agent, all...)
 	command.Dir = s.work
-	command.Env = environment(s.sockets)
+	if s.env == nil {
+		s.env = environment(s.sockets)
+	}
+	command.Env = s.env
 	if input != nil {
 		command.Stdin = bytes.NewReader(input)
 	}
 	command.WaitDelay = 2 * time.Second
-	output := &boundedBuffer{remaining: captureLimit}
-	stderr := &boundedBuffer{remaining: 8192}
+	output := &surface.Output{Limit: captureLimit}
+	stderr := &surface.Output{Limit: 8192}
 	command.Stdout, command.Stderr = output, stderr
 	err = command.Run()
 	s.helperStarted = s.helperStarted || command.Process != nil
-	if output.limited || stderr.limited {
+	if output.Limited || stderr.Limited {
 		return captured{}, fault.Errorf(diag.BrowserLimit)
 	}
 	if ctx.Err() != nil {
@@ -110,9 +104,9 @@ func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, a
 	if input == nil {
 		result, parseErr = parseResponse(output.Bytes())
 	} else {
-		result, address, parseErr = parseReadBatch(output.Bytes())
+		result, address, parseErr = parseBatch(output.Bytes(), urlLast)
 		if address != "" {
-			s.setAddress(address)
+			s.setAddress(s.visibleURL(address))
 		}
 	}
 	if parseErr != nil {
@@ -126,6 +120,9 @@ func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, a
 	}
 	if err != nil || !result.Success {
 		message := result.Error
+		if s.member != nil {
+			message = strings.ReplaceAll(message, s.member.owner.endpoint, "[private browser]")
+		}
 		if dependency := runtime.MissingLibrary([]byte(message)); dependency != nil {
 			return captured{}, dependency
 		}

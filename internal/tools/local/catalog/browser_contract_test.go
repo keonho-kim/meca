@@ -70,7 +70,7 @@ func TestCatalogEnumValuesSatisfyTheirParameterContracts(t *testing.T) {
 			check(name+"."+parameter.Name, parameter.Fields)
 		}
 	}
-	for _, definition := range AvailableDefinitions(true, true, "sample") {
+	for _, definition := range AvailableDefinitions(Capabilities{Browser: true, WebFetch: true, Servers: "sample"}) {
 		check(definition.Name, definition.Parameters)
 	}
 }

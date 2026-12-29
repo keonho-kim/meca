@@ -11,5 +11,5 @@ import (
 
 func (e *Executor) Definitions() []toolapi.Definition {
 	browser, fetch := e.browser.AvailableTools()
-	return toolcatalog.AvailableDefinitions(browser, fetch, e.mcp.EnabledNames())
+	return toolcatalog.AvailableDefinitions(toolcatalog.Capabilities{Browser: browser, WebFetch: fetch, Servers: e.mcp.EnabledNames(), Desktop: e.desktop != nil})
 }

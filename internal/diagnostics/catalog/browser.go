@@ -5,6 +5,8 @@
 package catalog
 
 const (
+	BrowserPostAction  Message = "the action ran but its resulting URL is unavailable; inspect the page before deciding what to do next"
+	BrowserContext     Message = "could not bind an isolated browser context; use MECA_BROWSER_ISOLATION=process for a dedicated browser"
 	BrowserInput       Message = "invalid browser request: %s"
 	BrowserRuntime     Message = "browser runtime preparation failed: %w"
 	BrowserUnsupported Message = "browser runtime is unavailable for %s; install Chromium and set MECA_BROWSER_EXECUTABLE to its absolute path"

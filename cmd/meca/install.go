@@ -18,6 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
+	"github.com/keonho-kim/meca/internal/tools/desktop"
 )
 
 func maintenance(ctx context.Context, mode startup.Mode, home string) error {
@@ -53,15 +54,26 @@ func maintenance(ctx context.Context, mode startup.Mode, home string) error {
 		}
 	}
 	var extensionMessage string
-	if mode.BrowserExtension {
+	if mode.BrowserExtension || mode.DesktopExtension {
 		if err := startup.CheckAgentUser(os.Geteuid()); err != nil {
 			return err
 		}
 		options.PrepareExtension = func(ctx context.Context, state string) error {
+			if mode.DesktopExtension {
+				path, err := desktop.Install(ctx, state)
+				if err != nil {
+					return err
+				}
+				extensionMessage = diag.Text(diag.DesktopInstalled, path)
+				if !mode.BrowserExtension {
+					return nil
+				}
+				extensionMessage += "\n"
+			}
 			fmt.Fprintln(os.Stderr, diag.Text(diag.BrowserInstallPreparing))
 			paths, err := browser.PrepareAndCheck(ctx, state)
 			if err == nil {
-				extensionMessage = diag.Text(diag.BrowserInstallReady, paths.Agent, paths.Browser)
+				extensionMessage += diag.Text(diag.BrowserInstallReady, paths.Agent, paths.Browser)
 			}
 			return err
 		}

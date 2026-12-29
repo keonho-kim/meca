@@ -24,13 +24,17 @@ func TestResponseEnvelope(t *testing.T) {
 }
 
 func TestReadBatchEnvelope(t *testing.T) {
+	if _, _, err := parseBatch([]byte(`[{"index":0,"success":true,"result":{}},{"index":1,"success":false,"error":"tab closed"}]`), true); err == nil {
+		t.Fatal("lost post-action observation")
+	}
+
 	for _, body := range []string{
 		`[{"index":0,"success":true,"result":{"url":"http://localhost"}},{"index":1,"success":true,"result":{"text":"ready"}}]`,
 		`[{"index":0,"success":true,"result":{"url":"http://localhost"}},{"index":1,"success":false,"error":"absent"}]`,
 		`[{"index":0,"success":false,"error":"closed"}]`,
 	} {
 		raw := []byte(body)
-		value, address, err := parseReadBatch(raw)
+		value, address, err := parseBatch(raw, false)
 		if err != nil || value.Success && (address != "http://localhost" || !bytes.Contains(value.Data, []byte("ready"))) {
 			t.Fatal("invalid batch projection", address, err)
 		}
@@ -41,7 +45,7 @@ func TestReadBatchEnvelope(t *testing.T) {
 		`[{"index":0,"success":false,"error":"closed"},{"index":1,"success":true,"result":{}}]`,
 		`[{"index":0,"success":false,"error":"closed"}]{}`,
 	} {
-		if _, _, err := parseReadBatch([]byte(body)); err == nil {
+		if _, _, err := parseBatch([]byte(body), false); err == nil {
 			t.Fatal("accepted out-of-order or incomplete helper batch", body)
 		}
 	}

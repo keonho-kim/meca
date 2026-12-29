@@ -7,12 +7,14 @@ package local
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 )
 
@@ -89,6 +91,9 @@ func (op *browserOperation) Execute(ctx context.Context) (tool.Result, error) {
 		}
 	}
 	page, err := op.executor.browser.Run(ctx, op.request, op.address)
+	if errors.Is(err, surface.Busy) {
+		return tool.Result{Summary: diag.Text(diag.SurfaceBusy), Content: []byte(`{"busy":true}`)}, nil
+	}
 	if err != nil {
 		return tool.Result{}, err
 	}

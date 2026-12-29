@@ -17,6 +17,7 @@ import (
 	"github.com/keonho-kim/meca/internal/host"
 	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/skills"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
@@ -26,12 +27,14 @@ import (
 // Workspace owns MCP connections and borrows process services. Executable
 // sessions and delegated workers each own the executor they receive.
 type Workspace struct {
-	Home, State string
-	Vault       *credentials.Vault
-	MCP         *mcp.Runtime
-	project     string
-	web         *browser.Engine
-	host        *host.Registry
+	Views          surface.Observer
+	DisableDesktop bool
+	Home, State    string
+	Vault          *credentials.Vault
+	MCP            *mcp.Runtime
+	project        string
+	web            *browser.Engine
+	host           *host.Registry
 }
 
 func New(project, home, state string, vault *credentials.Vault, web *browser.Engine, registry *host.Registry) *Workspace {
@@ -45,6 +48,7 @@ func (w *Workspace) Tools(shared *skills.Reader) (*local.Executor, error) {
 }
 
 func (w *Workspace) executor(project string, options local.Options) (*local.Executor, error) {
+	options.Views, options.DisableDesktop = w.Views, w.DisableDesktop
 	options.MCP, options.Browser = w.MCP, w.web
 	options.RedactRange = w.Vault.RedactRange
 	options.RedactionVersion = w.Vault.RedactionVersion

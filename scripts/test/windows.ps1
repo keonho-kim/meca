@@ -2,7 +2,7 @@
 # Pattern: Runner-only integration checks in a fresh user session.
 # Usage: The Windows workflow calls this script after scripts/build.ps1.
 # Related: .github/workflows/windows.yml, internal/tools/browser/native_test.go.
-param([ValidateSet('Install', 'Browser')][string] $Suite)
+param([ValidateSet('Install', 'Browser', 'Project', 'Win32')][string] $Suite)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$IsWindows) {
     throw 'This suite needs a disposable GitHub-hosted Windows desktop.'
@@ -14,14 +14,26 @@ function Invoke-MecaCheck {
     if ($LASTEXITCODE -ne 0) { throw "$Program exited with $LASTEXITCODE" }
 }
 
-if ($Suite -eq 'Install') {
+if ($Suite -in 'Project', 'Win32') {
+    if ((go env GOHOSTARCH) -ne 'amd64') { throw 'Expected native Windows x64.' }
+    $env:MECA_DESKTOP = $Suite.ToLowerInvariant()
+    $env:MECA_TEST_DESKTOP = 'install'
+    $env:MECA_TEST_DESKTOP_APP = Join-Path $env:RUNNER_TEMP 'MecaDesktopFixture.exe'
+    $env:MECA_DESKTOP_CURSOR = 'off'
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    Invoke-MecaCheck $compiler @('/nologo', '/target:winexe', '/platform:x64',
+        '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
+        "/out:$env:MECA_TEST_DESKTOP_APP", 'scripts/test/desktop-window.cs')
+    Write-Host "Mode=$env:MECA_DESKTOP Interactive=$([Environment]::UserInteractive) Session=$((Get-Process -Id $PID).SessionId)"
+    Invoke-MecaCheck go @('test', '-v', '-parallel=2', '-count=1', '-timeout=3m', './internal/tools/desktop')
+} elseif ($Suite -eq 'Install') {
     $source = (Resolve-Path '.\bin\meca.exe').Path
     $installed = Join-Path $env:USERPROFILE '.local\bin\meca.exe'
     $state = Join-Path $env:USERPROFILE '.meca'
     if ((Test-Path $state) -or (Test-Path $installed)) { throw 'Expected a fresh runner profile.' }
     $before = [Environment]::GetEnvironmentVariable('Path', 'User')
     Invoke-MecaCheck $source @('install')
-    Invoke-MecaCheck $source @('install')
+    Invoke-MecaCheck $source @('install', '--ext', 'desktop')
     $paths = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
     if (@($paths | Where-Object { $_ -eq (Split-Path $installed) }).Count -ne 1) { throw 'Invalid user PATH entry.' }
     foreach ($iteration in 1..120) {
@@ -40,6 +52,6 @@ if ($Suite -eq 'Install') {
     $binary = Get-Content -Raw $env:MECA_BROWSER_RUNTIME_DESCRIPTOR | ConvertFrom-Json
     $env:MECA_BROWSER_NATIVE_AGENT = $binary.Agent
     $env:MECA_BROWSER_EXECUTABLE = $binary.Browser
-    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-run', '^Test(NativeBrowser|WindowsChromium)$',
+    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-run', '^Test(NativeBrowser|NativeGroup|WindowsChromium)$',
         './internal/tools/browser', './internal/tools/browser/chromium')
 }

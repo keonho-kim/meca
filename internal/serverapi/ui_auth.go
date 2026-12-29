@@ -55,6 +55,7 @@ func (t *Transport) enableUI(handler http.Handler) error {
 	mux.HandleFunc("GET /v1/ui/session", t.uiSession)
 	mux.HandleFunc("GET /v1/ui/events", t.uiObserver)
 	mux.HandleFunc("POST /v1/ui/thumbnail", t.uiThumbnail)
+	mux.HandleFunc("POST /v1/ui/views", t.liveViews)
 	return nil
 }
 
@@ -70,10 +71,11 @@ func (t *Transport) uiSession(w http.ResponseWriter, r *http.Request) {
 		appearance = t.api.Desktop.Theme()
 	}
 	_ = json.NewEncoder(w).Encode(struct {
+		Views         bool   `json:"views,omitempty"`
 		DesktopTheme  string `json:"desktopTheme,omitempty"`
 		Authenticated bool   `json:"authenticated"`
 		BuildID       string `json:"buildId,omitempty"`
-	}{DesktopTheme: appearance, Authenticated: session != nil, BuildID: buildID})
+	}{Views: t.api.Views != nil && session != nil && localUI(r), DesktopTheme: appearance, Authenticated: session != nil, BuildID: buildID})
 }
 
 func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {

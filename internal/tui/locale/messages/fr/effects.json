@@ -30,6 +30,7 @@
   "effect_imageViewed": {"other": "Images consultées · %d"},
   "effect_pageFetched": {"other": "Requêtes web · %d"},
   "effect_pageInspected": {"other": "Inspections de pages · %d"},
+  "effect_desktopAction": {"other": "Actions sur le bureau · %d"},
   "effect_browserAction": {"other": "Actions du navigateur · %d"},
   "effect_skillSearch": {"other": "Recherches de compétences · %d"},
   "effect_skillRead": {"other": "Lectures de compétences · %d"},

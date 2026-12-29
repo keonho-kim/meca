@@ -34,7 +34,7 @@ func (s *Session) start(ctx context.Context) (err error) {
 	if err := s.engine.evictIdleRenderer(); err != nil {
 		return err
 	}
-	release, err := acquireBrowser()
+	release, err := s.engine.acquire(ctx, false)
 	if err != nil {
 		return err
 	}
@@ -53,6 +53,18 @@ func (s *Session) start(ctx context.Context) (err error) {
 			err = errors.Join(err, paths.Close())
 		}
 	}()
+	if err = s.initFiles(); err != nil {
+		return err
+	}
+	s.paths = paths
+	s.helperStarted = false
+	s.stopped = false
+	s.releaseBrowser = release
+	started = true
+	return s.join(ctx)
+}
+
+func (s *Session) initFiles() error {
 	work, err := os.MkdirTemp(s.base, "browser-")
 	if err != nil {
 		return err
@@ -73,10 +85,6 @@ func (s *Session) start(ctx context.Context) (err error) {
 		os.RemoveAll(sockets)
 		return err
 	}
-	s.paths, s.work, s.sockets, s.config, s.name = paths, work, sockets, config, "meca-"+rand.Text()
-	s.helperStarted = false
-	s.stopped = false
-	s.releaseBrowser = release
-	started = true
+	s.work, s.sockets, s.config, s.name = work, sockets, config, "meca-"+rand.Text()
 	return nil
 }

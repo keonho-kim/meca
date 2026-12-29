@@ -62,10 +62,10 @@ func browserSpecifications() []operation {
 	return []operation{
 		{"Browser action", tool.Definition{
 			Name: tool.BrowserAction, Effect: policy.Command, ArgumentType: browserActions,
-			Returns:     tool.RecordShape(tool.Field("url?", "string"), tool.Field("text?", "string"), tool.Field("reused?", "boolean"), tool.Field("untrusted?", "boolean")).Result(),
+			Returns:     tool.RecordShape(tool.Field("url?", "string"), tool.Field("text?", "string"), tool.Field("busy?", "boolean"), tool.Field("reused?", "boolean"), tool.Field("untrusted?", "boolean")).Result(),
 			Description: "Inspect interactive pages before acting.",
 			Detail: "Open a URL or project HTML file with system scope. Local previews serve the HTML directory. Use current snapshot refs or observed selectors. " +
-				"Inspect before retrying a timeout. Each request and Team peer has a separate browser. Close it promptly to release capacity. " +
+				"Inspect before retrying a timeout. Each request and Team peer has a separate browser. Close when finished. Busy means a conflicting action was deferred without execution. " +
 				"Pass structured fields only. Shell commands, browser flags, JavaScript, user profiles and file URLs are unavailable.",
 			Parameters: []tool.Parameter{
 				action, {Name: "path", Kind: tool.LiteralPath, Description: "HTML file inside project_root, relative or absolute. Omit url.", MaxBytes: 4096}, text("url", "HTTP(S) URL for open; credentials in URLs are rejected.", 8192), text("target", "Current @ref or selector for click/fill/hover/select/check/uncheck/wait.", 4096), text("value", "Text for fill/select or keyboard key for press, such as Enter.", 8192),

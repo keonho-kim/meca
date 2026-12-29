@@ -49,6 +49,11 @@ func WorkspaceWait(ctx context.Context, to *Actor, owner *Contention, yield chan
 	}
 	return w
 }
+
+// SurfaceWait can defer a not-yet-started display to let an owner run.
+func SurfaceWait(ctx context.Context, to *Actor, yield chan struct{}) *Wait {
+	return blocked(ctx, to, "capacity", yield)
+}
 func CapacityWait(ctx context.Context, to *Actor) *Wait { return blocked(ctx, to, "capacity", nil) }
 func blocked(ctx context.Context, to *Actor, resource string, yield chan struct{}) *Wait {
 	from := Current(ctx)

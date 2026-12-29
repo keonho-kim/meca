@@ -161,7 +161,7 @@ func BenchmarkJournalProjection(b *testing.B) {
 	}
 	for _, profile := range []prompt.Profile{prompt.Single, prompt.Team} {
 		set := single
-		catalog := codemode.Catalog{Tools: local.AvailableDefinitions(false, false, "")}
+		catalog := codemode.Catalog{Tools: local.AvailableDefinitions(local.Capabilities{Browser: false, WebFetch: false, Servers: ""})}
 		if profile == prompt.Team {
 			set = peers
 			catalog.Tools = team.Extend(catalog.Tools)

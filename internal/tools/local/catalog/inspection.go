@@ -13,7 +13,7 @@ import (
 // separate admission rules. Unknown tools must use their owning executor.
 func ParallelRead(name string) bool {
 	spec := specification(name)
-	return spec != nil && spec.Effect == policy.Read && name != "view_image" && !tool.IsBrowserTool(name)
+	return spec != nil && spec.Effect == policy.Read && name != "view_image" && !tool.IsSurfaceTool(name)
 }
 
 func pageCursor() tool.Parameter {

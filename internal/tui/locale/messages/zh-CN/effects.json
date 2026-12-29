@@ -30,6 +30,7 @@
   "effect_imageViewed": {"other": "查看图片 %d 次"},
   "effect_pageFetched": {"other": "获取网页 %d 次"},
   "effect_pageInspected": {"other": "检查页面 %d 次"},
+  "effect_desktopAction": {"other": "桌面操作 %d 次"},
   "effect_browserAction": {"other": "浏览器操作 %d 次"},
   "effect_skillSearch": {"other": "搜索技能 %d 次"},
   "effect_skillRead": {"other": "查阅技能资料 %d 次"},
