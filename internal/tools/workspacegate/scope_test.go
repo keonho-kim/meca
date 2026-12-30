@@ -6,19 +6,21 @@ package workspacegate
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 )
 
 func TestDisjointScopesDoNotBlockAndBroadWaitersKeepPriority(t *testing.T) {
+	root := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
 		var gate Gate
-		first, endFirst := BindPaths(t.Context(), &gate, []string{"/project/a"})
+		first, endFirst := BindPaths(t.Context(), &gate, []string{filepath.Join(root, "a")})
 		defer endFirst()
 		if err := hold(t, first); err != nil {
 			t.Fatal(err)
 		}
-		second, endSecond := BindPaths(t.Context(), &gate, []string{"/project/b"})
+		second, endSecond := BindPaths(t.Context(), &gate, []string{filepath.Join(root, "b")})
 		defer endSecond()
 		secondHold, err := Acquire(second)
 		if err != nil {
@@ -52,15 +54,16 @@ func TestDisjointScopesDoNotBlockAndBroadWaitersKeepPriority(t *testing.T) {
 }
 
 func TestScopedFilesShareAccessButCommandsWait(t *testing.T) {
+	root := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
 		var g Gate
 		first, drop := Fork(t.Context(), &g)
 		defer drop()
-		first, unbind := BindDirectory(first, "/project/api")
+		first, unbind := BindDirectory(first, filepath.Join(root, "api"))
 		defer unbind()
 		other, release := Fork(t.Context(), &g)
 		defer release()
-		other, clear := BindDirectory(other, "/project/web")
+		other, clear := BindDirectory(other, filepath.Join(root, "web"))
 		defer clear()
 		left, err := AcquireFile(first)
 		if err != nil {
@@ -90,7 +93,9 @@ func TestScopedFilesShareAccessButCommandsWait(t *testing.T) {
 }
 
 func TestAncestorAndChildScopesConflict(t *testing.T) {
-	for _, paths := range [][2]string{{"/project/a", "/project/a/child"}, {"/project/a/child", "/project/a"}} {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "child")
+	for _, paths := range [][2]string{{parent, child}, {child, parent}} {
 		synctest.Test(t, func(t *testing.T) {
 			var gate Gate
 			owner, end := BindPaths(t.Context(), &gate, []string{paths[0]})

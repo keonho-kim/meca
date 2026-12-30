@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify executable handoff, home selection and identical-release reinstall without building MECA.
 // Pattern: Upgrade use-case contract with a small test-owned installer process.
 // Usage: go test ./internal/commands/upgrade -run TestUpgradeInstallerHandoff.

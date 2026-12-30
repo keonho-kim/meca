@@ -75,3 +75,13 @@ func Scratch(prefix string) (*os.File, error) {
 }
 
 func ChangeStamp(_ *os.Root, _ string, info os.FileInfo) (int64, error) { return ChangedAt(info), nil }
+
+func HandleChangeStamp(_ *os.File, info os.FileInfo) (int64, error) { return ChangedAt(info), nil }
+
+func Pin(path string) (os.FileInfo, int64, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	return info, ChangedAt(info), nil
+}

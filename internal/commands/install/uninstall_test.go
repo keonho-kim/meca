@@ -14,6 +14,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestUninstallRefusesActiveState(t *testing.T) {
@@ -25,7 +26,7 @@ func TestUninstallRefusesActiveState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(func() { _ = root.Close() })
 	lease, err := statefs.Lease(root, false)
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +35,7 @@ func TestUninstallRefusesActiveState(t *testing.T) {
 	if err := Uninstall(t.Context(), o.Home); !errors.Is(err, syscall.EWOULDBLOCK) {
 		t.Fatalf("uninstall accepted active state: %v", err)
 	}
-	if err := lease.Close(); err != nil {
+	if err := errors.Join(lease.Close(), root.Close()); err != nil {
 		t.Fatal(err)
 	}
 	if err := Uninstall(t.Context(), o.Home); err != nil {
@@ -99,11 +100,11 @@ func TestUninstallPermissionRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := os.Chmod(blocked, 0700); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := testfs.SetRemovable(file, true); err != nil && !errors.Is(err, os.ErrNotExist) {
 			t.Error(err)
 		}
 	})
-	if err := os.Chmod(blocked, 0500); err != nil {
+	if err := testfs.SetRemovable(file, false); err != nil {
 		t.Fatal(err)
 	}
 	err := Uninstall(t.Context(), o.Home)
@@ -126,7 +127,7 @@ func TestUninstallPermissionRecovery(t *testing.T) {
 	if _, err := Install(t.Context(), o); err == nil {
 		t.Fatal("reinstall accepted incomplete removal")
 	}
-	if err := os.Chmod(blocked, 0700); err != nil {
+	if err := testfs.SetRemovable(file, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := Uninstall(t.Context(), o.Home); err != nil {

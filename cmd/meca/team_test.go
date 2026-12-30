@@ -24,6 +24,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/testfs"
 	teamcatalog "github.com/keonho-kim/meca/internal/tools/team/catalog"
 )
 
@@ -116,7 +117,7 @@ func (g *teamModel) Generate(ctx context.Context, request modelapi.Request, emit
 		arguments = map[string]string{"path": id + ".txt", "content": "A verified local contribution\n"}
 		if id == names[1] {
 			name = "execute_command"
-			arguments = map[string]string{"command": "printf 'A verified local contribution\\n' > " + id + ".txt"}
+			arguments = map[string]string{"command": testfs.Shell("printf 'A verified local contribution\\n' > "+id+".txt", "[IO.File]::WriteAllText((Join-Path $pwd '"+id+".txt'), 'A verified local contribution'+[char]10)")}
 		}
 		if g.appTool != "" {
 			name = g.appTool

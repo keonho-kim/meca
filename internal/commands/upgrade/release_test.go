@@ -14,11 +14,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"aead.dev/minisign"
+	"github.com/keonho-kim/meca/internal/nativeruntime"
 )
 
 func TestFetchVerifiesAndRetriesPartialDownloads(t *testing.T) {
@@ -33,7 +35,7 @@ func TestFetchVerifiesAndRetriesPartialDownloads(t *testing.T) {
 		return false
 	})
 	root := temporaryRoot(t)
-	version, err := client.fetch(context.Background(), root)
+	version, err := client.fetch(context.Background(), root, fixtureSystem(), runtime.GOARCH)
 	if err != nil || version != "v0.0.20261026" || requests.Load() != 2 {
 		t.Fatalf("fetch = %q, %v; download attempts %d", version, err, requests.Load())
 	}
@@ -126,22 +128,44 @@ func TestReleaseErrorsHideSignedURL(t *testing.T) {
 	}
 }
 
+// Use this package's executable as gh. A shell script on PATH would
+// neither run as a native Windows program nor verify the requested host.
+func TestMain(m *testing.M) {
+	if os.Getenv("MECA_TEST_GH") == "fixture" {
+		if strings.Join(os.Args[1:], " ") != "auth token --hostname github.com" {
+			os.Exit(2)
+		}
+		fmt.Println("fixture-cli-token")
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 func TestCredentialSources(t *testing.T) {
-	for _, tc := range []struct{ name, primary, secondary, cli, want string }{
-		{"GH_TOKEN first", "primary", "secondary", "exit 9", "primary"},
-		{"GITHUB_TOKEN", "", "secondary", "exit 9", "secondary"},
-		{"CLI login", "", "", "printf fixture-cli-token", "fixture-cli-token"},
-		{"anonymous", "", "", "exit 1", ""},
+	directory := t.TempDir()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(binary, filepath.Join(directory, "gh"+nativeruntime.Suffix)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MECA_TEST_GH", "fixture")
+	for _, tc := range []struct{ name, primary, secondary, want string }{
+		{"GH_TOKEN first", "primary", "secondary", "primary"},
+		{"GITHUB_TOKEN", "", "secondary", "secondary"},
+		{"CLI login", "", "", "fixture-cli-token"},
+		{"anonymous", "", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			directory := t.TempDir()
-			if err := os.WriteFile(filepath.Join(directory, "gh"), []byte("#!/bin/sh\n"+tc.cli+"\n"), 0700); err != nil {
-				t.Fatal(err)
+			path := directory
+			if tc.want == "" {
+				path = t.TempDir()
 			}
-			t.Setenv("PATH", directory)
+			t.Setenv("PATH", path)
 			t.Setenv("GH_TOKEN", tc.primary)
 			t.Setenv("GITHUB_TOKEN", tc.secondary)
-			if got := Credential(context.Background()); got != tc.want {
+			if got := Credential(t.Context()); got != tc.want {
 				t.Fatalf("wrong credential source for %s", tc.name)
 			}
 		})
@@ -169,7 +193,7 @@ func TestSignedManifestRequiredWithPinnedKey(t *testing.T) {
 			return true
 		})
 		client.verificationKey = public.String()
-		if _, err := client.fetch(t.Context(), temporaryRoot(t)); (err != nil) != tamper {
+		if _, err := client.fetch(t.Context(), temporaryRoot(t), fixtureSystem(), runtime.GOARCH); (err != nil) != tamper {
 			t.Fatal(tamper, err)
 		}
 	}

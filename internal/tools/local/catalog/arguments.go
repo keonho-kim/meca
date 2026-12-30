@@ -6,6 +6,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -103,7 +104,7 @@ func Parse(call toolapi.Call) (Specification, Arguments, error) {
 			input.Depth = value.(int)
 		case "skill":
 			selector := value.(string)
-			if strings.Contains(selector, "/") || selector == "SKILL.md" || selector == "." || selector == ".." || selector == "~" {
+			if strings.Contains(filepath.ToSlash(selector), "/") || selector == "SKILL.md" || selector == "." || selector == ".." || selector == "~" {
 				input.Path = selector
 			} else {
 				input.SkillID = selector

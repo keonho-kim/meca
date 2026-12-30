@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
@@ -16,7 +17,7 @@ import (
 )
 
 func Uninstall(ctx context.Context, home string) (err error) {
-	defer func() { err = uninstallError(err) }()
+	defer func() { err = uninstallError(home, err) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -92,7 +93,7 @@ func Uninstall(ctx context.Context, home string) (err error) {
 	return finishRemoval(ctx, root, r.Digest)
 }
 
-func uninstallError(err error) error {
+func uninstallError(home string, err error) error {
 	var known *faults.Error
 	if errors.As(err, &known) {
 		return err
@@ -101,14 +102,20 @@ func uninstallError(err error) error {
 	if !errors.As(err, &pathErr) {
 		return err
 	}
+	// os.Root reports names relative to the installation home. Make the
+	// diagnostic actionable even when the user ran uninstall elsewhere.
+	path := pathErr.Path
+	if filepath.IsLocal(path) {
+		path = filepath.Join(home, path)
+	}
 	switch {
 	case errors.Is(err, os.ErrPermission):
-		return faults.New(diagcatalog.PermissionDenied, diagcatalog.InstallRemovalAccessDenied, pathErr.Path, err)
+		return faults.New(diagcatalog.PermissionDenied, diagcatalog.InstallRemovalAccessDenied, path, err)
 	case errors.Is(err, syscall.EROFS):
-		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.InstallRemovalReadOnly, pathErr.Path, err)
+		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.InstallRemovalReadOnly, path, err)
 	case errors.Is(err, syscall.EBUSY):
-		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.InstallRemovalBusy, pathErr.Path, err)
+		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.InstallRemovalBusy, path, err)
 	default:
-		return faults.New(faults.Code(err), diagcatalog.InstallRemovalPathFailed, pathErr.Path, err)
+		return faults.New(faults.Code(err), diagcatalog.InstallRemovalPathFailed, path, err)
 	}
 }

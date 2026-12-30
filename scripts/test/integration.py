@@ -35,7 +35,7 @@ def native(commands):
     browser = commands.compile("browser", "./internal/tools/browser")
     commands.tests(browser, [
         "TestNativeBrowserCaptureLimit", "TestNativeBrowserLifetime",
-        "TestNativeBrowser", "TestNativeWebFetch",
+        "TestNativeBrowser", "TestNativeGroup", "TestNativeWebFetch",
     ], {
         "HOME": str(home), "MECA_BROWSER_NATIVE_AGENT": paths["Agent"], "MECA_BROWSER_EXECUTABLE": paths["Browser"],
         "MECA_TEST_NATIVE_WEBFETCH": "1",

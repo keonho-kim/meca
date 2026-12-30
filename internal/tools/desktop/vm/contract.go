@@ -10,7 +10,6 @@ import (
 )
 
 const Supported = runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
-const managedMode = "macos:meca-base"
 
 type Status struct {
 	Phase    string `json:"phase"`

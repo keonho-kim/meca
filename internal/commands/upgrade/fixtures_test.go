@@ -55,9 +55,18 @@ func tarball(t *testing.T, entries ...archiveEntry) []byte {
 	return body.Bytes()
 }
 
+// Windows is source-only. Use a supported archive to exercise transport
+// and signature checks there, without attempting to install it.
+func fixtureSystem() string {
+	if runtime.GOOS == "windows" {
+		return "linux"
+	}
+	return runtime.GOOS
+}
+
 func releaseFixture(t *testing.T, archive []byte, alter func(*release, *string), intercept func(http.ResponseWriter, *http.Request) bool) *Client {
 	t.Helper()
-	name, err := archiveName("v0.0.20261026", runtime.GOOS, runtime.GOARCH)
+	name, err := archiveName("v0.0.20261026", fixtureSystem(), runtime.GOARCH)
 	if err != nil {
 		t.Fatal(err)
 	}

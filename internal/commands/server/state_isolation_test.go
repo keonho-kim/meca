@@ -5,7 +5,6 @@
 package server
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +13,7 @@ import (
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func twoSessions(t *testing.T) (*Service, *Conversation, *Conversation) {
@@ -82,7 +82,7 @@ func TestTargetedSettingEventSession(t *testing.T) {
 }
 
 func TestFailedDraftSpoolReturnsCapacity(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "absent"))
+	testfs.UnavailableTemp(t)
 	draftDisk.Lock()
 	before := draftDisk.used
 	draftDisk.Unlock()

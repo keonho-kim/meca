@@ -6,11 +6,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { atEnd, large, openEditor, prepareFiles, source } from '#e2e/editor';
+import { atEnd, large, openEditor, prepareFiles, redo, source, undo } from '#e2e/editor';
 import { test } from '#e2e/fixture';
 
 const limit = 2 * 1024 * 1024;
-const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 test('two-MiB edits save successfully and excess paste leaves text and undo intact', async ({
   server: fixture,
@@ -44,11 +43,11 @@ test('two-MiB edits save successfully and excess paste leaves text and undo inta
   expect(await input.evaluate((element) => (element as HTMLTextAreaElement).value.length)).toBe(
     limit
   );
-  await input.press(`${modifier}+z`);
+  await input.press(undo);
   expect(await input.evaluate((element) => (element as HTMLTextAreaElement).value.length)).toBe(
     limit - 1
   );
-  await input.press(`${modifier}+Shift+z`);
+  await input.press(redo);
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
   await expect
@@ -69,9 +68,9 @@ test('one completed Korean composition is one undo operation', async ({
       await native.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 });
     await native.send('Input.insertText', { text: '한' });
     await expect(input).toHaveValue(`${source}한`);
-    await input.press(`${modifier}+z`);
+    await input.press(undo);
     await expect(input).toHaveValue(source);
-    await input.press(`${modifier}+Shift+z`);
+    await input.press(redo);
     await expect(input).toHaveValue(`${source}한`);
   } finally {
     await native.detach();
@@ -87,7 +86,7 @@ test('crossing the syntax budget preserves focus and undo', async ({ server: fix
   await input.pressSequentially(suffix);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue(initial + suffix);
-  await input.press(`${modifier}+z`);
+  await input.press(undo);
   await expect(input).toHaveValue(initial);
 });
 
@@ -120,6 +119,6 @@ test('Preview reads preserve the current typing group', async ({ server: fixture
   await page.getByRole('radio', { name: '원문', exact: true }).click();
   await atEnd(input);
   await input.pressSequentially('beta');
-  await input.press(`${modifier}+z`);
+  await input.press(undo);
   await expect(input).toHaveValue(initial);
 });

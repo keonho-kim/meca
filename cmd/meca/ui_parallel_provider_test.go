@@ -19,7 +19,7 @@ func uiParallelReply(w http.ResponseWriter, completed, skip bool) {
 		delta["content"] = "Parallel fixtures inspected."
 	} else {
 		finish = "tool_calls"
-		calls := []string{`tools.command({action:"run",command:"printf parallel-first; exit 7"})`, `tools.command({action:"run",command:"printf parallel-second"})`}
+		calls := []string{`tools.command({action:"run",command:"echo parallel-first; exit 7"})`, `tools.command({action:"run",command:"echo parallel-second"})`}
 		if skip {
 			calls = []string{`tools.io({action:"patch",path:"missing",diff:"@@\n-a\n+b"})`, `tools.io({action:"write",path:"other",content:"blocked"})`}
 		}

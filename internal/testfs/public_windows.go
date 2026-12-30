@@ -4,10 +4,46 @@
 // Related: internal/filemeta/permissions_windows.go.
 package testfs
 
-import "golang.org/x/sys/windows"
+import (
+	"path/filepath"
+
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"golang.org/x/sys/windows"
+)
 
 func Expose(path string, _ bool) error {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;WD)")
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return err
+	}
+	return permissions(path, "D:P(A;;FA;;;"+user.User.Sid.String()+")(A;;FR;;;WD)")
+}
+
+func PrivateFile(path string) error { return filemeta.Protect(path, false) }
+
+// Windows permits deletion through either the file or its parent. Control
+// both for this disposable fixture while retaining owner access to its ACL.
+func SetRemovable(path string, enabled bool) error {
+	dir := filepath.Dir(path)
+	if enabled {
+		if err := filemeta.Protect(dir, true); err != nil {
+			return err
+		}
+		return PrivateFile(path)
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return err
+	}
+	sddl := "D:P(A;;FRFXWD;;;" + user.User.Sid.String() + ")"
+	if err := permissions(dir, sddl); err != nil {
+		return err
+	}
+	return permissions(path, sddl)
+}
+
+func permissions(path, descriptor string) error {
+	sd, err := windows.SecurityDescriptorFromString(descriptor)
 	if err != nil {
 		return err
 	}

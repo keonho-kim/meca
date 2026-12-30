@@ -144,7 +144,7 @@ func (g *swarmModel) Generate(ctx context.Context, r model.Request, emit func(mo
 			if last.Role == "tool" {
 				return fmt.Errorf("child cannot proceed")
 			}
-			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "broken", Arguments: json.RawMessage(`{"command":"printf private-command-log; exit 7"}`)}})
+			e.Calls = modeltest.Calls([]tool.Call{{Name: "execute_command", ID: "broken", Arguments: json.RawMessage(`{"command":"echo private-command-log; exit 7"}`)}})
 			return emit(e)
 		}
 

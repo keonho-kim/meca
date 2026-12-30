@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ func Run(ctx context.Context, home string, client *Client) (result Result, err e
 		return result, err
 	}
 	defer func() { err = errors.Join(err, stage.Close()) }()
-	result.Version, err = client.fetch(ctx, stage)
+	result.Version, err = client.fetch(ctx, stage, runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		return result, err
 	}

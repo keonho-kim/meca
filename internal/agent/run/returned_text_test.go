@@ -90,7 +90,10 @@ func TestReturnedTextCommandStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := r.codeResult(t, "inspect", `
- const {value}=await tools.command({action:"run",command:"cat paths; cat paths >&2; echo warning >&2"})
+ const {value}=await tools.command({action:"run",command:`+shellLiteral(
+		"cat paths; cat paths >&2; echo warning >&2",
+		"$data = Get-Content -Raw paths; [Console]::Write($data); [Console]::Error.Write($data+'warning'+[char]10)",
+	)+`})
  return {output:[value.stdout,value.stdout],warning:value.stderr,exit:value.exitCode}
  `)
 	var out struct {

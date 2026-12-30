@@ -8,7 +8,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -31,6 +33,17 @@ func Canonical(path string) (string, error) {
 			resolved, err = physicalPath(resolved)
 			if err != nil {
 				return "", err
+			}
+			// Windows can report a missing path for a child of an ordinary file.
+			// A new suffix is valid only beneath an existing directory.
+			if len(tail) > 0 && runtime.GOOS == "windows" {
+				info, err := os.Stat(resolved)
+				if err != nil {
+					return "", err
+				}
+				if !info.IsDir() {
+					return "", &os.PathError{Op: "stat", Path: resolved, Err: syscall.ENOTDIR}
+				}
 			}
 			for i := len(tail) - 1; i >= 0; i-- {
 				resolved = filepath.Join(resolved, tail[i])

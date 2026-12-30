@@ -17,8 +17,15 @@ import (
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
+
+// Quote the native command once when embedding it in a TypeScript call.
+func shellLiteral(posix, powershell string) string {
+	value, _ := json.Marshal(testfs.Shell(posix, powershell))
+	return string(value)
+}
 
 func localTools(t *testing.T) (*local.Executor, string) {
 	t.Helper()

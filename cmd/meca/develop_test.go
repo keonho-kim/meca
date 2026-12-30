@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/commands/install"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/testfs"
@@ -24,7 +25,7 @@ func TestDevelopExecutable(t *testing.T) {
 	home := t.TempDir()
 	run := func(program string, args ...string) (string, error) {
 		command := exec.CommandContext(t.Context(), program, args...)
-		command.Env = append(os.Environ(), "HOME="+home, "SHELL=/bin/sh", "PATH=/usr/bin:/bin")
+		command.Env = cliEnvironment(home)
 		output, err := command.CombinedOutput()
 		return string(output), err
 	}
@@ -37,7 +38,7 @@ func TestDevelopExecutable(t *testing.T) {
 	if output, err := run(binary, "install"); err != nil {
 		t.Fatalf("install: %v\n%s", err, output)
 	}
-	installed := filepath.Join(home, ".local/bin/meca")
+	installed := install.BinaryPath(home)
 	if output, err := run(installed, "develop", "--skill", "frontend", "infinite scrolling"); err != nil || !strings.Contains(output, "meca:frontend references/") {
 		t.Fatalf("installed search: %v\n%s", err, output)
 	}
@@ -50,7 +51,7 @@ func TestDevelopExecutable(t *testing.T) {
 func checkDevelopAgentCommand(t *testing.T, home string) {
 	t.Helper()
 	testfs.Home(t, home)
-	t.Setenv("PATH", filepath.Join(home, ".local/bin")+":/usr/bin:/bin")
+	t.Setenv("PATH", filepath.Dir(install.BinaryPath(home))+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, name := range []string{"ENV", "BASH_ENV", "SHELLOPTS", "BASHOPTS", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"} {
 		t.Setenv(name, "")
 	}

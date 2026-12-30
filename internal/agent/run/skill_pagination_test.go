@@ -35,7 +35,7 @@ func TestSkillDiscoveryAndReferencePaging(t *testing.T) {
 		if (page.entries[0].title !== "guide") throw Error("missing skill");
 		const [{value: doc}, {status, value: files}] = await Promise.all([
 			tools.skill({action:"load",id:` + strconv.Quote(dir) + `}), tools.io({action:"list"}),
-			tools.io({action:"write",path:"note",content:"saved"}), tools.command({action:"run",command:"printf checked"})
+			tools.io({action:"write",path:"note",content:"saved"}), tools.command({action:"run",command:"echo checked"})
 		]);
 		if ("text" in doc || !doc.id || doc.name!=="guide" || !Array.isArray(files.entries)) throw Error("invalid read contract");
 		console.log(doc.name);

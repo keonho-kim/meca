@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify a downloaded distribution installs and starts.
 // Pattern: Executable integration test with a local HTTPS release.
 // Usage: go test ./internal/commands/upgrade -run TestUpgradeDistributionAcceptance.

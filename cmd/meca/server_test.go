@@ -21,7 +21,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -47,8 +46,9 @@ func TestServerExecutable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--server", "--listen", "127.0.0.1:0")
+	interrupt := serverInterrupt(cmd)
 	cmd.Dir = project
-	cmd.Env = append(os.Environ(), "HOME="+home)
+	cmd.Env = cliEnvironment(home)
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	pipe, err := cmd.StderrPipe()
@@ -174,7 +174,7 @@ func TestServerExecutable(t *testing.T) {
 	if status.Status != "answered" || generations.Load() != 1 {
 		t.Fatal(status, generations.Load())
 	}
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+	if err := interrupt(); err != nil {
 		t.Fatal(err)
 	}
 	err = cmd.Wait()
@@ -207,7 +207,7 @@ func TestServerStartupOutputFailure(t *testing.T) {
 	defer cancel()
 	command := exec.CommandContext(ctx, binary, "--server", "--listen", "127.0.0.1:0")
 	command.Dir = t.TempDir()
-	command.Env = append(os.Environ(), "HOME="+t.TempDir())
+	command.Env = cliEnvironment(t.TempDir())
 	command.Stdout = output
 	var diagnosticOutput bytes.Buffer
 	command.Stderr = &diagnosticOutput
@@ -227,7 +227,7 @@ func TestServerBindFailureDoesNotPrintToken(t *testing.T) {
 	defer cancel()
 	command := exec.CommandContext(ctx, binary, "--server", "--listen", listener.Addr().String())
 	command.Dir = t.TempDir()
-	command.Env = append(os.Environ(), "HOME="+t.TempDir())
+	command.Env = cliEnvironment(t.TempDir())
 	var output bytes.Buffer
 	command.Stdout = &output
 	if err := command.Run(); err == nil || ctx.Err() != nil || output.Len() != 0 {

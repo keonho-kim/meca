@@ -62,12 +62,14 @@ else exit 1; fi
 	if err := os.Symlink(helper, app); err != nil {
 		t.Fatal(err)
 	}
-	e := environment{dir: root, share: filepath.Join(root, "vm", "share"), guest: func(ctx context.Context, args ...string) *exec.Cmd {
+	e := environment{dir: root}
+	share := filepath.Join(root, "vm", "share")
+	e.attachGuest(share, func(ctx context.Context, args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, helper, args...)
 		cmd.Dir = root
 		return cmd
-	}}
-	if err := os.MkdirAll(e.share, 0700); err != nil {
+	})
+	if err := os.MkdirAll(share, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.launch(t.Context(), bundle); err == nil {

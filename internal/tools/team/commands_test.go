@@ -29,7 +29,7 @@ func TestCommandLeaseAdmissionIsObservableAndShutdownReleasesTargets(t *testing.
 	r.Begin(ctx)
 	defer r.End()
 	entered := make(chan struct{})
-	id, err := r.Start(ctx, process.Command{Directory: t.TempDir(), Text: "printf done", Env: os.Environ()}, process.CallIdentity{CallID: "call"}, func(ctx context.Context) (func(), error) {
+	id, err := r.Start(ctx, process.Command{Directory: t.TempDir(), Text: "echo done", Env: os.Environ()}, process.CallIdentity{CallID: "call"}, func(ctx context.Context) (func(), error) {
 		held, err := w.ReserveCommand(ctx, paths, nil, func() error { close(entered); return nil })
 		if err != nil {
 			return nil, err
@@ -65,7 +65,7 @@ func TestCommandLeaseCancellationDoesNotReleaseAnotherCommand(t *testing.T) {
 	var r process.Registry
 	r.Begin(ctx)
 	entered := make(chan struct{})
-	_, err := r.Start(ctx, process.Command{Directory: t.TempDir(), Text: "printf never", Env: os.Environ()}, process.CallIdentity{CallID: "call"}, func(ctx context.Context) (func(), error) {
+	_, err := r.Start(ctx, process.Command{Directory: t.TempDir(), Text: "echo never", Env: os.Environ()}, process.CallIdentity{CallID: "call"}, func(ctx context.Context) (func(), error) {
 		held, err := w.ReserveCommand(ctx, []string{path}, nil, func() error { close(entered); return nil })
 		if err != nil {
 			return nil, err

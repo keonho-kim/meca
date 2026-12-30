@@ -7,6 +7,7 @@ package process
 import (
 	"context"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -24,7 +25,7 @@ func TestRegistryDoneWaitsForArchiveAndSurvivesAcknowledgement(t *testing.T) {
 	unblock := func() { once.Do(func() { close(release) }) }
 	t.Cleanup(func() { unblock(); registry.End() })
 	registry.Save = func(string, string, Output, error) error { close(archiving); <-release; return nil }
-	id, err := registry.Start(ctx, Command{Directory: t.TempDir(), Text: "printf finished", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil)
+	id, err := registry.Start(ctx, Command{Directory: t.TempDir(), Text: "echo finished", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestRegistryWaitDoesNotCancel(t *testing.T) {
 	registry.Begin(context.Background())
 	t.Cleanup(func() { registry.End() })
 	registry.Save = func(string, string, Output, error) error { return nil }
-	id, err := registry.Start(context.Background(), Command{Directory: root, Text: "printf started; while [ ! -f release ]; do sleep 0.02; done; printf finished", Env: os.Environ()}, CallIdentity{CallID: "call_1"}, nil)
+	id, err := registry.Start(context.Background(), Command{Directory: root, Text: testfs.WaitForRelease, Env: os.Environ()}, CallIdentity{CallID: "call_1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestRegistryOwnsCancellationAndCapacity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "true", Env: os.Environ()}, CallIdentity{CallID: "extra"}, nil); err == nil {
+	if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "echo extra", Env: os.Environ()}, CallIdentity{CallID: "extra"}, nil); err == nil {
 		t.Fatal("unbounded commands accepted")
 	}
 	if _, err := registry.Wait(context.Background(), "1", 0); err == nil {

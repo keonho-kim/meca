@@ -28,7 +28,7 @@ func TestTemporaryServiceReleasesWorkspace(t *testing.T) {
 	var r Registry
 	r.Begin(first)
 	defer r.End()
-	id, err := r.Start(first, Command{Directory: t.TempDir(), Text: "exec sleep 600", Service: true}, CallIdentity{}, nil)
+	id, err := r.Start(first, Command{Directory: t.TempDir(), Text: "sleep 600", Service: true}, CallIdentity{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestQueuedShellCanBeStoppedBeforeLaunch(t *testing.T) {
 	r.Begin(worker)
 	defer r.End()
 	dir := t.TempDir()
-	id, err := r.Start(worker, Command{Directory: dir, Text: "touch effect", Env: os.Environ()}, CallIdentity{}, nil)
+	id, err := r.Start(worker, Command{Directory: dir, Text: "echo started > effect", Env: os.Environ()}, CallIdentity{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestWaitYieldsToBlockedPeerWithoutEndingCommand(t *testing.T) {
 	var r Registry
 	r.Begin(first)
 	defer r.End()
-	id, err := r.Start(first, Command{Directory: t.TempDir(), Text: "exec sleep 600"}, CallIdentity{}, nil)
+	id, err := r.Start(first, Command{Directory: t.TempDir(), Text: "sleep 600"}, CallIdentity{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

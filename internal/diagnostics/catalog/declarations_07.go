@@ -37,7 +37,7 @@ const (
 	ServerapiStreamClosed                                             Message = "stream_closed"
 	ServerapiTLSCertificateAndKeyAreBothRequired                      Message = "TLS certificate and key are both required"
 	ServerapiTokenFileChangedWhileOpening                             Message = "token file changed while opening"
-	ServerapiTokenFileMustBeAPrivateRegular                           Message = "token file must be a private regular file (0600)"
+	ServerapiTokenFileMustBeAPrivateRegular                           Message = "token file must be a private regular file (0600 on Unix, restricted ACL on Windows)"
 	ServerapiTokenFileMustBeOwnedByThe                                Message = "token file must be owned by the current user"
 	ServerapiTokenFileMustContainToPrintableNon                       Message = "token file must contain 32 to 256 printable non-space ASCII bytes"
 	ServerapiWildcardListenersRequireAtLeastOneAllow                  Message = "wildcard listeners require at least one --allow-host host:port"

@@ -1,6 +1,6 @@
 // Purpose: Sanitize one completed command once and reuse its value in the actual result and metadata.
 // Pattern: Owned process and redaction call-count regression.
-// Usage: Executor tests run a local printf in a temporary project and join its archive.
+// Usage: Executor tests run a local echo in a temporary project and join its archive.
 // Related: internal/tools/local/commands.go, internal/tools/local/process/completion.go.
 package local
 
@@ -13,7 +13,7 @@ func TestCompletionCollectionSanitizesCommandOnce(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.BeginCommands(context.Background())
 	defer e.StopCommands()
-	command := "printf checked"
+	command := "echo checked"
 	result := commandTool(t, e, "execute_command", map[string]any{"command": command})
 	if result.Process == nil || result.Process.Status != "exited" {
 		t.Fatal("local command did not finish", result)

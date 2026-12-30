@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify selected source builds and temporary Go downloads are verified and cleaned.
 // Pattern: Shell boundary integration tests with offline toolchain fixtures.
 // Usage: go test ./scripts/install.

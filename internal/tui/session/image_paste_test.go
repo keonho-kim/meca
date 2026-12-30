@@ -10,15 +10,16 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
-	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/media/imagefile"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -200,8 +201,13 @@ func TestTerminalImagePathsAndText(t *testing.T) {
 			a.receive(<-a.events)
 		}
 	}
-	u := url.URL{Scheme: "file", Path: path}
-	for _, text := range []string{path, strings.ReplaceAll(path, " ", `\ `), "'" + path + "'", `"` + path + `"`, u.String()} {
+	forms := []string{path, "'" + path + "'", `"` + path + `"`, platform.FileURL(path).String()}
+	if runtime.GOOS == "windows" {
+		forms = append(forms, filepath.ToSlash(path))
+	} else {
+		forms = append(forms, strings.ReplaceAll(path, " ", `\ `))
+	}
+	for _, text := range forms {
 		a.compose.editor.Set("caption")
 		paste(text)
 		if len(a.compose.images) != 1 || !bytes.Equal(a.compose.images[0].Data, b.Bytes()) || a.compose.editor.String() != "caption" {

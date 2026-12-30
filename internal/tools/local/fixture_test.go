@@ -33,6 +33,11 @@ func call(name, arguments string) toolapi.Call {
 	return toolapi.Call{ID: "call_1", Name: name, Arguments: json.RawMessage(arguments)}
 }
 
+func shellCall(command string) toolapi.Call {
+	body, _ := json.Marshal(map[string]string{"command": command})
+	return call("execute_command", string(body))
+}
+
 func executeCall(t *testing.T, executor *Executor, scope policy.Scope, invocation toolapi.Call) toolapi.Result {
 	t.Helper()
 	op, err := executor.Prepare(t.Context(), scope, invocation)

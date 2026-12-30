@@ -37,8 +37,22 @@ jobs:
         env:
           MECA_TEST_WINDOWS_DESKTOP: ${{ runner.os == 'Windows' && '1' || '' }}
         run: python scripts/test/coverage_report.py
+
+  analysis:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-host
       - name: Check server-only build
         if: ${{ !cancelled() }}
+        shell: bash
         run: go test -short -tags=godbus_no_tcp,server ./...
       - name: Validate concurrent resource ownership
         if: ${{ !cancelled() }}

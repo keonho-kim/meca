@@ -24,7 +24,7 @@ func TestServerDistributionExecutable(t *testing.T) {
 	run := func(args ...string) (string, error) {
 		command := exec.CommandContext(ctx, binary, args...)
 		command.Dir = project
-		command.Env = append(os.Environ(), "HOME="+home)
+		command.Env = cliEnvironment(home)
 		body, err := command.CombinedOutput()
 		return string(body), err
 	}

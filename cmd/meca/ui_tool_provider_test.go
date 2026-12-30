@@ -63,7 +63,7 @@ func (s *uiToolSequence) reply(w http.ResponseWriter, r *http.Request, step int)
 		return
 	}
 	if step < 2 {
-		arguments, _ := json.Marshal(map[string]string{"code": fmt.Sprintf(`return await tools.command({action:"run",command:"printf 'tool-%d'"});`, step+1)})
+		arguments, _ := json.Marshal(map[string]string{"code": fmt.Sprintf(`return await tools.command({action:"run",command:"echo 'tool-%d'"});`, step+1)})
 		chunk(map[string]any{"tool_calls": []any{map[string]any{
 			"index": 0, "id": "fixture-reused-command", "type": "function",
 			"function": map[string]string{"name": "codemode", "arguments": string(arguments)},

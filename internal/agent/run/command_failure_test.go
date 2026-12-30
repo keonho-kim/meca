@@ -20,12 +20,14 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/diagnostics"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestCommandExitReachesModel(t *testing.T) {
 	r := batchRunner(t, nil)
 	g := &generator{replies: []string{codeCall(`
-        const response = await tools.command({action:"run",command:"printf progress; printf 'missing dependency' >&2; exit 7"});
+        const response = await tools.command({action:"run",command:` + shellLiteral("printf progress; printf 'missing dependency' >&2; exit 7",
+		"[Console]::Write('progress'); [Console]::Error.Write('missing dependency'); exit 7") + `});
         const {status, value} = response;
         if ("stdout" in response || "stderr" in response) throw Error("stream outside value");
         if(value.exitCode!==7 || value.stdout!=="progress" || value.stderr!=="missing dependency") throw Error("lost output");
@@ -60,14 +62,15 @@ func TestTypeScriptReusesOneStringForFileAndStdin(t *testing.T) {
 	root := r.project
 	source := "한글 ``bool`` ${name} \\n '\"$HOME\"'\\path\nsecond line"
 	literal, _ := json.Marshal(source)
+	command := testfs.Shell("cat", "[Console]::Write([Console]::In.ReadToEnd())")
 	code := "const text: string = " + string(literal) + `;
 		await tools.io({action:"write",path:"literal.txt",content: text});
-		const {status, value} = await tools.command({action:"run",command:"cat",stdin:text});
+		const {status, value} = await tools.command({action:"run",command:"` + command + `",stdin:text});
 		if (value.stdout !== text || value.exitCode !== 0) throw Error("stdin changed");
 		return {status, value};`
 	r.Generator = &generator{replies: []string{codeCall(code), "Done"}}
 	result, err := r.Run(t.Context(), "write and echo", emit)
-	if err != nil || result.HadToolFailure || len(result.Facts.Commands) != 1 || result.Facts.Commands[0].Command != "cat" {
+	if err != nil || result.HadToolFailure || len(result.Facts.Commands) != 1 || result.Facts.Commands[0].Command != command {
 		t.Fatalf("content delivery: %+v %v", result, err)
 	}
 	got, err := os.ReadFile(filepath.Join(root, "literal.txt"))
@@ -96,7 +99,7 @@ func TestNoMatchSearchFinishesWithoutCorrectionOrRetry(t *testing.T) {
 func TestBackgroundCommandControl(t *testing.T) {
 	r := batchRunner(t, nil)
 	g := &generator{replies: []string{codeCall(`
-        const {value: job} = await tools.command({action:"run",command:"while :; do sleep 1; done",mode:"background"});
+        const {value: job} = await tools.command({action:"run",command:"sleep 600",mode:"background"});
         const {value: current} = await tools.command({action:"status", id:job.id});
         const {value: listed} = await tools.command({action:"list"});
         const {value: stopped} = await tools.command({action:"stop", id:job.id});
@@ -115,8 +118,8 @@ func TestBackgroundCommandControl(t *testing.T) {
 func TestCommandOutcomeKeepsDistinctInput(t *testing.T) {
 	r := batchRunner(t, nil)
 	g := &generator{replies: []string{
-		codeCall(`const {value}=await tools.command({action:"run",command:"sh",stdin:"echo failed-case; exit 1"});return value.stdout`),
-		codeCall(`const {value}=await tools.command({action:"run",command:"sh",stdin:"echo passing-case"});return value.stdout`),
+		codeCall(`const {value}=await tools.command({action:"run",command:` + shellLiteral("sh", "& ([scriptblock]::Create([Console]::In.ReadToEnd()))") + `,stdin:"echo failed-case; exit 1"});return value.stdout`),
+		codeCall(`const {value}=await tools.command({action:"run",command:` + shellLiteral("sh", "& ([scriptblock]::Create([Console]::In.ReadToEnd()))") + `,stdin:"echo passing-case"});return value.stdout`),
 		"Done",
 	}}
 	r.Generator = g
@@ -143,7 +146,10 @@ func TestBackgroundCompletionAndWaitShareOneObservation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "sample"), []byte(payload), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`const {value}=await tools.command({action:"run",command:"while [ ! -e ready ]; do sleep 0.01; done; cat sample",mode:"background"});return value.id`), "", "done"}}
+	g := &generator{replies: []string{codeCall(`const {value}=await tools.command({action:"run",command:` + shellLiteral(
+		"while [ ! -e ready ]; do sleep 0.01; done; cat sample",
+		"while (!(Test-Path ready)) { Start-Sleep -Milliseconds 10 }; [Console]::Write((Get-Content -Raw sample))",
+	) + `,mode:"background"});return value.id`), "", "done"}}
 	collected := make(chan struct{})
 	r.Generator = modeltest.Generator(func(ctx context.Context, req modelapi.Request, emit func(modelapi.Event) error) error {
 		if len(g.requests) == 1 {

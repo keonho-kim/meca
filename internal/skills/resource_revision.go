@@ -12,13 +12,15 @@ import (
 	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
-func resourceRevision(info os.FileInfo, version int) string {
+func resourceRevision(file *os.File, info os.FileInfo, version int) (string, error) {
+	changed, err := filemeta.HandleChangeStamp(file, info)
+	if err != nil {
+		return "", err
+	}
 	var device, inode uint64
-	var changed int64
 	if dev, ino, ok := filemeta.Identity(info); ok {
 		device, inode = dev, ino
-		changed = filemeta.ChangedAt(info)
 	}
 	identity := fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d", device, inode, info.Size(), info.ModTime().UnixNano(), changed, info.Mode(), version)
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(identity))), nil
 }

@@ -25,7 +25,7 @@ func TestTUIExecutable(t *testing.T) {
 		defer cancel()
 		command := exec.CommandContext(ctx, binary, args...)
 		command.Dir = project
-		command.Env = append(os.Environ(), "HOME="+home)
+		command.Env = cliEnvironment(home)
 		output, err := command.CombinedOutput()
 		return string(output), err
 	}

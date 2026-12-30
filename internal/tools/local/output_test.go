@@ -12,6 +12,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
@@ -41,7 +42,11 @@ func TestCommandOutputArchiveAndCleanup(t *testing.T) {
 
 func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 	e, _ := testExecutor(t)
-	result := executeCall(t, e, policy.System, call("execute_command", `{"command":"i=0; while [ \"$i\" -lt 10000 ]; do printf '%s%s row\\n' provider- secret; i=$((i+1)); done"}`))
+	command := testfs.Shell(
+		`i=0; while [ "$i" -lt 10000 ]; do printf '%s%s row\n' provider- secret; i=$((i+1)); done`,
+		`[Console]::Write(('provider-'+'secret row'+[char]10)*10000)`,
+	)
+	result := executeCall(t, e, policy.System, shellCall(command))
 	capture, err := captureBytes(t, e, result.Process.CommandID)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +61,8 @@ func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 	if strings.Contains(string(capture), "provider-secret") {
 		t.Fatal("secret persisted in original capture")
 	}
-	observed := commandTool(t, e, "execute_command", map[string]string{"command": "sed -n '10,12p' '" + output.StdoutPath + "'"})
+	read := testfs.Shell("sed -n '10,12p' '"+output.StdoutPath+"'", "Get-Content -LiteralPath '"+output.StdoutPath+"' -TotalCount 12 | Select-Object -Last 3")
+	observed := executeCall(t, e, policy.System, shellCall(read))
 	if !strings.Contains(string(observed.Content), "[redacted] row") {
 		t.Fatalf("capture cannot be reread: %s", observed.Content)
 	}
@@ -65,7 +71,7 @@ func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 func TestSettledCommandUsesDecisionRoom(t *testing.T) {
 	e, _ := testExecutor(t)
 	ctx := tool.WithDecision(t.Context(), 256<<10, "")
-	op, err := e.Prepare(ctx, policy.System, call("execute_command", `{"command":"printf '%60000s' start; printf end"}`))
+	op, err := e.Prepare(ctx, policy.System, shellCall(testfs.Shell("printf '%60000s' start; printf end", "[Console]::Write('start'.PadLeft(60000)+'end')")))
 	if err != nil {
 		t.Fatal(err)
 	}

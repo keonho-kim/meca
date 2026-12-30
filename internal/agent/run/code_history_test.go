@@ -28,7 +28,10 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(files.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	preview := runner.codeResult(t, "inspect", `await tools.command({action:"run",command:"cat paths; echo once >> runs"});`)
+	preview := runner.codeResult(t, "inspect", `await tools.command({action:"run",command:`+shellLiteral(
+		"cat paths; echo once >> runs",
+		"[Console]::Write((Get-Content -Raw paths)); [IO.File]::AppendAllText((Join-Path $pwd 'runs'), 'once'+[char]10)",
+	)+`});`)
 	var out struct {
 		Fallback struct{ Outputs []codeObservation }
 	}

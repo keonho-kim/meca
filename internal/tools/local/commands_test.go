@@ -15,6 +15,7 @@ import (
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func commandTool(t *testing.T, e *Executor, name string, args any) toolapi.Result {
@@ -30,7 +31,7 @@ func TestCommandScratchBelongsToRun(t *testing.T) {
 	e, _ := testExecutor(t)
 	e.BeginCommands(t.Context())
 	defer e.StopCommands()
-	result := commandTool(t, e, "execute_command", map[string]any{"command": `test -n "$MECA_SCRATCH" && touch "$MECA_SCRATCH/file"`})
+	result := commandTool(t, e, "execute_command", map[string]any{"command": testfs.Shell(`test -n "$MECA_SCRATCH" && touch "$MECA_SCRATCH/file"`, `New-Item -Type File -Path (Join-Path $env:MECA_SCRATCH file)`)})
 	file := filepath.Join(e.artifacts, "scratch", "file")
 	if _, err := os.Stat(file); err != nil || result.Failed {
 		t.Fatal(err, result.Summary)
@@ -48,7 +49,7 @@ func TestOwnedCommandWaitAndCollect(t *testing.T) {
 	e.commandWait = time.Millisecond
 	e.BeginCommands(context.Background())
 	defer e.StopCommands()
-	result := commandTool(t, e, "execute_command", map[string]any{"command": "printf begin; while [ ! -f release ]; do sleep 0.02; done; printf finished"})
+	result := commandTool(t, e, "execute_command", map[string]any{"command": testfs.WaitForRelease})
 	if result.Failed || result.Process == nil || !toolapi.CommandActive(result.Process.Status) {
 		t.Fatalf("running marked failed: %+v", result)
 	}
@@ -87,7 +88,7 @@ func TestSessionOwnsKeptCommandsAcrossRequests(t *testing.T) {
 	worker.commands.Services = owner.Services()
 	ctx, cancel := context.WithCancel(t.Context())
 	worker.BeginCommands(ctx)
-	started := commandTool(t, worker, "execute_command", map[string]any{"command": "while :; do sleep 1; done", "wait_seconds": 0})
+	started := commandTool(t, worker, "execute_command", map[string]any{"command": "sleep 600", "wait_seconds": 0})
 	id := started.Process.CommandID
 	commandTool(t, worker, "keep_command", map[string]any{"command_id": id})
 	cancel()
@@ -161,7 +162,7 @@ func TestOwnedCommandInitialWaitAndEarlyCompletion(t *testing.T) {
 	}
 	e.BeginCommands(context.Background())
 	defer e.StopCommands()
-	result := commandTool(t, e, "execute_command", map[string]any{"command": "printf finished"})
+	result := commandTool(t, e, "execute_command", map[string]any{"command": "echo finished"})
 	if result.Failed || result.Process == nil || result.Process.Status != "exited" || result.Process.ExitCode != 0 {
 		t.Fatalf("fast command did not finish before the initial wait: %+v", result)
 	}

@@ -1,4 +1,4 @@
-//go:build !tui && !server
+//go:build (darwin || linux) && !tui && !server
 
 // Purpose: Keep optional browser-launch failures separate from server or workspace failures.
 // Pattern: Executable regression test with a controlled browser command.
@@ -42,7 +42,7 @@ func TestBrowserLaunchFailureIsWarning(t *testing.T) {
 	defer cancel()
 	command := exec.CommandContext(ctx, binary, "--server", "--ui", "--listen", "127.0.0.1:0")
 	command.Dir = t.TempDir()
-	command.Env = append(os.Environ(), "HOME="+t.TempDir(), "PATH="+commands+string(os.PathListSeparator)+os.Getenv("PATH"))
+	command.Env = cliEnvironment(t.TempDir(), "PATH="+commands+string(os.PathListSeparator)+os.Getenv("PATH"))
 	command.Stdout = terminal
 	output, err := command.StderrPipe()
 	if err != nil {

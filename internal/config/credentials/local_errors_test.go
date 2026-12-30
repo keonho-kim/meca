@@ -13,6 +13,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestLocalCredentialPermissionRecovery(t *testing.T) {
@@ -26,7 +27,7 @@ func TestLocalCredentialPermissionRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if err := os.Chmod(filepath.Join(directory, entry.Name()), 0644); err != nil {
+		if err := testfs.Expose(filepath.Join(directory, entry.Name()), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -34,14 +35,14 @@ func TestLocalCredentialPermissionRecovery(t *testing.T) {
 	if fault.Code(err) != diag.FailedPrecondition {
 		t.Fatalf("permission failure lost its cause: %v", err)
 	}
-	if message := fault.PublicMessage(err, v.Redact); !strings.Contains(message, "0600") {
+	if message := fault.PublicMessage(err, v.Redact); !strings.Contains(message, "credential-keys/keys.db") {
 		t.Fatalf("permission repair is not explained: %s", message)
 	}
 	if err := v.Set(t.Context(), "provider", "scope", "replacement-fixture"); fault.Code(err) != diag.FailedPrecondition {
 		t.Fatalf("write permission failure lost its cause: %v", err)
 	}
 	for _, entry := range entries {
-		if err := os.Chmod(filepath.Join(directory, entry.Name()), 0600); err != nil {
+		if err := testfs.PrivateFile(filepath.Join(directory, entry.Name())); err != nil {
 			t.Fatal(err)
 		}
 	}

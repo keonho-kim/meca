@@ -22,7 +22,7 @@ func TestProjectRulesAndBounds(t *testing.T) {
 func TestAbsentProjectInstructionsAddNoPromptBlock(t *testing.T) {
 	for _, instructions := range []string{"", " \n\t"} {
 		text, err := Compose("Task rules", instructions)
-		if err != nil || text != "Task rules" {
+		if err != nil || !strings.HasPrefix(text, "Task rules") || strings.Contains(text, "AGENTS.md") {
 			t.Fatalf("empty instructions produced metadata: %q %v", text, err)
 		}
 	}

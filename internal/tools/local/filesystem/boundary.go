@@ -13,6 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
@@ -37,7 +38,7 @@ func New(project, home, private string) (*Boundary, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(project)
+	info, _, err := filemeta.Pin(project)
 	if err != nil {
 		return nil, err
 	}

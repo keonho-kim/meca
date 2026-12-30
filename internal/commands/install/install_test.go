@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 
@@ -45,7 +46,11 @@ func TestInstallPreparesExtensionAfterMigrationRecovery(t *testing.T) {
 		if state != filepath.Join(o.Home, statefs.DirectoryName) {
 			t.Fatalf("unexpected extension state: %s", state)
 		}
-		for _, name := range []string{BinaryPath(o.Home), filepath.Join(state, "config.toml"), filepath.Join(o.Home, ".profile")} {
+		files := []string{BinaryPath(o.Home), filepath.Join(state, "config.toml")}
+		if runtime.GOOS != "windows" {
+			files = append(files, filepath.Join(o.Home, ".profile"))
+		}
+		for _, name := range files {
 			if _, err := os.Stat(name); err != nil {
 				t.Fatal(err)
 			}

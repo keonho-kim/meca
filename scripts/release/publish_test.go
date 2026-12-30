@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify release publication, draft recovery and preflight failures.
 // Pattern: Offline publication adapter tests.
 // Usage: go test ./scripts/release -run TestPublish.

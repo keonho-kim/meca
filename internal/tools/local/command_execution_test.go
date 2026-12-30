@@ -12,6 +12,7 @@ import (
 
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestHostCommandPreparation(t *testing.T) {
@@ -32,7 +33,7 @@ func TestHostCommandPreparation(t *testing.T) {
 func TestHostCommandWritesToExplicitAbsolutePath(t *testing.T) {
 	e, _ := testExecutor(t)
 	path := filepath.Join(t.TempDir(), "effect")
-	text := "printf complete > '" + path + "'"
+	text := testfs.Shell("printf complete > '"+path+"'", "[IO.File]::WriteAllText('"+path+"', 'complete')")
 	body, err := json.Marshal(map[string]string{"command": text})
 	if err != nil {
 		t.Fatal(err)

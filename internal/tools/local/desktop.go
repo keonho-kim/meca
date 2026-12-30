@@ -37,6 +37,7 @@ type desktopOperation struct {
 	operation
 	path     string
 	prepared os.FileInfo
+	stamp    int64
 }
 
 func (op *desktopOperation) executable(ctx context.Context) (string, error) {
@@ -49,7 +50,7 @@ func (op *desktopOperation) executable(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	info, err := os.Lstat(path)
+	info, stamp, err := filemeta.Pin(path)
 	if err != nil {
 		return "", err
 	}
@@ -57,11 +58,11 @@ func (op *desktopOperation) executable(ctx context.Context) (string, error) {
 		return "", fault.Errorf(diag.DesktopPath)
 	}
 	if old := op.prepared; old != nil {
-		if !filemeta.SameSnapshot(old, info) || filemeta.ChangedAt(old) != filemeta.ChangedAt(info) {
+		if !filemeta.SameSnapshot(old, info) || op.stamp != stamp {
 			return "", fault.Errorf(diag.DesktopPath)
 		}
 	} else {
-		op.prepared = info
+		op.prepared, op.stamp = info, stamp
 	}
 	return target.absolute, nil
 }

@@ -4,10 +4,22 @@
 // Related: internal/nativeruntime/install.go.
 package testfs
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func Home(t testing.TB, path string) {
 	t.Helper()
 	t.Setenv("HOME", path)
 	t.Setenv("USERPROFILE", path)
+}
+
+// UnavailableTemp makes creation fail in the native temporary directory.
+func UnavailableTemp(t *testing.T) {
+	t.Helper()
+	missing := filepath.Join(t.TempDir(), "unavailable")
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, missing)
+	}
 }

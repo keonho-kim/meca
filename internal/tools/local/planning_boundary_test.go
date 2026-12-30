@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
@@ -49,20 +50,31 @@ func TestPlanningBoundaryRechecksProjectBeforePreparation(t *testing.T) {
 	if _, err := e.ParallelBatch(context.Background(), settings, nil, []toolapi.Call{candidate}, 16); err != nil {
 		t.Fatal(err)
 	}
+	// A Windows os.Root pins the directory against rename. Release this
+	// handle to simulate replacement between admission and preparation.
+	if runtime.GOOS == "windows" {
+		if err := e.projectRoot.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	old := project + ".old"
 	if err := os.Rename(project, old); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := os.RemoveAll(project); err != nil {
-			t.Error(err)
-		}
-		if err := os.Rename(old, project); err != nil {
+		if err := os.RemoveAll(old); err != nil {
 			t.Error(err)
 		}
 	})
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		root, err := os.OpenRoot(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.projectRoot = root
 	}
 	if _, err := e.Prepare(context.Background(), settings, candidate); err == nil {
 		t.Fatal("a scheduling snapshot accepted a different project root")

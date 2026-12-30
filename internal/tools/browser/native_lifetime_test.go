@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,37 +32,11 @@ func TestNativeBrowserLifetime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			output, err := exec.CommandContext(t.Context(), "ps", "-A", "-o", "pid=,ppid=,comm=").Output()
-			if err != nil {
-				t.Fatal(err)
+			parent, err := strconv.Atoi(strings.TrimSpace(string(root)))
+			if err != nil || parent <= 0 {
+				t.Fatal("missing native fixture PID")
 			}
-			found := false
-			for _, row := range strings.Split(string(output), "\n") {
-				fields := strings.Fields(row)
-				if len(fields) < 3 || fields[1] != strings.TrimSpace(string(root)) {
-					continue
-				}
-				if !strings.Contains(strings.ToLower(row), "chrom") {
-					continue
-				}
-				pid, err := strconv.Atoi(fields[0])
-				if err != nil {
-					t.Fatal(err)
-				}
-				child, err := os.FindProcess(pid)
-				if err != nil {
-					t.Fatal(err)
-				}
-				err = child.Kill()
-				child.Release()
-				if err != nil {
-					t.Fatal(err)
-				}
-				found = true
-			}
-			if !found {
-				t.Fatal("owned Chrome child not found")
-			}
+			closeTestChrome(t, parent)
 		}
 		if err := s.Close(t.Context()); err != nil {
 			t.Fatal("close after cycle", cycle, err)

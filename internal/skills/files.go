@@ -124,9 +124,14 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 	defer func() { err = errors.Join(err, file.Close()) }()
 	version := r.version()
 	reuse := r.reuse && before.Size() <= MaxMetadataBytes
+	var revision string
 	if reuse {
+		revision, err = resourceRevision(file, before, version)
+		if err != nil {
+			return doc, err
+		}
 		prev := r.lastSkill.Load()
-		if prev != nil && prev.path == path && prev.actual == actual && prev.scope == scope && prev.revision == resourceRevision(before, version) {
+		if prev != nil && prev.path == path && prev.actual == actual && prev.scope == scope && prev.revision == revision {
 			md := prev.doc.Metadata
 			md.ManualOnly = prev.manual
 			if err := readInvocationPolicy(root, &md); err != nil {
@@ -136,7 +141,11 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 			if err != nil {
 				return doc, err
 			}
-			if resourceRevision(after, r.version()) != prev.revision {
+			current, err := resourceRevision(file, after, r.version())
+			if err != nil {
+				return doc, err
+			}
+			if current != prev.revision || !filemeta.SameSnapshot(before, after) {
 				return doc, faults.Errorf(diagcatalog.SkillsSKILLMdChangedDuringRead, ErrInvalid)
 			}
 			if md.ManualOnly == prev.doc.ManualOnly {
@@ -217,12 +226,13 @@ func (r *Reader) documentAt(ctx context.Context, root *os.Root, path, scope, act
 	}
 	doc.Revision = fmt.Sprintf("%x", digest.Sum(nil))
 	if reuse {
-		revision := resourceRevision(before, version)
-		if revision == resourceRevision(after, r.version()) {
-			cached := doc
-			cached.Warnings = slices.Clone(doc.Warnings)
-			r.lastSkill.Store(&recentSkill{path, actual, scope, revision, manual, cached})
+		current, err := resourceRevision(file, after, r.version())
+		if err != nil || current != revision {
+			return doc, errors.Join(err, faults.Errorf(diagcatalog.SkillsSKILLMdChangedDuringRead, ErrInvalid))
 		}
+		cached := doc
+		cached.Warnings = slices.Clone(doc.Warnings)
+		r.lastSkill.Store(&recentSkill{path, actual, scope, revision, manual, cached})
 	}
 	return doc, ctx.Err()
 }

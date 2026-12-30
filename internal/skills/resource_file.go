@@ -38,7 +38,11 @@ func (r *Reader) OpenFile(ctx context.Context, id, path string) (*ResourceFile, 
 	if err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
-	return &ResourceFile{reader: r, root: root, file: file, info: info, path: path, ID: canonicalID, Revision: resourceRevision(info, r.version())}, nil
+	revision, err := resourceRevision(file, info, r.version())
+	if err != nil {
+		return nil, errors.Join(err, file.Close(), root.Close())
+	}
+	return &ResourceFile{reader: r, root: root, file: file, info: info, path: path, ID: canonicalID, Revision: revision}, nil
 }
 
 func (f *ResourceFile) Close() error { return errors.Join(f.file.Close(), f.root.Close()) }
@@ -51,7 +55,11 @@ func (f *ResourceFile) check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if f.Revision != resourceRevision(after, f.reader.version()) || !filemeta.SameSnapshot(f.info, after) {
+	revision, err := resourceRevision(f.file, after, f.reader.version())
+	if err != nil {
+		return err
+	}
+	if f.Revision != revision || !filemeta.SameSnapshot(f.info, after) {
 		return faults.Errorf(diagcatalog.SkillsReferenceChangedDuringRead, ErrInvalid)
 	}
 	return nil

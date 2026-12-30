@@ -7,11 +7,11 @@ package local
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
@@ -38,10 +38,8 @@ func TestRunningObservationDoesNotWaitForArchiveProjection(t *testing.T) {
 }
 func TestArchiveFailureKeepsProcessIdentity(t *testing.T) {
 	e, _ := testExecutor(t)
-	actual := e.artifacts
-	e.artifacts = filepath.Join(actual, "missing")
-	defer func() { e.artifacts = actual }()
-	op, err := e.Prepare(t.Context(), policy.System, call("execute_command", `{"command":"printf done"}`))
+	e.commands.Save = failArchive
+	op, err := e.Prepare(t.Context(), policy.System, call("execute_command", `{"command":"echo done"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +50,7 @@ func TestArchiveFailureKeepsProcessIdentity(t *testing.T) {
 }
 func TestCommandOriginalUsesExistingLogsOnly(t *testing.T) {
 	e, _ := testExecutor(t)
-	result := commandTool(t, e, "execute_command", map[string]any{"command": "head -c 131072 /dev/zero"})
+	result := commandTool(t, e, "execute_command", map[string]any{"command": testfs.Shell("head -c 131072 /dev/zero", "[Console]::Write([string]::new([char]0, 131072))")})
 	original, err := captureBytes(t, e, result.Process.CommandID)
 	if err != nil || len(original) < 131072 {
 		t.Fatal("original was lost", err)

@@ -122,9 +122,25 @@ func ChangeStamp(root *os.Root, name string, info os.FileInfo) (int64, error) {
 	if !os.SameFile(current, info) {
 		return 0, os.ErrInvalid
 	}
+	return HandleChangeStamp(f, current)
+}
+
+// HandleChangeStamp uses the same open file for the bytes and NT change time.
+func HandleChangeStamp(f *os.File, _ os.FileInfo) (int64, error) {
 	var basic [5]int64
-	if err = windows.GetFileInformationByHandleEx(windows.Handle(f.Fd()), windows.FileBasicInfo, (*byte)(unsafe.Pointer(&basic)), uint32(unsafe.Sizeof(basic))); err != nil {
+	if err := windows.GetFileInformationByHandleEx(windows.Handle(f.Fd()), windows.FileBasicInfo, (*byte)(unsafe.Pointer(&basic)), uint32(unsafe.Sizeof(basic))); err != nil {
 		return 0, err
 	}
 	return basic[3], nil
+}
+
+// Pin obtains the file ID while the selected object is open. On Windows
+// path-based FileInfo may defer loading the ID until the first SameFile.
+func Pin(path string) (os.FileInfo, int64, error) {
+	f, info, err := Inspect(OpenLeaf(nil, path, os.O_RDONLY, 0))
+	if err != nil {
+		return nil, 0, err
+	}
+	stamp, err := HandleChangeStamp(f, info)
+	return info, stamp, errors.Join(err, f.Close())
 }

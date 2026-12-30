@@ -87,7 +87,7 @@ test('registered workspaces display authenticated images', async ({ server: fixt
   let modal = page.getByRole('dialog', { name: '작업 공간 추가', exact: true });
   await modal.getByRole('textbox', { name: '경로', exact: true }).fill(added);
   await modal.getByRole('textbox', { name: '경로', exact: true }).press('Enter');
-  await expect(modal.getByText(/\/gamma$/).first()).toBeVisible();
+  await expect(modal.getByText(/[\\/]gamma$/).first()).toBeVisible();
   await modal.getByRole('button', { name: '폴더 선택', exact: true }).click();
   await expect(
     page.locator('[data-testid="workspace-name"]').filter({ hasText: 'gamma' })

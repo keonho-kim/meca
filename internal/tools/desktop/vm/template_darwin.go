@@ -17,6 +17,8 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
+const managedMode = "macos:meca-base"
+
 //go:embed meca-setup.sh
 var guestSetup []byte
 

@@ -20,6 +20,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 type commandFixture struct {
@@ -189,12 +190,13 @@ func TestCommandLifecycleCancellationStillCommitsCompletion(t *testing.T) {
 
 func TestCommandLifecycleIndependentCommandsStartTogether(t *testing.T) {
 	var calls []toolapi.Call
-	for index, command := range []string{
-		"printf ready > a.started; while [ ! -f b.started ]; do sleep 0.01; done",
-		"printf ready > b.started; while [ ! -f a.started ]; do sleep 0.01; done",
-	} {
+	for _, names := range [][2]string{{"a", "b"}, {"b", "a"}} {
+		command := "echo ready > " + names[0] + ".started; " + testfs.Shell(
+			"while [ ! -f "+names[1]+".started ]; do sleep 0.01; done",
+			"while (!(Test-Path "+names[1]+".started)) { Start-Sleep -Milliseconds 10 }",
+		)
 		body, _ := json.Marshal(map[string]string{"command": command})
-		calls = append(calls, toolapi.Call{ID: []string{"call_a", "call_b"}[index], Name: "execute_command", Arguments: body})
+		calls = append(calls, toolapi.Call{ID: "call_" + names[0], Name: "execute_command", Arguments: body})
 	}
 	r := batchRunner(t, calls)
 	j := r.log

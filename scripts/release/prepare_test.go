@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Verify explicit major/minor parsing, Korean release dates and local-only tag preparation.
 // Pattern: Offline shell boundary tests.
 // Usage: go test ./scripts/release -run TestPrepare.

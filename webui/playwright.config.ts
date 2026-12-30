@@ -13,6 +13,9 @@ export default defineConfig({
   forbidOnly: true,
   workers: 1,
   timeout: 60000,
+  // Cold native workers and parallel browser engines on hosted runners can
+  // take longer than the default five seconds. Wait on actual UI state.
+  expect: { timeout: process.env.CI ? 20000 : 5000 },
   reporter: [['line'], ['./e2e/required.ts']],
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },

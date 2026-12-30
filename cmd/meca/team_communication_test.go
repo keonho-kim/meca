@@ -74,11 +74,11 @@ func (g *communicatingTeamModel) Generate(ctx context.Context, request modelapi.
 	var args any
 	switch {
 	case id == g.names[0] && step == 0:
-		name, args = "execute_command", map[string]string{"command": "printf inspection-ready"}
+		name, args = "execute_command", map[string]string{"command": "echo inspection-ready"}
 	case id == g.names[0] && step == 1:
 		name, args = "read_team_messages", map[string]any{}
 	case id == g.names[0] && step == 2:
-		name, args = "execute_command", map[string]string{"command": "printf unclaimed > silent.txt"}
+		name, args = "execute_command", map[string]string{"command": "echo unclaimed > silent.txt"}
 	case id == g.names[0] && step == 3:
 		name, args = "set_work", map[string]any{"summary": "Implement a.txt alongside " + g.names[1], "paths": []string{"a.txt"}}
 		text = g.names[1] + " is implementing b.txt; I will implement a.txt and keep b.txt unchanged."

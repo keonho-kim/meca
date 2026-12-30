@@ -6,6 +6,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
+import { redo, undo } from '#e2e/editor';
 import { connectBrowser, createInGroup, openSettings, skillTest, test } from '#e2e/fixture';
 
 const file = 'layout-review.md';
@@ -73,11 +74,10 @@ test('Markdown preview reads unsaved edits and preserves editor undo and redo', 
   expect(await readFile(join(fixture.projectA, file), 'utf8')).toBe(original);
   await page.getByRole('radio', { name: '원문', exact: true }).click();
   expect(await text()).toBe(edited);
-  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
   await editor.focus();
-  await editor.press(`${modifier}+z`);
+  await editor.press(undo);
   await expect.poll(text).not.toBe(edited);
-  await editor.press(`${modifier}+Shift+z`);
+  await editor.press(redo);
   await expect.poll(text).toBe(edited);
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect.poll(() => readFile(join(fixture.projectA, file), 'utf8')).toBe(edited);
@@ -126,7 +126,7 @@ test('long queued requests leave edit and remove actions visible to a pointer', 
     const steer = page.getByRole('button', { name: '방향 수정', exact: true });
     await expect(steer).toBeEnabled();
     await steer.hover();
-    await expect(page.getByRole('tooltip')).toContainText(/(?:⌘|Ctrl\+)↵/);
+    await expect(page.getByRole('tooltip').filter({ hasText: '대기열에 추가' })).toBeVisible();
     await expect(stop).toHaveCount(0);
     await input.fill('');
     await expect(stop).toBeVisible();

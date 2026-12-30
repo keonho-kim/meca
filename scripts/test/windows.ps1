@@ -74,6 +74,6 @@ if ($Suite -in 'Project', 'Win32') {
     $env:MECA_TEST_NATIVE_WEBFETCH = "1"
     $env:MECA_BROWSER_NATIVE_AGENT = $binary.Agent
     $env:MECA_BROWSER_EXECUTABLE = $binary.Browser
-    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-v', '-run', '^Test(NativeBrowser|NativeBrowserCaptureLimit|NativeGroup|NativeWebFetch|WindowsChromium)$',
+    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-v', '-run', '^Test(NativeBrowser|NativeBrowserCaptureLimit|NativeBrowserLifetime|NativeGroup|NativeWebFetch|WindowsChromium)$',
         './internal/tools/browser', './internal/tools/browser/chromium')
 }

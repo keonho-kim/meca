@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +22,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func cacheFixture(t testing.TB, value *record.Event) (*Cache, Request, *atomic.Int64, *credentials.Vault) {
@@ -114,7 +114,7 @@ func TestCacheSpoolFollowsSelectedSession(t *testing.T) {
 }
 
 func TestCacheWorksWithoutTemporaryStorage(t *testing.T) {
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "unavailable"))
+	testfs.UnavailableTemp(t)
 	c, request, loads, _ := cacheFixture(t, &record.Event{Text: strings.Repeat("x", 128<<10)})
 	for _, offset := range []int64{0, 1024} {
 		page, total, _, err := c.Read(t.Context(), request, offset, 1024)

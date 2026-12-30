@@ -16,6 +16,7 @@ import (
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
@@ -84,11 +85,15 @@ func TestIncrementalCaptureMasksCredentialAcrossDeltas(t *testing.T) {
 	}
 }
 
+func failArchive(string, string, process.Output, error) error {
+	return errors.New("injected archive failure")
+}
+
 func TestCommandArchiveFailureBecomesAcknowledgedCompletion(t *testing.T) {
 	e, project := testExecutor(t)
 	e.BeginCommands(t.Context())
-	e.commands.Save = func(string, string, process.Output, error) error { return errors.New("injected archive failure") }
-	id, err := e.commands.Start(t.Context(), process.Command{Directory: project, Text: "printf harmless", Env: os.Environ()}, process.CallIdentity{CallID: "old", ExecutionID: "old_execution"}, nil)
+	e.commands.Save = failArchive
+	id, err := e.commands.Start(t.Context(), process.Command{Directory: project, Text: "echo harmless", Env: os.Environ()}, process.CallIdentity{CallID: "old", ExecutionID: "old_execution"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +127,7 @@ func TestBundledSearchInShell(t *testing.T) {
 	if err := os.WriteFile(project+"/app.ts", []byte("// fetch(fake)\nfetch(\n endpoint\n)\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(map[string]string{"command": `rg -i 'FETCH' app.ts && ast-grep run -l ts -p 'fetch($$$ARGS)' --json=stream app.ts`})
+	body, _ := json.Marshal(map[string]string{"command": `rg -i 'FETCH' app.ts` + testfs.Shell(" && ", "; if ($LASTEXITCODE) { exit $LASTEXITCODE }; ") + `ast-grep run -l ts -p 'fetch($$$ARGS)' --json=stream app.ts`})
 	op, err := e.Prepare(t.Context(), policy.Directory, call("execute_command", string(body)))
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { type BrowserFixture, connectBrowser, createInGroup } from '#e2e/fixture';
+export const undo = 'ControlOrMeta+z';
+export const redo = process.platform === 'win32' ? 'Control+y' : 'ControlOrMeta+Shift+z';
 export const source = 'const answer = 42;\nconst result = answer';
 export const large = '// bounded source line\n'.repeat(44000);
 

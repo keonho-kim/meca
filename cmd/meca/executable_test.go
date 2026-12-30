@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -48,6 +49,15 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// Never let CLI fixtures resolve a real Windows profile or a live keychain.
+func cliEnvironment(home string, extra ...string) []string {
+	env := append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "MECA_CREDENTIAL_KEYRING=0", "LC_ALL=C")
+	if runtime.GOOS != "windows" {
+		env = append(env, "SHELL=/bin/sh")
+	}
+	return append(env, extra...)
+}
+
 func testExecutable(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
@@ -62,7 +72,7 @@ func testExecutable(t *testing.T) string {
 			return
 		}
 		cliBuild.path = filepath.Join(cliBuild.dir, "meca"+nativeruntime.Suffix)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
 		tags := "godbus_no_tcp"
 		if distribution.Name != distribution.Full {

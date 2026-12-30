@@ -26,11 +26,20 @@ func (e *environment) prepare(ctx context.Context) error {
 		return err
 	}
 	e.cleanup = append(e.cleanup, guest.Close)
-	e.share, e.guest = guest.Share, guest.Command
+	e.attachGuest(guest.Share, guest.Command)
 	return nil
 }
 
-func (e *environment) stageGuestApp(ctx context.Context, path string) error {
+func (e *environment) attachGuest(share string, command func(context.Context, ...string) *exec.Cmd) {
+	e.guest = &guestRuntime{
+		command: command,
+		launch: func(ctx context.Context, path string) error {
+			return e.stageGuestApp(ctx, share, path)
+		},
+	}
+}
+
+func (e *environment) stageGuestApp(ctx context.Context, share, path string) error {
 	if !strings.HasSuffix(path, ".app") {
 		return fault.Errorf(diag.DesktopPath)
 	}
@@ -38,14 +47,14 @@ func (e *environment) stageGuestApp(ctx context.Context, path string) error {
 		return err
 	}
 	// Keep bundle names separate from helper files at the share root.
-	for _, dir := range []string{filepath.Dir(e.share), e.share} {
+	for _, dir := range []string{filepath.Dir(share), share} {
 		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
 			return fault.Errorf(diag.DesktopVM)
 		}
 	}
 	// The macOS adapter accepts an app name or bundle ID, never a path.
 	// The template launcher has exactly one fixed input in this clone.
-	staging := filepath.Join(e.share, "meca")
+	staging := filepath.Join(share, "meca")
 	if err := os.Mkdir(staging, 0700); err != nil {
 		return fault.Errorf(diag.DesktopVM)
 	}

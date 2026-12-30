@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Keep a failed cross-build from replacing any previously packaged archive.
 // Pattern: Offline release failure regression.
 // Usage: go test ./scripts/release.

@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { atEnd, large, openEditor, prepareFiles, source } from '#e2e/editor';
+import { atEnd, large, openEditor, prepareFiles, redo, source, undo } from '#e2e/editor';
 import { test } from '#e2e/fixture';
 
 test('the first word edit supports undo and redo', async ({ server: fixture, page }) => {
@@ -16,10 +16,9 @@ test('the first word edit supports undo and redo', async ({ server: fixture, pag
   await atEnd(editor);
   await editor.pressSequentially('X');
   await expect(editor).toHaveValue(`${source}X`);
-  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-  await editor.press(`${modifier}+z`);
+  await editor.press(undo);
   await expect(editor).toHaveValue(source);
-  await editor.press(`${modifier}+Shift+z`);
+  await editor.press(redo);
   await expect(editor).toHaveValue(`${source}X`);
 });
 test('HTML source is literal and IME Enter is left to the browser', async ({
@@ -91,7 +90,6 @@ test('undo restores the full contents of a many-line file', async ({ server: fix
   await atEnd(editor);
   await editor.pressSequentially('X');
   await expect(editor).toHaveValue(`${large}X`);
-  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-  await editor.press(`${modifier}+z`);
+  await editor.press(undo);
   await expect(editor).toHaveValue(large);
 });

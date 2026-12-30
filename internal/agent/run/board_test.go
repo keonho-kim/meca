@@ -88,7 +88,7 @@ func TestSharedEvidence(t *testing.T) {
 	}
 	got := execute(child, worker, `
  await tools.io({action:"read",path:"note.txt"});
- await tools.command({action:"run",command:"printf 'CHECK pass'"});
+ await tools.command({action:"run",command:"echo 'CHECK pass'"});
  const posted=await tools.swarm({action:"ask",message:"Public value"});
  if(posted.status!=="queued")throw Error("invalid receipt");
  return agent.name;`)
@@ -133,7 +133,7 @@ func TestSharedEvidence(t *testing.T) {
 	}
 	// A sibling may deliver evidence but cannot issue instructions.
 	client.Group.Queue(2)
-	evidence, err := db.BoardPage(ctx, parent.Actor, board.Query{Text: "printf"}, 0)
+	evidence, err := db.BoardPage(ctx, parent.Actor, board.Query{Text: "CHECK pass"}, 0)
 	if err != nil || len(evidence.Items) != 1 {
 		t.Fatal(evidence, err)
 	}

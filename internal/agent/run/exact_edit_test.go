@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestExactEditDialogue(t *testing.T) {
@@ -26,7 +27,7 @@ func TestExactEditDialogue(t *testing.T) {
 		codeCall(`const {value} = await tools.io({action:"patch", path:"a", diff:"@@\n-second\n+second changed"});
 			if (value.lineCount !== 3 || value.characters !== 26) throw Error("unexpected file size");
 			return value`),
-		nativeCall("execute_command", map[string]any{"command": "test -f a"}), "Updated a at line 2 and checked it",
+		nativeCall("execute_command", map[string]any{"command": testfs.Shell("test -f a", "if (!(Test-Path a -PathType Leaf)) { exit 1 }")}), "Updated a at line 2 and checked it",
 	}}
 	r.Generator = script
 

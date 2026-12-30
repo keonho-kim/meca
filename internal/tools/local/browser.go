@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 
 	tool "github.com/keonho-kim/meca/internal/agent/tool"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -41,7 +42,7 @@ func (op *browserOperation) prepareBrowser() error {
 		if err != nil {
 			return err
 		}
-		op.request.Path, op.request.Project = relative, op.executor.projectRoot
+		op.request.Path, op.request.Project = filepath.ToSlash(relative), op.executor.projectRoot
 	}
 	if err := op.request.Validate(); err != nil {
 		return err

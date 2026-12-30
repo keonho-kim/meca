@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Purpose: Build platform and distribution metadata fixtures for release preflight failures.
 // Pattern: Deterministic executable metadata fixture.
 // Usage: TestPublishRelease writes these into offline archive fixtures.

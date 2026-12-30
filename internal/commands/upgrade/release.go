@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -41,7 +40,7 @@ type release struct {
 	Assets     []asset `json:"assets"`
 }
 
-func (c *Client) fetch(ctx context.Context, directory *os.Root) (string, error) {
+func (c *Client) fetch(ctx context.Context, directory *os.Root, system, arch string) (string, error) {
 	var latest release
 	err := c.read(ctx, "/releases/latest", "application/vnd.github+json", func(reader io.Reader) error {
 		body, err := readInfo(reader)
@@ -57,7 +56,7 @@ func (c *Client) fetch(ctx context.Context, directory *os.Root) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	name, err := archiveName(latest.Version, runtime.GOOS, runtime.GOARCH)
+	name, err := archiveName(latest.Version, system, arch)
 	if err != nil || latest.Draft || latest.Prerelease {
 		return "", faults.Errorf(diagcatalog.UpgradeLatestReleaseIsNotASupportedPublished)
 	}

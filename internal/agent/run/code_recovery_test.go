@@ -38,7 +38,7 @@ func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T)
 		switch step {
 		case 1:
 			code = `await tools.io({action:"write",path:"prelude.txt",content:"done"});
-				await tools.command({action:"run",command:"printf 'once\\n' >> counter.txt; cat source.txt"});`
+				await tools.command({action:"run",command:` + shellLiteral("printf 'once\\n' >> counter.txt; cat source.txt", "[IO.File]::AppendAllText((Join-Path $pwd 'counter.txt'), 'once'+[char]10); [Console]::Write((Get-Content -Raw source.txt))") + `});`
 		case 2:
 			body := latestCodeOutput(request)
 			var response struct {
@@ -133,7 +133,7 @@ func TestCodeUncertainCommitStopsBeforeFallbackDelivery(t *testing.T) {
 	project := r.ProjectRoot
 	db := r.store
 	r.Journal = uncertainResultCommit{db}
-	g := &generator{replies: []string{codeCall(`await tools.command({action:"run",command:"printf 'once\\n' >> counter.txt"});`)}}
+	g := &generator{replies: []string{codeCall(`await tools.command({action:"run",command:` + shellLiteral("printf 'once\\n' >> counter.txt", "[IO.File]::AppendAllText((Join-Path $pwd 'counter.txt'), 'once'+[char]10)") + `});`)}}
 	r.Generator = g
 	_, err := r.Run(t.Context(), "Run the effect once.", emit)
 	if !errors.Is(err, errRuntimeRecord) || len(g.requests) != 1 {

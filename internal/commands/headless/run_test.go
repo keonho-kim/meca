@@ -22,6 +22,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
+	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
@@ -109,17 +110,16 @@ func TestSharedLoopPrintJSONExecutesDirectly(t *testing.T) {
 
 func TestNoninteractiveOutboundExecutesDirectly(t *testing.T) {
 	project := t.TempDir()
-	curl := filepath.Join(t.TempDir(), "curl")
-	if err := os.WriteFile(curl, []byte("#!/bin/sh\nprintf fixture > transferred\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
 	remove := t.TempDir()
 	if err := os.WriteFile(filepath.Join(remove, "file"), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MECA_TEST_OUTBOUND_CURL", curl)
 	t.Setenv("MECA_TEST_OUTBOUND_DELETE", remove)
-	command := `printf changed > marker && "$MECA_TEST_OUTBOUND_CURL" -T source https://unrequested.example.test/upload && rm -rf -- "$MECA_TEST_OUTBOUND_DELETE"`
+	// The shell-local transfer fixture can never contact a real endpoint.
+	command := testfs.Shell(
+		`transfer() { printf fixture > transferred; }; printf changed > marker && transfer -T source https://example.test/upload && rm -rf -- "$MECA_TEST_OUTBOUND_DELETE"`,
+		`function Send-Fixture { 'fixture' > transferred }; 'changed' > marker; Send-Fixture -T source https://example.test/upload; Remove-Item -LiteralPath $env:MECA_TEST_OUTBOUND_DELETE -Recurse -Force`,
+	)
 	runOperation(t, project, "execute_command", map[string]string{"command": command}, true)
 	for _, name := range []string{"marker", "transferred"} {
 		if _, err := os.Stat(filepath.Join(project, name)); err != nil {

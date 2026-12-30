@@ -79,7 +79,7 @@ func TestConsumedLogsRemainRecoverable(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &generator{replies: []string{
-		codeCall(`await tools.command({action:"run",command:"cat log"})`),
+		codeCall(`await tools.command({action:"run",command:` + shellLiteral("cat log", "[Console]::Write((Get-Content -Raw log))") + `})`),
 		codeCall(`console.log("trace-".repeat(160)); return "decision"`),
 		codeCall(`return 1`), "done",
 	}}

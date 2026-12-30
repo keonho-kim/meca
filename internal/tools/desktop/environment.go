@@ -7,12 +7,13 @@ package desktop
 import (
 	"context"
 	"errors"
-	"github.com/keonho-kim/meca/internal/platform"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 type environment struct {
@@ -20,9 +21,14 @@ type environment struct {
 	env               []string
 	pid               int
 	cleanup           []func() error
-	state, share      string
-	guest             func(context.Context, ...string) *exec.Cmd
+	state             string
+	guest             *guestRuntime
 	desktopName       string
+}
+
+type guestRuntime struct {
+	command func(context.Context, ...string) *exec.Cmd
+	launch  func(context.Context, string) error
 }
 
 func (e *environment) init(ctx context.Context) error {
@@ -43,7 +49,7 @@ func (e *environment) launch(ctx context.Context, path string) error {
 		return err
 	}
 	if e.guest != nil {
-		return e.stageGuestApp(ctx, path)
+		return e.guest.launch(ctx, path)
 	}
 	path, err := ExecutablePath(ctx, path)
 	if err != nil {
@@ -80,7 +86,7 @@ func (e *environment) close() error {
 
 func (e *environment) command(ctx context.Context, args ...string) *exec.Cmd {
 	if e.guest != nil {
-		return e.guest(ctx, args...)
+		return e.guest.command(ctx, args...)
 	}
 	cmd := exec.CommandContext(ctx, e.helper, args...)
 	cmd.Dir = e.dir
