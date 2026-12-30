@@ -31,12 +31,10 @@ func (s *Session) ReadDocument(ctx context.Context, request webfetch.Request) (w
 	if s.documents == nil {
 		return webfetch.Page{}, fault.New(diag.FailedPrecondition, diag.WebFetchDisabled)
 	}
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	case <-ctx.Done():
-		return webfetch.Page{}, ctx.Err()
+	if err := s.gate.Enter(ctx); err != nil {
+		return webfetch.Page{}, err
 	}
+	defer s.gate.Leave()
 	if request.StartsDocument() && !runtime.ChromeAvailable(s.state) {
 		return webfetch.Page{}, fault.New(diag.FailedPrecondition, diag.WebFetchBrowser)
 	}

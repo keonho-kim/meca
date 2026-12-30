@@ -5,6 +5,7 @@
 package startup
 
 import (
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -55,18 +56,33 @@ func TestUpgradeRejectsArguments(t *testing.T) {
 }
 
 func TestInstallArguments(t *testing.T) {
-	if mode, err := Parse([]string{"install", "--ext", "desktop", "--ext", "browser"}, "/missing/project"); err != nil || !mode.DesktopExtension || !mode.BrowserExtension {
-		t.Fatal(mode, err)
+	onMac := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
+	for _, args := range [][]string{{"install", "--ext", "browser", "desktop", "macos-vm"}, {"setup", "macos-vm"}} {
+		m, err := Parse(args, "/missing/project")
+		if (err == nil) != onMac || onMac && m.Action != Action(args[0]) {
+			t.Fatal(args, m, err)
+		}
+	}
+	if m, err := Parse([]string{"install"}, "/missing/project"); err != nil || !m.PromptExtensions {
+		t.Fatal(m, err)
+	}
+	if m, err := Parse([]string{"install", "--migrate-sessions"}, "/missing/project"); err != nil || m.PromptExtensions {
+		t.Fatal(m, err)
+	}
+	for _, args := range [][]string{{"install", "--ext", "browser", "desktop"}, {"install", "--ext", "browser", "--ext", "desktop"}, {"install", "--ext=browser", "desktop", "--migrate-sessions"}} {
+		if mode, err := Parse(args, "/missing/project"); err != nil || mode.PromptExtensions || !slices.Equal(mode.Extensions, []string{"browser", "desktop"}) {
+			t.Fatal(args, mode, err)
+		}
 	}
 	for _, args := range [][]string{{"install", "--ext", "browser"}, {"install", "--ext=browser"}} {
 		mode, err := Parse(args, "/missing/project")
-		if err != nil || mode.Action != Install || !mode.BrowserExtension || mode.Project != "" {
+		if err != nil || mode.Action != Install || !slices.Equal(mode.Extensions, []string{"browser"}) || mode.Project != "" {
 			t.Fatalf("%v: %+v %v", args, mode, err)
 		}
 	}
 	for _, args := range [][]string{
 		{"install", "--ext", "desktop", "--ext", "desktop"}, {"install", "extra"}, {"install", "--unknown"}, {"install", "--ext"},
-		{"install", "--ext", "other"}, {"install", "--ext="},
+		{"install", "--ext", "browser", "browser"}, {"install", "--ext", "other"}, {"install", "--ext="},
 		{"install", "--ext", "browser", "extra"}, {"install", "--ext", "browser", "--ext", "browser"},
 	} {
 		if _, err := Parse(args, "/missing/project"); err == nil {

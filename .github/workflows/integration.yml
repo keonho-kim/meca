@@ -44,29 +44,7 @@ jobs:
         run: |
           python3 scripts/test/integration.py ui
           bun run --cwd webui test:built
-      - name: Allow the managed test browser sandbox
-        if: runner.os == 'Linux'
-        run: |
-          cat > "$RUNNER_TEMP/meca-test-chrome.apparmor" <<EOF
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile meca-test-chrome "$RUNNER_TEMP/meca-integration-*/runtime/chrome-*/chrome-linux64/chrome" flags=(unconfined) {
-            userns,
-          }
-          EOF
-          sudo apparmor_parser -r "$RUNNER_TEMP/meca-test-chrome.apparmor"
-      - name: Verify native browser lifetime and managed runtime
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: python3 scripts/test/integration.py native
-      - name: Remove the test browser sandbox profile
-        if: always() && runner.os == 'Linux'
-        run: |
-          profile="$RUNNER_TEMP/meca-test-chrome.apparmor"
-          if [ -f "$profile" ]; then
-            sudo apparmor_parser -R "$profile"
-            rm -f "$profile"
-          fi
+      - uses: ./.github/actions/native-browser
 
   linux:
     runs-on: ubuntu-24.04-arm

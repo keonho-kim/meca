@@ -13,7 +13,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 )
 
 func TestDraftsIncludeEveryActiveTeamSource(t *testing.T) {
@@ -67,15 +67,7 @@ func TestDraftCommitTracksEachSourceAndResetsForNewGenerations(t *testing.T) {
 func TestStoredDraftReleasesMemoryAndPagesMatchingHistory(t *testing.T) {
 	body := strings.Repeat("text ", 16000)
 	dir := t.TempDir()
-	catalog, err := sqlite.OpenSessions(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := catalog.Create(t.Context(), dir, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := sqlitetest.NewStore(t, dir, dir)
 	s := detailFixture(store, nil)
 	defer s.cancel()
 	s.conversations.conversation.Runtime.Session = store.Session()

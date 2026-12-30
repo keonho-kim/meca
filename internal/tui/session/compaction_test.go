@@ -20,7 +20,6 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestCompactionContext(t *testing.T) {
@@ -29,13 +28,7 @@ func TestCompactionContext(t *testing.T) {
 	a.opts.Config.ContextLength = 128000
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	a.ctx = ctx
-	t.Cleanup(func() {
-		cancel()
-		a.workers.Wait()
-		if a.connection.client != nil {
-			a.connection.client.Close()
-		}
-	})
+	defer cancel()
 	if err := a.opts.Store.Commit(ctx, a.opts.Session.ID, []runrecord.Entry{{Message: &modelapi.Message{Role: "user", Content: "Earlier goal: update src/auth.go"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,20 +85,13 @@ func TestCompactionContext(t *testing.T) {
 		fmt.Fprint(w, string(encoded))
 	}))
 	t.Cleanup(server.Close)
-	connection, err := modelconn.New(modelconn.VLLM, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(connection, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(a.workers.Wait)
+	on := true
+	effort := "medium"
+	useProvider(t, a, modelconn.VLLM, server.URL, modelconn.Selection{Model: "Qwen/Qwen3.8-27B", Thinking: &on, ReasoningEffort: &effort})
 	if err := a.connection.client.SetContextLength(a.opts.Config.ContextLength); err != nil {
 		t.Fatal(err)
 	}
-	on := true
-	effort := "medium"
-	a.connection.selection = modelconn.Selection{Connection: connection, Model: "Qwen/Qwen3.8-27B", Thinking: &on, ReasoningEffort: &effort}
 	a.startRequest(requestinput.Capture("Continue the earlier goal", a.selectedPaths()))
 	drainTask(t, a)
 	memory, err := a.opts.Store.Memory(ctx, a.opts.Session.ID)
@@ -141,7 +127,6 @@ func testManualCompactionCommand(t *testing.T, kind modelconn.ProviderKind) {
 	a := fixture(t)
 	ctx := t.Context()
 	a.ctx = ctx
-	t.Cleanup(a.workers.Wait)
 	if err := a.opts.Store.Commit(ctx, a.opts.Session.ID, []runrecord.Entry{
 		{Message: &modelapi.Message{Role: "user", Content: "Keep the blue file."}},
 	}); err != nil {
@@ -188,23 +173,12 @@ func testManualCompactionCommand(t *testing.T, kind modelconn.ProviderKind) {
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"Preserve the blue file."},"finish_reason":"stop"}]}`)
 	}))
 	t.Cleanup(server.Close)
-	connection, err := modelconn.New(kind, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.connection.client, err = httpclient.NewClient(connection, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(a.connection.client.Close)
+	t.Cleanup(a.workers.Wait)
 	model := modelconn.ModelInfo{ID: "fixture", ContextWindow: 65536}
 	if kind == modelconn.Ollama {
 		model.ContextWindow = 8192
 	}
-	if err := a.connection.client.BindModel(model); err != nil {
-		t.Fatal(err)
-	}
-	a.connection.selection = modelconn.Selection{Connection: connection, Model: model.ID, Details: &model}
+	useProvider(t, a, kind, server.URL, modelconn.Selection{Model: model.ID, Details: &model})
 	a.compose.editor.Set("!compact")
 	a.submit()
 	drainTask(t, a)

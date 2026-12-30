@@ -1,7 +1,7 @@
 // Purpose: Edit ordered STDIO arguments without splitting shell words or dropping empty values.
 // Pattern: Controlled list and bulk editor over one draft.
 // Usage: MCPSettings selects the initial representation and validates before save.
-// Related: webui/src/pages/workspace/model/mcp.ts, webui/src/pages/workspace/ui/settings/mcp-settings.tsx.
+// Related: webui/src/pages/workspace/model/settings/mcp.ts, webui/src/pages/workspace/ui/settings/mcp-settings.tsx.
 import { createReorderable } from '@astryxdesign/core';
 import { Button } from '@astryxdesign/core/Button';
 import { ListInput, type ListInputColumn } from '@astryxdesign/core/ListInput';
@@ -15,7 +15,7 @@ import {
   argumentValues,
   needsMultiline,
   validArgument,
-} from '@/pages/workspace/model/mcp';
+} from '@/pages/workspace/model/settings/mcp';
 import { useLocale } from '@/shared/i18n';
 
 export function MCPArguments({

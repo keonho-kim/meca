@@ -20,7 +20,7 @@ import {
   directoryPath,
   directoryTrail,
   parentDirectory,
-} from '@/pages/workspace/model/directory-trail';
+} from '@/pages/workspace/model/files/directory-trail';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import type { DirectoryEntry } from '@/pages/workspace/ui/files/entry-row';
 import { useLocale } from '@/shared/i18n';

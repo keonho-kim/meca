@@ -5,16 +5,13 @@
 package session
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
@@ -24,46 +21,31 @@ import (
 
 func TestReadmeRequestWithoutProjectInstructions(t *testing.T) {
 	a := fixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	a.ctx = ctx
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request struct {
-			Messages []modelapi.Message
-		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
-			return
-		}
-		if !strings.Contains(request.Messages[0].Content, fmt.Sprintf("%q", a.opts.Session.ProjectRoot)) {
+	serveChat(t, a, "test-model", func(w http.ResponseWriter, _ *http.Request, messages []modelapi.Message) {
+
+		if !strings.Contains(messages[0].Content, fmt.Sprintf("%q", a.opts.Session.ProjectRoot)) {
 			t.Error("tool path base missing from model context")
 		}
 		usedTool := false
-		for _, message := range request.Messages {
+		for _, message := range messages {
 			usedTool = usedTool || message.Role == "tool"
 		}
-		reply, toolName := "Created README.md", ""
-		switch {
-		case !usedTool:
-			toolName = "write_file"
+		if usedTool {
+			answerChat(t, w, "Created README.md")
+			return
 		}
-		message := map[string]any{"content": reply}
-		if toolName != "" {
-			arguments := map[string]any{"path": "README.md", "content": "# Project\n"}
-			encoded, err := json.Marshal(arguments)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			message = map[string]any{"tool_calls": modeltest.ChatCalls([]toolapi.Call{{ID: fmt.Sprintf("call_%d", len(request.Messages)), Name: toolName, Arguments: encoded}})}
+		arguments := map[string]any{"path": "README.md", "content": "# Project\n"}
+		encoded, err := json.Marshal(arguments)
+		if err != nil {
+			t.Error(err)
+			return
 		}
+		message := map[string]any{"tool_calls": modeltest.ChatCalls([]toolapi.Call{{ID: fmt.Sprintf("call_%d", len(messages)), Name: "write_file", Arguments: encoded}})}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": message, "finish_reason": "stop"}}}); err != nil {
 			t.Error(err)
 		}
-	}))
-	t.Cleanup(server.Close)
-	connectFixture(t, a, server.URL, "test-model")
-	t.Cleanup(func() { cancel(); a.workers.Wait() })
+	})
 	a.startRequest(requestinput.Capture("Create README.md in the current directory", a.selectedPaths()))
 	drainTask(t, a)
 	expandVisibleDetails(t, a)
@@ -80,7 +62,7 @@ func TestReadmeRequestWithoutProjectInstructions(t *testing.T) {
 	if !visible {
 		t.Fatal("created file body missing from transcript")
 	}
-	records, _, err := a.opts.Store.Timeline(ctx, a.opts.Session.ID, 0, 100)
+	records, _, err := a.opts.Store.Timeline(a.ctx, a.opts.Session.ID, 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

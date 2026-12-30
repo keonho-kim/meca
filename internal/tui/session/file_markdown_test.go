@@ -13,7 +13,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/fileview"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/preview"
 )
 
@@ -48,7 +48,7 @@ func TestMarkdownFilePreviewRenderingAndToggle(t *testing.T) {
 		if !strings.Contains(footerKeyText(a), "Shift+R") {
 			t.Fatal("preview toggle is hidden in the actual footer")
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "r", 0))
+		a.runes("r")
 		if a.files.filePreview.Raw {
 			t.Fatal("unmodified lowercase r toggled the preview")
 		}

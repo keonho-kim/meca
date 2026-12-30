@@ -1,11 +1,12 @@
 // Purpose: Verify process-owned private log rotation preserves live writers and bounded archives.
 // Pattern: Filesystem lifecycle tests.
-// Usage: go test ./internal/diagnostics -run TestLogFile.
+// Usage: go test ./internal/diagnostics/logfile.
 // Related: internal/diagnostics/logfile/file.go, internal/diagnostics/logfile/retention.go.
 package logfile
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,7 +60,51 @@ func TestLogFileRotationAndLiveOwnerPreservation(t *testing.T) {
 	if _, err := first.Write([]byte("still-live\n")); err != nil {
 		t.Fatal("cleanup removed a live process log", err)
 	}
-	entries, err = os.ReadDir(dir)
+	if err := first.Interrupt(); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := first.Write([]byte("late record")); n != 0 || !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("interrupted writer accepted more data: %d, %v", n, err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal("interrupted writer failed to release its lease", err)
+	}
+	if count := runDirectories(t, dir); count > retainedRuns+2 {
+		t.Fatalf("unbounded inactive directories: %d", count)
+	}
+}
+
+func TestInterruptedRotationRetention(t *testing.T) {
+	directory := t.TempDir()
+	for i := 0; i < retainedRuns+3; i++ {
+		file, err := OpenFile(t.Context(), directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := file.name
+		if _, err := file.Write([]byte("old record\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(directory, name, "current.jsonl"), filepath.Join(directory, name, "previous-1.jsonl")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, err := OpenFile(t.Context(), directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer current.Close()
+	if count := runDirectories(t, directory); count > retainedRuns+1 {
+		t.Fatalf("interrupted rotation directories evade retention: %d directories, limit %d", count, retainedRuns+1)
+	}
+}
+
+func runDirectories(t *testing.T, directory string) int {
+	t.Helper()
+	entries, err := os.ReadDir(directory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +114,5 @@ func TestLogFileRotationAndLiveOwnerPreservation(t *testing.T) {
 			count++
 		}
 	}
-	if count > retainedRuns+2 {
-		t.Fatalf("unbounded inactive directories: %d", count)
-	}
+	return count
 }

@@ -1,6 +1,6 @@
 // Purpose: Read a stable policy-checked raster snapshot without recording a filesystem mutation.
 // Pattern: Read-only filesystem adapter with one decoder at a time per executor.
-// Usage: Prepared view_image operations call viewImage after path revalidation.
+// Usage: Prepared view_image operations revalidate their source before reading it.
 // Related: internal/tools/local/image_read.go, internal/tools/vision/image.go, internal/tools/local/paths.go.
 package local
 
@@ -16,7 +16,15 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/vision"
 )
 
-func (op *imageOperation) viewImage(ctx context.Context) (out toolapi.Result, err error) {
+type imageOperation struct {
+	operation
+	source target
+}
+
+func (op *imageOperation) execute(ctx context.Context) (out toolapi.Result, err error) {
+	if _, err := op.currentTarget(op.source); err != nil {
+		return out, err
+	}
 	select {
 	case op.executor.imageReads <- struct{}{}:
 		defer func() { <-op.executor.imageReads }()

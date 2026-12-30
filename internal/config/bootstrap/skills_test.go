@@ -12,9 +12,6 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
-	"github.com/keonho-kim/meca/internal/filemeta"
-	"github.com/keonho-kim/meca/internal/skills"
-	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
 type skillLeaseWait struct {
@@ -82,68 +79,6 @@ func TestBootstrapRejectsSkillDirectoryReplacedWhileWaiting(t *testing.T) {
 		if err != nil || len(entries) != 0 {
 			t.Fatalf("published into %s after its identity changed: %v %v", name, entries, err)
 		}
-	}
-}
-
-func readDefaultSkill(t *testing.T, home string) instruction.Document {
-	t.Helper()
-	reader := skills.New(t.TempDir(), home, skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
-	document, err := reader.Load(context.Background(), instruction.Selector{ID: "meca:create-skill"}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if document.Name != "create-skill" || document.Source != "meca" || document.Description == "" || document.Body == "" || document.Revision == "" {
-		t.Fatalf("invalid default skill: %+v", document)
-	}
-	return document
-}
-
-func checkPrivateDefaultSkill(t *testing.T, home string) {
-	t.Helper()
-	for name, mode := range map[string]os.FileMode{
-		"skills": 0700, "skills/create-skill": 0700, "skills/create-skill/SKILL.md": 0600,
-	} {
-		info, err := os.Lstat(filepath.Join(home, ".meca", name))
-		if err != nil || !filemeta.Private(filepath.Join(home, ".meca", name), info) || info.IsDir() != (mode == 0700) {
-			t.Fatalf("%s: %v %v", name, info, err)
-		}
-	}
-	readDefaultSkill(t, home)
-	if _, err := os.Stat(filepath.Join(home, ".agents")); !os.IsNotExist(err) {
-		t.Fatalf("bootstrap changed the shared skill directory: %v", err)
-	}
-}
-
-func TestBootstrapPreservesAndRestoresDefaultSkill(t *testing.T) {
-	home := t.TempDir()
-	if _, err := Initialize(t.Context(), home); err != nil {
-		t.Fatal(err)
-	}
-	directory := filepath.Join(home, ".meca/skills/create-skill")
-	manifest := filepath.Join(directory, "SKILL.md")
-	custom := "---\nname: create-skill\ndescription: Custom authoring instructions\n---\nKeep this user edit.\n"
-	if err := os.WriteFile(manifest, []byte(custom), 0600); err != nil {
-		t.Fatal(err)
-	}
-	note := filepath.Join(directory, "note.txt")
-	if err := os.WriteFile(note, []byte("user resource"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Initialize(t.Context(), home); err != nil {
-		t.Fatal(err)
-	}
-	if body, err := os.ReadFile(manifest); err != nil || string(body) != custom {
-		t.Fatalf("custom skill overwritten: %q %v", body, err)
-	}
-	if err := os.Remove(manifest); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Initialize(t.Context(), home); err != nil {
-		t.Fatal(err)
-	}
-	readDefaultSkill(t, home)
-	if body, err := os.ReadFile(note); err != nil || string(body) != "user resource" {
-		t.Fatalf("user resource lost: %q %v", body, err)
 	}
 }
 

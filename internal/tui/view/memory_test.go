@@ -5,7 +5,7 @@
 package view
 
 import (
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"testing"
 )
 

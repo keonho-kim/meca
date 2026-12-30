@@ -8,7 +8,6 @@ package serverapi
 
 import (
 	"context"
-	"crypto/sha256"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +24,7 @@ func TestUIExpiryCancelsAdmittedObservation(t *testing.T) {
 		r := httptest.NewRequestWithContext(ctx, "GET", "http://localhost/v1/events", nil)
 		r.AddCookie(&http.Cookie{Name: browserCookieName(r), Value: value})
 		session := newBrowserSession(ctx, time.Now().Add(time.Minute))
-		transport := &Transport{ui: uiState{sessions: &browserSessions{values: map[[32]byte]*browserSession{sha256.Sum256([]byte(value)): session}}}}
+		transport := &Transport{ui: uiState{sessions: &browserSessions{values: map[[32]byte]*browserSession{sessionKey(browserOrigin(r), value): session}}}}
 		bound, release, ok := transport.browserRequest(r)
 		if !ok || bound.Context().Err() != nil {
 			t.Fatal("valid session rejected")
@@ -43,7 +42,7 @@ func TestUIExpiryCancelsAdmittedObservation(t *testing.T) {
 }
 
 func TestUIRevocationCancelsAdmittedObservation(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	transport := nativeTransport(t, f, "sse")
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)

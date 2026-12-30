@@ -6,7 +6,13 @@ import { afterEach, expect, test } from 'bun:test';
 import { InternationalizationProvider, useTranslator } from '@astryxdesign/core/i18n';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { activateLanguage, loadCatalog, useLocale, useTranslationCatalog } from '@/shared/i18n';
+import {
+  activateLanguage,
+  languages,
+  loadCatalog,
+  useLocale,
+  useTranslationCatalog,
+} from '@/shared/i18n';
 import { ApiError, describeError, failure } from '@/shared/lib/errors';
 
 afterEach(() => useTranslationCatalog.setState(useTranslationCatalog.getInitialState(), true));
@@ -24,8 +30,8 @@ test('the public ICU translator handles singular, plural and locale-specific num
         children: createElement(Queue, { count }),
       })
     );
-  expect(render(1)).toBe('Requête programmée (1)');
-  expect(render(2)).toBe('Requêtes programmées (2)');
+  expect(render(1)).toBe('Demande en attente (1)');
+  expect(render(2)).toBe('Demandes en attente (2)');
   expect(render(1234)).toContain('1\u202f234');
   function PastedText() {
     return useTranslator()('@astryx.chat.pastedText.label', { lines: 2, chars: 1234 });
@@ -46,7 +52,7 @@ test('the public ICU translator handles singular, plural and locale-specific num
         children: createElement(Queue, { count: 2 }),
       })
     )
-  ).toBe('予約リクエスト (2)');
+  ).toBe('待機中のリクエスト (2)');
 });
 
 test('captured browser failures follow the current locale while server originals remain literal', async () => {
@@ -84,4 +90,29 @@ test('an earlier catalog load cannot replace a more recent language choice', asy
   const latest = activateLanguage('ko');
   await Promise.all([earlier, latest]);
   expect(useTranslationCatalog.getState().locale).toBe('ko-KR');
+});
+
+test('every interface renders localized counts and preserves names in tool outcomes', async () => {
+  const name = 'test.{id} · 50%';
+  function Outcomes() {
+    const t = useLocale();
+    return [
+      t('effect_fileRead', { count: 1 }),
+      t('effect_fileRead', { count: 1234 }),
+      t('effect_skillLoaded', { target: name }),
+    ].join('|');
+  }
+  for (const { locale } of languages) {
+    const catalog = await loadCatalog(locale);
+    const [one, many, literal] = renderToStaticMarkup(
+      createElement(InternationalizationProvider, { ...catalog, children: createElement(Outcomes) })
+    ).split('|');
+    expect(one).toContain('1');
+    expect(many).toContain(new Intl.NumberFormat(locale).format(1234));
+    expect(literal).toContain(name);
+    if (locale === 'en') {
+      expect(one).toBe('File read · 1');
+      expect(many).toBe('File reads · 1,234');
+    }
+  }
 });

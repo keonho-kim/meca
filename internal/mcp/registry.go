@@ -7,8 +7,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -21,17 +19,15 @@ func registry(ctx context.Context, params json.RawMessage) ([]Server, error) {
 	}
 	ctx, stop := context.WithTimeout(ctx, 12*time.Second)
 	defer stop()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://registry.modelcontextprotocol.io/v0.1/servers?limit=40&version=latest&search="+url.QueryEscape(input.Search), nil)
+	address := "https://registry.modelcontextprotocol.io/v0.1/servers?limit=40&version=latest&search=" + url.QueryEscape(input.Search)
+	return searchRegistry(ctx, address)
+}
+
+func searchRegistry(ctx context.Context, address string) ([]Server, error) {
+	data, err := publicMetadata(ctx, address, "application/json", "registry", 2<<20)
 	if err != nil {
 		return nil, err
 	}
-	t := newHTTPTransport()
-	defer t.CloseIdleConnections()
-	resp, err := (&http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
-	if err != nil {
-		return nil, failed(ctx, "registry")
-	}
-	defer resp.Body.Close()
 	var catalog struct {
 		Servers []struct {
 			Server struct {
@@ -40,7 +36,7 @@ func registry(ctx context.Context, params json.RawMessage) ([]Server, error) {
 			}
 		}
 	}
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&catalog) != nil {
+	if json.Unmarshal(data, &catalog) != nil {
 		return nil, failed(ctx, "registry")
 	}
 	out := []Server{}

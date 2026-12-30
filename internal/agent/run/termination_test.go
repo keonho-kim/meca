@@ -6,61 +6,39 @@ package run
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
-
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-func TestToolSequenceAllowsModelReportAfter128Calls(t *testing.T) {
-	for _, final := range []string{
-		"The requested work is complete.",
-		"I cannot complete the remaining change: the required service is unavailable. The completed files are preserved; provide access to continue.",
-	} {
-		g, e, j := &generator{}, &executor{}, &journal{}
-		for index := range 130 {
-			g.replies = append(g.replies, nativeCall("inspect_fixture", map[string]any{"path": fmt.Sprintf("file-%d", index)}))
+func TestToolSequenceKeepsModelReport(t *testing.T) {
+	// Cross the former tool and model call cutoffs in the same run.
+	const rounds = 129
+	const final = "The completed files are preserved. Access is needed for the remaining change."
+	tools, j := &executor{}, &journal{}
+	r := fixture(&generator{}, tools, j)
+	decisions := 0
+	r.Generator = modeltest.Generator(func(_ context.Context, _ model.Request, emit func(model.Event) error) error {
+		decisions++
+		if decisions > rounds {
+			return emit(model.Event{Delta: final, Done: true})
 		}
-		g.replies = append(g.replies, final)
-		result, err := fixture(g, e, j).Run(context.Background(), "Inspect the required files", emit)
-		if err != nil || result.Status != runrecord.Answered || result.Text != final || e.executed != 130 || len(g.requests) != 131 {
-			t.Fatalf("result=%+v tools=%d model_calls=%d err=%v", result, e.executed, len(g.requests), err)
+		id := fmt.Sprint(decisions)
+		calls := []tool.Call{batchCall(id, "inspect_fixture", map[string]any{"path": id})}
+		if decisions == rounds-1 {
+			calls = append(calls, batchCall("extra", "inspect_fixture", map[string]any{"path": "extra"}))
 		}
-		if got := j.messages[len(j.messages)-1].Content; got != final {
-			t.Fatalf("final report changed: %q", got)
-		}
+		return emit(model.Event{Calls: modeltest.Calls(calls), Done: true})
+	})
+	result, err := r.Run(t.Context(), "Inspect the files", emit)
+	if err != nil || result.Status != record.Answered || result.Text != final || decisions != rounds+1 || tools.executed != rounds+1 {
+		t.Fatalf("result=%+v effects=%d decisions=%d err=%v", result, tools.executed, decisions, err)
 	}
-}
-
-type pairedSequence struct{ rounds int }
-
-func (g *pairedSequence) Generate(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
-	g.rounds++
-	if g.rounds > 65 {
-		return emit(modelapi.Event{Delta: "All required observations are available.", Done: true})
-	}
-	var calls []toolapi.Call
-	for index := range 2 {
-		calls = append(calls, toolapi.Call{
-			ID:        fmt.Sprintf("call-%d-%d", g.rounds, index),
-			Name:      "inspect_fixture",
-			Arguments: json.RawMessage(fmt.Sprintf(`{"path":"file-%d-%d"}`, g.rounds, index)),
-		})
-	}
-	return emit(modelapi.Event{Calls: modeltest.Calls(calls), Done: true})
-}
-
-func TestToolSequenceBatchCanCross128Calls(t *testing.T) {
-	g, e, j := &pairedSequence{}, &executor{}, &journal{}
-	r := fixture(&generator{}, e, j)
-	r.Generator = g
-	result, err := r.Run(context.Background(), "Inspect the required pairs", emit)
-	if err != nil || result.Status != runrecord.Answered || e.executed != 130 || g.rounds != 66 {
-		t.Fatalf("result=%+v tools=%d model_calls=%d err=%v", result, e.executed, g.rounds, err)
+	if got := j.messages[len(j.messages)-1].Content; got != final {
+		t.Fatalf("final report changed: %q", got)
 	}
 }

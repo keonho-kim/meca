@@ -13,14 +13,33 @@ import (
 	"path/filepath"
 
 	"github.com/keonho-kim/meca/internal/commands/startup"
+	"github.com/keonho-kim/meca/internal/commands/upgrade"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/diagnostics/logfile"
+	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
-func loggingContext(ctx context.Context, state string, mode startup.Mode) (context.Context, func() error, error) {
+// Keep one live redaction registry for log records, tools and all workspaces.
+// An unused provider credential can still occur in project files or diagnostics.
+func runtimeVault(state string) (*credentials.Vault, error) {
+	vault := &credentials.Vault{State: state}
+	for secret := range connection.EnvironmentSecrets {
+		if err := vault.Remember(secret); err != nil {
+			return nil, err
+		}
+	}
+	for secret := range upgrade.EnvironmentTokens {
+		if err := vault.Remember(secret); err != nil {
+			return nil, err
+		}
+	}
+	return vault, nil
+}
+
+func loggingContext(ctx context.Context, vault *credentials.Vault, mode startup.Mode) (context.Context, func() error, error) {
 	level, err := diagnostics.ParseLevel(os.Getenv("MECA_LOG_LEVEL"))
 	if err != nil {
 		return nil, nil, err
@@ -34,7 +53,7 @@ func loggingContext(ctx context.Context, state string, mode startup.Mode) (conte
 	var file *logfile.File
 	if !mode.Print && !mode.Server && !mode.Export {
 		var err error
-		file, err = logfile.OpenFile(ctx, filepath.Join(state, "logs"))
+		file, err = logfile.OpenFile(ctx, filepath.Join(vault.State, "logs"))
 		if err != nil {
 			return nil, nil, errors.Join(faults.Errorf(diagcatalog.MecaOpenPrivateDiagnosticLog, err), output.Close())
 		}
@@ -42,7 +61,6 @@ func loggingContext(ctx context.Context, state string, mode startup.Mode) (conte
 		interrupt = file.Interrupt
 		_ = output.Close()
 	}
-	vault := &credentials.Vault{State: state}
 	sink, err := diagnostics.New(diagnostics.Options{Writer: writer, Level: level, Redact: vault.Redact, Interrupt: interrupt})
 	if err != nil {
 		if file != nil {

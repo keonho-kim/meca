@@ -25,7 +25,7 @@ func TestPreviewLayoutLeavesInputResponsive(t *testing.T) {
 	if !a.files.reads.Layout.Running() || !a.files.filePreview.NeedsLayout(80) {
 		t.Fatal("rendering calculated the layout instead of scheduling it")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.files.reads.Wait()
 	a.workers.Wait()
 	for len(a.events) > 0 {
@@ -54,8 +54,8 @@ func TestPreviewLayoutKeepsLatestGeometry(t *testing.T) {
 	if a.files.filePreview.NeedsLayout(40) || !a.files.filePreview.NeedsLayout(80) {
 		t.Fatal("obsolete geometry replaced the latest layout")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "R", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "R", 0))
+	a.runes("R")
+	a.runes("R")
 	finishVisibleReads(t, a)
 	if a.files.filePreview.Raw || a.files.filePreview.NeedsLayout(40) {
 		t.Fatal("two rapid format changes stranded an unprepared preview")

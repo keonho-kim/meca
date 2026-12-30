@@ -76,13 +76,13 @@ func TestConversationHintsScrollAndResize(t *testing.T) {
 	if inputRow < 1 || !strings.Contains(screenLine(a.screen, max(1, inputRow-len(a.compose.commandHints)), 32), "!model") {
 		t.Fatal("editor and candidates not visible below token usage")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.compose.editor.Set("line one\nline two")
 	a.render()
 	if strings.TrimSpace(screenLine(a.screen, a.inputRegion.y+len(a.inputRegion.window.Rows)-1, 32)) != "line two" {
 		t.Fatal("multiline editor not at conversation end")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyPgUp, "", 0))
+	a.press(tcell.KeyPgUp)
 	if a.chat.output.Follow {
 		t.Fatal("PageUp did not leave follow mode")
 	}
@@ -93,7 +93,7 @@ func TestConversationHintsScrollAndResize(t *testing.T) {
 	if a.chat.output.Follow || a.chat.output.AnchorID != id || a.chat.output.AnchorRow != row || a.compose.editor.String() != "line one\nline two" {
 		t.Fatal("stream or resize reset reading position/draft")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyPgDn, "", 0))
+	a.press(tcell.KeyPgDn)
 	a.render()
 	if !a.chat.output.Follow {
 		t.Fatal("PageDown did not return to latest output")

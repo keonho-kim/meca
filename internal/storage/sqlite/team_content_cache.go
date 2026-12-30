@@ -26,23 +26,19 @@ type teamContentCache struct {
 	order        []int64
 }
 
-func encodeTeamText(text string) (teamTextEncoding, error) {
-	raw, err := json.Marshal(text)
-	if err != nil {
-		return teamTextEncoding{}, err
-	}
-	return teamTextEncoding{text: text, id: recordcontent.ID(raw), size: len(raw)}, nil
-}
-
 func (c *teamContentCache) encoding(sequence int64, text string) (teamTextEncoding, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if value, ok := c.values[sequence]; ok && value.text == text {
 		return value, nil
 	}
-	value, err := encodeTeamText(text)
-	if err != nil || c.users == 0 || len(text) > teamContentBytes {
-		return value, err
+	raw, err := json.Marshal(text)
+	if err != nil {
+		return teamTextEncoding{}, err
+	}
+	value := teamTextEncoding{text: text, id: recordcontent.ID(raw), size: len(raw)}
+	if c.users == 0 || len(text) > teamContentBytes {
+		return value, nil
 	}
 	if previous, ok := c.values[sequence]; ok {
 		c.bytes -= len(previous.text)

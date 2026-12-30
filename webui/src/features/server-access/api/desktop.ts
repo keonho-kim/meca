@@ -9,7 +9,11 @@ import { failure } from '@/shared/lib/errors';
 export async function consumeLaunch() {
   if (location.pathname !== '/ui/' || !location.hash.startsWith('#launch=')) return;
   const ticket = location.hash.slice(8);
-  history.replaceState(history.state, '', location.pathname);
+  history.replaceState(
+    history.state,
+    '',
+    location.pathname + (location.search === '?monitor=1' ? location.search : '')
+  );
   if (!/^[a-z2-7]+$/i.test(ticket)) throw failure('unauthorized');
   const response = await nativeRequest('/v1/ui/login', {
     method: 'POST',

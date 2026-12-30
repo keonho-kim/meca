@@ -6,12 +6,17 @@ package session
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/vt"
 
+	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
@@ -19,7 +24,7 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	storagesession "github.com/keonho-kim/meca/internal/storage/session"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -45,19 +50,7 @@ func fixture(t testing.TB) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions, err := sqlite.OpenSessions(filepath.Join(state, "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := sessions.Create(context.Background(), root, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	store := sqlitetest.NewStore(t, filepath.Join(state, "sessions"), root)
 	vault := &credentials.Vault{State: state, Keys: &credentialtest.Memory{}}
 	tools, err := local.NewExecutor(root, home, state, vault.Redact, local.Options{RedactRange: vault.RedactRange, RedactionVersion: vault.RedactionVersion})
 	if err != nil {
@@ -103,7 +96,12 @@ func terminalFixture(t testing.TB, opts Options) *app {
 // The terminal fixture's shutdown owns the client, including cancellation paths.
 func connectFixture(t testing.TB, a *app, endpoint, model string) {
 	t.Helper()
-	conn, err := connection.New(connection.OpenRouter, endpoint)
+	useProvider(t, a, connection.OpenRouter, endpoint, connection.Selection{Model: model})
+}
+
+func useProvider(t testing.TB, a *app, kind connection.ProviderKind, endpoint string, selection connection.Selection) {
+	t.Helper()
+	conn, err := connection.New(kind, endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,5 +110,54 @@ func connectFixture(t testing.TB, a *app, endpoint, model string) {
 		t.Fatal(err)
 	}
 	a.connection.client = client
-	a.connection.selection = connection.Selection{Connection: conn, Model: model}
+	if selection.Details != nil {
+		if err := client.BindModel(*selection.Details); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selection.Connection = conn
+	a.connection.selection = selection
+}
+
+// press sends individual unmodified key events in order. A single rune
+// event may contain a whole grapheme or text from the terminal.
+func (a *app) press(keys ...tcell.Key) {
+	for _, key := range keys {
+		a.keyEvent(tcell.NewEventKey(key, "", 0))
+	}
+}
+
+func (a *app) runes(text string) {
+	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, text, 0))
+}
+
+// serveChat wires the real provider transport. Cancel the producer and join
+// the session worker before the test server waits for outstanding requests.
+func serveChat(t *testing.T, a *app, modelID string, respond func(http.ResponseWriter, *http.Request, []model.Message)) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	a.ctx = ctx
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct{ Messages []model.Message }
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			return
+		}
+		if len(request.Messages) == 0 {
+			t.Error("missing conversation")
+			return
+		}
+		respond(w, r, request.Messages)
+	}))
+	t.Cleanup(func() { cancel(); a.workers.Wait(); server.Close() })
+	connectFixture(t, a, server.URL, modelID)
+}
+
+func answerChat(t *testing.T, w http.ResponseWriter, text string) {
+	t.Helper()
+	w.Header().Set("Content-Type", "application/json")
+	choice := map[string]any{"message": map[string]string{"content": text}, "finish_reason": "stop"}
+	if err := json.NewEncoder(w).Encode(map[string]any{"choices": []any{choice}}); err != nil {
+		t.Error(err)
+	}
 }

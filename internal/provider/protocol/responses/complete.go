@@ -44,7 +44,7 @@ func (s *Decoder) finish(response response, kind string, state *native.State, em
 	defer func() { *s = Decoder{Retain: s.Retain} }()
 	if response.Usage != nil {
 		input, output := response.Usage.Input, response.Usage.Output
-		if input != nil && (*input < 0 || *input > modelapi.MaxCallTokens) || output != nil && (*output < 0 || *output > modelapi.MaxCallTokens) {
+		if !native.ValidCounters(input, output) {
 			return faults.Errorf(diagcatalog.ProtocolInvalidProviderTokenUsage)
 		}
 		if input != nil && output != nil {

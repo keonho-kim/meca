@@ -6601,7 +6601,7 @@ SOFTWARE.
 
 ## Optional desktop execution
 
-`meca install --ext desktop` downloads [agent-desktop v1.4.1](https://github.com/vercel-labs/agent-desktop/releases/tag/v1.4.1) and the companion supplied for that platform. The runtime installer includes the upstream [Apache License 2.0](../internal/tools/desktop/agent-desktop.LICENSE) verbatim.
+`meca install --ext desktop` downloads [agent-desktop v1.4.1](https://github.com/vercel-labs/agent-desktop/releases/tag/v1.4.1) and the companion supplied for that platform. The experimental `macos-vm` option also downloads the [macOS provider at revision 433a9ca](https://github.com/vercel-labs/agent-desktop/tree/433a9ca3624e44ebdd56827e9b5017fb19803a32/providers/macos) for explicit guest-key approval. Both installers include the upstream [Apache License 2.0](../internal/tools/desktop/bundle/agent-desktop.LICENSE) verbatim. Apple supplies the macOS restore image separately during user-initiated template creation.
 
 ## Optional browser execution
 

@@ -10,15 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/credentials/credentialtest"
 	"github.com/keonho-kim/meca/internal/mcp"
 )
 
@@ -44,22 +41,10 @@ func TestTeamReads(t *testing.T) {
 				return nil, observation{n, secret}, nil
 			})
 	}
-	httpServer := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
-		return server
-	}, &sdk.StreamableHTTPOptions{Stateless: true}))
-	defer httpServer.Close()
-	vault := &credentials.Vault{State: t.TempDir(), Keys: &credentialtest.Memory{}}
-	if err := vault.Remember(secret); err != nil {
-		t.Fatal(err)
-	}
-	app := mcp.New(vault.State, t.TempDir(), vault)
-	defer app.Close()
-	s := mcp.Server{Name: "sample", Scope: "project", Transport: "http", Target: httpServer.URL}
-	if _, err := app.Run(t.Context(), mcp.Request{Action: "save", Server: s}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := app.Resolve(s.Name)
-	if err != nil {
+	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, &sdk.StreamableHTTPOptions{Stateless: true})
+	app := registerPeer(t, handler, mcp.Server{Name: "sample"}, "")
+	s := app.server
+	if err := app.vault.Remember(secret); err != nil {
 		t.Fatal(err)
 	}
 	discover := func() {

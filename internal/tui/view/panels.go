@@ -10,7 +10,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/rivo/uniseg"
 )
 
@@ -54,14 +54,14 @@ func (p LanguagePicker) draw(c panelCanvas) int {
 
 func SessionPanel(screen tcell.Screen, l locale.Language, rows []Metric, selection LanguagePicker, offset, w, h int) (int, int) {
 	c := panel(screen, l, w, h)
-	col := min(23, max(6, c.width/3))
+	col := min(23, max(min(16, c.width/2), c.width/3))
 	first := selection.draw(c)
 	page := max(1, h-first)
 	offset = min(max(0, offset), max(0, len(rows)-page))
 	title := "◆ MECA  /  " + l.Text("Session")
 	c.put(0, 0, c.width, title, tcell.StyleDefault.Bold(true))
 	if len(rows) > page && first < h && c.width > uniseg.StringWidth(title)+10 {
-		c.right(c.width, 0, fmt.Sprintf("%d–%d / %d", offset+1, min(offset+page, len(rows)), len(rows)), panelColor(0))
+		c.right(c.width, 0, l.Format("%d–%d / %d", offset+1, min(offset+page, len(rows)), len(rows)), panelColor(0))
 	}
 	color := 0
 	for i, row := range rows {

@@ -20,17 +20,13 @@ func TestUnreadImageBoundaryUsesCompletedGenerations(t *testing.T) {
 	ctx, id := context.Background(), s.Session().ID
 	picture, _ := media.New("shot.png", "image/png", "png", 8, 8, []byte("snapshot"))
 	call := toolapi.Call{ID: "image", Name: "view_image", Arguments: json.RawMessage(`{"path":"shot.png"}`)}
-	for _, message := range []modelapi.Message{
+	seedMessages(t, s, []modelapi.Message{
 		{Role: "user", Content: "inspect"},
 		{Role: "assistant", Content: "earlier response"},
 		{Role: "assistant", Calls: []toolapi.Call{call}},
 		{Role: "tool", ToolCallID: call.ID, ToolName: call.Name, Images: []media.Image{picture}},
 		{Role: "assistant", Content: "unfinished observation", Incomplete: true},
-	} {
-		if err := s.AppendMessage(ctx, id, message); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	if err := s.RecordEvent(ctx, id, runrecord.Event{Kind: "thinking", Thinking: "still inspecting"}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,16 +58,12 @@ func TestUnreadBrowserPagePinsCallDuringCompaction(t *testing.T) {
 	s := testStore(t)
 	ctx, id := t.Context(), s.Session().ID
 	call := toolapi.Call{ID: "read-page", Name: "browser_inspect", Arguments: json.RawMessage(`{"view":"snapshot"}`)}
-	for _, m := range []modelapi.Message{
+	seedMessages(t, s, []modelapi.Message{
 		{Role: "user", Content: "inspect"},
 		{Role: "assistant", Calls: []toolapi.Call{call}},
 		{Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: `{"next_cursor":"page2","text":"first page"}`, TransientObservation: true},
 		{Role: "assistant", Incomplete: true, Content: "partial"},
-	} {
-		if err := s.AppendMessage(ctx, id, m); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	through, err := s.CompactionBoundary(ctx, id, 4, 0)
 	if err != nil || through != 1 {
 		t.Fatalf("archived unread page or native call: through=%d err=%v", through, err)

@@ -29,10 +29,32 @@ type observer struct {
 	close func() error
 }
 type wireClient struct {
+	rpc   *connect.Client
 	call  func(context.Context, *v1.Command) (*v1.Reply, error)
 	watch func(context.Context, string) (observer, error)
 	url   string
 	http  *http.Client
+}
+
+// Authentication is left to the caller so rejection tests use the same socket.
+func (w wireClient) socket(ctx context.Context) (*websocket.Conn, error) {
+	conn, _, err := websocket.Dial(ctx, strings.Replace(w.url, "https:", "wss:", 1)+"/v1/socket", &websocket.DialOptions{HTTPClient: w.http})
+	if err == nil {
+		conn.SetReadLimit(8 << 20)
+	}
+	return conn, err
+}
+
+func (f *fixture) openSocket(t *testing.T) (context.Context, *websocket.Conn) {
+	t.Helper()
+	w := tlsWire(t, "socket", f.api)
+	ctx := deadline(t)
+	conn, err := w.socket(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	return ctx, conn
 }
 
 func tlsWire(t *testing.T, kind string, api *API) wireClient {
@@ -85,35 +107,14 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 			return &reply, err
 		}
 		w.watch = func(ctx context.Context, cursor string) (observer, error) {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/v1/events", nil)
+			stream, err := w.stream(ctx, "/v1/events", cursor)
 			if err != nil {
 				return observer{}, err
 			}
-			req.Header.Set("Authorization", "Bearer "+testToken)
-			req.Header.Set("Last-Event-ID", cursor)
-			res, err := w.http.Do(req)
-			if err != nil {
-				return observer{}, err
-			}
-			if res.StatusCode != 200 {
-				_ = res.Body.Close()
-				return observer{}, fmt.Errorf("SSE status %d", res.StatusCode)
-			}
-			scanner := bufio.NewScanner(res.Body)
-			scanner.Buffer(make([]byte, 4096), 8<<20)
-			return observer{close: res.Body.Close, next: func() (*v1.Notification, error) {
-				for scanner.Scan() {
-					line := scanner.Text()
-					if strings.HasPrefix(line, "data: ") {
-						var n v1.Notification
-						err := protojson.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &n)
-						return &n, err
-					}
-				}
-				if err := scanner.Err(); err != nil {
-					return nil, err
-				}
-				return nil, io.EOF
+			return observer{close: stream.close, next: func() (*v1.Notification, error) {
+				var n v1.Notification
+				err := stream.read(&n)
+				return &n, err
 			}}, nil
 		}
 	case "socket", "socket-binary":
@@ -123,11 +124,10 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 		}
 
 		dial := func(ctx context.Context) (*websocket.Conn, error) {
-			conn, _, err := websocket.Dial(ctx, strings.Replace(srv.URL, "https:", "wss:", 1)+"/v1/socket", &websocket.DialOptions{HTTPClient: w.http})
+			conn, err := w.socket(ctx)
 			if err != nil {
 				return nil, err
 			}
-			conn.SetReadLimit(8 << 20)
 			body, _ := marshal(&v1.SocketFrame{Body: &v1.SocketFrame_Authenticate{Authenticate: testToken}})
 			if err := conn.Write(ctx, encoding, body); err != nil {
 				_ = conn.CloseNow()
@@ -187,7 +187,8 @@ func tlsWire(t *testing.T, kind string, api *API) wireClient {
 			options = append(options, connecthttp.WithGRPCWeb())
 		}
 		client := &http.Client{Transport: bearerTransport{base: w.http.Transport}}
-		rpc := mecav1connect.NewMecaServiceClient(connect.NewClient(connecthttp.NewTransport(client, srv.URL, options...)))
+		w.rpc = connect.NewClient(connecthttp.NewTransport(client, srv.URL, options...))
+		rpc := mecav1connect.NewMecaServiceClient(w.rpc)
 		w.call = rpc.Call
 		w.watch = func(ctx context.Context, cursor string) (observer, error) {
 			stream, err := rpc.WatchEvents(ctx, &v1.WatchRequest{Cursor: cursor})
@@ -226,4 +227,43 @@ func next(t *testing.T, o observer) *v1.Notification {
 		t.Fatal(err)
 	}
 	return n
+}
+
+type eventReader struct {
+	scanner *bufio.Scanner
+	close   func() error
+}
+
+func (w wireClient) stream(ctx context.Context, path, cursor string) (eventReader, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.url+path, nil)
+	if err != nil {
+		return eventReader{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	if cursor != "" {
+		req.Header.Set("Last-Event-ID", cursor)
+	}
+	res, err := w.http.Do(req)
+	if err != nil {
+		return eventReader{}, err
+	}
+	if res.StatusCode != http.StatusOK {
+		_ = res.Body.Close()
+		return eventReader{}, fmt.Errorf("SSE status %d", res.StatusCode)
+	}
+	scanner := bufio.NewScanner(res.Body)
+	scanner.Buffer(make([]byte, 4096), 8<<20)
+	return eventReader{scanner, res.Body.Close}, nil
+}
+
+func (r eventReader) read(msg proto.Message) error {
+	for r.scanner.Scan() {
+		if body, ok := strings.CutPrefix(r.scanner.Text(), "data: "); ok {
+			return protojson.Unmarshal([]byte(body), msg)
+		}
+	}
+	if err := r.scanner.Err(); err != nil {
+		return err
+	}
+	return io.EOF
 }

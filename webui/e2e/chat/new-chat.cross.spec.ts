@@ -8,6 +8,8 @@ import {
   connectBrowser,
   create,
   input,
+  openChat,
+  openSettings,
   rpc,
   saveMode,
   send,
@@ -92,18 +94,9 @@ test('creation does not redirect or submit after switching workspaces', async ({
   if (!beta?.id) throw new Error('The fixture did not register the beta workspace');
   const destination = new URL(`/ui/w/${beta.id}`, fixture.url).href;
   await workspaceButton(page, 'alpha').click();
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let arrived = () => {};
-  const ready = new Promise<void>((resolve) => {
-    arrived = resolve;
-  });
-  let finished = () => {};
-  const settled = new Promise<void>((resolve) => {
-    finished = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: ready, resolve: arrived } = Promise.withResolvers<void>();
+  const { promise: settled, resolve: finished } = Promise.withResolvers<void>();
   let starts = 0;
   await page.route('**/v1/command', async (route) => {
     const command = route.request().postDataJSON();
@@ -140,8 +133,7 @@ test('execution settings save a mode for the first request without losing the dr
   await connectBrowser(page, server);
   await workspaceButton(page, 'alpha').click();
   await input(page).fill('First request');
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const dialog = await openSettings(page);
   await dialog.getByRole('button', { name: '실행', exact: true }).click();
   const team = dialog.getByRole('radio', { name: 'Team', exact: true });
   await team.click();
@@ -157,8 +149,7 @@ test('config only edits concurrency with Swarm enabled and saves the execution p
   server,
   page,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   await send(page, '!config');
   const dialog = page.getByRole('dialog', { name: '설정', exact: true });
   const field = dialog.getByLabel('Swarm 동시 실행 세션 수', { exact: true });

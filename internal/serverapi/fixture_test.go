@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
@@ -36,11 +37,9 @@ import (
 
 const testToken = "test-token-0123456789-abcdefghijklmnopqrstuvwxyz"
 
-type generateFunc func(context.Context, model.Request, func(model.Event) error) error
-
-func (g generateFunc) Generate(ctx context.Context, r model.Request, emit func(model.Event) error) error {
-	return g(ctx, r, emit)
-}
+var idleGenerator = modeltest.Generator(func(_ context.Context, _ model.Request, emit func(model.Event) error) error {
+	return emit(model.Event{Delta: "done", Done: true})
+})
 
 type fixture struct {
 	app      *server.Service
@@ -214,27 +213,4 @@ func deadline(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	return ctx
-}
-
-func waitFinished(t *testing.T, ctx context.Context, app *server.Service, cursor string) receipt.Task {
-	t.Helper()
-	for {
-		batch, err := app.Next(ctx, cursor)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if batch.Snapshot != nil {
-			cursor = batch.Snapshot.Cursor
-			if batch.Snapshot.Task != nil && batch.Snapshot.Task.Status != "running" && batch.Snapshot.Task.Status != "canceling" {
-				return *batch.Snapshot.Task
-			}
-		}
-		for _, event := range batch.Events {
-			cursor = event.Cursor
-			if event.Record.Kind == "request_finished" {
-				state := app.State()
-				return *state.Task
-			}
-		}
-	}
 }

@@ -9,27 +9,38 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"github.com/keonho-kim/meca/internal/commands/extensions"
 	"github.com/keonho-kim/meca/internal/commands/install"
 	"github.com/keonho-kim/meca/internal/commands/startup"
+	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/distribution"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/storage/capacity"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
-	"github.com/keonho-kim/meca/internal/tools/browser"
-	"github.com/keonho-kim/meca/internal/tools/desktop"
 )
 
 func maintenance(ctx context.Context, mode startup.Mode, home string) error {
+	state := filepath.Join(home, statefs.DirectoryName)
+	lang := locale.FromState(ctx, state)
+	t := lang.Text
+	if mode.Action == startup.Setup {
+		if err := startup.CheckAgentUser(os.Geteuid()); err != nil {
+			return err
+		}
+		return setupVM(ctx, state, lang)
+	}
 	if mode.Action == startup.Upgrade {
-		return upgradeCurrent(ctx, home)
+		return upgradeCurrent(ctx, home, lang)
 	}
 	if mode.Action == startup.Uninstall {
 		if err := install.Uninstall(ctx, home); err != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stdout, "MECA 삭제 완료: 설치 실행 파일, PATH 등록, 저장 데이터와 인증정보를 정리했습니다.")
+		fmt.Fprintln(os.Stdout, t("removeDone"))
 		return nil
 	}
 	executable, err := os.Executable()
@@ -49,56 +60,68 @@ func maintenance(ctx context.Context, mode startup.Mode, home string) error {
 		}
 		options.MigrateState = func(ctx context.Context, state string) error {
 			summary, err := sqlite.ApplySessionMigrations(ctx, filepath.Join(state, "sessions"), checked)
-			fmt.Fprintf(os.Stdout, "Sessions inspected: %d, migrated: %d\n", summary.Inspected, summary.Migrated)
+			fmt.Fprintln(os.Stdout, lang.Format("sessionsMigrated", summary.Inspected, summary.Migrated))
 			return err
 		}
 	}
-	var extensionMessage string
-	if mode.BrowserExtension || mode.DesktopExtension {
+	if mode.PromptExtensions {
+		mode.Extensions, err = chooseExtensions(ctx, home, lang)
+		if err != nil {
+			return err
+		}
+	}
+	var added extensions.Result
+	if len(mode.Extensions) != 0 {
 		if err := startup.CheckAgentUser(os.Geteuid()); err != nil {
 			return err
 		}
 		options.PrepareExtension = func(ctx context.Context, state string) error {
-			if mode.DesktopExtension {
-				path, err := desktop.Install(ctx, state)
-				if err != nil {
-					return err
-				}
-				extensionMessage = diag.Text(diag.DesktopInstalled, path)
-				if !mode.BrowserExtension {
-					return nil
-				}
-				extensionMessage += "\n"
+			if slices.Contains(mode.Extensions, extensions.Browser) {
+				fmt.Fprintln(os.Stderr, t("browserSetup"))
 			}
-			fmt.Fprintln(os.Stderr, diag.Text(diag.BrowserInstallPreparing))
-			paths, err := browser.PrepareAndCheck(ctx, state)
-			if err == nil {
-				extensionMessage += diag.Text(diag.BrowserInstallReady, paths.Agent, paths.Browser)
-			}
-			return err
+			var cause error
+			added, cause = extensions.Install(ctx, state, mode.Extensions)
+			return cause
 		}
 	}
 	result, err := install.Install(ctx, options)
 	if result.Binary != "" {
-		fmt.Fprintln(os.Stdout, "MECA 설치 완료:", result.Binary)
+		fmt.Fprintln(os.Stdout, lang.Format("installDone", result.Binary))
+	}
+	if added.BrowserAgent != "" {
+		fmt.Fprintln(os.Stdout, lang.Format("browserReady", added.BrowserAgent, added.Chromium))
+	}
+	if added.DesktopAgent != "" {
+		fmt.Fprintln(os.Stdout, lang.Format("desktopReady", added.DesktopAgent))
+		if added.VM {
+			fmt.Fprintln(os.Stdout, "macOS VM · "+t("extExperimental")+"  →  meca setup macos-vm")
+		} else if !slices.Contains(added.Failed, extensions.MacOSVM) {
+			status := extensions.Inspect(ctx, filepath.Join(home, statefs.DirectoryName))
+			switch status.State(extensions.Desktop) {
+			case extensions.Permission:
+				fmt.Fprintln(os.Stdout, t("desktopPermission"))
+				fmt.Fprintf(os.Stdout, "%q permissions --guide\n", added.DesktopAgent)
+			case extensions.Dependencies:
+				fmt.Fprintln(os.Stdout, t("Display tools required"))
+			case extensions.Disabled:
+				fmt.Fprintln(os.Stdout, t("Extension disabled"))
+			case extensions.Unavailable:
+				fmt.Fprintln(os.Stdout, t("desktopUnavailable"))
+			}
+		}
 	}
 	if err != nil {
 		return err
 	}
-	if extensionMessage != "" {
-		if _, err := fmt.Fprintln(os.Stdout, extensionMessage); err != nil {
-			return err
-		}
-	}
 	switch {
 	case distribution.Name == distribution.Server:
-		_, err = fmt.Fprintf(os.Stdout, "API 서버 시작: %s [path] --server\n", result.Binary)
+		_, err = fmt.Fprintf(os.Stdout, "%s\n%s [path] --server\n", t("startServer"), result.Binary)
 	case result.ManualPath:
-		_, err = fmt.Fprintf(os.Stdout, "사용자 프로필과 설치 위치가 달라 PATH를 변경하지 않았습니다. 다음 경로로 실행하세요.\n%s\n", result.Binary)
+		_, err = fmt.Fprintf(os.Stdout, "%s\n%s\n", t("manualPath"), result.Binary)
 	case result.PathMissing:
-		_, err = fmt.Fprintln(os.Stdout, "새 터미널에서 meca를 실행하세요.")
+		_, err = fmt.Fprintln(os.Stdout, t("newTerminal"))
 	default:
-		_, err = fmt.Fprintln(os.Stdout, "meca 명령으로 시작하세요.")
+		_, err = fmt.Fprintln(os.Stdout, t("runMeca"))
 	}
 	return err
 }

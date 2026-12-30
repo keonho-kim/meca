@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"github.com/gdamore/tcell/v3"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/input"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/rivo/uniseg"
 	"strings"
 )

@@ -22,7 +22,6 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
-	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
@@ -136,26 +135,13 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 func TestTeamRecoversFromDuplicateScopeAndSharesActualResult(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
 	cfg, state, catalog := runtimeFixture(t, home, true)
-	store, err := catalog.Create(context.Background(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	var names []string
-	for range 2 {
-		member, err := store.CreateTeamAgent(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		names = append(names, member.ID)
-	}
+	store, scope, service := testCollaboration(t, t.Context(), home, state, catalog, project)
+	names := seedPair(t, store)
 	g := &workTeamModel{names: names, steps: map[string]int{}, claimed: make(chan struct{}), waiting: make(chan struct{})}
-	vault := &credentials.Vault{State: state}
-	service := testWorkspace(t, home, state, store.Session().ProjectRoot, vault).Team(store, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	writes, conflicts := 0, 0
-	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Session: store.Session(), Selection: connection.Selection{Model: "fixture"}, Vault: vault}, Text: "Implement shared.txt and independent checks.txt together.", Generator: g}, func(event runrecord.Event) error {
+	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Session: store.Session(), Selection: connection.Selection{Model: "fixture"}, Vault: scope.Vault}, Text: "Implement shared.txt and independent checks.txt together.", Generator: g}, func(event runrecord.Event) error {
 		if event.Agent == names[0] && event.Kind == "tool_succeeded" && event.Call != nil && event.Call.Name == "set_work" {
 			close(g.claimed)
 		}

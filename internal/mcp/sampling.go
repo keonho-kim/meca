@@ -20,11 +20,14 @@ func (r *Runtime) sample(ctx context.Context, c *connection, p *sdk.CreateMessag
 		active = clock.Context()
 	}
 	r.mu.Unlock()
-	if active == nil || model.Samples(active) == nil || p.MaxTokens < 1 || len(p.Messages) > 128 {
+	if p == nil || active == nil || model.Samples(active) == nil || p.MaxTokens < 1 || len(p.Messages) > 128 {
 		return nil, invalid("sampling requires an active agent call")
 	}
 	total := len(p.SystemPrompt)
 	req := model.Request{MaxOutput: int(min(p.MaxTokens, 4096)), Temperature: &p.Temperature}
+	if total > 64<<10 {
+		return nil, budget()
+	}
 	if p.SystemPrompt != "" {
 		req.Messages = append(req.Messages, model.Message{Role: "system", Content: r.vault.Redact(p.SystemPrompt)})
 	}
@@ -33,7 +36,7 @@ func (r *Runtime) sample(ctx context.Context, c *connection, p *sdk.CreateMessag
 			return nil, invalid("sampling role")
 		}
 		t, ok := msg.Content.(*sdk.TextContent)
-		if !ok {
+		if !ok || t == nil {
 			return nil, invalid("text sampling only")
 		}
 		total += len(t.Text)
@@ -42,7 +45,7 @@ func (r *Runtime) sample(ctx context.Context, c *connection, p *sdk.CreateMessag
 		}
 		req.Messages = append(req.Messages, model.Message{Role: string(msg.Role), Content: r.vault.Redact(t.Text)})
 	}
-	if total > 64<<10 || len(p.Messages) == 0 {
+	if len(p.Messages) == 0 {
 		return nil, budget()
 	}
 	job := model.Sample{Context: active, Request: req, Reply: make(chan model.SampleResult, 1)}
@@ -63,6 +66,6 @@ func (r *Runtime) sample(ctx context.Context, c *connection, p *sdk.CreateMessag
 			return nil, failed(ctx, "sampling")
 		}
 		//lint:ignore SA1019 Reply with the same negotiated sampling contract.
-		return &sdk.CreateMessageResult{Role: "assistant", Model: result.Model, Content: &sdk.TextContent{Text: result.Text}}, nil
+		return &sdk.CreateMessageResult{Role: "assistant", Model: result.Model, Content: &sdk.TextContent{Text: r.vault.Redact(result.Text)}}, nil
 	}
 }

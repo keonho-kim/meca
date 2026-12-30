@@ -15,6 +15,18 @@ import (
 	"time"
 )
 
+func startRotation(t *testing.T, s *Store, secret string) time.Time {
+	t.Helper()
+	if err := s.Put(t.Context(), "provider", "scope", secret); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	if err := s.RotateDue(t.Context(), now, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	return now
+}
+
 func currentCipher(t *testing.T, store *Store, ref string) (string, []byte) {
 	t.Helper()
 	var key string
@@ -138,13 +150,7 @@ func TestPeriodicRotationFailureDoesNotBlockOtherRecords(t *testing.T) {
 
 func TestPeriodicRotationCannotOverwriteUserSaveOrRunTwice(t *testing.T) {
 	s, keys, directory := credentialFixture(t)
-	if err := s.Put(t.Context(), "provider", "scope", "old-secret"); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Unix(1_800_000_000, 0)
-	if err := s.RotateDue(t.Context(), now, time.Hour); err != nil {
-		t.Fatal(err)
-	}
+	now := startRotation(t, s, "old-secret")
 	old, _ := currentCipher(t, s, "provider")
 	waiting := &rotationKeys{testKeys: keys, wait: old, started: make(chan struct{}), release: make(chan struct{})}
 	s.keys = waiting

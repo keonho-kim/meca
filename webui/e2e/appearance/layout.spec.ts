@@ -6,7 +6,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { connectBrowser, createInGroup, skillTest, test } from '#e2e/fixture';
+import { connectBrowser, createInGroup, openSettings, skillTest, test } from '#e2e/fixture';
 
 const file = 'layout-review.md';
 const original =
@@ -18,7 +18,7 @@ test.beforeEach(async ({ server: fixture }) => {
 });
 test.beforeEach(async ({ page, server: fixture }) => {
   await connectBrowser(page, fixture);
-  await expect(page.getByRole('navigation', { name: '워크스페이스', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '작업 공간', exact: true })).toBeVisible();
   await createInGroup(page);
 });
 async function openFile(page: Page) {
@@ -27,8 +27,8 @@ async function openFile(page: Page) {
   await expect(page.getByRole('textbox', { name: /layout-review\.md$/ })).toBeVisible();
 }
 test('the empty composer accepts pointer typing after settings closes', async ({ page }) => {
-  const input = page.getByRole('combobox', { name: '작업 입력', exact: true });
-  await page.getByRole('button', { name: '설정', exact: true }).click();
+  const input = page.getByRole('combobox', { name: '요청 입력', exact: true });
+  await openSettings(page);
   const settings = page.getByRole('dialog', { name: '설정', exact: true });
   await settings.getByRole('button', { name: '닫기', exact: true }).click();
   await input.click();
@@ -42,13 +42,13 @@ test('the empty composer accepts pointer typing after settings closes', async ({
 });
 test('long Markdown files can switch views on a narrow screen', async ({ page }) => {
   await openFile(page);
-  const preview = page.getByRole('radio', { name: 'Preview', exact: true });
+  const preview = page.getByRole('radio', { name: '미리보기', exact: true });
   await page.setViewportSize({ width: 320, height: 844 });
-  await expect(page.getByRole('radio', { name: 'Raw', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: '원문', exact: true })).toBeChecked();
   await preview.click();
   await expect(preview).toBeChecked();
-  await page.getByRole('radio', { name: 'Raw', exact: true }).click();
-  await expect(page.getByRole('radio', { name: 'Raw', exact: true })).toBeChecked();
+  await page.getByRole('radio', { name: '원문', exact: true }).click();
+  await expect(page.getByRole('radio', { name: '원문', exact: true })).toBeChecked();
 });
 test('Markdown preview reads unsaved edits and preserves editor undo and redo', async ({
   server: fixture,
@@ -63,7 +63,7 @@ test('Markdown preview reads unsaved edits and preserves editor undo and redo', 
       element instanceof HTMLTextAreaElement ? element.value : element.textContent
     );
   const edited = await text();
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click();
+  await page.getByRole('radio', { name: '미리보기', exact: true }).click();
   await expect(
     page
       .locator('[data-testid="file-document"]')
@@ -71,7 +71,7 @@ test('Markdown preview reads unsaved edits and preserves editor undo and redo', 
   ).toBeVisible();
   await expect(page.locator('[data-testid="file-document"] strong')).toHaveText('Draft content');
   expect(await readFile(join(fixture.projectA, file), 'utf8')).toBe(original);
-  await page.getByRole('radio', { name: 'Raw', exact: true }).click();
+  await page.getByRole('radio', { name: '원문', exact: true }).click();
   expect(await text()).toBe(edited);
   const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
   await editor.focus();
@@ -107,7 +107,7 @@ skillTest(
 test('long queued requests leave edit and remove actions visible to a pointer', async ({
   page,
 }) => {
-  const input = page.getByRole('combobox', { name: '작업 입력', exact: true });
+  const input = page.getByRole('combobox', { name: '요청 입력', exact: true });
   await input.fill('HOLD_FIXTURE layout queue');
   await page.getByRole('button', { name: /^(전송|보내기)$/, exact: true }).click();
   const stop = page.getByRole('button', { name: '작업 중지', exact: true });
@@ -116,7 +116,7 @@ test('long queued requests leave edit and remove actions visible to a pointer', 
     await input.fill('followup_without_breaks_'.repeat(30));
     await input.press('Control+Enter');
     await page.setViewportSize({ width: 390, height: 844 });
-    const queue = page.getByRole('region', { name: '예약 요청', exact: true });
+    const queue = page.getByRole('region', { name: '대기 중인 요청', exact: true });
     for (const label of ['편집', '제거']) {
       const action = queue.getByRole('button', { name: label, exact: true });
       await expect(action).toBeVisible();

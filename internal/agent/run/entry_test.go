@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
@@ -57,12 +58,13 @@ func TestNativeEntryRedirectsInnerToolToCodeMode(t *testing.T) {
 }
 
 func TestNativeEntryRejectsMultipleScriptsBeforeEffectsAndAcceptsOneCorrection(t *testing.T) {
-	r, _, root, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	root := r.project
 	script := func(id, source string) toolapi.Call {
 		return batchCall(id, "codemode", map[string]any{"code": source})
 	}
 	turn := 0
-	r.Generator = boundaryModel(func(_ context.Context, req modelapi.Request, send func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, req modelapi.Request, send func(modelapi.Event) error) error {
 		turn++
 		switch turn {
 		case 1:

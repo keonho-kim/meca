@@ -19,11 +19,12 @@ import (
 )
 
 type preferences struct {
-	mu            sync.Mutex
-	state         string
-	Bounds        application.Rect
-	Appearance    string
-	Notifications bool
+	mu                sync.Mutex
+	state             string
+	Bounds            application.Rect
+	Appearance        string
+	Notifications     bool
+	ExtensionsOffered bool `json:"ExtensionsOffered,omitempty"`
 }
 
 func (p *preferences) load() bool {
@@ -100,4 +101,21 @@ func visible(b application.Rect, screens []*application.Screen) bool {
 		}
 	}
 	return false
+}
+
+// ClaimExtensionOffer lets the first native window own onboarding, including
+// when the user defers all downloads. Other windows use the settings tab.
+func (s *Shell) ClaimExtensionOffer() (bool, error) {
+	p := &s.prefs
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ExtensionsOffered {
+		return false, nil
+	}
+	p.ExtensionsOffered = true
+	if err := p.save(); err != nil {
+		p.ExtensionsOffered = false
+		return false, err
+	}
+	return true, nil
 }

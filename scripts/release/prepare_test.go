@@ -63,6 +63,34 @@ func TestPrepareDailyRelease(t *testing.T) {
 	previous := git("rev-parse", "HEAD")
 	git("commit", "--allow-empty", "-qm", "same day")
 	check(previous)
+
+	// A shallow checkout has neither the old tag nor its commit. A changed
+	// main must skip preparation before it can move even a local tag.
+	remote := filepath.Join(t.TempDir(), "origin.git")
+	git("clone", "--bare", "-q", root, remote)
+	git("--git-dir="+remote, "update-ref", "refs/heads/main", git("rev-parse", "HEAD"))
+	git("--git-dir="+remote, "update-ref", "refs/tags/"+tag, previous)
+	git("remote", "add", "origin", remote)
+	git("tag", "-d", tag)
+	remotePrepare := func() string {
+		t.Helper()
+		c := exec.Command("bash", "prepare.sh", "--remote")
+		c.Dir = root
+		c.Env = append(os.Environ(), "PATH="+filepath.Join(root, "commands")+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_SHA="+git("rev-parse", "HEAD"))
+		out, err := c.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	if got := remotePrepare(); got != "tag="+tag+"\nprevious="+previous+"\n" {
+		t.Fatal(got)
+	}
+	git("tag", "-d", tag)
+	git("--git-dir="+remote, "update-ref", "refs/heads/main", previous)
+	if remotePrepare() != "" || git("tag", "--list") != "" {
+		t.Fatal("superseded checkout prepared a release")
+	}
 }
 
 func copyReleaseScript(t *testing.T, root, name string) {
@@ -72,6 +100,9 @@ func copyReleaseScript(t *testing.T, root, name string) {
 		t.Fatal(err)
 	}
 	writeReleaseFile(t, root, name, string(body))
+	if name == "artifacts.sh" || name == "build.sh" {
+		copyReleaseScript(t, root, "targets.sh")
+	}
 	if name == "publish.sh" {
 		copyReleaseScript(t, root, "artifacts.sh")
 	}

@@ -132,17 +132,33 @@ type slowRegistration struct {
 	entered, release chan struct{}
 }
 
-func TestInstructionDuringSessionCreationPreventsLaunchAndDiscardsNewState(t *testing.T) {
+func (s *slowRegistration) CreateTeamAgent(ctx context.Context) (identity.Member, error) {
+	close(s.entered)
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+		return identity.Member{}, ctx.Err()
+	}
+	return s.memoryRoom.CreateTeamAgent(ctx)
+}
+
+func pendingInvitation(t *testing.T, invitation Invitation) (*Room, *slowRegistration, <-chan error) {
+	t.Helper()
 	r := testRoom(t)
 	store := &slowRegistration{memoryRoom: r.options.Store.(*memoryRoom), entered: make(chan struct{}), release: make(chan struct{})}
 	r.options.Store = store
 	p := &Peer{ID: "Hana", room: r}
 	done := make(chan error, 1)
 	go func() {
-		_, err := p.AddMember(r.ctx, Invitation{Domain: "authentication", Message: "Change authentication"})
+		_, err := p.AddMember(r.ctx, invitation)
 		done <- err
 	}()
 	<-store.entered
+	return r, store, done
+}
+
+func TestInstructionDuringSessionCreationPreventsLaunchAndDiscardsNewState(t *testing.T) {
+	r, store, done := pendingInvitation(t, Invitation{Domain: "authentication", Message: "Change authentication"})
 	if _, err := r.publish(channel.Message{From: "user", Text: "Do not add another teammate"}); err != nil {
 		close(store.release)
 		<-done
@@ -158,27 +174,8 @@ func TestInstructionDuringSessionCreationPreventsLaunchAndDiscardsNewState(t *te
 	}
 }
 
-func (s *slowRegistration) CreateTeamAgent(ctx context.Context) (identity.Member, error) {
-	close(s.entered)
-	select {
-	case <-s.release:
-	case <-ctx.Done():
-		return identity.Member{}, ctx.Err()
-	}
-	return s.memoryRoom.CreateTeamAgent(ctx)
-}
-
 func TestSessionCreationLeavesPublicJournalAvailable(t *testing.T) {
-	r := testRoom(t)
-	store := &slowRegistration{memoryRoom: r.options.Store.(*memoryRoom), entered: make(chan struct{}), release: make(chan struct{})}
-	r.options.Store = store
-	p := &Peer{ID: "Hana", room: r}
-	done := make(chan error, 1)
-	go func() {
-		_, err := p.AddMember(r.ctx, Invitation{Domain: "file-inspection", Message: "Inspect an independent file"})
-		done <- err
-	}()
-	<-store.entered
+	r, store, done := pendingInvitation(t, Invitation{Domain: "file-inspection", Message: "Inspect an independent file"})
 	available := r.logMu.TryLock()
 	if available {
 		r.logMu.Unlock()

@@ -6,7 +6,6 @@ package sqlite
 
 import (
 	"context"
-	"path/filepath"
 	"sync"
 	"testing"
 
@@ -17,10 +16,7 @@ import (
 func TestUsageAcrossReadHandlesAndConcurrentReaders(t *testing.T) {
 	ctx := t.Context()
 	project := t.TempDir()
-	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sessions := testCatalog(t)
 	writer, err := sessions.Create(ctx, project, project)
 	if err != nil {
 		t.Fatal(err)

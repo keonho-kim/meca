@@ -48,6 +48,7 @@ func (c Config) InferenceSettings() inference.Settings {
 }
 
 type UI struct {
+	MonitoringRoom       bool `toml:"monitoring_room"`
 	ColumnWidth          int  `toml:"column_width"`
 	InputMaxLines        int  `toml:"input_max_lines"`
 	AutoCollapseThinking bool `toml:"auto_collapse_thinking"`
@@ -60,7 +61,7 @@ func Defaults() Config {
 		Language:         LanguageAuto,
 		Agent:            parameters.Agent,
 		Diagnostics:      parameters.Diagnostic,
-		UI:               UI{ColumnWidth: 24, InputMaxLines: 5},
+		UI:               UI{ColumnWidth: 24, InputMaxLines: 5, MonitoringRoom: true},
 		Loop:             run.DefaultLimits(),
 		Compaction:       Compaction{Settings: compact.Defaults(), Parameters: parameters.Compaction},
 	}

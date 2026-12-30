@@ -67,40 +67,36 @@ func (e *Encoder) encodeHistory(header requestHeader, field string, messages []M
 		e.retained += entry.retainedBytes()
 	}
 	unchanged := true
-	for j, message := range messages {
+	for j := range messages {
+		message := &messages[j]
 		i := len(prefix) + j
 		var entry encodedMessage
-		unchanged = unchanged && i < len(previous) && !message.transient && previous[i].matches(message)
+		unchanged = unchanged && i < len(previous) && !message.transient && previous[i].matches(*message)
 		if unchanged {
 			entry = previous[i]
 		} else {
-			content, err := e.encodeMessage(message)
+			content, err := e.encodeMessage(*message)
 			if err != nil {
 				return Body{}, err
 			}
 			entry.json = content
-			if !message.transient && i == len(e.history) {
-				if message.source.group != nil {
-					entry.source = message.source
-				} else {
-					entry.key = identifyWire(message)
-				}
-			}
 		}
 		array.add(entry.json)
 		// Once the prefix fills, overflow belongs only to the replayable Body.
 		if !message.transient && i == len(e.history) && e.retained+entry.retainedBytes()+e.tools.bytes <= e.limit() {
+			if !unchanged {
+				if message.source.group != nil {
+					entry.source = message.source
+				} else {
+					entry.key = identifyWire(*message)
+				}
+			}
 			e.history = append(e.history, entry)
 			e.retained += entry.retainedBytes()
 		}
 	}
-	if len(previous) > len(e.history) {
-		clear(previous[len(e.history):])
-	}
 	e.trimGroups()
-	if len(e.history) == 0 {
-		e.history = nil
-	}
+	e.history = retainPrefix(previous, e.history)
 	return array.finish(), nil
 }
 
@@ -135,16 +131,11 @@ func (e *Encoder) trimGroups() {
 		for _, entry := range e.history[from:] {
 			e.retained -= entry.retainedBytes()
 		}
+
 		clear(e.history[from:])
 		e.history = e.history[:from]
 	}
-	clear(e.groups[keep:])
-	e.groups = e.groups[:keep]
-	if keep == 0 {
-		e.groups = nil
-	} else if cap(e.groups) > max(16, keep*2) {
-		e.groups = append([]*sourceGroup(nil), e.groups...)
-	}
+	e.groups = retainPrefix(e.groups, e.groups[:keep])
 }
 
 func (e encodedMessage) retainedBytes() int {

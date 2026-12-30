@@ -12,7 +12,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/agent/work"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -52,9 +52,9 @@ func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
 	if !strings.Contains(screen.copied, "Review") || a.team.hud.BoardFocused() {
 		t.Fatal("drag opened assignment instead of copying the row")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	click("Review")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyF2, "", 0))
+	a.press(tcell.KeyF2)
 	a.render()
 	if a.team.hud.BoardFocused() || a.activity().Swarm || strings.Contains(strings.Join(screenRows(a, 30), "\n"), "Check routes") {
 		t.Fatal("hidden board retained focus or content")
@@ -62,7 +62,7 @@ func TestSwarmInspectAssignmentAcrossCompletion(t *testing.T) {
 	a.team.hud.Apply(work.AssignmentUpdate{Rows: []work.Assignment{{
 		ID: "task/123", Revision: 2, Mode: "single", Status: "completed",
 	}}})
-	a.keyEvent(tcell.NewEventKey(tcell.KeyF3, "", 0))
+	a.press(tcell.KeyF3)
 	a.render()
 	if !a.team.hud.BoardFocused() {
 		t.Fatal("board did not resume inspection")
@@ -121,5 +121,33 @@ func TestSwarmScrollsAssignmentsAndActivityIndependently(t *testing.T) {
 	}
 	if shown = render(); !strings.Contains(shown, "Job-16") || strings.Contains(shown, "Step-16") {
 		t.Fatal(shown)
+	}
+}
+
+func TestSwarmRestoredAssignmentsRejectStaleUpdates(t *testing.T) {
+	a := screenFixture(t)
+	a.language = locale.English
+	a.screen.SetSize(100, 36)
+	a.team.mode = work.Swarm
+	rows := []work.Assignment{
+		{ID: "task/7", Title: "API contract", Mode: "team", Status: "queued", Revision: 1},
+		{ID: "task/8", Title: "Interface", Mode: "single", Status: "running", Revision: 1},
+	}
+	a.team.hud = view.NewSwarmHUD(rows)
+	show := func(update work.AssignmentUpdate) string {
+		a.team.hud.Apply(update)
+		a.render()
+		return strings.Join(screenRows(a, 36), "\n")
+	}
+	for i, status := range []string{"running", "suspended", "running", "completed"} {
+		show(work.AssignmentUpdate{Rows: []work.Assignment{{ID: "task/7", Slot: 1, Status: status, Revision: uint32(i + 2)}}})
+	}
+	stale := work.Assignment{ID: "task/7", Slot: 1, Revision: 2, Status: "running", Title: "Obsolete work"}
+	if got := show(work.AssignmentUpdate{Rows: []work.Assignment{stale}}); strings.Contains(got, "Obsolete work") || !strings.Contains(got, "Completed") || !strings.Contains(got, "Interface") {
+		t.Fatal("late activity replaced the recovered assignment")
+	}
+	next := work.Assignment{ID: "task/9", Slot: 1, Title: "Next request", Mode: "single", Revision: 1, Status: "running"}
+	if got := show(work.AssignmentUpdate{Replace: true, Rows: []work.Assignment{next}}); !strings.Contains(got, "Next request") || strings.Contains(got, "Interface") {
+		t.Fatal("swarm board crossed request boundaries")
 	}
 }

@@ -38,7 +38,11 @@ func (a *app) adoptConnection(n notice) (adopted bool, err error) {
 		a.opts.Config = *n.Config
 		a.opts.Config.UI.AutoCollapseThinking = a.chat.output.AutoCollapseThinking
 	}
-	a.connection.adopt(n.Client, n.Commit.Selection)
+	previous := a.connection.client
+	a.connection.client, a.connection.selection = n.Client, n.Commit.Selection
+	if previous != nil && previous != n.Client {
+		previous.Close()
+	}
 	a.chat.measurements = record.Statistics{}
 	return true, n.Commit.DefaultError
 }

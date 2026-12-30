@@ -23,15 +23,7 @@ func commandTool(t *testing.T, e *Executor, name string, args any) toolapi.Resul
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, err := e.Prepare(context.Background(), policy.System, call(name, string(body)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := op.Execute(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result
+	return executeCall(t, e, policy.System, call(name, string(body)))
 }
 
 func TestCommandScratchBelongsToRun(t *testing.T) {

@@ -21,6 +21,10 @@ import (
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
 )
 
+func fileChange(path string, change fileview.FileChange) *v1.FileChange {
+	return &v1.FileChange{Path: path, Refresh: change.Refresh, ChangedNames: change.Names, Rescan: change.Rescan}
+}
+
 func (a *API) WatchFiles(ctx context.Context, r *v1.FileWatchRequest, stream mecav1connect.MecaServiceWatchFilesServerStream) error {
 	if len(r.GetPath()) > 4096 || len(r.GetWorkspaceId()) > 128 {
 		return connect.NewError(connect.CodeInvalidArgument, diag.Text(diag.ServerPageInvalid))
@@ -36,7 +40,7 @@ func (a *API) WatchFiles(ctx context.Context, r *v1.FileWatchRequest, stream mec
 		api = a.scoped(s, r.GetWorkspaceId())
 	}
 	return api.rpcError(api.Service.WatchFiles(ctx, r.GetPath(), func(change fileview.FileChange) error {
-		return stream.Send(&v1.FileChange{Path: r.GetPath(), Refresh: change.Refresh, ChangedNames: change.Names, Rescan: change.Rescan})
+		return stream.Send(fileChange(r.GetPath(), change))
 	}))
 }
 
@@ -51,10 +55,7 @@ func (t *Transport) filesWatch(w http.ResponseWriter, r *http.Request) {
 		t.writeControlReply(w, r, t.api.errorReply("", fault.New(diag.InvalidArgument, diag.ServerPageInvalid)))
 		return
 	}
-	if id := query.Get("workspace_id"); id != "" {
-		r.Header.Set("X-Meca-Workspace", id)
-	}
-	api, release := t.requestAPI(w, r)
+	api, release := t.requestAPI(w, r, query.Get("workspace_id"))
 	if api == nil {
 		return
 	}
@@ -68,7 +69,7 @@ func (t *Transport) filesWatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = api.Service.WatchFiles(r.Context(), query.Get("path"), func(change fileview.FileChange) error {
-		body, err := protojson.Marshal(&v1.FileChange{Path: query.Get("path"), Refresh: change.Refresh, ChangedNames: change.Names, Rescan: change.Rescan})
+		body, err := protojson.Marshal(fileChange(query.Get("path"), change))
 		if err != nil {
 			return err
 		}

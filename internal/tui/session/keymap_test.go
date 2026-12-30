@@ -37,14 +37,14 @@ func TestKeymapMatchesFocusedScreen(t *testing.T) {
 	if !strings.Contains(footer, "실행") || !strings.Contains(footer, "Tab") {
 		t.Fatalf("command footer=%q", footer)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "model" || a.compose.editor.String() != "" {
 		t.Fatal("Enter completed instead of executing")
 	}
 }
 
 func TestKeymapKeepsMultilineEditorAboveFooter(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	a.chat.output.Append(strings.Repeat("history\n", 40)+"latest", false)
 	a.compose.editor.Set("first\nsecond")
 	a.screen.SetSize(32, 12)
@@ -89,7 +89,7 @@ func TestCommandCandidateEnterExecutesEveryCommand(t *testing.T) {
 			if !selected {
 				t.Fatal("command missing")
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+			a.press(tcell.KeyEnter)
 			if a.page != test.page || a.compose.commandOpen {
 				t.Fatalf("command not executed: page=%s", a.page)
 			}
@@ -101,7 +101,7 @@ func TestCommandCandidateEnterExecutesEveryCommand(t *testing.T) {
 	a := fixture(t)
 	a.work.state = workerSetup
 	typeInput(a, "!mo")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "chat" || !a.work.state.active() || a.compose.editor.String() != "!model" {
 		t.Fatal("command selection bypassed active-task guard")
 	}
@@ -121,7 +121,8 @@ func TestSessionKeysStayInFooterAndInfoScrolls(t *testing.T) {
 	a.showConfig()
 	a.render()
 	key(tcell.KeyEnd)
-	if !strings.Contains(strings.Join(screenRows(a, 8), " "), "MCP") {
+	rows := a.sessionRows(a.configPanel.details)
+	if !strings.Contains(strings.Join(screenRows(a, 8), " "), rows[len(rows)-1].Label) {
 		t.Fatal(screenRows(a, 8))
 	}
 	key(tcell.KeyHome)

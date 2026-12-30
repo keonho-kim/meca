@@ -110,6 +110,12 @@ func assertWireRequest(t *testing.T, encoder *Encoder, kind connection.ProviderK
 	if err != nil || actualEndpoint != endpoint {
 		t.Fatalf("endpoint=%s want=%s err=%v", actualEndpoint, endpoint, err)
 	}
+	assertRequestBody(t, body, expected)
+}
+
+// Compare JSON numbers exactly, then verify the transport can replay the same bytes.
+func assertRequestBody(t *testing.T, body Body, expected []byte) {
+	t.Helper()
 	actual, err := io.ReadAll(body.Reader())
 	if err != nil || len(actual) != body.Len() {
 		t.Fatalf("body length=%d want=%d err=%v", len(actual), body.Len(), err)

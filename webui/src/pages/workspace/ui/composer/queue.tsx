@@ -1,7 +1,7 @@
 // Purpose: Present virtualized follow-ups and bind dispatch prevention to the selected editor.
 // Pattern: Queue presentation controller with an independently mounted form.
 // Usage: Composer displays pending requests while the process-owned task continues.
-// Related: webui/src/pages/workspace/ui/composer/queue-editor.tsx, webui/src/pages/workspace/model/followups.ts.
+// Related: webui/src/pages/workspace/ui/composer/queue-editor.tsx, webui/src/pages/workspace/model/composer/followups.ts.
 
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -11,7 +11,7 @@ import { ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import { SquarePen } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
-import { queueEditing, resumeQueue } from '@/pages/workspace/model/followups';
+import { queueEditing, resumeQueue } from '@/pages/workspace/model/composer/followups';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { QueueEditor } from '@/pages/workspace/ui/composer/queue-editor';
 import { FocusedList } from '@/pages/workspace/ui/focused-list';

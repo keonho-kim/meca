@@ -3,13 +3,12 @@
 // Usage: Playwright Chromium runs this alongside the portable composer shortcuts.
 // Related: webui/src/pages/workspace/ui/composer/composer-palette.tsx, webui/src/pages/workspace/ui/settings/mcp-arguments.tsx.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, send, skillTest, test } from '#e2e/fixture';
+import { input, openChat, send, skillTest, test } from '#e2e/fixture';
 
 skillTest(
   'a linked skill reference can be previewed and inserted into the current draft',
   async ({ page, server }) => {
-    await connectBrowser(page, server);
-    await create(page);
+    await openChat(page, server);
     const draft = input(page);
     await draft.fill('Keep this draft ');
     await draft.press('Control+k');
@@ -32,8 +31,7 @@ test('STDIO rows preserve argument boundaries and the palette lists tools withou
   page,
   server,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   const seen: string[] = [];
   let args: string[] = [];
   await page.route('**/v1/command', async (route) => {

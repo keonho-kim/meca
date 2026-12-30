@@ -20,34 +20,54 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/desktop"
 )
 
-type desktopOperation struct {
-	operation
-	path string
+// An app can install the extension while this conversation is open. Probe
+// only at tool discovery or use, with one session per executor once installed.
+func (e *Executor) desktopSession() *desktop.Session {
+	if current := e.desktop.Load(); current != nil || e.desktopState == "" {
+		return current
+	}
+	s := desktop.New(e.desktopState, e.artifacts, e.redact, e.views)
+	if s == nil || e.desktop.CompareAndSwap(nil, s) {
+		return s
+	}
+	return e.desktop.Load()
 }
 
-func (op *desktopOperation) executable() (string, error) {
+type desktopOperation struct {
+	operation
+	path     string
+	prepared os.FileInfo
+}
+
+func (op *desktopOperation) executable(ctx context.Context) (string, error) {
 	target, err := op.executor.resolve(policy.Directory, op.input.Path)
 	if err != nil {
 		return "", err
 	}
-	info, err := os.Stat(target.absolute)
+	// Validate the actual binary, including the program inside a macOS bundle.
+	path, err := desktop.ExecutablePath(ctx, target.absolute)
 	if err != nil {
 		return "", err
 	}
-	if runtime.GOOS == "darwin" && info.IsDir() && strings.HasSuffix(target.absolute, ".app") {
-		return target.absolute, nil
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
 	}
-	if !filemeta.Executable(info) || runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(target.absolute), ".exe") {
+	if !filemeta.Executable(info) || runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(path), ".exe") {
 		return "", fault.Errorf(diag.DesktopPath)
+	}
+	if old := op.prepared; old != nil {
+		if !filemeta.SameSnapshot(old, info) || filemeta.ChangedAt(old) != filemeta.ChangedAt(info) {
+			return "", fault.Errorf(diag.DesktopPath)
+		}
+	} else {
+		op.prepared = info
 	}
 	return target.absolute, nil
 }
-func (op *desktopOperation) Execute(ctx context.Context) (tool.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return tool.Result{}, err
-	}
+func (op *desktopOperation) execute(ctx context.Context) (tool.Result, error) {
 	in := op.input
-	data, err := op.executor.desktop.Run(ctx, desktop.Request{Action: in.Action, Path: op.path, Recheck: op.executable, Target: in.Target, Value: in.Value, Direction: in.Direction})
+	data, err := op.executor.desktop.Load().Run(ctx, desktop.Request{Action: in.Action, Path: op.path, Recheck: op.executable, Target: in.Target, Value: in.Value, Direction: in.Direction})
 	if err != nil {
 		return tool.Result{}, err
 	}

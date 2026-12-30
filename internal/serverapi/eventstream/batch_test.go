@@ -11,13 +11,19 @@ import (
 	"testing"
 )
 
-func TestBatchPreservesFramesAndFirstDelivery(t *testing.T) {
+func newStream(t *testing.T) (*httptest.ResponseRecorder, *Writer) {
+	t.Helper()
 	out := httptest.NewRecorder()
 	writer, err := New(out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out.Flushed = false
+	return out, writer
+}
+
+func TestBatchPreservesFramesAndFirstDelivery(t *testing.T) {
+	out, writer := newStream(t)
 	if err := writer.Batch(func() error {
 		for i := range 3 {
 			if err := writer.Send("delta", "cursor", []byte(`{"text":"hello"}`)); err != nil {
@@ -38,11 +44,7 @@ func TestBatchPreservesFramesAndFirstDelivery(t *testing.T) {
 }
 
 func TestBatchFlushesAtTheByteBound(t *testing.T) {
-	out := httptest.NewRecorder()
-	writer, err := New(out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out, writer := newStream(t)
 	if err := writer.Send("", "", []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -61,17 +63,13 @@ func TestBatchFlushesAtTheByteBound(t *testing.T) {
 }
 
 func TestBatchDoesNotRetryAfterProducerFailure(t *testing.T) {
-	out := httptest.NewRecorder()
-	writer, err := New(out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out, writer := newStream(t)
 	if err := writer.Send("", "", []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	out.Flushed = false
 	want := errors.New("producer failed")
-	err = writer.Batch(func() error {
+	err := writer.Batch(func() error {
 		if err := writer.Send("", "", []byte(`{"before":true}`)); err != nil {
 			return err
 		}

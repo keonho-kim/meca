@@ -9,24 +9,18 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/keonho-kim/meca/internal/agent/modeltest"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
 
-type boundaryModel func(context.Context, modelapi.Request, func(modelapi.Event) error) error
-
-func (f boundaryModel) Generate(ctx context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
-	return f(ctx, request, emit)
-}
-
 type preparingModel struct {
-	boundaryModel
+	modeltest.Generator
 	prepare func(context.Context, modelapi.Request) (modelapi.PreparedGeneration, error)
 }
 
@@ -38,6 +32,8 @@ func TestPreparedRequestRebuildsAfterSteering(t *testing.T) {
 	j := &journal{}
 	r := fixture(&generator{}, &executor{}, j)
 	preparations, generations := 0, 0
+	ready := make(chan struct{}, 1)
+	r.SteeringReady = ready
 	var pending []string
 	r.PollSteering = func() []string {
 		messages := pending
@@ -45,26 +41,31 @@ func TestPreparedRequestRebuildsAfterSteering(t *testing.T) {
 		return messages
 	}
 	r.Generator = preparingModel{
-		boundaryModel: func(context.Context, modelapi.Request, func(modelapi.Event) error) error {
-			t.Fatal("prepared request was generated through the unprepared path")
+		Generator: func(context.Context, modelapi.Request, func(modelapi.Event) error) error {
+			t.Error("prepared request was generated through the unprepared path")
 			return nil
 		},
-		prepare: func(_ context.Context, request modelapi.Request) (modelapi.PreparedGeneration, error) {
+		prepare: func(ctx context.Context, request modelapi.Request) (modelapi.PreparedGeneration, error) {
 			preparations++
 			if preparations == 1 {
 				pending = []string{"Use the updated request"}
+				ready <- struct{}{}
+				<-ctx.Done()
+				return modelapi.PreparedGeneration{}, ctx.Err()
 			}
 			return modelapi.PreparedGeneration{Send: func(_ context.Context, emit func(modelapi.Event) error) error {
 				generations++
 				last := request.Messages[len(request.Messages)-1]
 				if last.Content != "Use the updated request" {
-					t.Fatalf("stale prepared request sent: %q", last.Content)
+					t.Errorf("stale prepared request sent: %q", last.Content)
 				}
 				return emit(modelapi.Event{Delta: "done", Done: true})
 			}}, nil
 		},
 	}
-	_, err := r.Run(t.Context(), "Original request", emit)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := r.Run(ctx, "Original request", emit)
 	if err != nil || preparations != 2 || generations != 1 || recordedModelCalls(j) != 1 {
 		t.Fatalf("preparations=%d generations=%d calls=%d err=%v", preparations, generations, recordedModelCalls(j), err)
 	}
@@ -73,8 +74,7 @@ func TestPreparedRequestRebuildsAfterSteering(t *testing.T) {
 func TestCompactionBoundaryAppliesSteeringBeforeNextGeneration(t *testing.T) {
 	store := &activityRepository{}
 	store.messages = []modelapi.Message{{Role: "user", Content: "old requirement"}}
-	r := fixture(&generator{}, &executor{}, &store.journal)
-	r.Journal = store
+	r := fixture(&generator{}, &executor{}, store)
 	templates := prompt.Defaults()
 	templates.System += "\nSYSTEM_RULE_MARKER"
 	r.Prompts = &templates
@@ -87,7 +87,7 @@ func TestCompactionBoundaryAppliesSteeringBeforeNextGeneration(t *testing.T) {
 		}
 		return nil
 	}
-	r.Generator = boundaryModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		if len(request.Tools) == 0 {
 			if request.Messages[0].Content != templates.Compaction {
 				t.Error("summary generation received main-agent instructions")
@@ -132,12 +132,11 @@ func TestCapacityRecoveryResetsAfterSuccessfulResponse(t *testing.T) {
 	for _, consecutive := range []bool{false, true} {
 		store := &capacityStore{}
 		tools := &executor{}
-		r := fixture(&generator{}, tools, &store.journal)
-		r.Journal = store
+		r := fixture(&generator{}, tools, store)
 		r.Memory = &compact.Controller{Repository: store, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 		calls, summaries := 0, 0
 		r.DiscoverSkills = func(context.Context) string { return "guide-preview" }
-		r.Generator = boundaryModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+		r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 			if len(request.Tools) == 0 {
 				summaries++
 				return emit(modelapi.Event{Delta: "- Continue current work.", Done: true})

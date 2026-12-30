@@ -1,16 +1,15 @@
 // Purpose: Verify a manual compaction command submits a summary-only task for the open conversation.
 // Pattern: Browser workflow test over the real native API.
 // Usage: Run through the Playwright browser suite.
-// Related: webui/src/pages/workspace/model/commands.ts, webui/e2e/fixture.ts.
+// Related: webui/src/pages/workspace/model/composer/commands.ts, webui/e2e/fixture.ts.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, send, test } from '#e2e/fixture';
+import { input, openChat, send, test } from '#e2e/fixture';
 
 test('manual compaction keeps the short conversation visible after reload', async ({
   page,
   server: fixture,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   const original = 'Remember that the selected folder is blue.';
   await send(page, original);
   await expect(page.getByText(`Completed: ${original}`, { exact: true })).toBeVisible();
@@ -43,8 +42,7 @@ test('restored activity leaves the composer usable and clears on completion', as
   page,
   server,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   await send(page, 'SCROLL_BURST_FIXTURE');
   await expect(page.getByTestId('live-output')).toContainText('Burst ready.');
   let compacting = true;

@@ -16,24 +16,11 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/redaction"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
-	"github.com/keonho-kim/meca/internal/testfs"
 )
 
-func historyRunner(t *testing.T) (Runner, string, *sqlite.Store, *redaction.Registry) {
-	t.Helper()
-	registry := new(redaction.Registry)
-	runner, root := recoveryRunner(t)
-	db := runner.Journal.(*sqlite.Store)
-	runner.Redact, runner.NewChunkMask, runner.RedactionVersion = registry.Redact, registry.NewChunkMask, registry.RedactionVersion
-
-	return runner, root, db, registry
-}
-
 func TestShellPreviewKeepsOriginal(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	runner, root, _, registry := historyRunner(t)
+	runner := historyRunner(t)
+	root, registry := runner.ProjectRoot, runner.registry
 	var files strings.Builder
 	for i := range 250 {
 		fmt.Fprintf(&files, "src/working-directory/files/sample-%03d.go\n", i)
@@ -41,12 +28,7 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(files.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`await tools.command({action:"run",command:"cat paths; echo once >> runs"});`), "done"}}
-	runner.Generator = g
-	if _, err := runner.Run(t.Context(), "inspect", emit); err != nil {
-		t.Fatal(err)
-	}
-	preview := latestCodeOutput(g.requests[1])
+	preview := runner.codeResult(t, "inspect", `await tools.command({action:"run",command:"cat paths; echo once >> runs"});`)
 	var out struct {
 		Fallback struct{ Outputs []codeObservation }
 	}
@@ -60,12 +42,9 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 	if err := registry.Remember("sample-122"); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`const response=await tools.history({action:"read",ref:"`+result.Ref+`"}); if ("stdout" in response) throw Error("stream outside value"); return response.value.stdout?.split("\n").slice(121,124).join("\n");`), "done")
-	if _, err := runner.Run(t.Context(), "recover", emit); err != nil {
-		t.Fatal(err)
-	}
+	recovered := runner.codeResult(t, "recover", `const response=await tools.history({action:"read",ref:"`+result.Ref+`"}); if ("stdout" in response) throw Error("stream outside value"); return response.value.stdout?.split("\n").slice(121,124).join("\n");`)
 	var restored struct{ Result string }
-	if json.Unmarshal([]byte(latestCodeOutput(g.requests[3])), &restored) != nil || restored.Result != "src/working-directory/files/sample-121.go\nsrc/working-directory/files/[redacted].go\nsrc/working-directory/files/sample-123.go" {
+	if json.Unmarshal([]byte(recovered), &restored) != nil || restored.Result != "src/working-directory/files/sample-121.go\nsrc/working-directory/files/[redacted].go\nsrc/working-directory/files/sample-123.go" {
 		t.Fatal("saved stdout changed or lost its current mask")
 	}
 	if data, err := os.ReadFile(filepath.Join(root, "runs")); err != nil || string(data) != "once\n" {
@@ -75,7 +54,8 @@ func TestShellPreviewKeepsOriginal(t *testing.T) {
 
 func TestResultHistory(t *testing.T) {
 	ctx := t.Context()
-	runner, root, db, registry := historyRunner(t)
+	runner := historyRunner(t)
+	root, db, registry := runner.ProjectRoot, runner.store, runner.registry
 	path := filepath.Join(root, "data.txt")
 	var err error
 	if err = os.WriteFile(path, []byte(strings.Repeat("a", 8190)+"late-key-12345"+strings.Repeat("가", 24000)+"late-key-12345 MARK"), 0600); err != nil {
@@ -191,7 +171,7 @@ func TestResultHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := index.Items[0].Ref
-	s := execution{runner: runner}
+	s := execution{runner: runner.Runner}
 	var combined strings.Builder
 	cursor := ""
 	for {
@@ -221,7 +201,7 @@ func TestResultHistory(t *testing.T) {
 			continue
 		}
 		cursor = page.Next
-		s = execution{runner: runner}
+		s = execution{runner: runner.Runner}
 	}
 	if combined.String() != strings.Repeat("x", 8190)+"[redacted]"+strings.Repeat("한", 400000) {
 		t.Fatal("continuation changed the redacted document", combined.Len())
@@ -239,7 +219,8 @@ func TestResultHistory(t *testing.T) {
 
 func TestHistoryDiagnostics(t *testing.T) {
 	ctx := t.Context()
-	runner, _, db, registry := historyRunner(t)
+	runner := historyRunner(t)
+	db, registry := runner.store, runner.registry
 	if err := registry.Remember("sensitive-key"); err != nil {
 		t.Fatal(err)
 	}

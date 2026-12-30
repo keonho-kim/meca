@@ -75,3 +75,16 @@ func testCollaboration(t *testing.T, ctx context.Context, home, state string, ca
 	scope := testWorkspace(t, home, state, store.Session().ProjectRoot, &credentials.Vault{State: state})
 	return store, scope, scope.Team(store, nil)
 }
+
+func seedPair(t *testing.T, store *sqlite.Store) []string {
+	t.Helper()
+	names := make([]string, 2)
+	for i := range names {
+		member, err := store.CreateTeamAgent(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		names[i] = member.ID
+	}
+	return names
+}

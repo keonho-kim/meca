@@ -5,14 +5,10 @@
 package session
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
@@ -22,17 +18,9 @@ import (
 
 func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 	a := fixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	a.ctx = ctx
 	resume := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request struct {
-			Messages []modelapi.Message `json:"messages"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
-			return
-		}
+	serveChat(t, a, "streaming-model", func(w http.ResponseWriter, r *http.Request, _ []modelapi.Message) {
+
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"first\",\"reasoning\":\"inspect \"}}]}\n\n")
 		if err := http.NewResponseController(w).Flush(); err != nil {
@@ -44,10 +32,7 @@ func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\" reply\",\"reasoning\":\"more\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":123,\"completion_tokens\":6}}\n\ndata: [DONE]\n\n")
 		case <-r.Context().Done():
 		}
-	}))
-	t.Cleanup(server.Close)
-	connectFixture(t, a, server.URL, "streaming-model")
-	t.Cleanup(func() { cancel(); a.workers.Wait() })
+	})
 	a.chat.historyEnd = true
 	a.chat.output.Append(strings.Repeat("earlier history\n", 40), false)
 	a.scroll(-5, 80, a.chatHeight(80, a.bodyHeight(24)))
@@ -66,8 +51,8 @@ func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 			if n.Done {
 				t.Fatalf("task ended before partial answer: %v", n.Err)
 			}
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
+		case <-a.ctx.Done():
+			t.Fatal(a.ctx.Err())
 		}
 	}
 	if !a.work.state.active() {
@@ -96,7 +81,7 @@ func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 	if !strings.Contains(summary.Text, "입력 123 | 출력 6") {
 		t.Fatalf("final request summary missing: %+v", summary)
 	}
-	messages, err := a.opts.Store.ContextMessages(ctx, a.opts.Session.ID, 0, 16*1024*1024, true, nil)
+	messages, err := a.opts.Store.ContextMessages(a.ctx, a.opts.Session.ID, 0, 16*1024*1024, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +99,7 @@ func TestStreamingResponseBeforeServerCompletes(t *testing.T) {
 	if restored.Text != summary.Text {
 		t.Fatalf("restored measurements changed: %+v", restored)
 	}
-	if tokens, err := a.opts.Store.TokenUsage(ctx, a.opts.Session.ID); err != nil || tokens.Input != 123 || tokens.Output != 6 {
+	if tokens, err := a.opts.Store.TokenUsage(a.ctx, a.opts.Session.ID); err != nil || tokens.Input != 123 || tokens.Output != 6 {
 		t.Fatalf("request summary duplicated usage: %+v, %v", tokens, err)
 	}
 }

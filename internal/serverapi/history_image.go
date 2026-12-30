@@ -15,12 +15,7 @@ import (
 	"github.com/keonho-kim/meca/internal/media/thumbnail"
 )
 
-func (t *Transport) historyImage(w http.ResponseWriter, r *http.Request) {
-	api, release := t.requestAPI(w, r)
-	if api == nil {
-		return
-	}
-	defer release()
+func (t *Transport) historyImage(w http.ResponseWriter, r *http.Request, api *API) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/sessions/"), "/")
 	if r.Method != "GET" || len(parts) != 4 || parts[1] != "images" {
 		http.NotFound(w, r)

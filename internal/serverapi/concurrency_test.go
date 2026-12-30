@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
@@ -16,7 +17,7 @@ import (
 func TestConcurrentTasksStayIndependentAndReleaseCapacity(t *testing.T) {
 	ctx := deadline(t)
 	started := make(chan struct{}, 3)
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
 		started <- struct{}{}
 		<-ctx.Done()
 		return ctx.Err()

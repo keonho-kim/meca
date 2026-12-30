@@ -20,7 +20,7 @@ import (
 )
 
 func TestUIFolderLocalBrowserOnly(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	transport := nativeTransport(t, f, "sse")
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestUIFolderLocalBrowserOnly(t *testing.T) {
 }
 
 func TestUIFolderLocalAuthorityWithoutExplicitPort(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	transport := nativeTransport(t, f, "sse")
 	transport.hosts["localhost"] = true
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {

@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
@@ -20,10 +19,11 @@ import (
 	"github.com/keonho-kim/meca/internal/redaction"
 )
 
-func (s *execution) askResponse(ctx context.Context, request modelapi.Request, send modelapi.Stream, draft *replyDraft) (modelapi.Response, error) {
+func (s *execution) askResponse(ctx context.Context, d *decisionRequest) (modelapi.Response, error) {
 	if err := ctx.Err(); err != nil {
 		return modelapi.Response{}, err
 	}
+	draft := &s.draft
 	draft.truncatedText, draft.priorInput = false, 0
 	s.presentation = draft.presentation
 	hideThinking := s.runner.HideThinking
@@ -83,7 +83,8 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 	var measuredUsage modelapi.TokenUsage
 	var wireBytes int64
 	done := false
-	err := s.generate(ctx, request, inference.Agent, send, func(e modelapi.Event) error {
+	request := d.request
+	err := s.generate(ctx, d, inference.Agent, func(e modelapi.Event) error {
 		if e.InputBytes > 0 {
 			wireBytes = e.InputBytes
 		}
@@ -146,6 +147,18 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 	})
 	draft.presentation = s.presentation
 	output := snapshot(true)
+	if d.input.interrupted && err == nil {
+		if tail := draft.continuation; tail != nil {
+			// An unfinished tool script is never conversation text.
+			if tail.anchor == "" && output.text != "" {
+				if joined, joinErr := tail.join(s, draft, output, false); joinErr == nil {
+					draft.output = joined
+				}
+			}
+			return modelapi.Response{}, nil
+		}
+		return modelapi.Response{}, capture(output, true)
+	}
 	if err == nil {
 		if !done {
 			err = faults.Errorf(diagcatalog.RunModelReplyDidNotComplete)
@@ -208,26 +221,6 @@ func (s *execution) askResponse(ctx context.Context, request modelapi.Request, s
 	response := modelapi.Response{Text: answer, Reasoning: output.thinking, ReasoningState: continuation, Calls: calls}
 	s.context.resultAllowance = s.pageAllowance(request, response, inputBudget, measuredUsage, wireBytes)
 	return response, nil
-}
-
-func (s *execution) recordReply(ctx context.Context, text, thinking string, interrupted bool) error {
-	if interrupted {
-		thinking = s.runner.Redact(thinking)
-	}
-	if thinking == "" && (!interrupted || text == "") {
-		return nil
-	}
-	flush, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	thought := runrecord.Event{Kind: "thinking", Thinking: thinking}
-	if interrupted && text != "" {
-		draft := modelapi.Message{Role: "assistant", Content: text, Incomplete: true}
-		if thinking != "" {
-			return s.save(flush, draft, thought)
-		}
-		return s.save(flush, draft)
-	}
-	return s.record(flush, thought)
 }
 
 func (s *execution) checkReply(text string, continuation []byte, calls []toolapi.Call) error {

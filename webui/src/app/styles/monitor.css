@@ -1,0 +1,68 @@
+/* Purpose: Size the read-only native gallery and preserve the image-relative pointer.
+ * Pattern: Scoped presentation rules over the Astryx gallery layout.
+ * Usage: Loaded by the UI stylesheet. Only Monitoring Room mounts these slots.
+ * Related: webui/src/pages/monitor/ui/room.tsx, webui/src/app/styles/content.css. */
+@layer utilities {
+  [data-slot="monitor-room"] {
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    background: var(--color-background-body);
+  }
+  [data-slot="room-bar"] {
+    min-height: 3.75rem;
+    border-bottom: var(--border-width) solid var(--color-border);
+    background: var(--color-background-surface);
+  }
+  [data-slot="room-total"] {
+    background: var(--color-accent-muted);
+    color: var(--color-accent);
+    border-radius: var(--radius-element);
+    min-width: 1.6rem;
+    padding-inline: var(--spacing-2);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-slot="room-stage"] {
+    flex: 1;
+    margin: var(--spacing-2);
+  }
+  [data-slot="room-tile"] {
+    padding: var(--spacing-1);
+    min-width: 0;
+  }
+  [data-slot="room-surface"] {
+    height: 100%;
+    overflow: hidden;
+    background: var(--color-background-surface);
+    border-radius: var(--radius-container);
+    box-shadow: 0 0 0 var(--border-width) var(--color-border);
+  }
+  [data-slot="room-preview"] {
+    flex:1;
+    min-height:0;
+    container-type:size;
+    cursor: zoom-in;
+    user-select:none;
+    background: var(--color-background-muted);
+  }
+  [data-slot="room-preview"][data-focused="true"] {
+    cursor: zoom-out;
+  }
+  [data-slot="room-preview"] [data-slot="agent-screen"] {
+    border-radius: 0;
+    box-shadow:none;
+  }
+  [data-slot="room-preview"] [data-slot="agent-screen"] img {
+    max-height:100cqh;
+    max-width:100cqw;
+  }
+  [data-slot="room-caption"] {
+    min-height:2.5rem;
+    border-top:var(--border-width) solid var(--color-border);
+  }
+  [data-slot="room-name"] { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  @media (max-width: 42rem) {
+    [data-slot="room-hint"] {display:none;}
+  }
+}

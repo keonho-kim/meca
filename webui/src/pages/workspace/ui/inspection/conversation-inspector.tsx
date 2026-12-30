@@ -1,9 +1,9 @@
 // Purpose: Present the attachment viewer outside virtualized and streaming cells.
 // Pattern: Conversation-owned controlled layer host.
 // Usage: Chat keeps this host mounted while individual history and live rows change.
-// Related: webui/src/pages/workspace/model/inspection.ts, webui/src/pages/workspace/ui/chat/history-row.tsx.
+// Related: webui/src/pages/workspace/model/timeline/inspection.ts, webui/src/pages/workspace/ui/chat/history-row.tsx.
 import { lazy, memo, Suspense } from 'react';
-import type { Inspection } from '@/pages/workspace/model/inspection';
+import type { Inspection } from '@/pages/workspace/model/timeline/inspection';
 import { useLocale } from '@/shared/i18n';
 
 const Lightbox = lazy(() =>

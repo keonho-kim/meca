@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/provider/connection"
@@ -58,49 +59,39 @@ func TestRecoveryStreamAcceptsLargeFrame(t *testing.T) {
 }
 
 func TestRecoveryRetriesInterruptedStream(t *testing.T) {
-	var calls atomic.Int32
-	client := mockClient(t, connection.VLLM, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		if calls.Add(1) == 1 {
-			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"unfinished\"}}]}\n\n")
-			return
-		}
-		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"}}]}\n\ndata: [DONE]\n\n")
-	})
-	answer, retries := "", 0
-	err := client.Generate(context.Background(), recoveryRequest(), func(e modelapi.Event) error {
-		if e.Retry != nil {
-			retries++
-			answer = ""
-		}
-		answer += e.Delta
-		return nil
-	})
-	if err != nil || answer != "recovered" || retries != 1 || calls.Load() != 2 {
-		t.Fatalf("answer=%q retries=%d calls=%d err=%v", answer, retries, calls.Load(), err)
-	}
-}
-
-func TestRecoveryRetriesBeforeOutput(t *testing.T) {
-	var calls atomic.Int32
-	client := mockClient(t, connection.VLLM, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		if calls.Add(1) == 1 {
-			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n")
-			return
-		}
-		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"}}]}\n\ndata: [DONE]\n\n")
-	})
-	answer, retries := "", 0
-	err := client.Generate(t.Context(), recoveryRequest(), func(e modelapi.Event) error {
-		if e.Retry != nil {
-			retries++
-		}
-		answer += e.Delta
-		return nil
-	})
-	if err != nil || answer != "recovered" || retries != 1 || calls.Load() != 2 {
-		t.Fatalf("answer=%q retries=%d calls=%d err=%v", answer, retries, calls.Load(), err)
+	for _, tc := range []struct{ name, delta, partial string }{
+		{"before output", "\"role\":\"assistant\"", ""},
+		{"after output", "\"content\":\"unfinished\"", "unfinished"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				calls, retries := 0, 0
+				client := bufferedClient(t, connection.VLLM, func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/event-stream")
+					calls++
+					if calls == 1 {
+						fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{%s}}]}\n\n", tc.delta)
+						return
+					}
+					fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"}}]}\n\ndata: [DONE]\n\n")
+				})
+				answer := ""
+				err := client.Generate(t.Context(), recoveryRequest(), func(e modelapi.Event) error {
+					if e.Retry != nil {
+						if answer != tc.partial {
+							t.Errorf("received %q before retry", answer)
+						}
+						retries++
+						answer = ""
+					}
+					answer += e.Delta
+					return nil
+				})
+				if err != nil || answer != "recovered" || retries != 1 || calls != 2 {
+					t.Fatalf("answer=%q retries=%d calls=%d err=%v", answer, retries, calls, err)
+				}
+			})
+		})
 	}
 }
 
@@ -109,15 +100,7 @@ type failingCloseBody struct{ io.Reader }
 func (failingCloseBody) Close() error { return io.ErrUnexpectedEOF }
 
 func TestRecoveryCompletedReplySurvivesBodyCloseFailure(t *testing.T) {
-	conn, err := connection.New(connection.VLLM, "http://localhost:8000")
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
+	client := idleClient(t)
 	requests, completions := 0, 0
 	client.transport.HTTP.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		requests++
@@ -128,7 +111,7 @@ func TestRecoveryCompletedReplySurvivesBodyCloseFailure(t *testing.T) {
 			Body:       failingCloseBody{stream},
 		}, nil
 	})
-	err = client.Generate(t.Context(), recoveryRequest(), func(e modelapi.Event) error {
+	err := client.Generate(t.Context(), recoveryRequest(), func(e modelapi.Event) error {
 		if e.Retry != nil {
 			t.Fatal("completed output was eligible for another request")
 		}

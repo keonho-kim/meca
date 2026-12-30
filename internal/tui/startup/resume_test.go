@@ -18,51 +18,49 @@ import (
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
-func TestResumeExit(t *testing.T) {
-	for _, name := range []string{"Ctrl+C", "!quit"} {
-		t.Run(name, func(t *testing.T) {
-			store, err := sqlite.OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			screen := pickerScreen(t, 80, 12)
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			finished := make(chan struct{})
-			errors := make(chan error, 1)
-			load := snapshotPages(t, store)
-			go func() {
-				defer close(finished)
-				_, selected, err := Select(ctx, screen, load, sessionstate.Session{}, config.LanguageAuto)
-				if selected {
-					t.Error("exit selected a conversation")
-				}
-				errors <- err
-			}()
-			defer func() { cancel(); <-finished }()
-			if name == "Ctrl+C" {
-				screen.EventQ() <- tcell.NewEventKey(tcell.KeyCtrlC, "", 0)
-			} else {
-				screen.EventQ() <- tcell.NewEventKey(tcell.KeyRune, "!quit", 0)
-				screen.EventQ() <- tcell.NewEventKey(tcell.KeyEnter, "", 0)
-			}
+// Send events from one producer and join it before closing the screen,
+// even if Select returns before consuming every key.
+func pickerInput(t *testing.T, screen tcell.Screen, events ...*tcell.EventKey) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, event := range events {
 			select {
-			case err := <-errors:
-				if err != nil {
-					t.Fatal(err)
-				}
-				if ctx.Err() != nil {
-					t.Fatal("exit only happened after timeout")
-				}
+			case screen.EventQ() <- event:
 			case <-ctx.Done():
-				t.Fatal("resume did not exit")
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	return ctx
+}
+
+func pickerKey(key tcell.Key) *tcell.EventKey { return tcell.NewEventKey(key, "", 0) }
+
+func TestResumeExit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		events []*tcell.EventKey
+	}{
+		{"Ctrl+C", []*tcell.EventKey{pickerKey(tcell.KeyCtrlC)}},
+		{"!quit", []*tcell.EventKey{tcell.NewEventKey(tcell.KeyRune, "!quit", 0), pickerKey(tcell.KeyEnter)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			screen := pickerScreen(t, 80, 12)
+			ctx := pickerInput(t, screen, tc.events...)
+			_, ok, err := Select(ctx, screen, Pages(nil), sessionstate.Session{}, config.LanguageAuto)
+			if err != nil || ok || ctx.Err() != nil {
+				t.Fatal("exit selected a conversation or timed out", err, ctx.Err())
 			}
 		})
 	}
 }
 
 func TestResumeSelectsDiscoveredSessionFile(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	ctx := t.Context()
 	sessions, err := sqlite.OpenSessions(filepath.Join(t.TempDir(), "sessions"))
 	if err != nil {
 		t.Fatal(err)
@@ -80,21 +78,12 @@ func TestResumeSelectsDiscoveredSessionFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen := pickerScreen(t, 80, 12)
-	finished := make(chan struct{})
-	go func() {
-		defer close(finished)
-		select {
-		case screen.EventQ() <- tcell.NewEventKey(tcell.KeyDown, "", 0):
-		case <-ctx.Done():
-			return
-		}
-		select {
-		case screen.EventQ() <- tcell.NewEventKey(tcell.KeyEnter, "", 0):
-		case <-ctx.Done():
-		}
-	}()
-	selected, ok, err := Select(ctx, screen, snapshotPages(t, sessions), sessionstate.Session{ProjectRoot: project, DisplayRoot: project}, config.LanguageAuto)
-	<-finished
+	ctx = pickerInput(t, screen, pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter))
+	rows, err := sessions.Conversations(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, ok, err := Select(ctx, screen, Pages(rows), sessionstate.Session{ProjectRoot: project, DisplayRoot: project}, config.LanguageAuto)
 	if err != nil || !ok || selected != expected {
 		t.Fatalf("selection=%+v ok=%t err=%v", selected, ok, err)
 	}
@@ -105,15 +94,6 @@ func TestResumeSelectsDiscoveredSessionFile(t *testing.T) {
 	if err := reopened.Close(); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func snapshotPages(t *testing.T, sessions *sqlite.Sessions) Conversations {
-	t.Helper()
-	snapshot, err := sessions.Conversations(context.Background(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Pages(snapshot)
 }
 
 func pickerScreen(t *testing.T, width, height int) tcell.Screen {
@@ -133,19 +113,8 @@ func pickerScreen(t *testing.T, width, height int) tcell.Screen {
 func emptyPicker(t *testing.T, width, height int, language config.Language) tcell.Screen {
 	t.Helper()
 	screen := pickerScreen(t, width, height)
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		select {
-		case screen.EventQ() <- tcell.NewEventKey(tcell.KeyEnter, "", 0):
-		case <-ctx.Done():
-		}
-	}()
-	load := func(context.Context, int, int) ([]sessionstate.Conversation, error) { return nil, nil }
-	_, ok, err := Select(ctx, screen, load, sessionstate.Session{}, language)
-	cancel()
-	<-done
+	ctx := pickerInput(t, screen, pickerKey(tcell.KeyEnter))
+	_, ok, err := Select(ctx, screen, Pages(nil), sessionstate.Session{}, language)
 	if err != nil || !ok {
 		t.Fatal("picker selection failed", err)
 	}

@@ -4,7 +4,7 @@
 // Related: webui/src/pages/workspace/api/observer.ts.
 import { fromJson, toBinary } from '@bufbuild/protobuf';
 import { setRequestAccess } from '@/shared/api/access-lifetime';
-import { ObserverBatchSchema } from '@/shared/api/gen/meca/v1/state_pb';
+import { type NotificationJson, ObserverBatchSchema } from '@/shared/api/gen/meca/v1/state_pb';
 export class TestSocket {
   static OPEN = 1;
   static ready: (socket: TestSocket) => void = () => {};
@@ -34,19 +34,18 @@ export class TestSocket {
     this.readyState = 3;
     this.onclose?.();
   }
-  dispatchEvent(event: MessageEvent<string>) {
+  receive(notification: NotificationJson) {
     this.onmessage?.(
       new MessageEvent('message', {
         data: toBinary(
           ObserverBatchSchema,
           fromJson(ObserverBatchSchema, {
             id: this.id,
-            messages: [JSON.parse(event.data)],
+            messages: [notification],
           })
         ).buffer,
       })
     );
-    return true;
   }
 }
 export function streamFetch(

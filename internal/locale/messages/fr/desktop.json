@@ -1,0 +1,19 @@
+{
+  "File": {"other": "Fichier"},
+  "Show MECA": {"other": "Afficher MECA"},
+  "New Window": {"other": "Nouvelle fenêtre"},
+  "Monitoring Room": {"other": "Salle de suivi"},
+  "Open in Browser": {"other": "Ouvrir dans le navigateur"},
+  "Enable Notifications": {"other": "Activer les notifications"},
+  "Mute Notifications": {"other": "Désactiver les notifications"},
+  "Open Workspace": {"other": "Ouvrir un espace de travail"},
+  "Quit": {"other": "Quitter"},
+  "Quit MECA": {"other": "Quitter MECA"},
+  "Quit MECA?": {"other": "Quitter MECA ?"},
+  "Keep Running": {"other": "Laisser MECA ouvert"},
+  "quitWarning": {"other": "Si vous quittez MECA, les tâches en cours seront interrompues. Laissez l’application ouverte pour qu’elles se terminent."},
+  "browserOpenFailed": {"other": "Impossible d’ouvrir le navigateur."},
+  "notificationsUnavailable": {"other": "Impossible d’envoyer des notifications. Vérifiez les autorisations de MECA dans les réglages du système."},
+  "Task completed.": {"other": "Tâche terminée."},
+  "A task needs attention.": {"other": "Une tâche requiert votre attention."}
+}

@@ -13,7 +13,8 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func appPath(_ context.Context, path string) (string, error) { return path, nil }
+// ExecutablePath keeps the selected executable on platforms without app bundles.
+func ExecutablePath(_ context.Context, path string) (string, error) { return path, nil }
 func (*environment) stageGuestApp(context.Context, string) error {
 	return fault.Errorf(diag.DesktopUnsupported)
 }

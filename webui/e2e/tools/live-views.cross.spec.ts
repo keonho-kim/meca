@@ -3,7 +3,7 @@
 // Usage: Run through the Playwright browser suite.
 // Related: webui/src/pages/workspace/ui/chat/live-views.tsx, internal/serverapi/ui_views_test.go.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, send, test } from '#e2e/fixture';
+import { openChat, send, test } from '#e2e/fixture';
 
 test('local screen viewer follows the selected agent and returns focus', async ({
   server,
@@ -26,8 +26,7 @@ test('local screen viewer follows the selected agent and returns focus', async (
       headers: { 'X-Meca-Frame': id, 'X-Meca-Pointer': '4,5' },
     });
   });
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   await send(page, 'HOLD_FIXTURE');
   const open = page.getByRole('button', { name: '에이전트 화면' });
   await expect(open).toBeVisible();

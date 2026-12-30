@@ -5,6 +5,7 @@
 package catalog
 
 const (
+	ExtensionRedirect    Message = "invalid download redirect"
 	ExtensionDownload    Message = "runtime download returned HTTP %d"
 	ExtensionSize        Message = "runtime archive exceeds the download limit"
 	ExtensionIntegrity   Message = "runtime archive checksum does not match the pinned release"
@@ -21,7 +22,10 @@ const (
 	DesktopTarget        Message = "select a current window or an element from its latest snapshot"
 	DesktopPath          Message = "launch requires a project executable in an unused desktop session"
 	DesktopLimit         Message = "desktop response exceeded the capture limit; inspect an interactive subtree"
+	DesktopVMInstall     Message = "macOS VM requires Apple Silicon, virtualization support, macOS 13 or newer and Xcode Command Line Tools (xcode-select --install)"
+	DesktopVMIntegrity   Message = "macOS VM provider verification failed. Move only the affected revision under ~/.meca/desktop-vm aside and rerun meca install --ext macos-vm. Preserve the sandboxes directory."
+	DesktopVMSetup       Message = "install with meca install --ext macos-vm, then use meca setup macos-vm in an interactive terminal"
+	DesktopVMKey         Message = "enter the 64 hexadecimal characters printed in the guest"
 	DesktopVM            Message = "isolated guest is not ready; check the prepared template and guest permissions"
 	DesktopCapacity      Message = "MECA_DESKTOP_MAX_SESSIONS must be a positive integer"
-	DesktopInstalled     Message = "Desktop helper installed: %s (activation is separate from OS permissions)"
 )

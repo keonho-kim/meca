@@ -10,7 +10,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/transcript"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -34,12 +34,12 @@ func TestCommandRuns(t *testing.T) {
 		t.Fatal(s)
 	}
 	send("tool_succeeded", "one", "script")
-	if s := shown(); !strings.Contains(s, "Running 1") || !strings.Contains(s, "File reads · 1") {
+	if s := shown(); !strings.Contains(s, "Running 1") || !strings.Contains(s, "File read · 1") {
 		t.Fatal(s)
 	}
 	send("tool_failed", "two", "script")
 	send("tool_failed", "script", "")
-	if s := shown(); !strings.Contains(s, "File reads · 1") || !strings.Contains(s, "Failed 1") {
+	if s := shown(); !strings.Contains(s, "File read · 1") || !strings.Contains(s, "Failed 1") {
 		t.Fatal(s)
 	}
 	a.receiveRuntime(&record.Event{Kind: "thinking", Thinking: "Reconsider"})
@@ -157,7 +157,7 @@ func TestDelegationUsesActionLabel(t *testing.T) {
 	}
 	a.render()
 	shown := strings.Join(screenRows(a, 22), "\n")
-	if !strings.Contains(shown, "Work delegated") || !strings.Contains(shown, "Browser actions · 1") || !strings.Contains(shown, "Image views · 1") {
+	if !strings.Contains(shown, "Work delegated") || !strings.Contains(shown, "Browser action · 1") || !strings.Contains(shown, "Image viewed · 1") {
 		t.Fatal(shown)
 	}
 }

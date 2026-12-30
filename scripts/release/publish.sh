@@ -35,24 +35,37 @@ fi
 
 release_stage=
 trap '[ -z "$release_stage" ] || rm -rf -- "$release_stage"' EXIT
-release_script_dir=${BASH_SOURCE[0]%/*}
-if [[ "$release_script_dir" == "${BASH_SOURCE[0]}" ]]; then release_script_dir=.; fi
-source "$release_script_dir/artifacts.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/artifacts.sh"
 verify_release_artifacts "$release_tag"
+manifest=(dist/checksums.txt)
 if [[ -n "${MECA_RELEASE_PUBLIC_KEY:-}" ]]; then
     go -C devtools run ./cmd/signrelease
-    release_assets+=(dist/checksums.txt.minisig)
+    manifest+=(dist/checksums.txt.minisig)
 fi
+
+# Use the already verified archive hashes. Only the small manifest files
+# need hashing here. Treat names from the remote as data, never as arguments.
+expected="$release_stage/expected"
+{
+    cat dist/checksums.txt
+    (cd dist && "${release_sha[@]}" -- "${manifest[@]#dist/}")
+} | awk '{printf "%s\tsha256:%s\n", $2, $1}' > "$expected"
+
+read_release() {
+    gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json isImmutable,assets \
+        --jq '.isImmutable, (.assets[] | select(.state=="uploaded" and .digest!=null) | [.name,.digest] | @tsv)'
+}
 
 release_error=$release_stage/api-error
 release_exists=true
-# Release view resolves drafts left by an interrupted publication.
-if release_immutable=$(gh release view "$release_tag" --json isImmutable --jq '.isImmutable' --repo "$GITHUB_REPOSITORY" 2>"$release_error"); then
-    if [[ "$release_immutable" != false ]]; then
+# Resolve drafts left by interrupted publication. Authentication failures are fatal.
+if remote=$(read_release 2>"$release_error"); then
+    if [[ ${remote%%$'\n'*} != false ]]; then
         printf 'Daily release updates require a mutable GitHub release.\n' >&2
         exit 1
     fi
 elif grep -Fxq 'release not found' "$release_error"; then
+    remote=
     release_exists=false
 else
     cat "$release_error" >&2
@@ -62,9 +75,43 @@ fi
 git -c 'credential.helper=!gh auth git-credential' push \
     "--force-with-lease=refs/tags/$release_tag:$release_previous" origin "refs/tags/$release_tag:refs/tags/$release_tag"
 if [[ "$release_exists" == false ]]; then
-    gh release create "$release_tag" --draft --verify-tag --title "MECA $release_tag" --notes-file docs/release-notes.md
+    gh release create "$release_tag" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "MECA $release_tag" --notes-file docs/release-notes.md
 fi
-gh release upload "$release_tag" "${release_assets[@]}" --clobber
-gh release edit "$release_tag" --draft=false --latest --title "MECA $release_tag" --notes-file docs/release-notes.md
+# An interrupted retry only sends missing or changed bytes. Upload the
+# manifest after the archives so a failed transfer cannot advertise new hashes.
+uploaded=0
+upload_changed() {
+    local file line
+    local -a pending
+    pending=()
+    for file in "$@"; do
+        line=$(awk -v name="${file##*/}" '$1 == name {print}' "$expected")
+        if [[ -z "$line" ]]; then
+            echo "Missing local digest for $file" >&2
+            return 1
+        fi
+        if ! grep -Fxq -- "$line" <<< "$remote"; then
+            pending+=("$file")
+        fi
+    done
+    if (( ${#pending[@]} )); then
+        gh release upload "$release_tag" "${pending[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+        uploaded=$((uploaded+${#pending[@]}))
+    fi
+}
+upload_changed "${release_assets[@]}"
+upload_changed "${manifest[@]}"
+if (( uploaded )); then
+    remote=$(read_release)
+fi
+while IFS= read -r line; do
+    if ! grep -Fxq -- "$line" <<< "$remote"; then
+        echo "GitHub did not confirm the expected digest for ${line%%$'\t'*}." >&2
+        exit 1
+    fi
+done < "$expected"
+
+gh release edit "$release_tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest --title "MECA $release_tag" --notes-file docs/release-notes.md
 printf 'Published [MECA %s](https://github.com/%s/releases/tag/%s) for macOS ARM64 and Linux AMD64/ARM64.\n' \
     "$release_tag" "$GITHUB_REPOSITORY" "$release_tag" >> "$GITHUB_STEP_SUMMARY"
+printf 'Uploaded %d assets, reused %d verified assets.\n' "$uploaded" "$(($(wc -l < "$expected")-uploaded))" >> "$GITHUB_STEP_SUMMARY"

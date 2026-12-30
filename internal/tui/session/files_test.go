@@ -15,7 +15,7 @@ func TestFileViewEscapePreservesDraft(t *testing.T) {
 	a.openFiles(".")
 	a.compose.editor.Set("existing draft")
 	a.work.state = workerSetup
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "chat" || a.exit || !a.work.state.active() || a.compose.editor.String() != "existing draft" {
 		t.Fatal("closing the browser did not preserve the active session and draft")
 	}
@@ -26,7 +26,7 @@ func TestFileViewIgnoresNavigationCommands(t *testing.T) {
 	finishBrowserIO(t, a)
 	a.compose.editor.Set("existing draft")
 	typeInput(a, ":q")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "files" || a.menuInput.String() != "" || a.compose.editor.String() != "existing draft" {
 		t.Fatal("browser focus still accepts a navigation command buffer")
 	}
@@ -34,8 +34,7 @@ func TestFileViewIgnoresNavigationCommands(t *testing.T) {
 func TestFileViewEscapeFromInputFocus(t *testing.T) {
 	a := fixture(t)
 	a.openFiles(".")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyBacktab, tcell.KeyEscape)
 	if a.page != "chat" || a.exit {
 		t.Fatal("input-focus Escape did not return to chat")
 	}

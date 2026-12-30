@@ -71,8 +71,9 @@ if ($Suite -in 'Project', 'Win32') {
     $env:MECA_BROWSER_RUNTIME_DESCRIPTOR = Join-Path $env:RUNNER_TEMP 'browser.json'
     Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-run', '^TestNativeRuntime$', './internal/tools/browser/runtime')
     $binary = Get-Content -Raw $env:MECA_BROWSER_RUNTIME_DESCRIPTOR | ConvertFrom-Json
+    $env:MECA_TEST_NATIVE_WEBFETCH = "1"
     $env:MECA_BROWSER_NATIVE_AGENT = $binary.Agent
     $env:MECA_BROWSER_EXECUTABLE = $binary.Browser
-    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=2', '-v', '-run', '^Test(NativeBrowser|NativeGroup|WindowsChromium)$',
+    Invoke-MecaCheck go @('test', '-tags=godbus_no_tcp', '-count=1', '-v', '-run', '^Test(NativeBrowser|NativeBrowserCaptureLimit|NativeGroup|NativeWebFetch|WindowsChromium)$',
         './internal/tools/browser', './internal/tools/browser/chromium')
 }

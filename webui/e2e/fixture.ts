@@ -39,7 +39,7 @@ export async function connectBrowser(page: Page, fixture: BrowserFixture) {
   await expect(page.getByRole('tab', { name: '대화', exact: true })).toBeVisible();
 }
 
-export const input = (page: Page) => page.getByLabel('작업 입력', { exact: true });
+export const input = (page: Page) => page.getByLabel('요청 입력', { exact: true });
 export function transcriptViewport(page: Page) {
   const scroller = page.locator('[data-testid="workspace-body"]');
   const jump = page.locator('.astryx-chat-layout-scroll-button');
@@ -58,7 +58,7 @@ export function transcriptViewport(page: Page) {
 // Active-task badges extend the accessible name; the visible workspace label stays stable.
 export const workspaceButton = (page: Page, name: string) =>
   page
-    .getByRole('navigation', { name: '워크스페이스', exact: true })
+    .getByRole('navigation', { name: '작업 공간', exact: true })
     .getByRole('button')
     .filter({ has: page.getByText(name, { exact: true }) });
 export function historyPage(items: import('@/shared/api').HistoryItemJson[], before = '0') {
@@ -67,6 +67,13 @@ export function historyPage(items: import('@/shared/api').HistoryItemJson[], bef
     if (BigInt(item.sequence ?? '0') > through) through = BigInt(item.sequence ?? '0');
   return { items, before, through: String(through) };
 }
+// Only scenarios starting with an empty conversation use this path.
+// Login, restoration and first-message scenarios own those transitions.
+export async function openChat(page: Page, server: BrowserFixture) {
+  await connectBrowser(page, server);
+  return create(page);
+}
+
 export async function create(page: Page, workspace = 'alpha') {
   await workspaceButton(page, workspace).click();
   return createInGroup(page, workspace);
@@ -87,6 +94,11 @@ export async function send(page: Page, text: string) {
   await input(page).fill(text);
   await page.getByRole('button', { name: /^(전송|보내기)$/, exact: true }).click();
 }
+export async function openSettings(page: Page) {
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  return page.getByRole('dialog', { name: '설정', exact: true });
+}
+
 export async function chooseMode(page: Page, mode: 'Single' | 'Team' | 'Swarm') {
   await send(page, '!mode');
   const dialog = page.getByRole('dialog', { name: '설정', exact: true });

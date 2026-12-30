@@ -6,6 +6,7 @@ package serverapi
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -18,13 +19,16 @@ func TestTeamFullStreamIncludesPeersImagesAndResume(t *testing.T) {
 		t.Run(protocol, func(t *testing.T) {
 			var images atomic.Int32
 			f := newFixture(t, visionGenerate{func(ctx context.Context, r model.Request, emit func(model.Event) error) error {
+				text := "live public contribution"
 				for _, m := range r.Messages {
 					if len(m.Images) == 1 {
 						images.Add(1)
-						break
+					}
+					if strings.Contains(m.Content, "continue after observer resume") {
+						text = "received new instruction"
 					}
 				}
-				if err := emit(model.Event{Delta: "live public contribution", Thinking: "private-thinking-canary", Streaming: true}); err != nil {
+				if err := emit(model.Event{Delta: text, Thinking: "private-thinking-canary", Streaming: true}); err != nil {
 					return err
 				}
 				<-ctx.Done()
@@ -89,14 +93,18 @@ func TestTeamFullStreamIncludesPeersImagesAndResume(t *testing.T) {
 			if err := f.app.Steer(task.ID, "continue after observer resume"); err != nil {
 				t.Fatal(err)
 			}
-			for {
+			acknowledged := false
+			for !acknowledged || len(agents) > 0 {
 				n := next(t, again)
 				event := n.GetEvent()
 				if event == nil || event.TaskId != task.ID {
 					continue
 				}
 				if event.Kind == "user_message" && event.GetMessage().GetText() == "continue after observer resume" {
-					break
+					acknowledged = true
+				}
+				if event.Kind == "assistant_delta" && event.GetMessage().GetText() == "received new instruction" {
+					delete(agents, event.Agent)
 				}
 			}
 			decision := nativeRequest(t, transport, "POST", "/v1/tasks/"+task.ID+"/cancel", "")

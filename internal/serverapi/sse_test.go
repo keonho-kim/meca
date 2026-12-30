@@ -11,7 +11,7 @@ import (
 )
 
 func TestSSEIdleResumeEstablishesBeforeNextEvent(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	w := tlsWire(t, "sse", f.api)
 	ctx := deadline(t)
 	watch, err := w.watch(ctx, f.app.State().Cursor)

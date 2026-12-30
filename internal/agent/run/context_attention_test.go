@@ -9,19 +9,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/team/source"
-
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/team/source"
 )
 
 func TestPeerAttentionControlsContinuationWithoutChangingUserObjective(t *testing.T) {
 	for _, reconsider := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ordinary-progress", true: "public-feedback"}[reconsider], func(t *testing.T) {
 			g := &generator{replies: []string{"Implemented the requested change", "Considered the public feedback"}}
-			j := &contextJournalFixture{}
-			r := fixture(g, &executor{}, &j.journal)
-			r.Journal = j
+			j := &journal{}
+			r := fixture(g, &executor{}, j)
+
 			r.PollContext = func(context.Context, string) (ContextBatch, error) {
 				if len(g.requests) == 1 && j.cursor == 0 {
 					return ContextBatch{Cursor: 7, Reconsider: reconsider, Messages: []modelapi.Message{{ID: "peer:Ren/7", Source: &source.Public{Author: "Ren", Kind: "team_message", Sequence: 7}, Role: "system", Content: "Public conversation — Ren\nMy tests cover the existing 423 response."}}}, nil

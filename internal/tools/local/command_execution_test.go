@@ -1,7 +1,7 @@
 // Purpose: Verify command preparation and execution with host filesystem access.
 // Pattern: Side-effect-free preparation contracts plus a disposable real process.
 // Usage: go test ./internal/tools/local -run TestHostCommand.
-// Related: internal/tools/local/command_operation.go, internal/tools/local/process/registry.go.
+// Related: internal/tools/local/command.go, internal/tools/local/process/registry.go.
 package local
 
 import (

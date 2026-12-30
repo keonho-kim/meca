@@ -50,8 +50,6 @@ func (a *app) savePendingEdit() {
 	a.closePendingEdit()
 }
 
-func (a *app) deletePendingEdit() { a.compose.queued.DeleteSelected(); a.closePendingEdit() }
-
 func (a *app) restorePendingEditor() queue.Completion {
 	if a.compose.queued.Edit == nil {
 		return queue.Running

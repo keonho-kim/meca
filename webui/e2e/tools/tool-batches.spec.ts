@@ -3,14 +3,13 @@
 // Usage: Run through the Playwright browser suite.
 // Related: cmd/meca/ui_parallel_provider_test.go, webui/src/pages/workspace/ui/chat/tool-call.tsx.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, send, test } from '#e2e/fixture';
+import { openChat, send, test } from '#e2e/fixture';
 
 test('one parallel wave has one agent heading, independent tool disclosures and typed final metrics', async ({
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await send(page, 'PARALLEL_FIXTURE');
   await expect(page.getByText('Parallel fixtures inspected.', { exact: true })).toBeVisible();
   const tools = page.locator('[data-testid="tool-message"]');
@@ -51,8 +50,7 @@ test('a skipped write remains distinct from a failed edit after reload', async (
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await send(page, 'SKIP_PARALLEL_FIXTURE');
   await expect(page.getByText('Parallel fixtures inspected.', { exact: true })).toBeVisible();
   const skipped = page.getByRole('button', { name: /write_file · 건너뜀/ });

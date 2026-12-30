@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/runtime/surface"
+	"github.com/keonho-kim/meca/internal/tools/desktop/bundle"
 )
 
 func TestApplicationLeaseSurvivesBetweenActions(t *testing.T) {
@@ -44,10 +45,10 @@ func TestInvalidInstallationNeverStartsADisplay(t *testing.T) {
 	if client := New(state, dir, nil, surface.Observer{}); client != nil {
 		t.Fatal("missing helper advertised")
 	}
-	if err := os.MkdirAll(directory(state), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(bundle.Path(state)), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory(state), helperName), []byte("bad"), 0700); err != nil {
+	if err := os.WriteFile(bundle.Path(state), []byte("bad"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	s := New(state, dir, nil, surface.Observer{})

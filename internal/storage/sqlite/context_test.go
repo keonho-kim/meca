@@ -33,11 +33,11 @@ func TestContextMessagesAfterTimelineAndBudget(t *testing.T) {
 	}
 	through := records[len(records)-1].Sequence
 	call := toolapi.Call{ID: "call", Name: "inspect_fixture", Arguments: json.RawMessage(`{"path":"README.md"}`)}
-	for _, m := range []modelapi.Message{{Role: "user", Content: "new goal"}, {Role: "assistant", Calls: []toolapi.Call{call}}, {Role: "tool", ToolCallID: "call", ToolName: "inspect_fixture", Content: `{"content":"exact output"}`}} {
-		if err := s.AppendMessage(ctx, session.ID, m); err != nil {
-			t.Fatal(err)
-		}
-	}
+	seedMessages(t, s, []modelapi.Message{
+		{Role: "user", Content: "new goal"},
+		{Role: "assistant", Calls: []toolapi.Call{call}},
+		{Role: "tool", ToolCallID: "call", ToolName: "inspect_fixture", Content: `{"content":"exact output"}`},
+	})
 	messages, err := s.ContextMessages(ctx, session.ID, through, 4096, true, nil)
 	if err != nil || len(messages) != 3 || messages[0].Content != "new goal" || messages[1].Calls[0].Name != "inspect_fixture" || messages[2].Content != `{"content":"exact output"}` {
 		t.Fatalf("tail: %+v %v", messages, err)

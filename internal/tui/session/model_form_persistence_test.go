@@ -28,10 +28,9 @@ import (
 
 func editModelValue(a *app, row int, value string) {
 	a.connection.modelForm.Row = row
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, value, 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyRight, tcell.KeyCtrlU)
+	a.runes(value)
+	a.press(tcell.KeyEscape)
 }
 
 func TestModelFormConfirmedGlobalSettingsSurviveReconnect(t *testing.T) {
@@ -50,27 +49,19 @@ func TestModelFormConfirmedGlobalSettingsSurviveReconnect(t *testing.T) {
 		fmt.Fprint(w, `{"data":[{"id":"alias","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"reasoning":{"supported_efforts":["low","high"],"default_effort":"low","default_enabled":false}}]}`)
 	}))
 	defer server.Close()
-	a.openModel()
-	f := a.connection.modelForm
-	for i, p := range connection.Providers() {
-		if p.Kind == connection.OpenRouter {
-			f.Provider = i
-		}
-	}
+	f := openProvider(t, a, connection.OpenRouter)
 	editModelValue(a, modelsettings.Endpoint, server.URL)
 	editModelValue(a, modelsettings.Credential, secret)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+	a.press(tcell.KeyDown, tcell.KeyLeft, tcell.KeyDown)
 	if f.Row != modelsettings.Name {
 		t.Fatal("OpenRouter routing must precede the model ID")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	drainTask(t, a)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "ali", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.runes("ali")
+	a.press(tcell.KeyEnter)
 	f.Row = modelsettings.Thinking
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	drainTask(t, a)
 	if f.Thinking == nil || *f.Thinking || f.Effort != "low" {
 		t.Fatal("declared OFF and strength were not resolved")
@@ -81,11 +72,10 @@ func TestModelFormConfirmedGlobalSettingsSurviveReconnect(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(a.opts.State, credentialstore.Filename)); !os.IsNotExist(err) {
 		t.Fatalf("key saved before confirmation: %v", err)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	f.Row = modelsettings.Effort
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyRight, tcell.KeyEnter)
+	a.runes("y")
 	finishModelChange(t, a)
 	if a.page != "chat" || a.connection.modelForm != nil || a.connection.selection.Effort() != "high" || a.connection.selection.Thinking == nil || !*a.connection.selection.Thinking {
 		t.Fatalf("saved=%+v status=%s", a.connection.selection, a.status)
@@ -137,9 +127,8 @@ func TestModelFormGlobalFailureKeepsCommittedSession(t *testing.T) {
 	}
 	a.openModel()
 	a.connection.modelForm.Row = modelsettings.Thinking
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyRight, tcell.KeyEnter)
+	a.runes("y")
 	finishModelChange(t, a)
 	if a.page != "chat" || a.connection.modelForm != nil || !strings.Contains(a.status, "default write failed") || a.connection.selection.Thinking == nil || !*a.connection.selection.Thinking {
 		t.Fatalf("selection=%+v status=%s", a.connection.selection, a.status)

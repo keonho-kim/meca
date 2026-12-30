@@ -10,7 +10,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 // Command holds identities and outcomes only. Arguments remain on their original blocks.

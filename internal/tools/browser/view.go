@@ -14,19 +14,7 @@ import (
 
 func (s *Session) Observe(o surface.Observer) { s.observer = o }
 
-func (s *Session) detach() {
-	s.view.Detach()
-	s.view = nil
-	s.pointer = surface.Frame{}
-}
-
 func (s *Session) captureView(ctx context.Context, source *surface.Source) (surface.Frame, error) {
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	default:
-		return surface.Frame{}, nil
-	}
 	if source != s.view || s.work == "" || s.stopped || !s.helperStarted {
 		return surface.Frame{}, nil
 	}

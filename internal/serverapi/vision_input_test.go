@@ -14,20 +14,27 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
-type visionGenerate struct{ generateFunc }
+type visionGenerate struct{ modeltest.Generator }
 
 func (visionGenerate) ImageInputSupported() bool { return true }
 
-func uploadImage(t *testing.T, transport *Transport, data []byte) attachmentValue {
+func sendImage(t *testing.T, transport *Transport, data []byte, contentType string, length int64) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequestWithContext(deadline(t), "POST", "http://localhost:8787/v1/attachments", bytes.NewReader(data))
 	r.Header.Set("Authorization", "Bearer "+testToken)
-	r.Header.Set("Content-Type", "image/png")
+	r.Header.Set("Content-Type", contentType)
+	r.ContentLength = length
 	w := httptest.NewRecorder()
 	transport.ServeHTTP(w, r)
+	return w
+}
+func uploadImage(t *testing.T, transport *Transport, data []byte) attachmentValue {
+	t.Helper()
+	w := sendImage(t, transport, data, "image/png", int64(len(data)))
 	if w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -79,16 +86,33 @@ func TestVisionInputAcrossNativeProtocols(t *testing.T) {
 			if removed.Code != 204 {
 				t.Fatal(removed.Code, removed.Body.String())
 			}
-			if _, err := f.app.ImageAttachments([]string{image.ID}); err == nil {
+			if got := nativeRequest(t, transport, "GET", "/v1/attachments/"+image.ID, ""); got.Code != 404 {
 				t.Fatal("released upload still resolves")
 			}
 		})
 	}
 }
 func TestVisionInputRejectsTextOnlyModel(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	transport := nativeTransport(t, f, "sse")
-	image := uploadImage(t, transport, nativePNG(t))
+	pixels := nativePNG(t)
+	for _, bad := range []*httptest.ResponseRecorder{
+		sendImage(t, transport, pixels, "text/plain", int64(len(pixels))),
+		sendImage(t, transport, pixels, "image/png", int64(len(pixels)+1)),
+		sendImage(t, transport, pixels, "image/png", int64(len(pixels)-1)),
+		sendImage(t, transport, []byte("invalid"), "image/png", -1),
+	} {
+		if bad.Code != 400 {
+			t.Fatal("inconsistent upload accepted", bad.Code)
+		}
+	}
+	image := uploadImage(t, transport, pixels)
+	path := "/v1/attachments/" + image.ID
+	response := nativeRequest(t, transport, "GET", path, "")
+	var meta attachmentValue
+	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &meta) != nil || meta.ID != image.ID || meta.Bytes != len(pixels) {
+		t.Fatal("missing image metadata")
+	}
 	selected := nativeCommand(t, transport, &v1.Command{Operation: &v1.Command_SelectSession{SelectSession: &v1.SelectSession{Create: true}}}).GetState()
 	reply := nativeCommand(t, transport, &v1.Command{Operation: &v1.Command_Start{Start: &v1.StartRequest{SessionId: selected.GetSession().GetId(), Key: "unsupported-image", AttachmentIds: []string{image.ID}}}})
 	if reply.GetError().GetCode() != "failed_precondition" || len(f.app.State().Tasks) != 0 {

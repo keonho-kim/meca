@@ -4,9 +4,9 @@
 // Related: webui/src/pages/workspace/model/store.ts, webui/src/pages/workspace/api/cache-policy.ts.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { observeConversationCache } from '@/pages/workspace/api/cache-policy';
-import { inputBytes } from '@/pages/workspace/model/input-usage';
+import { inputBytes } from '@/pages/workspace/model/composer/input-usage';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { queries } from '@/shared/api';
 
 beforeEach(() => {

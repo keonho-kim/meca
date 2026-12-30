@@ -1,10 +1,10 @@
 // Purpose: Collect stable app-owned model references without endpoint or credential fields.
 // Pattern: Typed Astryx form fields.
 // Usage: ModelFields selects these controls for an external connection draft.
-// Related: webui/src/pages/workspace/model/model-values.ts, api/meca/v1/host.proto.
+// Related: webui/src/pages/workspace/model/settings/model-values.ts, api/meca/v1/host.proto.
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Controller, type UseFormReturn } from 'react-hook-form';
-import type { ModelValues } from '@/pages/workspace/model/model-values';
+import type { ModelValues } from '@/pages/workspace/model/settings/model-values';
 import { useLocale } from '@/shared/i18n';
 import { validationStatus } from '@/shared/lib/errors';
 

@@ -18,11 +18,7 @@ import (
 
 func TestWatchRefreshAndCancellation(t *testing.T) {
 	base := t.TempDir()
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := openTestRoot(t, base)
 	reader := NewGuarded(base, nil, func(policy.Scope, string) (Target, error) {
 		return Target{Absolute: base, Relative: ".", Root: root}, nil
 	}, func(v string) string { return v })

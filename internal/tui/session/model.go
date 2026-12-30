@@ -33,9 +33,7 @@ func (a *app) startModelSetup(request modelSetupRequest) {
 	a.connection.setupRevision++
 	revision := a.connection.setupRevision
 	opts := a.opts
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		finish := func(n notice) {
 			n.Done = true
@@ -64,5 +62,5 @@ func (a *app) startModelSetup(request modelSetupRequest) {
 			n = commitPreparedModel(ctx, opts, n)
 		}
 		finish(n)
-	}()
+	})
 }

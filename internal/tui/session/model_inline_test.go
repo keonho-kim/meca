@@ -12,25 +12,25 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/vt"
 
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
 func TestModelInlineFieldStaysOnSelectedRow(t *testing.T) {
 	for _, language := range []locale.Language{locale.English, locale.Korean} {
 		for _, size := range [][2]int{{80, 24}, {36, 16}, {20, 10}} {
-			for _, field := range []struct {
-				name, value string
-				row         int
-			}{
-				{"endpoint", "http://localhost:8000/v1", modelsettings.Endpoint},
-				{"credential", "private-key-for-inline-test", modelsettings.Credential},
-				{"model", "vendor/sample", modelsettings.Name},
-			} {
-				t.Run(fmt.Sprintf("%s/%v/%dx%d", field.name, language, size[0], size[1]), func(t *testing.T) {
-					a := screenFixture(t)
-					a.language = language
-					a.screen.SetSize(size[0], size[1])
+			t.Run(fmt.Sprintf("%v/%dx%d", language, size[0], size[1]), func(t *testing.T) {
+				a := screenFixture(t)
+				a.language = language
+				a.screen.SetSize(size[0], size[1])
+				for _, field := range []struct {
+					name, value string
+					row         int
+				}{
+					{"endpoint", "http://localhost:8000/v1", modelsettings.Endpoint},
+					{"credential", "private-key-for-inline-test", modelsettings.Credential},
+					{"model", "vendor/sample", modelsettings.Name},
+				} {
 					a.openModel()
 					f := a.connection.modelForm
 					f.Row = field.row
@@ -38,11 +38,11 @@ func TestModelInlineFieldStaysOnSelectedRow(t *testing.T) {
 					f.Models = []string{}
 					a.render()
 					before := selectedSettingRow(t, a)
-					a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+					a.press(tcell.KeyRight)
 					body := modelScreen(a)
 					y := selectedSettingRow(t, a)
 					if y != before {
-						t.Fatal("entering the field moved its setting row")
+						t.Fatalf("%s moved on entry", field.name)
 					}
 					tty, _ := a.screen.Tty()
 					terminal := tty.(vt.MockTerm)
@@ -60,10 +60,10 @@ func TestModelInlineFieldStaysOnSelectedRow(t *testing.T) {
 							t.Fatal("inline credential was exposed or lost masking")
 						}
 					} else if a.inputRegion.y != y {
-						t.Fatal("editable source mapping differs from its visible row")
+						t.Fatalf("%s editable source mapping differs from its visible row", field.name)
 					}
-				})
-			}
+				}
+			})
 		}
 	}
 }
@@ -100,18 +100,14 @@ func TestModelInlineClickPositionsUnicodeCursor(t *testing.T) {
 	}
 	a.mouse(tcell.NewEventMouse(r.x+1, r.y, tcell.Button1, 0))
 	a.mouse(tcell.NewEventMouse(r.x+1, r.y, tcell.ButtonNone, 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "X", 0))
+	a.runes("X")
 	if f.Name.String() != "AX👩‍💻B" {
 		t.Fatal("inline click did not position the editor at the clicked grapheme")
 	}
 }
 
 func TestModelInlineScrolledSelectionMapsToOriginal(t *testing.T) {
-	a := screenFixture(t)
-	a.openModel()
-	f := a.connection.modelForm
-	f.Row, f.Editing = modelsettings.Endpoint, true
-	f.Endpoint.Set("http://localhost:8000/v1")
+	a, f := editEndpoint(t)
 	a.screen.SetSize(20, 10)
 	a.render()
 	r := a.inputRegion
@@ -122,7 +118,7 @@ func TestModelInlineScrolledSelectionMapsToOriginal(t *testing.T) {
 	if a.textSelection.Text() != "v1" {
 		t.Fatalf("scrolled field copied %q instead of its visible suffix", a.textSelection.Text())
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if f.Endpoint.String() != "http://localhost:8000/" {
 		t.Fatal("scrolled selection deleted a different part of the source")
 	}
@@ -133,16 +129,18 @@ func TestModelInlineSelectionFillsWithoutConfirming(t *testing.T) {
 	a.openModel()
 	f := a.connection.modelForm
 	f.Row, f.Editing = modelsettings.Name, true
-	a.screen.SetSize(24, 10)
 	f.Name.Set("model")
-	f.Models = []string{"provider/long-model-name-one", "provider/long-model-name-two"}
+	f.Models = []string{"model-a", "model-b", "model-c", "model-d", "model-e", "model-f", "provider/long-model-name-one", "provider/long-model-name-two"}
 	f.RefreshHints()
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+	a.screen.SetSize(24, 10)
+	for range len(f.Models) - 1 {
+		a.press(tcell.KeyDown)
+	}
 	if body := modelScreen(a); !strings.Contains(body, "-two") {
 		t.Fatalf("selected ID lost its distinguishing suffix: %s", body)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	if f.Name.String() != f.Models[1] || f.Editing || f.Confirm {
+	a.press(tcell.KeyEnter)
+	if f.Name.String() != f.Models[len(f.Models)-1] || f.Editing || f.Confirm {
 		t.Fatal("inline candidate selection changed its fill-only behavior")
 	}
 }

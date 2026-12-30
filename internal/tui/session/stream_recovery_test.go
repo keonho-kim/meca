@@ -19,7 +19,6 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 )
 
 func TestStreamingResponseDoesNotReplay(t *testing.T) {
@@ -121,21 +120,8 @@ func TestStreamingResponseDoesNotReplay(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			t.Cleanup(func() { cancel(); a.workers.Wait() })
-			conn, err := modelconn.New(modelconn.VLLM, server.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			client, err := httpclient.NewClient(conn, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(client.Close)
 			info := modelconn.ModelInfo{ID: "stream-fixture", ContextWindow: 524288}
-			if err := client.BindModel(info); err != nil {
-				t.Fatal(err)
-			}
-			a.connection.client = client
-			a.connection.selection = modelconn.Selection{Connection: conn, Model: info.ID, Details: &info}
+			useProvider(t, a, modelconn.VLLM, server.URL, modelconn.Selection{Model: info.ID, Details: &info})
 
 			a.startRequest(requestinput.Capture("Continue the previous work", nil))
 			var visible bool

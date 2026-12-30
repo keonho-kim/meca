@@ -55,14 +55,12 @@ func (a *app) startCopy(req *copyRequest) {
 	c := &a.clipboard
 	c.active = req
 	write := c.write
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
 		defer cancel()
 		err := write(ctx, req.text)
 		_ = a.post(a.ctx, notice{Clipboard: true, Err: err})
-	}()
+	})
 }
 
 func (a *app) finishCopy(err error) {

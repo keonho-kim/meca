@@ -37,7 +37,9 @@ func (v *workProjection) render(covered []bool, notice string) model.WorkView {
 	var out overviewBuffer
 	out.body.Grow(min(size, teamOverviewBytes))
 	out.WriteString(teamOverviewTitle)
-	out.add(v.base.roster)
+	part := v.base.roster
+	out.WriteString(part.text)
+	out.shortened = out.shortened || part.shortened
 	// A peer waiting for a handoff changes activity, not ownership.
 	start := out.body.Len()
 	for _, member := range v.base.members {
@@ -68,7 +70,10 @@ func (v *workProjection) render(covered []bool, notice string) model.WorkView {
 			contribution.WriteContext(&out, scope)
 		}
 	}
-	view := model.WorkView{Text: out.finish()}
+	if out.shortened {
+		out.body.WriteString(teamOverviewNotice)
+	}
+	view := model.WorkView{Text: out.body.String()}
 	if !out.shortened {
 		view.ActivityStart, view.ActivityEnd = start, end
 	}
@@ -81,11 +86,6 @@ func coveredAt(covered []bool, index int) bool {
 
 func (p *Peer) releaseContext() {
 	p.contextView, p.contextText, p.contextNotice = nil, model.WorkView{}, ""
-}
-
-func (p *Peer) releaseOverview() {
-	p.receivedView, p.decisionView = decisionSnapshot{}, decisionSnapshot{}
-	p.releaseContext()
 }
 
 func (p *Peer) ContextObservations(messages []model.Message) model.WorkView {

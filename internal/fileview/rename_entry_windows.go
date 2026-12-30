@@ -12,17 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func renameEntry(source *os.Root, name string, destination *os.Root, next string) (applied bool, resultErr error) {
-	from, err := source.Open(".")
-	if err != nil {
-		return false, err
-	}
-	defer from.Close()
-	to, err := destination.Open(".")
-	if err != nil {
-		return false, err
-	}
-	defer to.Close()
+func renameNoReplace(from *os.File, name string, to *os.File, next string) (applied bool, resultErr error) {
 	src, err := windows.NewNTUnicodeString(name)
 	if err != nil {
 		return false, err

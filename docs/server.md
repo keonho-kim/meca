@@ -24,6 +24,8 @@ Use `--server` for the API and add `--ui` for the embedded WebUI. Pass the proje
 
 Each standalone server writes a fresh token to `~/.meca/server.token` or the path selected with `--token-file`. An interactive local WebUI prints a [one-time link](#browser-integration). API-only servers, non-loopback listeners and servers with redirected output print the token, so protect their output. Pass `Authorization: Bearer <token>` for HTTP, SSE and RPC. Keep the token private. Authenticated clients can initiate host commands.
 
+For a workspace-scoped resource or file watch, use one workspace identifier. If both the URL and `X-Meca-Workspace` specify a workspace, they must agree. Repeated workspace headers are rejected.
+
 Outside loopback, provide both `--tls-cert` and `--tls-key`. Use repeatable `--allow-host` and `--allow-origin` options for exact additional authorities and origins.
 
 The [local screen viewer](desktop-tools.md#watch-a-running-task) uses a same-origin browser cookie, the UI request header and direct loopback checks. `POST /v1/ui/views` lists the live sources for a workspace and session or returns a selected PNG. The transport rejects forwarded requests. A matching `X-Meca-Frame` digest suppresses unchanged image bytes. The viewer cannot send keyboard or pointer events.
@@ -131,7 +133,7 @@ A completed answer has `task.status` set to `answered`. Verify `task.persistence
 
 Reuse the same `start.key` and unchanged input after a lost acknowledgement. Use `lookupRequest` to check admission before submitting again. Changing input requires a new key. Inspect uncertain changes before retrying a file mutation or a command.
 
-Closing the client leaves accepted tasks running. Selecting another conversation preserves explicitly kept processes in their original session. Use `closeSession` on the owning session to release them. Use `steer` to send additional text or paths to the current task. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
+Closing the client leaves accepted tasks running. Selecting another conversation preserves explicitly kept processes in their original session. Use `closeSession` on the owning session to release them. Use `steer` to send text or paths to the current task. It interrupts model generation and keeps the task ID. The partial reply remains in history as an unfinished draft. Watch for `user_message` and the next generation on the same stream. [Steering](usage.md#during-a-task) preserves completed effects and allows running tools to settle. Send `cancel` with the task ID to stop work. Wait for `request_finished` and check persistence before treating the result as saved.
 
 ### Live activity
 
@@ -207,6 +209,6 @@ The [desktop app](usage.md#desktop-application) starts a private listener on a d
 
 When `--server --ui` binds to a loopback address and standard output is a terminal, MECA creates independent one-use links for the browser launcher and the terminal. Each expires after one minute. The client removes the fragment from browser history before routing. The server checks the launch secret against the exact origin, the actual peer and local socket addresses, the host and port, and the browser's origin. Forwarding headers disqualify the connection. These checks also apply to subsequent use of a local session. Neither a `localhost` header nor a loopback connection alone grants access.
 
-Open `/ui/` and use the current token for a fresh browser without a launch link, a reverse proxy or a remote connection. Login sets an HttpOnly, SameSite=Strict cookie. Browser sessions expire after eight hours. Native sessions end with logout or process exit. Cookie-authenticated writes require the matching Origin and `X-Meca-UI: 1`. Browser event sockets require the matching Origin. Logout revokes the cookie and closes its observers. External host calls always require Bearer authentication.
+Open `/ui/` and use the current token for a fresh browser without a launch link, a reverse proxy or a remote connection. Login sets an HttpOnly, SameSite=Strict cookie. A cookie is valid only for the scheme, host and port that issued it. An invalid Authorization header cannot fall back to a cookie. An application on another allowed origin must supply its own bearer token. Browser sessions expire after eight hours. Native sessions end with logout or process exit. Cookie-authenticated writes require the matching Origin and `X-Meca-UI: 1`. Browser event sockets require the matching Origin. Logout revokes the cookie and closes its observers. External host calls always require Bearer authentication.
 
 [WebUI controls](usage.md#web-interface) · [Configuration](configuration.md)

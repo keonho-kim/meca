@@ -17,6 +17,7 @@ import (
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 )
@@ -112,7 +113,7 @@ func TestCommandLifecycleRechecksResultsBeforeFinalAnswer(t *testing.T) {
 	r := fixture(&generator{}, e.executor, j)
 	r.Tools = e
 	calls := 0
-	r.Generator = statisticsModel(func(_ context.Context, request modelapi.Request, send func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, send func(modelapi.Event) error) error {
 		calls++
 		if calls == 1 {
 			e.complete()
@@ -164,7 +165,7 @@ func TestCommandLifecycleCancellationStillCommitsCompletion(t *testing.T) {
 	e := &commandFixture{executor: &executor{}}
 	r := fixture(&generator{}, e.executor, j)
 	r.Tools = e
-	r.Generator = statisticsModel(func(ctx context.Context, _ modelapi.Request, _ func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(ctx context.Context, _ modelapi.Request, _ func(modelapi.Event) error) error {
 		cancel()
 		return ctx.Err()
 	})
@@ -195,7 +196,8 @@ func TestCommandLifecycleIndependentCommandsStartTogether(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"command": command})
 		calls = append(calls, toolapi.Call{ID: []string{"call_a", "call_b"}[index], Name: "execute_command", Arguments: body})
 	}
-	r, _, _, j, _ := realBatchRunner(t, calls)
+	r := batchRunner(t, calls)
+	j := r.log
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	result, err := r.Run(ctx, "run both independent commands", emit)
@@ -221,7 +223,7 @@ func TestCommandLifecycleCollectsDuringQuietGeneration(t *testing.T) {
 		r.Tools = e
 		var observed atomic.Bool
 		calls := 0
-		r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, send func(modelapi.Event) error) error {
+		r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, send func(modelapi.Event) error) error {
 			calls++
 			if calls == 1 {
 				e.complete()

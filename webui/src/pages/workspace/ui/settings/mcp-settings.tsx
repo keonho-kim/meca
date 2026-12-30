@@ -21,7 +21,7 @@ import {
   inspector,
   type Server,
   serverList,
-} from '@/pages/workspace/model/mcp';
+} from '@/pages/workspace/model/settings/mcp';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { MCPAdd } from '@/pages/workspace/ui/settings/mcp-add';
 import { MCPFields } from '@/pages/workspace/ui/settings/mcp-fields';

@@ -10,7 +10,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/commands/settings"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 type languageSaveResult struct {
@@ -27,9 +27,7 @@ func (a *app) saveLanguage(value config.Language) {
 	a.startElapsed()
 	current, update := a.opts.Config, a.opts.UpdateConfig
 	store, id, redact := a.opts.Store, a.opts.Session.ID, a.opts.Vault.Redact
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		next, err := settings.Language(ctx, current, value, update)
 		result := languageSaveResult{err: err}
@@ -41,7 +39,7 @@ func (a *app) saveLanguage(value config.Language) {
 			result.history, result.err = readLocalizedHistory(ctx, store, id, result.language, redact)
 		}
 		_ = a.post(a.ctx, notice{LanguageSave: &result})
-	}()
+	})
 }
 
 func (a *app) receiveLanguageSave(result *languageSaveResult) {

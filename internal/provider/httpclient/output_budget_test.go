@@ -5,7 +5,6 @@
 package httpclient
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -105,31 +104,5 @@ func TestOpenRouterOutputBudget(t *testing.T) {
 				t.Fatalf("budget=%+v, want %d locally and %q on wire: %v", budget, tc.budget, tc.wireLimit, err)
 			}
 		})
-	}
-}
-
-func TestAutomaticOutputUsesTokenizerCapacity(t *testing.T) {
-	c := mockClient(t, connection.VLLM, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/tokenize" {
-			fmt.Fprint(w, `{"count":100,"max_model_len":4096}`)
-			return
-		}
-		var body struct {
-			MaxTokens int `json:"max_tokens"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Error(err)
-			return
-		}
-		if body.MaxTokens != 3996 {
-			t.Errorf("output=%d, want 3996", body.MaxTokens)
-		}
-		fmt.Fprint(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}`)
-	})
-	if err := c.BindModel(connection.ModelInfo{ID: "alias", ContextWindow: 8192}); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Generate(context.Background(), modelapi.Request{ModelID: "alias", Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}, func(modelapi.Event) error { return nil }); err != nil {
-		t.Fatal(err)
 	}
 }

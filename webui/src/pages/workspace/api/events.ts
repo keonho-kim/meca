@@ -1,7 +1,7 @@
 // Purpose: Coalesce live text and usage while delivering task control events immediately.
 // Pattern: Multiplexed browser observer lifecycle with urgent application event delivery.
 // Usage: WorkspaceShell owns the observer; committed receipts gate cache and queue effects.
-// Related: webui/src/pages/workspace/model/stream-projection.ts, webui/src/pages/workspace/model/followups.ts.
+// Related: webui/src/pages/workspace/model/stream/stream-projection.ts, webui/src/pages/workspace/model/composer/followups.ts.
 
 import { reportError } from '@/entities/server-session';
 import { invalidate } from '@/pages/workspace/api/cache-refresh';
@@ -9,20 +9,20 @@ import { projectEventCache } from '@/pages/workspace/api/event-cache';
 import { subscribeEventStream } from '@/pages/workspace/api/observer';
 import { stateOptions } from '@/pages/workspace/api/queries';
 import { readSnapshot, snapshotMetadata } from '@/pages/workspace/api/snapshots';
-import { forgetConversation } from '@/pages/workspace/model/deletion';
-import { refreshReferences } from '@/pages/workspace/model/file-references';
-import { completed } from '@/pages/workspace/model/followups';
-import {
-  chatPresentationBlocked,
-  observeChatPresentation,
-} from '@/pages/workspace/model/presentation';
+import { completed } from '@/pages/workspace/model/composer/followups';
+import { recordTask, terminal } from '@/pages/workspace/model/composer/submission';
+import { refreshReferences } from '@/pages/workspace/model/files/file-references';
+import { forgetConversation } from '@/pages/workspace/model/navigation/deletion';
 import {
   type Target,
   type TaskView,
   targetKey,
   useWorkspaceStore,
 } from '@/pages/workspace/model/store';
-import { recordTask, terminal } from '@/pages/workspace/model/submission';
+import {
+  chatPresentationBlocked,
+  observeChatPresentation,
+} from '@/pages/workspace/model/timeline/presentation';
 import type { EventJson, SnapshotJson } from '@/shared/api';
 import { call, parseNotification, queries } from '@/shared/api';
 import { ApiError, failure } from '@/shared/lib/errors';

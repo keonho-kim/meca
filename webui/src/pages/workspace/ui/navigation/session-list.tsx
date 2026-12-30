@@ -13,9 +13,9 @@ import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { MessageSquare, Trash2 } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import type { Target } from '@/pages/workspace/model/store';
-import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { useFocusedOptions } from '@/pages/workspace/ui/focused-range';
 import type { SessionJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { VirtualWindow } from '@/shared/ui/virtual-window';
@@ -48,16 +48,14 @@ export const SessionList = memo(function SessionList({
     [locale]
   );
   const keys = useMemo(() => items.map((value, index) => value.id ?? index), [items]);
-  const { rangeExtractor, setFocused } = useFocusedRange(keys);
-  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys]);
-  const virtual = useVirtualizer({
-    count: items.length,
+  const { options, setFocused } = useFocusedOptions({
+    keys,
     getScrollElement: () => scroller.current,
-    estimateSize: () => 40,
+    estimate: 40,
     overscan: 3,
-    getItemKey,
-    rangeExtractor,
   });
+  const virtual = useVirtualizer(options);
+
   useEffect(() => {
     if (selected.current === target.session) return;
     const index = items.findIndex((item) => item.id === target.session);

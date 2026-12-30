@@ -21,7 +21,7 @@ func TestPendingEditFailurePreservesChangesAndUndeliveredSteering(t *testing.T) 
 		a.compose.steeringDrafts = queuedRequests("undelivered direction")
 		a.compose.editor.Set("unsent draft")
 		pendingArrow(a, tcell.KeyLeft)
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " revised", 0))
+		a.runes(" revised")
 		a.receive(notice{Done: true, Err: context.DeadlineExceeded})
 		if a.work.state.active() || a.compose.queued.Edit == nil || a.compose.editor.String() != "second revised" || len(a.compose.steeringDrafts) != 0 {
 			t.Fatal("failure overwrote queued editing with the normal input draft")

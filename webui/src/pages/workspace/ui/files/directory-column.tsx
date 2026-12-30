@@ -1,7 +1,7 @@
 // Purpose: Present a virtualized directory and route visible entry actions to the workspace.
 // Pattern: Query-backed collection view.
 // Usage: Files mounts one current folder and owns its navigation and refresh effects.
-// Related: webui/src/pages/workspace/ui/files/files.tsx, webui/src/pages/workspace/model/file-references.ts.
+// Related: webui/src/pages/workspace/ui/files/files.tsx, webui/src/pages/workspace/model/files/file-references.ts.
 
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -14,11 +14,11 @@ import { DragDropProvider, KeyboardSensor, PointerSensor } from '@dnd-kit/react'
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FolderTree, RefreshCw } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { reportError } from '@/entities/server-session';
 import { directoryOptions } from '@/pages/workspace/api/directory';
-import { parentDirectory } from '@/pages/workspace/model/directory-trail';
-import { selectReference } from '@/pages/workspace/model/file-references';
+import { parentDirectory } from '@/pages/workspace/model/files/directory-trail';
+import { selectReference } from '@/pages/workspace/model/files/file-references';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { DirectoryBreadcrumbs } from '@/pages/workspace/ui/files/directory-breadcrumbs';
 import {
@@ -26,7 +26,7 @@ import {
   EntryRow,
   ParentFolderButton,
 } from '@/pages/workspace/ui/files/entry-row';
-import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { useFocusedOptions } from '@/pages/workspace/ui/focused-range';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { type FileMutationJson, queries } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
@@ -77,16 +77,15 @@ export function DirectoryColumn({
   const selectedPaths = useMemo(() => new Set(selected), [selected]);
   const keys = useMemo(() => entries.map((entry, index) => entry.name ?? index), [entries]);
   const pinned = useMemo(() => [draggedName, menuName], [draggedName, menuName]);
-  const { rangeExtractor, setFocused } = useFocusedRange(keys, pinned);
-  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys]);
-  const virtual = useVirtualizer({
-    count: entries.length,
+  const { options, setFocused } = useFocusedOptions({
+    keys,
+    pinned,
     getScrollElement: () => ref.current,
-    estimateSize: () => 36,
+    estimate: 36,
     overscan: 8,
-    rangeExtractor,
-    getItemKey,
   });
+  const virtual = useVirtualizer(options);
+
   const base = page.data?.pages[0]?.path?.replace(/\/$/, '') || path.replace(/\/$/, '');
   const parent = parentDirectory(base);
   const join = (name: string) => `${base}/${name}`.replace(/^\.\//, '');

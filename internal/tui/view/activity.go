@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 type Activity struct {
@@ -76,7 +76,7 @@ func (a Activity) speedLabel() string {
 		return a.Language.Format("TPS %.1f", *a.TPS)
 	}
 	if a.AverageTPS != nil {
-		return a.Language.Text("Average") + fmt.Sprintf(" TPS %.1f", *a.AverageTPS)
+		return a.Language.Text("Average") + a.Language.Format(" TPS %.1f", *a.AverageTPS)
 	}
 	if a.PendingUsage > 0 && a.WaitingSince.IsZero() {
 		return a.Language.Text("Pending usage")

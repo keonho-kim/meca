@@ -5,15 +5,11 @@
 package session
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -24,27 +20,23 @@ import (
 
 func TestEscapeRetainsStreamForNextRequest(t *testing.T) {
 	for _, answer := range []bool{false, true} {
-		t.Run(fmt.Sprintf("answer=%t", answer), func(t *testing.T) { checkInterruptedContext(t, answer) })
+		t.Run(fmt.Sprintf("answer=%t", answer), func(t *testing.T) { checkInterruptedContext(t, answer, false) })
 	}
 }
 
-func checkInterruptedContext(t *testing.T, answer bool) {
+func TestSteerInterruptsLiveStreamWithoutEndingTask(t *testing.T) {
+	checkInterruptedContext(t, true, true)
+}
+
+func checkInterruptedContext(t *testing.T, answer, steer bool) {
 	a := fixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	a.ctx = ctx
 	var requests atomic.Int32
 	var continued atomic.Bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request struct {
-			Messages []modelapi.Message `json:"messages"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
-			return
-		}
+	serveChat(t, a, "mock", func(w http.ResponseWriter, r *http.Request, messages []modelapi.Message) {
+
 		attempt := requests.Add(1)
 		if attempt > 1 {
-			for _, m := range request.Messages {
+			for _, m := range messages {
 				if strings.Contains(m.Content+m.Reasoning, "partial thinking") || m.Role == "assistant" && strings.Contains(m.Content, "partial answer") {
 					t.Error("unfinished thinking or a completed-looking draft replayed")
 				}
@@ -60,54 +52,68 @@ func checkInterruptedContext(t *testing.T, answer bool) {
 			w.(http.Flusher).Flush()
 			select {
 			case <-r.Context().Done():
-			case <-ctx.Done():
+			case <-a.ctx.Done():
 			}
 			return
 		}
-		first, partial, next, thinking := false, false, false, false
-		for _, m := range request.Messages {
-			first = first || m.Role == "user" && strings.Contains(m.Content, "first request")
-			partial = partial || m.Role == "user" && strings.Contains(m.Content, "Unfinished assistant draft") && strings.Contains(m.Content, "partial answer")
-			thinking = thinking || strings.Contains(m.Content+m.Reasoning, "partial thinking")
-			next = next || m.Role == "user" && strings.Contains(m.Content, "continue now")
+		var turns []string
+		for _, m := range messages {
+			if m.Role == "user" {
+				turns = append(turns, m.Content)
+			}
 		}
-		continued.Store(first && (partial || !answer) && next && !thinking)
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"choices":[{"message":{"content":"continued answer"},"finish_reason":"stop"}]}`)
-	}))
-	t.Cleanup(func() {
-		cancel()
-		a.workers.Wait()
-		server.Close()
+		history := strings.Join(turns, "\n")
+		continued.Store(strings.Contains(history, "first request") && strings.Contains(history, "continue now") &&
+			(!answer || strings.Contains(history, "partial answer")))
+		if steer {
+			for _, part := range []string{"first request", "partial answer", "continue first", "partial answer", "continue second", "partial answer", "continue now"} {
+				_, rest, found := strings.Cut(history, part)
+				if !found {
+					t.Errorf("missing or out of order in next model request: %q", part)
+					break
+				}
+				history = rest
+			}
+		}
+		answerChat(t, w, "continued answer")
 	})
-	connectFixture(t, a, server.URL, "mock")
-	for _, input := range []string{"first request", "continue first", "continue second"} {
-		a.startRequest(requestinput.Capture(input, a.selectedPaths()))
-		for !strings.Contains(a.chat.thinking, "partial thinking") {
+	inputs := []string{"first request", "continue first", "continue second", "continue now"}
+	for i, input := range inputs[:3] {
+		if !steer || i == 0 {
+			a.startRequest(requestinput.Capture(input, a.selectedPaths()))
+		}
+		for len(a.compose.steeringDrafts) != 0 || !strings.Contains(a.chat.thinking, "partial thinking") {
 			select {
 			case n := <-a.events:
 				a.receive(n)
 				if n.Done {
 					t.Fatalf("ended before stream: %v", n.Err)
 				}
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
+			case <-a.ctx.Done():
+				t.Fatal(a.ctx.Err())
 			}
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+		if steer {
+			a.compose.editor.Set(inputs[i+1])
+			a.press(tcell.KeyEnter)
+			continue
+		}
+		a.press(tcell.KeyEscape)
 		for a.work.state.active() {
 			select {
 			case n := <-a.events:
 				a.receive(n)
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
+			case <-a.ctx.Done():
+				t.Fatal(a.ctx.Err())
 			}
 		}
 	}
 	if a.exit || a.ctx.Err() != nil {
 		t.Fatal("Esc closed session")
 	}
-	a.startRequest(requestinput.Capture("continue now", a.selectedPaths()))
+	if !steer {
+		a.startRequest(requestinput.Capture("continue now", a.selectedPaths()))
+	}
 	drainTask(t, a)
 	if !continued.Load() || requests.Load() != 4 {
 		t.Fatalf("context lost or request replayed: %d requests", requests.Load())

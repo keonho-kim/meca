@@ -6,11 +6,8 @@ package serverapi
 
 import (
 	"context"
-	"net/http"
 	"testing"
 
-	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/keonho-kim/meca/internal/host"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
@@ -23,14 +20,7 @@ func TestHostRPC(t *testing.T) {
 			f.api.Host = host.New()
 			defer f.api.Host.Close()
 			wire := tlsWire(t, kind, f.api)
-			var options []connecthttp.Option
-			if kind == "grpc" {
-				options = append(options, connecthttp.WithGRPC())
-			}
-			if kind == "grpc-web" {
-				options = append(options, connecthttp.WithGRPCWeb())
-			}
-			client := mecav1connect.NewHostServiceClient(connect.NewClient(connecthttp.NewTransport(&http.Client{Transport: bearerTransport{base: wire.http.Transport}}, wire.url, options...)))
+			client := mecav1connect.NewHostServiceClient(wire.rpc)
 			registered, err := client.RegisterHost(t.Context(), &v1.HostRegistration{Manifest: &v1.HostManifest{Protocol: host.Protocol, App: "rpc", Version: "v1", Models: []*v1.HostModel{{Ref: "chat", Source: "synthetic", Streaming: true, Info: &v1.HostModelInfo{Id: "example-model", ContextWindow: 32768}}}}})
 			if err != nil {
 				t.Fatal(err)

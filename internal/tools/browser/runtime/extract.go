@@ -15,6 +15,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/streamio"
 )
 
 func extract(ctx context.Context, archive, directory string) (err error) {
@@ -86,7 +87,7 @@ func extract(ctx context.Context, archive, directory string) (err error) {
 			source.Close()
 			return openErr
 		}
-		_, copyErr := io.Copy(target, contextReader{ctx, io.LimitReader(source, int64(entry.UncompressedSize64)+1)})
+		_, copyErr := io.Copy(target, streamio.Reader{Context: ctx, Source: io.LimitReader(source, int64(entry.UncompressedSize64)+1)})
 		if err := errors.Join(copyErr, target.Close(), source.Close()); err != nil {
 			return err
 		}
@@ -99,16 +100,4 @@ func extract(ctx context.Context, archive, directory string) (err error) {
 		}
 	}
 	return nil
-}
-
-type contextReader struct {
-	ctx    context.Context
-	source io.Reader
-}
-
-func (r contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.source.Read(p)
 }

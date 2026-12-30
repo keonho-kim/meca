@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 )
 
@@ -21,7 +22,7 @@ func TestProtectedContinuationCannotPersistEscapedCredential(t *testing.T) {
 		vault.Remember("provider-secret")
 		r := fixture(&generator{}, &executor{}, journal)
 		r.Redact, r.NewStreamMask = vault.Redact, vault.NewStreamMask
-		r.Generator = boundaryModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+		r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			return emit(modelapi.Event{Delta: "answer", ReasoningState: []byte(state), Done: true})
 		})
 		if _, err := r.Run(t.Context(), "inspect", emit); err == nil {

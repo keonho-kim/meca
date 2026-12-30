@@ -33,9 +33,9 @@ func TestFileComposerShowsProjectRelativeReferences(t *testing.T) {
 	}
 	a.openFiles("src")
 	finishBrowserIO(t, a)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " ", 0))
+	a.runes(" ")
 	finishBrowserIO(t, a)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	a.press(tcell.KeyBacktab)
 	a.compose.editor.Set("review this\nthen explain")
 	for _, page := range []string{"files", "chat"} {
 		a.page = page
@@ -83,17 +83,17 @@ func TestFileComposerEnterSendsAfterPendingSelections(t *testing.T) {
 	t.Cleanup(release)
 	a.openFiles(".")
 	finishBrowserIO(t, a)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " ", 0))
+	a.runes(" ")
 	<-blocked.started
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " ", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	a.press(tcell.KeyDown)
+	a.runes(" ")
+	a.press(tcell.KeyBacktab)
 	a.compose.editor.Set("review selected folders")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "files" || a.work.state.active() || !a.files.fileSendConfirm {
 		t.Fatal("Enter did not ask for confirmation before sending")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.runes("y")
 	if a.page != "chat" || a.work.state.active() {
 		t.Fatal("Enter did not return to chat and wait for selection persistence")
 	}
@@ -118,8 +118,8 @@ func TestFileComposerQuitTextIsAMessage(t *testing.T) {
 	a.work.state = workerAgent
 	a.compose.steering = make(chan requestinput.Request, 1)
 	a.compose.editor.Set(":q")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyEnter)
+	a.runes("y")
 	if a.page != "chat" || a.exit {
 		t.Fatal("file input interpreted :q as a navigation command")
 	}

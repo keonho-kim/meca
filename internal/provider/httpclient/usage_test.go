@@ -1,11 +1,10 @@
-// Purpose: Verify provider usage requests and cumulative stream snapshots, including exact zero counts.
+// Purpose: Verify provider token accounting and reported costs for streams and complete replies.
 // Pattern: HTTP contract tests.
-// Usage: go test ./internal/provider/httpclient -run TestTokenUsage.
+// Usage: go test ./internal/provider/httpclient -run 'TestTokenUsage|TestReportedCost'.
 // Related: internal/provider/protocol/chunk.go, internal/provider/protocol/request.go.
 package httpclient
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +13,21 @@ import (
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
+
+func reportedUsage(t *testing.T, client *Client) *modelapi.TokenUsage {
+	t.Helper()
+	var final modelapi.Event
+	err := client.Generate(t.Context(), modelapi.Request{ModelID: "alias", MaxOutput: 32, Messages: []modelapi.Message{{Role: "user", Content: "hi"}}}, func(e modelapi.Event) error {
+		if e.Done {
+			final = e
+		}
+		return nil
+	})
+	if err != nil || final.Usage == nil {
+		t.Fatalf("missing final usage: %v", err)
+	}
+	return final.Usage
+}
 
 func TestTokenUsageProviderStreams(t *testing.T) {
 	for _, provider := range connection.Providers() {
@@ -53,15 +67,47 @@ func TestTokenUsageProviderStreams(t *testing.T) {
 					fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}],\"usage\":null}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n")
 				}
 			})
-			var final modelapi.Event
-			err := client.Generate(context.Background(), modelapi.Request{ModelID: "alias", MaxOutput: 32, Messages: []modelapi.Message{{Role: "user", Content: "hi"}}}, func(e modelapi.Event) error {
-				if e.Done {
-					final = e
+			got := reportedUsage(t, client)
+			if got.Input != 12 || got.Output != 3 {
+				t.Fatalf("usage=%+v", got)
+			}
+		})
+
+	}
+}
+
+func TestReportedCostProviderResponses(t *testing.T) {
+	for _, tc := range []struct {
+		name, cost string
+		provider   connection.ProviderKind
+		stream     bool
+		want       *float64
+	}{
+		{"stream", "0.012345", connection.OpenRouter, true, new(0.012345)},
+		{"complete", "0.012345", connection.OpenRouter, false, new(0.012345)},
+		{"free", "0", connection.OpenRouter, true, new(0.0)},
+		{"missing", "null", connection.OpenRouter, true, nil},
+		{"other provider", "0.012345", connection.VLLM, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := mockClient(t, tc.provider, func(w http.ResponseWriter, _ *http.Request) {
+				usage := fmt.Sprintf(`"usage":{"prompt_tokens":12,"completion_tokens":3,"cost":%s}`, tc.cost)
+				if tc.stream {
+					w.Header().Set("Content-Type", "text/event-stream")
+					fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],%s}\n\ndata: [DONE]\n\n", usage)
+				} else {
+					fmt.Fprintf(w, `{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}],%s}`, usage)
 				}
-				return nil
 			})
-			if err != nil || final.Usage == nil || final.Usage.Input != 12 || final.Usage.Output != 3 {
-				t.Fatalf("event=%+v err=%v", final, err)
+			body, err := json.Marshal(reportedUsage(t, client))
+			var got struct {
+				Cost *float64 `json:"cost"`
+			}
+			if err != nil || json.Unmarshal(body, &got) != nil {
+				t.Fatal("invalid usage serialization")
+			}
+			if (got.Cost == nil) != (tc.want == nil) || got.Cost != nil && *got.Cost != *tc.want {
+				t.Fatalf("cost was lost or invented: %s", body)
 			}
 		})
 	}

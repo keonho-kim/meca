@@ -12,26 +12,10 @@ import (
 	"testing"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
-func skillDeliveryTools(t *testing.T) (*local.Executor, string, string) {
-	t.Helper()
-	project, home := t.TempDir(), t.TempDir()
-	tools, err := local.NewExecutor(project, home, filepath.Join(home, ".meca"), func(s string) string { return s }, local.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := tools.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return tools, project, home
-}
-
 func TestSkillDiscoveryAndReferencePaging(t *testing.T) {
-	tools, project, _ := skillDeliveryTools(t)
+	tools, project := localTools(t)
 	dir := filepath.Join(project, ".agents", "skills", "guide")
 	if err := os.MkdirAll(filepath.Join(dir, "references"), 0700); err != nil {
 		t.Fatal(err)

@@ -19,14 +19,14 @@ import {
   defaultModelOptions,
   stateOptions,
 } from '@/pages/workspace/api/queries';
-import { useModelCandidates } from '@/pages/workspace/model/model-candidates';
+import { useModelCandidates } from '@/pages/workspace/model/settings/model-candidates';
 import {
   type ModelValues,
   modelConnection,
   modelSchema,
   requestModel,
   restoredModel,
-} from '@/pages/workspace/model/model-values';
+} from '@/pages/workspace/model/settings/model-values';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import { ModelFields } from '@/pages/workspace/ui/settings/model-fields';
 import { SettingsActions } from '@/pages/workspace/ui/settings/settings-actions';

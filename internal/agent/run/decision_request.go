@@ -21,6 +21,7 @@ type requestPreparer interface {
 }
 
 type decisionRequest struct {
+	input                                decisionInput
 	owner                                *contextbuild.Projection
 	wire                                 *processmemory.ContextLease
 	request                              modelapi.Request
@@ -34,8 +35,14 @@ func (s *execution) prepareAgentRequest(ctx context.Context, tail *textContinuat
 	if err := s.restoreHistory(ctx); err != nil {
 		return err
 	}
+	d.input.ready = s.runner.SteeringReady
 	if s.runner.BeforeDecision != nil {
-		s.runner.BeforeDecision()
+		var current bool
+		d.input.ready, current = s.runner.BeforeDecision()
+		if !current {
+			d.input.interrupted = true
+			return nil
+		}
 	}
 	return s.prepareProjection(ctx, tail, d)
 }
@@ -59,8 +66,8 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 		request.EstimatedInput = tail.priorInput + 256
 	}
 	*d = decisionRequest{
-		owner: &s.context.projection, request: request, supplied: len(s.context.messages), commandRevision: s.commandRevision,
-		instructionRevision: s.instructionRevision,
+		input: d.input, owner: &s.context.projection, request: request, supplied: len(s.context.messages),
+		commandRevision: s.commandRevision, instructionRevision: s.instructionRevision,
 	}
 	d.wire = processmemory.NewContextLease()
 	size := contextMessageBytes(request.Messages) + s.context.catalogBytes
@@ -88,7 +95,7 @@ func (s *execution) prepareProjection(ctx context.Context, tail *textContinuatio
 // Agent decisions and summaries share tokenization and command observation.
 func (s *execution) prepareWire(ctx context.Context, d *decisionRequest) error {
 	if provider, ok := s.runner.Generator.(requestPreparer); ok {
-		return s.observeModelIO(ctx, func(ctx context.Context, _ func(modelapi.Event) error) error {
+		return s.observeModelIO(ctx, &d.input, func(ctx context.Context, _ func(modelapi.Event) error) error {
 			prepared, err := provider.Prepare(ctx, d.request)
 			d.prepared = prepared
 			return err
@@ -144,7 +151,7 @@ func (d *decisionRequest) close() {
 	}
 }
 
-func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft *replyDraft, retry *decisionRecovery) (reply modelapi.Response, again bool, err error) {
+func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, retry *decisionRecovery) (reply modelapi.Response, again bool, err error) {
 	if err = s.acquireModel(ctx); err != nil {
 		return
 	}
@@ -157,11 +164,11 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 	release := func() { d.close(); s.releaseModel() }
 	defer release()
 	started := time.Now()
-	err = s.prepareAgentRequest(ctx, draft.continuation, d)
+	err = s.prepareAgentRequest(ctx, s.draft.continuation, d)
 	diagnostics.Phase(ctx, "request_prepare", started)
 	s.statistics.AddTiming(0, time.Since(started))
 	s.traceSwarm(ctx, "request_prepared", "duration_ms", time.Since(started).Milliseconds())
-	if err == nil {
+	if err == nil && !d.input.interrupted {
 		current, cause := s.preparedCurrent(ctx, *d)
 		budget := d.prepared.Budget
 		// Avoid rebuilding the catalog prefix on an ordinary compaction.
@@ -175,13 +182,10 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 				return reply, true, err
 			}
 		}
-		if retry.growFrom > 0 && retry.revision != s.instructionRevision {
-			retry.growFrom, retry.limit = 0, nil
-		}
 		if retry.growFrom > 0 && budget.OutputTokens <= retry.growFrom {
 			return reply, false, retry.limit
 		}
-		if tail := draft.continuation; tail != nil {
+		if tail := s.draft.continuation; tail != nil {
 			if !tail.fits(d.prepared.Budget, s.instructionRevision) {
 				return reply, false, tail.cause
 			}
@@ -189,13 +193,17 @@ func (s *execution) nextDecision(ctx context.Context, d *decisionRequest, draft 
 				return
 			}
 		}
-		reply, err = s.askResponse(ctx, d.request, d.prepared.Send, draft)
+		reply, err = s.askResponse(ctx, d)
 		retry.compacted = false
 	}
 	if err != nil {
 		release()
-		return reply, true, s.recoverDecision(ctx, d, draft, retry, err)
+		return reply, true, s.recoverDecision(ctx, d, retry, err)
 	}
 	*retry = decisionRecovery{}
+	if d.input.interrupted {
+		release()
+		return reply, true, s.applyInstructions(ctx, d.input.messages)
+	}
 	return reply, false, nil
 }

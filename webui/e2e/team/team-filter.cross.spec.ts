@@ -3,17 +3,17 @@
 // Usage: Run through the Playwright browser suite.
 // Related: webui/src/pages/workspace/ui/chat/live-output.tsx.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, send, test } from '#e2e/fixture';
+import { openChat, send, test } from '#e2e/fixture';
 
-test('selected peer retirement restores visible remaining output', async ({
+test('the surviving peer stays visible through retirement and committed draft recovery', async ({
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await send(page, 'HOLD_FIXTURE team filter');
   await expect(page.getByRole('button', { name: '작업 중지', exact: true })).toBeVisible();
   let retired = false;
+  let committed = false;
   await page.route('**/v1/command', async (route) => {
     const command = route.request().postDataJSON();
     if (!command.state?.sessionId) return route.continue();
@@ -22,12 +22,39 @@ test('selected peer retirement restores visible remaining output', async ({
     });
     const reply = await response.json();
     const taskId = reply.state.task.id;
-    reply.state.drafts = [
-      ...(!retired
-        ? [{ taskId, agent: 'Hana', generation: '1', text: 'Hana live contribution' }]
-        : []),
-      { taskId, agent: 'Ren', generation: '2', text: 'Ren final answer remains visible' },
-    ];
+    if (committed) {
+      reply.state.drafts = [
+        {
+          taskId,
+          agent: 'Ren',
+          generation: '2',
+          presentation: 'saved.00000000000000000001',
+          text: '',
+          committed: true,
+          truncated: true,
+          historySequence: '999999',
+        },
+      ];
+      reply.state.activity = [
+        {
+          taskId,
+          workspaceId: command.workspaceId,
+          sessionId: command.state.sessionId,
+          agent: 'Ren',
+          kind: 'team_progress',
+          presentation: 'saved.00000000000000000001',
+          historySequence: '999999',
+          message: { role: 'assistant', text: 'Saved response awaiting history' },
+        },
+      ];
+    } else {
+      reply.state.drafts = [
+        ...(!retired
+          ? [{ taskId, agent: 'Hana', generation: '1', text: 'Hana live contribution' }]
+          : []),
+        { taskId, agent: 'Ren', generation: '2', text: 'Ren final answer remains visible' },
+      ];
+    }
     await route.fulfill({ response, json: reply });
   });
   const reconnect = async () => {
@@ -48,52 +75,7 @@ test('selected peer retirement restores visible remaining output', async ({
   await expect(page.locator('[data-testid="live-output"]')).toContainText(
     'Ren final answer remains visible'
   );
-  await page.unroute('**/v1/command');
-  await page.getByRole('button', { name: '작업 중지', exact: true }).click();
-});
-
-test('reconnect displays the committed preview after draft memory is released', async ({
-  server: fixture,
-  page,
-}) => {
-  await connectBrowser(page, fixture);
-  await create(page);
-  await send(page, 'HOLD_FIXTURE committed reconnect');
-  await expect(page.getByRole('button', { name: '작업 중지', exact: true })).toBeVisible();
-  await page.route('**/v1/command', async (route) => {
-    const command = route.request().postDataJSON();
-    if (!command.state?.sessionId) return route.continue();
-    const response = await route.fetch({
-      headers: { ...route.request().headers(), accept: 'application/json' },
-    });
-    const reply = await response.json();
-    const taskId = reply.state.task.id;
-    reply.state.drafts = [
-      {
-        taskId,
-        agent: 'Ren',
-        generation: '2',
-        presentation: 'saved.00000000000000000001',
-        text: '',
-        committed: true,
-        truncated: true,
-        historySequence: '999999',
-      },
-    ];
-    reply.state.activity = [
-      {
-        taskId,
-        workspaceId: command.workspaceId,
-        sessionId: command.state.sessionId,
-        agent: 'Ren',
-        kind: 'team_progress',
-        presentation: 'saved.00000000000000000001',
-        historySequence: '999999',
-        message: { role: 'assistant', text: 'Saved response awaiting history' },
-      },
-    ];
-    await route.fulfill({ response, json: reply });
-  });
+  committed = true;
   await page.reload();
   await expect(page.locator('[data-testid="live-output"]')).toContainText(
     'Saved response awaiting history'

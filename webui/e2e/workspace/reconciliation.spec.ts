@@ -1,7 +1,7 @@
 // Purpose: Verify delayed filesystem replies cannot race submissions and reconnects restore missed usage.
 // Pattern: Browser-to-engine synchronization regression tests.
 // Usage: Run through the Playwright browser suite.
-// Related: webui/src/pages/workspace/model/file-references.ts, webui/src/pages/workspace/api/events.ts.
+// Related: webui/src/pages/workspace/model/files/file-references.ts, webui/src/pages/workspace/api/events.ts.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -50,13 +50,8 @@ test('one batch rename reconciles 24 references before a queued send can start',
   await page.reload();
   await expect(page.locator('[data-testid="composer"]')).toContainText(required(selected[23]));
   await page.getByRole('tab', { name: '파일', exact: true }).click();
-  let entered!: () => void, release!: () => void;
-  const applied = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const delayed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: applied, resolve: entered } = Promise.withResolvers<void>();
+  const { promise: delayed, resolve: release } = Promise.withResolvers<void>();
   const counts = { mutate: 0, select: 0, selections: 0, starts: 0 };
   const submitted: string[][] = [];
   await page.route('**/v1/command', async (route) => {
@@ -84,7 +79,7 @@ test('one batch rename reconciles 24 references before a queued send can start',
     await dialog.getByRole('textbox', { name: '이름', exact: true }).fill(renamed);
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
     await applied;
-    await page.getByLabel('작업 입력', { exact: true }).fill('METRICS_FIXTURE delayed file rename');
+    await page.getByLabel('요청 입력', { exact: true }).fill('METRICS_FIXTURE delayed file rename');
     const send = page.getByRole('button', { name: /^(전송|보내기)$/ });
     await send.click();
     await expect(send).toBeDisabled();

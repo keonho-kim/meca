@@ -81,7 +81,7 @@ func TestOutputToggleHintRequiresOutput(t *testing.T) {
 	if keymapLabels(t, a)["Ctrl+O"] != "" {
 		t.Fatal("fold hint advertised without any foldable output")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if !a.chat.output.Collapsed {
 		t.Fatal("empty transcript changed the default for future outputs")
 	}

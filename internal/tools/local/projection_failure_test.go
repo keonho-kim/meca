@@ -6,22 +6,27 @@ package local
 
 import (
 	"errors"
-	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/tools/local/process"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/tools/local/process"
 )
 
-func TestMaskRetryAfterWriteFailure(t *testing.T) {
+func maskedExecutor(t *testing.T) (*Executor, *credentials.Vault) {
+	t.Helper()
 	e, _ := testExecutor(t)
 	vault := &credentials.Vault{}
+	e.newChunkMask, e.redactionVersion, e.redact = vault.NewChunkMask, vault.RedactionVersion, vault.Redact
+	return e, vault
+}
+
+func TestMaskRetryAfterWriteFailure(t *testing.T) {
+	e, vault := maskedExecutor(t)
 	if err := vault.Remember("super-secret"); err != nil {
 		t.Fatal(err)
 	}
-	e.newChunkMask = vault.NewChunkMask
-	e.redact = vault.Redact
-	e.redactionVersion = vault.RedactionVersion
 	var mask func(string, bool) string
 	initial := strings.Repeat("x", 40000) + "super-"
 	previous, err := e.projectIncrementalCapture("cmd_probe", "stdout", liveCapture{}, process.Capture{Revision: 1, Total: int64(len(initial)), Text: initial}, &mask)
@@ -51,11 +56,7 @@ func TestMaskRetryAfterWriteFailure(t *testing.T) {
 }
 
 func TestMaskRevisionChangeDuringProjection(t *testing.T) {
-	e, _ := testExecutor(t)
-	vault := &credentials.Vault{}
-	e.newChunkMask = vault.NewChunkMask
-	e.redactionVersion = vault.RedactionVersion
-	e.redact = vault.Redact
+	e, vault := maskedExecutor(t)
 	var mask func(string, bool) string
 	initial := "future-secret" + strings.Repeat("x", 40000)
 	old, err := e.projectIncrementalCapture("cmd_revision", "stdout", liveCapture{}, process.Capture{Revision: 1, Total: int64(len(initial)), Text: initial}, &mask)
@@ -80,10 +81,7 @@ func TestMaskRevisionChangeDuringProjection(t *testing.T) {
 }
 
 func TestStaleCapturePositionCannotAppendTwice(t *testing.T) {
-	e, _ := testExecutor(t)
-	vault := &credentials.Vault{}
-	e.newChunkMask = vault.NewChunkMask
-	e.redactionVersion = vault.RedactionVersion
+	e, _ := maskedExecutor(t)
 	var mask func(string, bool) string
 	previous, err := e.projectIncrementalCapture("cmd_stale", "stdout", liveCapture{}, process.Capture{Revision: 1, Total: 3, Text: "one"}, &mask)
 	if err != nil {
@@ -99,11 +97,7 @@ func TestStaleCapturePositionCannotAppendTwice(t *testing.T) {
 }
 
 func TestMaskResetRewritesPreviouslyRetainedLogAfterShrink(t *testing.T) {
-	e, _ := testExecutor(t)
-	vault := &credentials.Vault{}
-	e.newChunkMask = vault.NewChunkMask
-	e.redactionVersion = vault.RedactionVersion
-	e.redact = vault.Redact
+	e, vault := maskedExecutor(t)
 	var mask func(string, bool) string
 	key := strings.Repeat("s", 1024)
 	original := strings.Repeat(key, 50)

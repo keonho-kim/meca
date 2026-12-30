@@ -25,7 +25,7 @@ func TestExitKeyCancelsFromEveryScreen(t *testing.T) {
 			taskCtx, cancel := context.WithCancel(a.ctx)
 			defer cancel()
 			a.work.cancel = cancel
-			a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlC, "", 0))
+			a.press(tcell.KeyCtrlC)
 			if !a.exit || taskCtx.Err() == nil {
 				t.Fatal("exit did not cancel work")
 			}
@@ -43,7 +43,7 @@ func TestExitCommandWorksWhileBusyAndInMenus(t *testing.T) {
 			} else {
 				a.menuInput.Set("!quit")
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+			a.press(tcell.KeyEnter)
 			if !a.exit {
 				t.Fatal("!quit did not exit")
 			}
@@ -51,11 +51,11 @@ func TestExitCommandWorksWhileBusyAndInMenus(t *testing.T) {
 	}
 	a := screenFixture(t)
 	a.page = "files"
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	a.press(tcell.KeyBacktab)
 	for _, r := range "!quit" {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		a.runes(string(r))
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if !a.exit {
 		t.Fatal("file input focus could not type !quit")
 	}

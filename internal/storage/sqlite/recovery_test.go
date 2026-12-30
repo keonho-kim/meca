@@ -21,11 +21,10 @@ func TestResumeSettingsAndInterruptedTool(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	session := s.Session()
-	for _, m := range []modelapi.Message{{Role: "user", Content: "fix"}, {Role: "assistant", Calls: []toolapi.Call{{ID: "pending", Name: "write_file", Arguments: json.RawMessage(`{"path":"file","content":"new"}`)}}}} {
-		if err := s.AppendMessage(ctx, session.ID, m); err != nil {
-			t.Fatal(err)
-		}
-	}
+	seedMessages(t, s, []modelapi.Message{
+		{Role: "user", Content: "fix"},
+		{Role: "assistant", Calls: []toolapi.Call{{ID: "pending", Name: "write_file", Arguments: json.RawMessage(`{"path":"file","content":"new"}`)}}},
+	})
 	connection, err := modelconn.New(modelconn.Ollama, "")
 	if err != nil {
 		t.Fatal(err)

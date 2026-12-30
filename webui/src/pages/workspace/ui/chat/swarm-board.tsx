@@ -1,7 +1,7 @@
 // Purpose: Show the Swarm overview, assignment roster and observed activity above the conversation.
 // Pattern: Session snapshot with bounded, view-local selection history.
 // Usage: WorkspacePage mounts the board for Swarm conversations.
-// Related: webui/src/pages/workspace/model/swarm.ts, webui/src/pages/workspace/ui/workspace-page.tsx.
+// Related: webui/src/pages/workspace/model/stream/swarm.ts, webui/src/pages/workspace/ui/workspace-page.tsx.
 
 import { Button } from '@astryxdesign/core/Button';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
@@ -16,8 +16,8 @@ import { ChevronDown, ChevronRight, ChevronUp, Network } from 'lucide-react';
 import { type Ref, useState } from 'react';
 import { stateOptions } from '@/pages/workspace/api/queries';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { type Entry, type Job, taskNumber } from '@/pages/workspace/model/swarm';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { type Entry, type Job, taskNumber } from '@/pages/workspace/model/stream/swarm';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import {
   activityText,

@@ -16,7 +16,7 @@ import { Kbd } from '@astryxdesign/core/Kbd';
 import { VStack } from '@astryxdesign/core/Layout';
 import { BookOpen, Command, ImagePlus, Network, Plus, User, Users } from 'lucide-react';
 import { useRef } from 'react';
-import type { ExecutionMode } from '@/pages/workspace/model/commands';
+import type { ExecutionMode } from '@/pages/workspace/model/composer/commands';
 import { useLocale } from '@/shared/i18n';
 
 const modes = [

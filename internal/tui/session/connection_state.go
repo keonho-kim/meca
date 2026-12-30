@@ -17,14 +17,6 @@ type connectionState struct {
 	client        *httpclient.Client
 }
 
-func (c *connectionState) adopt(client *httpclient.Client, selection modelconn.Selection) {
-	previous := c.client
-	c.client, c.selection = client, selection
-	if previous != nil && previous != client {
-		previous.Close()
-	}
-}
-
 func (c *connectionState) close() {
 	if c.client != nil {
 		c.client.Close()

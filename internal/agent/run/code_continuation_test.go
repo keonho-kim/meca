@@ -48,7 +48,8 @@ func (m *interruptedScript) Prepare(_ context.Context, r model.Request) (model.P
 }
 func TestUnfinishedCodeDoesNotPublishPartialChanges(t *testing.T) {
 	for _, bad := range []bool{true, false} {
-		r, root := recoveryRunner(t)
+		r := historyRunner(t)
+		root := r.ProjectRoot
 		r.Generator = &interruptedScript{bad: bad}
 		_, err := r.Run(t.Context(), "Create doc", emit)
 		b, readErr := os.ReadFile(filepath.Join(root, "doc"))

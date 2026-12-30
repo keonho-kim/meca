@@ -74,8 +74,10 @@ func bootstrapSkills(ctx context.Context, root *os.Root, refresh bool) (err erro
 		return err
 	}
 	if refresh {
-		if err := plan.commit(); err != nil {
-			return err
+		if plan.encoded != nil {
+			if err := statefs.Replace(plan.root, manifestName, plan.encoded); err != nil {
+				return err
+			}
 		}
 		if err := archiveDevelopmentBundle(ctx, root, directory); err != nil {
 			return err

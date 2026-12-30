@@ -97,9 +97,9 @@ A mixed group highlights up to three distinct outcomes and indicates how many mo
 
 ## Session information
 
-Open `!config` for the session, model, mode, speed, memory, storage and connections. The top row lists interface languages. Use **Left** or **Right** to change the highlighted choice, then **Enter** to save or **Esc** to discard the change. Wait for active work to finish before saving. Scroll the session details with the wheel, Up, Down or Page Up and Page Down. Esc closes the panel when no change is pending.
+Open `!config` for the session, model, mode, speed, memory, storage and connections. **Extensions**, between the mode and performance sections, shows Agent Browser and MCP. Terminal sessions omit Agent Desktop, VM status and desktop permission checks. The top row lists interface languages. Use **Left** or **Right** to change the highlighted choice, then **Enter** to save or **Esc** to discard the change. Wait for active work to finish before saving. Scroll the session details with the wheel, Up, Down or Page Up and Page Down. Esc closes the panel when no change is pending.
 
-In the WebUI, use the header language menu or **Settings → General**.
+In the WebUI and desktop app, use the header language menu or **Settings → General**. See [interface language](configuration.md#interface-language) for automatic selection and how the saved preference applies across interfaces.
 
 For costs by provider or model, use [`!usage`](#usage-dashboard).
 
@@ -160,7 +160,11 @@ The bottom shortcut bar follows keyboard focus. In Swarm, F2 toggles the [board]
 
 During context compaction, a temporary indicator appears over the conversation. The draft and reading position stay in place. The indicator clears when the work finishes or stops.
 
-In the terminal, press Enter to send. Shift+Enter, Alt+Enter and Ctrl+J insert a new line. Use Ctrl+J if the terminal sends identical input for Return and Shift+Return. During execution, Enter steers the current request at the next safe point. A text message wakes a waiting Swarm parent even if no child has finished. A pending preview stays by the composer until the instruction enters the conversation. Tab queues a follow-up. Messages with images join the queue.
+In the terminal, press Enter to send. Shift+Enter, Alt+Enter and Ctrl+J insert a new line. Use Ctrl+J if the terminal sends identical input for Return and Shift+Return. During a task, use Enter to steer or Tab to queue a follow-up. Messages with images join the queue.
+
+**Steer** interrupts the current model response, even before the first token. MECA keeps the conversation, completed tool results and any partial answer. The next response uses the new instruction in the same task. The partial answer is an unfinished draft. A tool call still being written cannot run. An operation already in progress can finish and report its result before the next decision.
+
+In Team, working peers receive the instruction through the shared conversation. In Swarm, steering reaches the parent and leaves child assignments running. A waiting parent wakes immediately. The preview stays by the composer until the instruction enters the conversation.
 
 - Shift+Up or Shift+Left edits the last queued request. Enter saves, Esc cancels the edit and Ctrl+Backspace removes the item.
 - In Windows Terminal, Ctrl+V, Ctrl+Shift+V and Shift+Insert use terminal paste when handled there. Forwarded paste shortcuts insert clipboard text into the focused input without submitting it. If you change inputs while the clipboard is busy, MECA cancels that paste and shows a retry notice. Use Alt+V for a screenshot. Ctrl+Up and Ctrl+Down recall input when forwarded. Alt+Up and Alt+Down also work.
@@ -242,15 +246,16 @@ Branching requires a completed answer. A branch carries the summary and visible 
 
 ## Desktop application
 
-The local WebUI and MECA desktop app both offer [Agent screens](desktop-tools.md#watch-a-running-task) for the active conversation. Select a worker to follow its current browser or application. This requires no separate viewer service.
+The desktop app groups live Agent Browser and Agent Desktop screens in a single [Monitoring Room](desktop-tools.md#watch-a-running-task). Double-click a tile to focus it and press **Esc** to restore the grid. The local WebUI keeps a conversation-specific viewer. Both use the existing local server.
 
 Use the [desktop source build](development.md#desktop-source-build) and keep both outputs together. Run `./bin/meca /path/to/project --desktop` or `.\bin\meca.exe C:\work\project --desktop`. You can also start `bin/MECA.app` on macOS, `bin/meca-desktop` on Linux or `bin/meca-desktop.exe` on Windows. Opening the app without arguments creates or opens the MECA folder in your home directory. A second launch brings the existing window forward. Use the sidebar to change projects. Desktop windows sign in automatically. If the local session ends, use **New Window** to reconnect.
 
+- The app offers missing optional tools once on entry. Choose **Later** to keep working. Open **Settings → Extensions** to add tools, check permissions or retry a failed installation. Installations apply to subsequent requests. On Apple Silicon, the [macOS VM tutorial](desktop-tools.md#macos-guest-setup) separates downloading a guest, approving it and enabling it. [App automation and permissions](desktop-tools.md#install)
 - **New Window** (Cmd+N or Ctrl+N) opens another independent view. **Open in Browser** (Cmd+Shift+B or Ctrl+Shift+B) connects a browser to this same local server without exposing its bearer token. Closing a view leaves the running task with the server. Save drafts before closing their window.
 - **Show MECA** restores the window from the tray. Closing the last macOS window hides it. During work, the last Windows window hides and the last Linux window minimizes. Use **Quit MECA** to exit. Quitting during a task asks for confirmation and interrupts the task if confirmed.
 - Choose **Enable Notifications** to allow completion and failure notices. They contain no prompt or reply text. **Mute Notifications** turns them off. Delivery depends on OS permission and notification services. Some Linux desktops require a tray extension.
 - Paste an image using the system paste shortcut or drop images on the composer. Dropping a single non-image file starts an `@` lookup by name. Confirm the correct project match. The dropped file's contents stay local. Use **Show in file manager** in the file toolbar to reveal a saved file or open its containing directory.
-- The app saves appearance, notification preference and normal window bounds in `~/.meca/desktop.json`. Conversations and model settings use the existing MECA profile. Window placement depends on the OS and compositor.
+- The app saves appearance, notification preference, the extension offer and normal window bounds in `~/.meca/desktop.json`. Conversations and model settings use the existing MECA profile. Window placement depends on the OS and compositor.
 
 All windows share one loopback listener and the server's normal task capacity. Closing the app stops its server. For an independent browser session, start the standalone WebUI below.
 
@@ -262,7 +267,7 @@ Reopen the same address in the same browser profile to reuse a valid session. A 
 
 - Choose a workspace in the sidebar. On a small screen, open it from the header. Select a saved conversation or send a first request to create one.
 - When space permits, the **Recent conversations** list in an empty chat shows the local update time and latest request for each conversation. Select a row to reopen it. The sidebar remains available when the preview list is hidden. Search saved messages from the chat header.
-- Use Enter to send or steer, Shift+Enter for a new line and Ctrl+Enter or Cmd+Enter to queue a follow-up while a task runs.
+- Use Enter to send or [steer](#during-a-task), Shift+Enter for a new line and Ctrl+Enter or Cmd+Enter to queue a follow-up while a task runs.
 - Open **Files** to browse, preview or edit a document. Open the folder tree to navigate or choose a move destination. Preview uses the current draft. Save or discard edits before switching away. If the file changed on disk, review the current version before saving again.
 - Open **Skills** to inspect instructions or insert a mention. Use the composer menu to attach images.
 - Open [**Usage**](#usage-dashboard) for saved costs and tokens. On narrow screens, the composer keeps the mode and prioritizes elapsed time and cost during a task. The dashboard retains the token breakdown.

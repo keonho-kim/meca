@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -40,22 +39,7 @@ func checkPreparedSource(t *testing.T, encoder *Encoder, kind connection.Provide
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := io.ReadAll(body.Reader())
-	if err != nil {
-		t.Fatal(err)
-	}
-	decode := func(raw []byte) any {
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		var value any
-		if err := decoder.Decode(&value); err != nil {
-			t.Fatal(err)
-		}
-		return value
-	}
-	if !reflect.DeepEqual(decode(got), decode(want)) {
-		t.Fatal("prepared source differs from current uncached history")
-	}
+	assertRequestBody(t, body, want)
 	if encoder.cloudRetained+encoder.cloudSourceBytes > encoder.limit() {
 		t.Fatal("native encoding exceeded the shared cache budget")
 	}

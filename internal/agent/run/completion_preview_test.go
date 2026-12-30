@@ -14,12 +14,10 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/board"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestCompletionPreview(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	runner, _, _, _ := historyRunner(t)
+	runner := historyRunner(t)
 	var paths strings.Builder
 	for i := range 200 {
 		fmt.Fprintf(&paths, "project/packages/src/sample-%03d.ts\n", i)
@@ -28,7 +26,7 @@ func TestCompletionPreview(t *testing.T) {
 	finished := tool.CommandCompletion{ID: "cmd_owned", CallID: "call_original", ExecutionID: "owned_execution", Command: "list", Result: tool.Result{
 		Started: true, Content: data, Process: &tool.ProcessOutcome{CommandID: "cmd_owned", Command: "list", Status: "exited", ExitCode: 0},
 	}}
-	s := execution{runner: runner, limits: DefaultLimits(), checkpoint: record.Checkpoint{ID: "run_command", Status: record.Running, Phase: "decision"}, emit: emit}
+	s := execution{runner: runner.Runner, limits: DefaultLimits(), checkpoint: record.Checkpoint{ID: "run_command", Status: record.Running, Phase: "decision"}, emit: emit}
 	commands := &commandFixture{executor: &executor{}}
 	if failure, err := s.commitCommand(t.Context(), commands, finished); failure != nil || err != nil {
 		t.Fatal(failure, err)

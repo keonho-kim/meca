@@ -20,7 +20,7 @@ func TestComposerReturnEncodings(t *testing.T) {
 	} {
 		a.keyEvent(event)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "m", 0))
+	a.runes("m")
 	if s := a.compose.editor.String(); s != "\n\n\nm" {
 		t.Fatalf("draft=%q", s)
 	}
@@ -31,7 +31,7 @@ func TestHistoryModifiers(t *testing.T) {
 		a := screenFixture(t)
 		a.compose.inputs, a.compose.historyIndex = []string{"old"}, 1
 		a.compose.editor.Set("abc\ndef")
-		a.keyEvent(tcell.NewEventKey(tcell.KeyUp, "", 0))
+		a.press(tcell.KeyUp)
 		if a.compose.editor.String() != "abc\ndef" || a.compose.editor.Cursor != 3 {
 			t.Fatal("plain Up did not move vertically")
 		}
@@ -52,11 +52,11 @@ func TestCandidateEscapeLeavesTaskRunning(t *testing.T) {
 	cancelled := false
 	a.work.cancel = func() { cancelled = true }
 	typeInput(a, "!mo")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if cancelled || a.compose.commandOpen {
 		t.Fatal("candidate dismissal stopped work")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if !cancelled {
 		t.Fatal("second Escape did not stop work")
 	}

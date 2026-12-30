@@ -18,10 +18,7 @@ import (
 func TestUnsupportedSchemaPreserved(t *testing.T) {
 	for _, version := range []int{0, schemaVersion - 1, schemaVersion + 1} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
-			catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			catalog := testCatalog(t)
 			group, project, err := catalog.projectDirectory(t.TempDir(), true)
 			if err != nil {
 				t.Fatal(err)
@@ -65,10 +62,7 @@ func TestUnsupportedSchemaPreserved(t *testing.T) {
 }
 
 func TestConcurrentSessionCreation(t *testing.T) {
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	root := t.TempDir()
 	results := make(chan error, 8)
 	for n := 0; n < 8; n++ {

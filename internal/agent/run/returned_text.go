@@ -23,13 +23,6 @@ type resultView struct {
 	room, total int
 }
 
-func (v resultView) share(size int) int {
-	if v.total > v.room && size < v.total {
-		return int(int64(size) * int64(v.room) / int64(v.total))
-	}
-	return v.room
-}
-
 func (v resultView) project(ctx context.Context, body []byte) []byte {
 	if len(v.sources) == 0 || len(body) < rtk.MinBytes || ctx.Err() != nil {
 		return nil
@@ -86,7 +79,10 @@ func (p resultView) replace(ctx context.Context, src *original, key fingerprint,
 	} else if !key.object {
 		v = rtk.Text(ctx, string(data), src.ref)
 	}
-	allowance := p.share(len(data))
+	allowance := p.room
+	if p.total > p.room && len(data) < p.total {
+		allowance = int(int64(len(data)) * int64(p.room) / int64(p.total))
+	}
 	view := v.Body
 	if len(data) > allowance && (len(view) == 0 || len(view) > allowance) {
 		v.Truncated = true

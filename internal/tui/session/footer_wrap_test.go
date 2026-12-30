@@ -64,7 +64,7 @@ func TestFooterWrapKeepsInputSelectionAnchored(t *testing.T) {
 			if got := a.textSelection.Text(); got != test.selected {
 				t.Fatalf("selection changed after footer reflow: %q", got)
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+			a.press(tcell.KeyBackspace)
 			if a.compose.editor.String() != test.remaining {
 				t.Fatalf("selection deleted wrong input: %q", a.compose.editor.String())
 			}

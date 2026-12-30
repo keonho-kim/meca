@@ -1,6 +1,6 @@
 // Purpose: Bind target metadata and one-shot admission shared by concrete prepared tool operations.
 // Pattern: One-shot operation lifecycle.
-// Usage: Concrete file, directory, command, control and image executions claim their own gate.
+// Usage: Each prepared action runs behind the same ownership and scope check.
 // Related: internal/tools/local/prepare.go, internal/tools/local/textedit/patch.go.
 package local
 
@@ -15,41 +15,52 @@ import (
 	toolcatalog "github.com/keonho-kim/meca/internal/tools/local/catalog"
 )
 
+// Only the execution boundary is exported to the runner. Concrete actions
+// implement the effect and the checks specific to its target.
+type localAction interface {
+	base() *operation
+	execute(context.Context) (toolapi.Result, error)
+}
+
 type operation struct {
-	callID            string
-	executionID       string
-	parentExecutionID string
-	batchID           string
-	executor          *Executor
-	scope             policy.Scope
-	spec              toolcatalog.Specification
-	input             toolcatalog.Arguments
-	preparation       toolapi.Preparation
-	executed          atomic.Bool
+	action      localAction
+	release     func()
+	executor    *Executor
+	scope       policy.Scope
+	spec        toolcatalog.Specification
+	input       toolcatalog.Arguments
+	preparation toolapi.Preparation
+	executed    atomic.Bool
 }
 
 func (op *operation) Preparation() toolapi.Preparation { return op.preparation }
 
-func (op *operation) claim(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
+func (op *operation) base() *operation { return op }
+
+// Release competes with Execute for ownership. A rejected duplicate can never
+// return a live writer's workspace reservation while that writer is running.
+func (op *operation) Release() {
+	if op.release != nil && op.executed.CompareAndSwap(false, true) {
+		op.release()
 	}
-	if err := op.scope.Check(); err != nil {
-		return err
-	}
-	if !op.executed.CompareAndSwap(false, true) {
-		return faults.Errorf(diagcatalog.LocalPreparedOperationHasAlreadyExecuted)
-	}
-	return nil
 }
 
-// File and directory changes already hold the workspace reservation here.
-// MCP checks mutable only after acquiring its deferred workspace reservation.
-func (op *operation) claimMutation(ctx context.Context) error {
-	if err := op.claim(ctx); err != nil {
-		return err
+func (op *operation) Execute(ctx context.Context) (toolapi.Result, error) {
+	if err := ctx.Err(); err != nil {
+		op.Release()
+		return toolapi.Result{}, err
 	}
-	return op.mutable()
+	if err := op.scope.Check(); err != nil {
+		op.Release()
+		return toolapi.Result{}, err
+	}
+	if !op.executed.CompareAndSwap(false, true) {
+		return toolapi.Result{}, faults.Errorf(diagcatalog.LocalPreparedOperationHasAlreadyExecuted)
+	}
+	if op.release != nil {
+		defer op.release()
+	}
+	return op.action.execute(ctx)
 }
 
 func (op *operation) mutable() error {

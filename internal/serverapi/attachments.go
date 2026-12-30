@@ -28,12 +28,7 @@ type attachmentValue struct {
 	LifetimeSeconds int    `json:"lifetime_seconds"`
 }
 
-func (t *Transport) attachment(w http.ResponseWriter, r *http.Request) {
-	api, release := t.requestAPI(w, r)
-	if api == nil {
-		return
-	}
-	defer release()
+func (t *Transport) attachment(w http.ResponseWriter, r *http.Request, api *API) {
 	if r.URL.Path == "/v1/attachments" && r.Method == "POST" {
 		defer r.Body.Close()
 		kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

@@ -8,7 +8,7 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import type { ArgumentsDraft, Server } from '@/pages/workspace/model/mcp';
+import type { ArgumentsDraft, Server } from '@/pages/workspace/model/settings/mcp';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { MCPArguments } from '@/pages/workspace/ui/settings/mcp-arguments';
 import { useLocale } from '@/shared/i18n';

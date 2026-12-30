@@ -139,7 +139,13 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	}
 	input.Redact = s.runner.Redact
 
-	result, err := s.runProgram(ctx, input)
+	var result codemode.Result
+	var err error
+	if s.context.bindings != nil {
+		result, err = s.context.bindings.Run(ctx, input, s.dispatchCode)
+	} else {
+		result, err = input.Run(ctx, s.context.definitions, s.dispatchCode)
+	}
 	if state.await != nil && errors.Is(err, errCodeBoundary) && state.terminal == nil {
 		s.traceSwarm(ctx, "wait_start")
 		resumed, settled, waitErr := state.await(ctx)
@@ -206,11 +212,4 @@ func (s *execution) executeCode(ctx context.Context, call toolapi.Call, observed
 	}
 	s.joinBatch = state.delegated && err == nil && state.lastFailure == nil && !state.toolRejected && state.instructionRevision == s.instructionRevision
 	return errors.Join(fatalBatchError(ctx, err), state.terminal, ctx.Err())
-}
-
-func (s *execution) runProgram(ctx context.Context, input codemode.Program) (codemode.Result, error) {
-	if s.context.bindings != nil {
-		return s.context.bindings.Run(ctx, input, s.dispatchCode)
-	}
-	return input.Run(ctx, s.context.definitions, s.dispatchCode)
 }

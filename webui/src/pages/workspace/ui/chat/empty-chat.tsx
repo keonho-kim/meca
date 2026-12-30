@@ -1,7 +1,7 @@
 // Purpose: Pair the workspace prompt with recent request previews.
 // Pattern: Workspace-aware empty state that leaves actions to the tabs and composer.
 // Usage: Chat and the session-free workspace share this landing state.
-// Related: webui/src/pages/workspace/model/commands.ts, webui/src/app/styles/workspace-theme.ts.
+// Related: webui/src/pages/workspace/model/composer/commands.ts, webui/src/app/styles/workspace-theme.ts.
 import { Heading } from '@astryxdesign/core/Heading';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { Icon } from '@astryxdesign/core/Icon';

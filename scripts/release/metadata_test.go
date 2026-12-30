@@ -29,6 +29,8 @@ func releaseMetadata(platform, mode string) string {
 			tags = "godbus_no_tcp,tui"
 		case "conflicting tags":
 			tags = "godbus_no_tcp,tui,server"
+		case "desktop variant":
+			tags = "godbus_no_tcp,desktop"
 		case "wrong platform":
 			architecture = "amd64"
 		case "CGO enabled":

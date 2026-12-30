@@ -10,20 +10,16 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
-type generatorFunc func(context.Context, modelapi.Request, func(modelapi.Event) error) error
-
-func (f generatorFunc) Generate(ctx context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
-	return f(ctx, r, emit)
-}
 func TestInferenceDiagnostics(t *testing.T) {
 	roles := inference.Defaults()
 	roles.Diagnostic.Temperature = 0.05
 	roles.Diagnostic.MaxOutputTokens = 1024
 	calls := 0
-	generate := generatorFunc(func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
+	generate := modeltest.Generator(func(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
 		if r.Temperature == nil || *r.Temperature != 0.05 || r.MaxOutput != 1024 {
 			t.Fatalf("diagnostic settings lost: %+v", r)

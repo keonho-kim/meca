@@ -19,11 +19,7 @@ func TestEditorTwoMiB(t *testing.T) {
 	if err := os.WriteFile(path, []byte("initial"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = root.Close() })
+	root := openTestRoot(t, base)
 	reader := NewGuarded(base, nil, func(policy.Scope, string) (Target, error) {
 		return Target{Absolute: path, Relative: "document.txt", Root: root}, nil
 	}, func(value string) string { return value })

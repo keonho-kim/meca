@@ -15,14 +15,7 @@ import (
 
 type commandControlOperation struct{ operation }
 
-func (op *commandControlOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return toolapi.Result{}, err
-	}
-	return op.commandControl(ctx)
-}
-
-func (op *commandControlOperation) commandControl(ctx context.Context) (toolapi.Result, error) {
+func (op *commandControlOperation) execute(ctx context.Context) (toolapi.Result, error) {
 	e := op.executor
 	if op.spec.Name == "list_command_runs" {
 		runs := e.CommandActivity()
@@ -51,7 +44,14 @@ func (op *commandControlOperation) commandControl(ctx context.Context) (toolapi.
 		if err != nil {
 			return toolapi.Result{}, err
 		}
-		return keptResult(kept)
+		// Kept processes stop capturing output at handoff. Preserve the normal command
+		// result contract without attaching a second terminal event to the original run.
+		summary := "Session process " + kept.ID + " " + kept.Status
+		if kept.Status == "running" {
+			return resultfmt.Encode(pendingResult{CommandID: kept.ID, Status: kept.Status, ElapsedMillis: kept.ElapsedMillis, Next: "Kept until session close. Use the stop action to end it."}, summary)
+		}
+		return resultfmt.Encode(process.Output{CommandID: kept.ID, Started: true, Status: kept.Status, ExitCode: kept.ExitCode}, summary)
+
 	}
 	var state process.State
 	var err error
@@ -81,14 +81,4 @@ func (op *commandControlOperation) commandControl(ctx context.Context) (toolapi.
 		result.Failure = nil
 	}
 	return result, err
-}
-
-// Kept processes stop capturing output at handoff. Preserve the normal command
-// result contract without attaching a second terminal event to the original run.
-func keptResult(state process.State) (toolapi.Result, error) {
-	summary := "Session process " + state.ID + " " + state.Status
-	if state.Status == "running" {
-		return resultfmt.Encode(pendingResult{CommandID: state.ID, Status: state.Status, ElapsedMillis: state.ElapsedMillis, Next: "Kept until session close. Use the stop action to end it."}, summary)
-	}
-	return resultfmt.Encode(process.Output{CommandID: state.ID, Started: true, Status: state.Status, ExitCode: state.ExitCode}, summary)
 }

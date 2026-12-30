@@ -5,7 +5,6 @@
 package serverapi
 
 import (
-	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,19 +14,15 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/coder/websocket"
-	"github.com/keonho-kim/meca/internal/agent/model"
+
 	"github.com/keonho-kim/meca/internal/filemeta"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"github.com/keonho-kim/meca/internal/serverapi/gen/mecav1/mecav1connect"
 	"github.com/keonho-kim/meca/internal/testfs"
 )
 
-func idleGenerator(_ context.Context, _ model.Request, emit func(model.Event) error) error {
-	return emit(model.Event{Delta: "done", Done: true})
-}
-
 func TestSecurityBeforeControlDispatch(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	w := tlsWire(t, "sse", f.api)
 	for _, tc := range []struct {
 		name, token, host, origin, method, path string
@@ -86,7 +81,7 @@ func TestSecurityBeforeControlDispatch(t *testing.T) {
 }
 
 func TestSecurityGRPCAuthenticationStatus(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	w := tlsWire(t, "grpc", f.api)
 	rpc := mecav1connect.NewMecaServiceClient(connect.NewClient(connecthttp.NewTransport(w.http, w.url, connecthttp.WithGRPC())))
 	_, err := rpc.Call(deadline(t), &v1.Command{Operation: &v1.Command_State{State: &v1.StateRequest{}}})
@@ -96,14 +91,8 @@ func TestSecurityGRPCAuthenticationStatus(t *testing.T) {
 }
 
 func TestSocketAuthenticationPrecedesCommands(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
-	w := tlsWire(t, "socket", f.api)
-	ctx := deadline(t)
-	conn, _, err := websocket.Dial(ctx, strings.Replace(w.url, "https:", "wss:", 1)+"/v1/socket", &websocket.DialOptions{HTTPClient: w.http})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.CloseNow()
+	f := newFixture(t, idleGenerator)
+	ctx, conn := f.openSocket(t)
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"command":{"id":"x","selectSession":{"create":true}}}`)); err != nil {
 		t.Fatal(err)
 	}

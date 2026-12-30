@@ -14,7 +14,8 @@ import (
 
 func TestCommandCaptureCommitsBeforeAcknowledgement(t *testing.T) {
 	calls := []toolapi.Call{batchCall("capture", "execute_command", map[string]any{"command": "head -c 4194304 /dev/zero"})}
-	r, tools, _, journal, _ := realBatchRunner(t, calls)
+	r := batchRunner(t, calls)
+	tools, journal := r.native, r.log
 	result, err := r.Run(context.Background(), "Inspect the output", emit)
 	if err != nil || result.Status != runrecord.Answered {
 		t.Fatalf("run failed: %+v %v", result, err)

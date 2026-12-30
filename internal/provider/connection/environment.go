@@ -1,7 +1,7 @@
 // Purpose: Scope provider environment credentials to the official connection.
 // Pattern: Shared authentication policy.
 // Usage: Setup resolves the key, selectors expose its name and shells omit every alias.
-// Related: internal/provider/connection/catalog.go, internal/provider/setup/setup.go, internal/tools/local/command_operation.go.
+// Related: internal/provider/connection/catalog.go, internal/provider/setup/setup.go, internal/tools/local/command.go.
 package connection
 
 import (
@@ -51,4 +51,13 @@ func IsProviderKey(name string) bool {
 		}
 	}
 	return false
+}
+
+// EnvironmentSecrets yields every configured provider alias for private masking.
+func EnvironmentSecrets(yield func(string) bool) {
+	for _, key := range providerKeys {
+		if v := strings.TrimSpace(os.Getenv(key.name)); v != "" && !yield(v) {
+			return
+		}
+	}
 }

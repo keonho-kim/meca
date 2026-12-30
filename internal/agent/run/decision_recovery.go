@@ -20,10 +20,11 @@ type decisionRecovery struct {
 	limit                                    error
 }
 
-func (s *execution) recoverDecision(ctx context.Context, decision *decisionRequest, draft *replyDraft, retry *decisionRecovery, askErr error) error {
+func (s *execution) recoverDecision(ctx context.Context, decision *decisionRequest, retry *decisionRecovery, askErr error) error {
 	if ctx.Err() != nil || errors.Is(askErr, errRuntimeRecord) {
 		return askErr
 	}
+	draft := &s.draft
 	if tail := draft.continuation; tail != nil {
 		if errors.Is(askErr, tail.cause) {
 			return askErr
@@ -50,7 +51,7 @@ func (s *execution) recoverDecision(ctx context.Context, decision *decisionReque
 		// No operation has been dispatched. Retry an incomplete tool or
 		// reasoning-only response once, and only with more actual space.
 		if b.Expandable && draft.output.text == "" && retry.growFrom == 0 {
-			retry.growFrom, retry.limit, retry.revision = b.OutputTokens, askErr, s.instructionRevision
+			retry.growFrom, retry.limit = b.OutputTokens, askErr
 			return nil
 		}
 		return askErr

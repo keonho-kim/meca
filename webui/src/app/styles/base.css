@@ -6,6 +6,7 @@
 @import '@astryxdesign/core/reset.css';
 @import '@astryxdesign/core/astryx.css';
 @import '@/app/styles/content.css';
+@import '@/app/styles/monitor.css';
 @import '@/app/styles/editor.css';
 @import '@/app/styles/motion.css';
 

@@ -1,7 +1,7 @@
 // Purpose: Present work-area tabs, mobile navigation, conversation search and language controls.
 // Pattern: Astryx toolbar composition.
 // Usage: WorkspaceShell supplies this as the working area's Layout header.
-// Related: webui/src/pages/workspace/model/commands.ts, webui/src/pages/workspace/ui/workspace-page.tsx.
+// Related: webui/src/pages/workspace/model/composer/commands.ts, webui/src/pages/workspace/ui/workspace-page.tsx.
 
 import { useAppShellMobile } from '@astryxdesign/core/AppShell';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
@@ -21,11 +21,12 @@ import {
   PanelLeft,
 } from 'lucide-react';
 import { lazy, type Ref, Suspense, useState } from 'react';
-import { useServerSession } from '@/entities/server-session';
-import { view } from '@/pages/workspace/model/commands';
+import { openRoom } from '@/entities/agent-screen';
+import { reportError, useServerSession } from '@/entities/server-session';
+import { view } from '@/pages/workspace/model/composer/commands';
 import type { Target } from '@/pages/workspace/model/store';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { LanguageMenu } from '@/pages/workspace/ui/navigation/language-menu';
 import { WorkspaceHeading } from '@/pages/workspace/ui/navigation/workspace-heading';
 import type { WorkspaceJson } from '@/shared/api';
@@ -35,26 +36,31 @@ const Screens = lazy(() => import('@/pages/workspace/ui/chat/live-views'));
 function ViewControl({ target }: { target: Target }) {
   const t = useLocale();
   const [viewing, setViewing] = useState<string>();
+  const native = useServerSession((s) => s.desktopTheme !== null);
   const local = useServerSession((s) => s.views && s.connected);
   const task = useWorkspaceStore((s) => activeTask(target, s.tasks)?.id);
   if (!local || !task) return null;
   return (
     <>
       <IconButton
-        label={t('liveViews')}
-        tooltip={t('liveViews')}
+        label={t(native ? 'monitorRoom' : 'liveViews')}
+        tooltip={t(native ? 'monitorRoom' : 'liveViews')}
         icon={<Icon icon={MonitorPlay} />}
         size="sm"
         variant="ghost"
-        aria-haspopup="dialog"
+        aria-haspopup={native ? undefined : 'dialog'}
         onClick={(event) => {
+          if (native) {
+            void openRoom().catch(reportError);
+            return;
+          }
           // WebKit may leave focus in the composer on a pointer click.
           // Give the dialog its real opener before the lazy import resolves.
           event.currentTarget.focus({ preventScroll: true });
           setViewing(task);
         }}
       />
-      {viewing === task && (
+      {!native && viewing === task && (
         <Suspense fallback={null}>
           <Screens target={target} close={() => setViewing(undefined)} />
         </Suspense>

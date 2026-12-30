@@ -15,12 +15,6 @@ import (
 )
 
 func (s *Session) captureView(ctx context.Context, source *surface.Source) (out surface.Frame, err error) {
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	default:
-		return out, nil
-	}
 	if source != s.view || s.env == nil || s.window.ID == "" {
 		return out, nil
 	}
@@ -28,17 +22,24 @@ func (s *Session) captureView(ctx context.Context, source *surface.Source) (out 
 	if err != nil {
 		return out, err
 	}
-	path := filepath.Join(s.env.dir, "window.png")
-	defer os.Remove(path)
-	if err = s.call(ctx, nil, "screenshot", path, "--window-id", w.ID); err != nil {
-		return out, err
-	}
-	if err = ctx.Err(); err != nil {
-		return out, err
-	}
 	var cfg image.Config
 	lease := processmemory.NewPayloadLease()
-	out.PNG, cfg, err = surface.ReadPNG(path, lease)
+	if s.env.guest != nil {
+		// The clone's share is read-only. Omitting a path makes Agent Desktop
+		// return the selected guest window inline through its existing channel.
+		var reply struct{ Data []byte }
+		if err = s.call(ctx, &reply, "screenshot", "--window-id", w.ID); err == nil {
+			if err = lease.Resize(len(reply.Data)); err == nil {
+				out.PNG, cfg, err = surface.CheckPNG(reply.Data)
+			}
+		}
+	} else {
+		path := filepath.Join(s.env.dir, "window.png")
+		defer os.Remove(path)
+		if err = s.call(ctx, nil, "screenshot", path, "--window-id", w.ID); err == nil {
+			out.PNG, cfg, err = surface.ReadPNG(path, lease)
+		}
+	}
 	if err != nil {
 		lease.Close()
 		return out, err

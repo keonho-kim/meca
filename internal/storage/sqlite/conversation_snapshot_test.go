@@ -7,7 +7,6 @@ package sqlite
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,10 +15,7 @@ import (
 
 func TestConversationSnapshotReadsOnlyRequestedPage(t *testing.T) {
 	project := t.TempDir()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	for range 7 {
 		s, err := catalog.Create(t.Context(), project, project)
 		if err != nil {

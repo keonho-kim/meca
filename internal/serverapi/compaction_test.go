@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
@@ -22,7 +23,7 @@ func TestManualCompaction(t *testing.T) {
 	decisions := make(chan model.Request, 3)
 	release := make(chan struct{})
 	compactionPrompt := prompt.Defaults().Compaction
-	f := newFixture(t, generateFunc(func(ctx context.Context, request model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, request model.Request, emit func(model.Event) error) error {
 		if request.Messages[0].Content == compactionPrompt {
 			packets <- request
 			select {

@@ -10,10 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gdamore/tcell/v3"
-	"github.com/gdamore/tcell/v3/vt"
 	"github.com/keonho-kim/meca/internal/config"
 	sessionstate "github.com/keonho-kim/meca/internal/storage/session"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
@@ -38,46 +36,17 @@ func TestSelectionNewAndPagedConversations(t *testing.T) {
 			for i := 0; i < tc.count; i++ {
 				rows = append(rows, sessionstate.Conversation{Session: sessionstate.Session{ID: fmt.Sprint(i), ProjectRoot: project, DisplayRoot: project}, Summary: fmt.Sprint(i)})
 			}
-			load := func(_ context.Context, offset, limit int) ([]sessionstate.Conversation, error) {
-				if offset >= len(rows) {
-					return nil, nil
-				}
-				return rows[offset:min(offset+limit, len(rows))], nil
+			load := Pages(rows)
+			screen := pickerScreen(t, 80, 12)
+			var keys []*tcell.EventKey
+			for range tc.down {
+				keys = append(keys, pickerKey(tcell.KeyDown))
 			}
-			terminal := vt.NewMockTerm(vt.MockOptSize{X: 36, Y: 12})
-			screen, err := tcell.NewTerminfoScreenFromTty(terminal)
-			if err != nil {
-				t.Fatal(err)
+			for range tc.up {
+				keys = append(keys, pickerKey(tcell.KeyUp))
 			}
-			if err = screen.Init(); err != nil {
-				t.Fatal(err)
-			}
-			defer screen.Fini()
-			screen.SetSize(80, 12)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				keys := []tcell.Key{}
-				for i := 0; i < tc.down; i++ {
-					keys = append(keys, tcell.KeyDown)
-				}
-				for i := 0; i < tc.up; i++ {
-					keys = append(keys, tcell.KeyUp)
-				}
-				keys = append(keys, tcell.KeyEnter)
-				for _, key := range keys {
-					select {
-					case screen.EventQ() <- tcell.NewEventKey(key, "", 0):
-					case <-ctx.Done():
-						return
-					}
-				}
-			}()
+			ctx := pickerInput(t, screen, append(keys, pickerKey(tcell.KeyEnter))...)
 			selected, ok, err := Select(ctx, screen, load, sessionstate.Session{ProjectRoot: project, DisplayRoot: project}, config.LanguageAuto)
-			cancel()
-			<-done
 			if err != nil || !ok || selected.ID != tc.want || selected.ProjectRoot != project {
 				t.Fatalf("selected=%+v ok=%t err=%v", selected, ok, err)
 			}
@@ -86,16 +55,7 @@ func TestSelectionNewAndPagedConversations(t *testing.T) {
 }
 
 func TestSelectionSearchesAllProjectsOnDemand(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	screen, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm(vt.MockOptSize{X: 36, Y: 12}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := screen.Init(); err != nil {
-		t.Fatal(err)
-	}
-	defer screen.Fini()
+	screen := pickerScreen(t, 36, 12)
 	other, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -121,27 +81,14 @@ func TestSelectionSearchesAllProjectsOnDemand(t *testing.T) {
 			return nil
 		},
 	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for _, e := range []*tcell.EventKey{
-			tcell.NewEventKey(tcell.KeyRune, "/", 0),
-			tcell.NewEventKey(tcell.KeyRune, "draft", 0),
-			tcell.NewEventKey(tcell.KeyTab, "", 0),
-			tcell.NewEventKey(tcell.KeyCtrlR, "", tcell.ModCtrl),
-			tcell.NewEventKey(tcell.KeyRune, "final", 0),
-			tcell.NewEventKey(tcell.KeyEnter, "", 0),
-			tcell.NewEventKey(tcell.KeyEnter, "", 0),
-		} {
-			select {
-			case screen.EventQ() <- e:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
+	ctx := pickerInput(t, screen,
+		tcell.NewEventKey(tcell.KeyRune, "/", 0),
+		tcell.NewEventKey(tcell.KeyRune, "draft", 0),
+		pickerKey(tcell.KeyTab),
+		tcell.NewEventKey(tcell.KeyCtrlR, "", tcell.ModCtrl),
+		tcell.NewEventKey(tcell.KeyRune, "final", 0),
+		pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEnter))
 	got, ok, err := Select(ctx, screen, Pages(nil), sessionstate.Session{}, config.LanguageEnglish, catalog)
-	<-done
 	if err != nil || !ok || got != want || finder.Items[1].Summary != "final" {
 		t.Fatal(got, ok, err)
 	}
@@ -156,5 +103,35 @@ func TestSelectionSearchesAllProjectsOnDemand(t *testing.T) {
 	}
 	if !strings.Contains(rendered.String(), "my-project") {
 		t.Fatal("selected project hidden in search", rendered.String())
+	}
+}
+
+func TestUnavailableConversationDoesNotBlockNewSelection(t *testing.T) {
+	screen := pickerScreen(t, 80, 12)
+	ctx := pickerInput(t, screen, pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyUp), pickerKey(tcell.KeyEnter))
+	load := Pages([]sessionstate.Conversation{{Session: sessionstate.Session{ID: "session_AAAAAAAAAAAAAAAAAAAAAAAAAA"}, Unavailable: "unsupported saved schema"}})
+	newSession := sessionstate.Session{ProjectRoot: t.TempDir()}
+	selected, ok, err := Select(ctx, screen, load, newSession, config.LanguageAuto)
+	if err != nil || !ok || selected != newSession || ctx.Err() != nil {
+		t.Fatalf("unsupported entry blocked a new conversation: %+v %t %v", selected, ok, err)
+	}
+}
+
+func TestBranchSelectionRecoversAfterUnavailableAnswer(t *testing.T) {
+	screen := pickerScreen(t, 80, 16)
+	row := sessionstate.Conversation{Session: sessionstate.Session{ID: "prior"}, LastRequest: "saved work"}
+	keys := []*tcell.EventKey{pickerKey(tcell.KeyDown), tcell.NewEventKey(tcell.KeyCtrlB, "", tcell.ModCtrl), pickerKey(tcell.KeyUp), pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter)}
+	ctx := pickerInput(t, screen, keys...)
+	attempts := 0
+	catalog := Catalog{Branch: func(_ context.Context, from sessionstate.Conversation, back int) (sessionstate.Session, error) {
+		attempts++
+		if from.ID != "prior" || back != 0 {
+			return sessionstate.Session{}, fmt.Errorf("answer unavailable")
+		}
+		return sessionstate.Session{ID: "branch"}, nil
+	}}
+	selected, ok, err := Select(ctx, screen, Pages([]sessionstate.Conversation{row}), sessionstate.Session{}, config.LanguageAuto, catalog)
+	if err != nil || !ok || selected.ID != "branch" || attempts != 2 {
+		t.Fatal("branch could not be corrected without leaving the picker", selected, err)
 	}
 }

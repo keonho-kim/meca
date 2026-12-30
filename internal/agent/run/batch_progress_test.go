@@ -47,7 +47,8 @@ func TestParallelPublishesReadyResults(t *testing.T) {
 		batchCall("read", "execute_command", map[string]any{"command": "printf document-read"}),
 		batchCall("checks", "execute_command", map[string]any{"command": "printf checks-finished"}),
 	}
-	r, tools, _, journal, _ := realBatchRunner(t, calls)
+	r := batchRunner(t, calls)
+	tools, journal := r.native, r.log
 	held := &progressTools{Executor: tools, release: make(chan struct{})}
 	r.Tools = held
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

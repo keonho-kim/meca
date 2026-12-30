@@ -1,7 +1,7 @@
 // Purpose: Verify installed browser dependencies and provision missing ones on explicit setup.
 // Pattern: Runtime provisioning with atomic directory publication.
 // Usage: Tool sessions open installed dependencies; the extension installer may provision them.
-// Related: internal/tools/browser/runtime/download.go, internal/config/statefs/lock.go.
+// Related: internal/nativeruntime/download.go, internal/config/statefs/lock.go.
 package runtime
 
 import (
@@ -16,12 +16,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/nativeruntime"
 )
+
+var downloadClient = nativeruntime.DownloadClient("storage.googleapis.com", "googlechromelabs.github.io")
 
 //go:embed agent-browser.LICENSE
 var helperLicense []byte
@@ -175,7 +180,10 @@ func install(ctx context.Context, client *http.Client, parent string, value asse
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(stage)) }()
 	downloaded := filepath.Join(stage, "download")
-	if err := download(ctx, client, value, downloaded); err != nil {
+	if value.zip && !strings.HasPrefix(value.url, "https://storage.googleapis.com/chrome-for-testing-public/") {
+		return "", fault.Errorf(diag.BrowserStableMetadata)
+	}
+	if err := nativeruntime.Download(ctx, client, value.url, value.digest, downloaded); err != nil {
 		return "", err
 	}
 	if value.zip {
@@ -234,7 +242,7 @@ func installed(ctx context.Context, parent string, value asset) (string, error) 
 		return path, err
 	}
 	if !value.zip {
-		file, err := os.Open(path)
+		file, err := filemeta.OpenLeaf(nil, path, os.O_RDONLY, 0)
 		if err != nil {
 			return "", err
 		}
@@ -258,7 +266,7 @@ func readRuntimeMarker(path string) (string, error) {
 	if !info.Mode().IsRegular() || info.Size() > 64 {
 		return "", fault.Errorf(diag.BrowserIntegrity)
 	}
-	file, err := os.Open(path)
+	file, err := filemeta.OpenLeaf(nil, path, os.O_RDONLY, 0)
 	if err != nil {
 		return "", err
 	}

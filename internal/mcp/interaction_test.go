@@ -19,13 +19,8 @@ import (
 
 func TestElicitCorrectedInput(t *testing.T) {
 	r := New(t.TempDir(), t.TempDir(), nil)
-	defer r.Close()
-	c := &connection{active: make(map[*inputClock]struct{})}
-	_, end, err := r.begin(t.Context(), c, true, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer end()
+	t.Cleanup(func() { _ = r.Close() })
+	c := inputConnection(t, t.Context(), r)
 	ready := make(chan struct{}, 2)
 	r.SetInputHandler(func() { ready <- struct{}{} })
 	done := make(chan error, 1)

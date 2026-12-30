@@ -49,7 +49,7 @@ type Runner struct {
 	PollSteering             func() []string
 	SteeringReady            <-chan struct{}
 	PollContext              func(context.Context, string) (ContextBatch, error)
-	BeforeDecision           func()
+	BeforeDecision           func() (changes <-chan struct{}, current bool)
 	ContextObservations      func([]modelapi.Message) modelapi.WorkView
 	Delegation               Delegation
 	OnAnswer                 func(context.Context, string) (bool, error)

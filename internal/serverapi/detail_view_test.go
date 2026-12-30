@@ -16,7 +16,7 @@ import (
 )
 
 func TestToolDetailViewsSeparateRequestsAndResults(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	state, err := f.app.Select(t.Context(), "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestToolDetailViewsSeparateRequestsAndResults(t *testing.T) {
 }
 
 func TestDetailNarrativeViewsAndSourceContracts(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	state, err := f.app.Select(t.Context(), "", true)
 	if err != nil {
 		t.Fatal(err)

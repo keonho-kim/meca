@@ -35,14 +35,7 @@ func TestSkillImageUsesExistingDecoderOnlyForVision(t *testing.T) {
 	}
 	for _, vision := range []bool{false, true} {
 		e.SetSkillImageInput(vision)
-		op, err := e.Prepare(context.Background(), policy.Directory, call("read_skill_file", `{"id":"project:picture","path":"image.png"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		result, err := op.Execute(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := executeCall(t, e, policy.Directory, call("read_skill_file", `{"id":"project:picture","path":"image.png"}`))
 		if vision && (len(result.Images) != 1 || result.Images[0].Width != 12) || !vision && len(result.Images) != 0 {
 			t.Fatalf("vision=%v images=%d", vision, len(result.Images))
 		}

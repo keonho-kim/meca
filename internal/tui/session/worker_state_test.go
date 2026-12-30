@@ -54,7 +54,7 @@ func TestWorkerErrorDisplayedOnce(t *testing.T) {
 			}
 			check()
 			if page != "chat" {
-				a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+				a.press(tcell.KeyEscape)
 			}
 			check()
 		})
@@ -68,7 +68,7 @@ func TestCancelledSetupDiscardsSuccessfulLateResult(t *testing.T) {
 	a.connection.selection.Model = "current"
 	cancelled := false
 	a.work.cancel = func() { cancelled = true }
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if !cancelled {
 		t.Fatal("connection not cancelled")
 	}

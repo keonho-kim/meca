@@ -14,22 +14,14 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 )
 
 func TestChatThreadAndForwardKeepTheirAuthors(t *testing.T) {
 	r := testRoom(t)
 	ctx := t.Context()
 	dir := t.TempDir()
-	catalog, err := sqlite.OpenSessions(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := catalog.Create(ctx, dir, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := sqlitetest.NewStore(t, dir, dir)
 	r.options.Store = store
 	r.reserve(identity.Member{ID: "Arjun"}, nil)
 	a, b, c := &Peer{ID: "Hana", room: r}, &Peer{ID: "Ren", room: r}, &Peer{ID: "Arjun", room: r}

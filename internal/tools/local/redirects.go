@@ -1,7 +1,7 @@
 // Purpose: Identify literal shell output paths for scheduling and Team ownership checks.
 // Pattern: Conservative scheduling hint over platform-specific literal redirects.
 // Usage: ParallelBatch and prepared Team commands use these hints without narrowing workspace leases.
-// Related: internal/tools/local/parallel.go, internal/tools/local/command_operation.go.
+// Related: internal/tools/local/parallel.go, internal/tools/local/command.go.
 package local
 
 import (

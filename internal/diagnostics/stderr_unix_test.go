@@ -7,8 +7,10 @@
 package diagnostics
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -31,19 +33,21 @@ func TestStderrKeepsInheritedFlags(t *testing.T) {
 	}
 }
 
-func TestStderrBoundsFullPipe(t *testing.T) {
-	var fds [2]int
-	if err := unix.Pipe(fds[:]); err != nil {
+func fullPipe(t *testing.T, body []byte) ([]int, int) {
+	t.Helper()
+	fds := make([]int, 2)
+	if err := unix.Pipe(fds); err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(fds[0])
-	defer unix.Close(fds[1])
+	t.Cleanup(func() { _ = unix.Close(fds[0]) })
+	t.Cleanup(func() { _ = unix.Close(fds[1]) })
 	if err := unix.SetNonblock(fds[1], true); err != nil {
 		t.Fatal(err)
 	}
-	body := make([]byte, 4096)
+	buffered := 0
 	for {
-		_, err := unix.Write(fds[1], body)
+		n, err := unix.Write(fds[1], body)
+		buffered += max(0, n)
 		if errors.Is(err, unix.EAGAIN) {
 			break
 		}
@@ -51,14 +55,26 @@ func TestStderrBoundsFullPipe(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := unix.SetNonblock(fds[1], false); err != nil {
+	return fds, buffered
+}
+
+func pipeOutput(t *testing.T, fd int) *Stderr {
+	t.Helper()
+	if err := unix.SetNonblock(fd, false); err != nil {
 		t.Fatal(err)
 	}
-	output, err := openStderr(fds[1])
+	output, err := openStderr(fd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer output.Close()
+	t.Cleanup(func() { _ = output.Close() })
+	return output
+}
+
+func TestStderrBoundsFullPipe(t *testing.T) {
+	body := make([]byte, 4096)
+	fds, _ := fullPipe(t, body)
+	output := pipeOutput(t, fds[1])
 	for range 512 {
 		if _, err := output.Write(body); errors.Is(err, unix.EAGAIN) {
 			return
@@ -67,4 +83,38 @@ func TestStderrBoundsFullPipe(t *testing.T) {
 		}
 	}
 	t.Fatal("blocked stderr exceeded the bounded relay buffer")
+}
+
+func TestPartlyFullStderrPipeRemainsClosable(t *testing.T) {
+	body := make([]byte, maxRecordBytes-1)
+	fds, buffered := fullPipe(t, body)
+	if _, err := unix.Read(fds[0], make([]byte, 1024)); err != nil {
+		t.Fatal(err)
+	}
+	output := pipeOutput(t, fds[1])
+	finished := make(chan error, 1)
+	go func() { _, err := output.Write(body); finished <- err }()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	select {
+	case err := <-finished:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		_, _ = unix.Read(fds[0], make([]byte, buffered))
+		<-finished
+		t.Fatal("stderr write blocked behind ordinary pipe backpressure")
+	}
+	go func() { finished <- output.Close() }()
+	select {
+	case err := <-finished:
+		if !errors.Is(err, ErrWrite) {
+			t.Fatal("undelivered diagnostics did not report output failure", err)
+		}
+	case <-ctx.Done():
+		_, _ = unix.Read(fds[0], make([]byte, buffered))
+		<-finished
+		t.Fatal("diagnostic relay was not terminated and joined")
+	}
 }

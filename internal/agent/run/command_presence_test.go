@@ -22,34 +22,38 @@ func (e *countedCommandQueries) CollectCommands() ([]tool.CommandCompletion, err
 	return nil, nil
 }
 
-func TestGenerationCollectsPendingCompletions(t *testing.T) {
-	for _, pending := range []bool{false, true} {
-		e := &countedCommandQueries{commandFixture: &commandFixture{executor: &executor{}, completed: pending}}
-		r := fixture(&generator{}, e.executor, &journal{})
-		r.Tools = e
-		s := execution{runner: r}
-		send := func(_ context.Context, emit func(model.Event) error) error {
-			return emit(model.Event{Done: true})
-		}
-		if err := s.observeModelIO(context.Background(), send, func(model.Event) error { return nil }); err != nil {
-			t.Fatal(err)
-		}
-		if pending && e.collections != 1 || !pending && e.collections != 0 {
-			t.Fatal("unexpected completion collection", pending, e.collections)
-		}
-	}
-}
-
-func TestPreparationObservesCommandsWithoutStreamEvents(t *testing.T) {
-	e := &countedCommandQueries{commandFixture: &commandFixture{executor: &executor{}, completed: true}}
-	s := execution{runner: Runner{Tools: e}}
-	err := s.observeModelIO(t.Context(), func(_ context.Context, emit func(model.Event) error) error {
-		if emit != nil {
-			t.Error("preparation received a stream emitter")
-		}
-		return nil
-	}, nil)
-	if err != nil || e.collections != 1 {
-		t.Fatalf("collections=%d error=%v", e.collections, err)
+func TestModelIOCollectsPendingCommands(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		prepare   bool
+		completed bool
+		want      int
+	}{
+		{name: "empty registry"},
+		{name: "response", completed: true, want: 1},
+		{name: "preparation", prepare: true, completed: true, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			commands := &countedCommandQueries{commandFixture: &commandFixture{executor: &executor{}, completed: tc.completed}}
+			s := execution{runner: Runner{Tools: commands}}
+			var consume func(model.Event) error
+			if !tc.prepare {
+				consume = func(model.Event) error { return nil }
+			}
+			send := func(_ context.Context, emit func(model.Event) error) error {
+				if (emit == nil) != tc.prepare {
+					t.Error("unexpected emitter")
+					return nil
+				}
+				if emit != nil {
+					return emit(model.Event{Done: true})
+				}
+				return nil
+			}
+			err := s.observeModelIO(t.Context(), &decisionInput{}, send, consume)
+			if err != nil || commands.collections != tc.want {
+				t.Fatalf("collections=%d want=%d err=%v", commands.collections, tc.want, err)
+			}
+		})
 	}
 }

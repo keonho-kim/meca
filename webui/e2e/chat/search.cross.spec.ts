@@ -43,7 +43,7 @@ archiveTest(
     await expect(search).toBeHidden();
     await expect(page.getByText(target, { exact: true })).toBeVisible();
     await expect(
-      page.getByRole('button', { name: '최근 대화로 돌아가기', exact: true })
+      page.getByRole('button', { name: '최신 메시지로 이동', exact: true })
     ).toBeVisible();
   }
 );

@@ -43,7 +43,7 @@ func TestPreviewAndTransactionLockOrder(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	reader := &auditPausedReader{entered: make(chan struct{}), release: make(chan struct{}), source: &payloadChunks{ctx: ctx, store: s, id: id, size: stored}}
+	reader := &auditPausedReader{entered: make(chan struct{}), release: make(chan struct{}), source: &payloadChunks{ctx: ctx, db: s.db, id: id, size: stored}}
 	readDone := make(chan error, 1)
 	go func() {
 		_, _, err := content.StreamTextPrefix(ctx, codec, size, hex.EncodeToString(digest), reader, 128, false, nil)

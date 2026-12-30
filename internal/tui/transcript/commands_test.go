@@ -11,7 +11,7 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestOwnedCommandsPresentation(t *testing.T) {

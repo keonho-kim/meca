@@ -16,7 +16,8 @@ import (
 )
 
 func TestExactEditDialogue(t *testing.T) {
-	r, _, project, j, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	project, j := r.project, r.log
 	if err := os.WriteFile(filepath.Join(project, "a"), []byte("first\nsecond\nlast\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -55,28 +56,22 @@ func TestExactEditDialogue(t *testing.T) {
 }
 
 func TestWriteReceiptHistory(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
-	g := &generator{replies: []string{codeCall(`const {value} = await tools.io({action:"write",path:"chapter",content:"둘\n🌙"}); return value`), "done"}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "write", emit); err != nil {
-		t.Fatal(err)
-	}
+	r := historyRunner(t)
+	root := r.ProjectRoot
+	body := r.codeResult(t, "write", `const {value} = await tools.io({action:"write",path:"chapter",content:"둘\n🌙"}); return value`)
 	var first struct {
 		Refs []string `json:"saved_outputs"`
 	}
-	if err := json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &first); err != nil || len(first.Refs) != 1 {
+	if err := json.Unmarshal([]byte(body), &first); err != nil || len(first.Refs) != 1 {
 		t.Fatal("missing write receipt", err)
 	}
 	if err := os.Remove(filepath.Join(root, "chapter")); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`const {value} = `+first.Refs[0]+`;
+	recovered := r.codeResult(t, "recover", `const {value} = `+first.Refs[0]+`;
 		const counts:number[] = [value.lineCount ?? 0, value.characters ?? 0];
-		return counts;`), "done")
-	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(latestCodeOutput(g.requests[3]), `"result":[2,3]`) {
+		return counts;`)
+	if !strings.Contains(recovered, `"result":[2,3]`) {
 		t.Fatal("original line and character counts missing")
 	}
 }

@@ -55,7 +55,7 @@ func TestModelCommitCancellationAcceptsDurableResult(t *testing.T) {
 	selected := connection.Selection{Connection: c, Model: "saved"}
 	a.startModelCommit(notice{Client: client, Selection: &selected})
 	<-store.started
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if !a.work.state.stopping() {
 		t.Fatal("terminal input blocked during persistence")
 	}

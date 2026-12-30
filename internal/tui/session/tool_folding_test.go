@@ -33,13 +33,13 @@ func TestAllToolResultsStartCollapsedAndExpand(t *testing.T) {
 			if !a.chat.output.Collapsed || !strings.Contains(folded, a.language.Text(test.name)) || !strings.Contains(folded, "접힘") {
 				t.Fatalf("default output did not stay collapsed: %q", folded)
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+			a.press(tcell.KeyCtrlO)
 			a.render()
 			original := a.chat.output.Blocks[0].Text
 			if a.chat.output.Collapsed || !strings.Contains(original, test.detail) || original == folded {
 				t.Fatalf("tool detail did not expand: %q", original)
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+			a.press(tcell.KeyCtrlO)
 			a.render()
 			if a.chat.output.Blocks[0].Text != folded {
 				t.Fatal("collapse changed the original summary")
@@ -47,7 +47,7 @@ func TestAllToolResultsStartCollapsedAndExpand(t *testing.T) {
 			if !strings.Contains(strings.Join(screenRows(a, 24-a.footerRows), "\n"), "접힘") || !strings.Contains(footerKeyText(a), "Ctrl+O") {
 				t.Fatal("fold state or Ctrl+O shortcut was not visible")
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+			a.press(tcell.KeyCtrlO)
 			if a.chat.output.Blocks[0].Text != original {
 				t.Fatal("expansion changed the original displayed result")
 			}

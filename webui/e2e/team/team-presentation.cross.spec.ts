@@ -3,13 +3,12 @@
 // Usage: Run through the Playwright browser suite.
 // Related: cmd/meca/ui_team_provider_test.go, webui/src/pages/workspace/ui/chat/team-work-row.tsx.
 import { expect } from '@playwright/test';
-import { chooseMode, connectBrowser, create, historyPage, send, test } from '#e2e/fixture';
+import { chooseMode, historyPage, openChat, send, test } from '#e2e/fixture';
 
 test('team work and final speech retain their own rows through persistence and reconnect', {
   tag: '@smoke',
 }, async ({ server: fixture, page }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await chooseMode(page, 'Team');
   await send(page, 'TEAM_PRESENTATION_FIXTURE: verify the API together and report.');
   await expect(page.locator('[data-testid="completion-row"]')).toHaveCount(1);
@@ -98,8 +97,7 @@ test('team replies and forwards keep their public audience and distinguish dispa
       },
     });
   });
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   const chat = page.getByTestId('chat-content');
   await expect(chat.getByTestId('command-run')).toContainText('하위 작업 4개를 위임했습니다');
   await expect(chat).toContainText('답장 → @Hana, @Joe');

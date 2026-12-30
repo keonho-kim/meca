@@ -29,7 +29,7 @@ test('multiple projects continue independently and one completed predecessor run
     expect(allowed).toBe(true);
   }
   await input(page).press('Control+Enter');
-  await expect(page.getByRole('region', { name: '예약 요청' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '대기 중인 요청' })).toBeVisible();
   await create(page);
   await send(page, 'HOLD_FIXTURE alpha second');
   await expect(page.getByRole('button', { name: '작업 중지', exact: true })).toBeVisible();
@@ -65,7 +65,7 @@ test('multiple projects continue independently and one completed predecessor run
   expect(
     (await rpc(page, { listTasks: { sessionId: parts[5] } }, parts[3])).tasks?.items?.length
   ).toBe(2);
-  await expect(page.getByRole('region', { name: '예약 요청' })).toBeHidden();
+  await expect(page.getByRole('region', { name: '대기 중인 요청' })).toBeHidden();
 });
 
 archiveTest(
@@ -83,11 +83,11 @@ archiveTest(
       );
       await page
         .getByRole('tabpanel', { name: '대화', exact: true })
-        .getByRole('button', { name: '이전 이력 더 보기', exact: true })
+        .getByRole('button', { name: '이전 기록 더 보기', exact: true })
         .click();
       await response;
     }
-    await page.getByRole('button', { name: '최근 대화로 돌아가기', exact: true }).click();
+    await page.getByRole('button', { name: '최신 메시지로 이동', exact: true }).click();
     await expect(page.locator('[data-testid="history-rows"]')).toContainText('Archive message 299');
   }
 );

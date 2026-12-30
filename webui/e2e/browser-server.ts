@@ -26,7 +26,10 @@ export async function withBrowserServer(
   if (!binary) throw new Error('Playwright did not prepare the MECA test executable');
   const directory = await mkdtemp(join(dirname(binary), 'case-'));
   const descriptor = join(directory, 'connection.json');
-  const child = spawn(binary, ['-test.run=^TestUIBrowserFixture$', '-test.timeout=3m'], {
+  const args = ['-test.run=^TestUIBrowserFixture$', '-test.timeout=3m'];
+  const coverage = process.env.MECA_TEST_COVERAGE;
+  if (coverage) args.push(`-test.gocoverdir=${coverage}`);
+  const child = spawn(binary, args, {
     cwd: directory,
     env: {
       ...process.env,
@@ -39,7 +42,7 @@ export async function withBrowserServer(
       MECA_UI_SKILLS: options.bundledSkills ? '1' : '0',
       MECA_UI_HOST: options.externalHost ? '1' : '0',
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) {
@@ -78,7 +81,7 @@ export async function withBrowserServer(
     }
     await use(server);
   } finally {
-    if (running()) child.kill('SIGTERM');
+    if (running()) child.stdin.end();
     // The Go HTTP server can use five seconds to drain before closing its state.
     const deadline = new AbortController();
     try {

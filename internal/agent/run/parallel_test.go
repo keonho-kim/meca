@@ -15,45 +15,21 @@ import (
 	"testing"
 	"time"
 
-	modelapi "github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/testfs"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
-type parallelModel struct {
-	calls    []toolapi.Call
-	requests []modelapi.Request
-}
-
-func (g *parallelModel) Generate(_ context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
-	g.requests = append(g.requests, r)
-	if len(g.requests) == 1 {
-		return emit(modelapi.Event{Calls: modeltest.Calls(g.calls), Done: true})
-	}
-	return emit(modelapi.Event{Delta: "Completed requested operations", Done: true})
-}
-func batchCall(id, name string, args map[string]any) toolapi.Call {
-	body, err := json.Marshal(args)
-	if err != nil {
-		panic(err)
-	}
-	return toolapi.Call{ID: id, Name: name, Arguments: body}
-}
-
 type heldTools struct {
 	*local.Executor
-	entered         chan string
+	entered         chan struct{}
 	release         chan struct{}
 	active, maximum atomic.Int32
 }
 type heldOperation struct {
 	toolapi.Execution
 	owner *heldTools
-	id    string
 }
 
 func (e *heldTools) Prepare(ctx context.Context, scope policy.Scope, call toolapi.Call) (toolapi.Execution, error) {
@@ -61,7 +37,7 @@ func (e *heldTools) Prepare(ctx context.Context, scope policy.Scope, call toolap
 	if err != nil {
 		return nil, err
 	}
-	return heldOperation{op, e, call.ID}, nil
+	return heldOperation{op, e}, nil
 }
 func (op heldOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 	current := op.owner.active.Add(1)
@@ -71,7 +47,7 @@ func (op heldOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 			break
 		}
 	}
-	op.owner.entered <- op.id
+	op.owner.entered <- struct{}{}
 	select {
 	case <-ctx.Done():
 		return toolapi.Result{}, ctx.Err()
@@ -79,50 +55,63 @@ func (op heldOperation) Execute(ctx context.Context) (toolapi.Result, error) {
 		return op.Execution.Execute(ctx)
 	}
 }
-func realBatchRunner(t *testing.T, calls []toolapi.Call) (Runner, *local.Executor, string, *journal, *parallelModel) {
+
+// Wait for overlap before releasing or cancelling any operation. A failed
+// assertion must also release the workers before closing the executor.
+func parallelBatch(t *testing.T, calls []toolapi.Call, overlap int, interrupt bool) (string, *journal) {
 	t.Helper()
-	root, home := t.TempDir(), t.TempDir()
-	tools, err := local.NewExecutor(root, home, filepath.Join(home, ".meca"), func(s string) string { return s }, local.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := tools.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	j, g := &journal{}, &parallelModel{calls: calls}
-	r := fixture(&generator{}, &executor{}, j)
-	r.Tools, r.Generator = tools, g
-	r.Scope = policy.System
-	return r, tools, root, j, g
-}
-func TestParallelBoundedExecutionAndPairedResults(t *testing.T) {
-	var calls []toolapi.Call
-	for i := 0; i < 18; i++ {
-		calls = append(calls, batchCall(fmt.Sprint(i), "create_directory", map[string]any{"path": fmt.Sprintf("dir%d", i)}))
-	}
-	r, tools, root, j, model := realBatchRunner(t, calls)
-	held := &heldTools{Executor: tools, entered: make(chan string, 18), release: make(chan struct{})}
+	r := batchRunner(t, calls)
+	tools, root, j, g := r.native, r.project, r.log, r.script
+	held := &heldTools{Executor: tools, entered: make(chan struct{}, len(calls)), release: make(chan struct{})}
 	r.Tools = held
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	done := make(chan struct{})
 	var result Result
-	var runErr error
-	go func() { defer close(done); result, runErr = r.Run(ctx, "create eighteen directories", emit) }()
-	t.Cleanup(func() { cancel(); <-done })
-	for i := 0; i < 16; i++ {
+	var err error
+	go func() {
+		defer close(done)
+		result, err = r.Run(ctx, "Run the independent operations", func(runrecord.Event) error { return ctx.Err() })
+	}()
+	defer func() { cancel(); <-done }()
+	for i := range overlap {
 		select {
 		case <-held.entered:
+		case <-done:
+			t.Fatalf("ended after %d starts: %v", i, err)
 		case <-ctx.Done():
-			t.Fatal("sixteen operations did not overlap")
+			t.Fatalf("only %d of %d operations overlapped", i, overlap)
 		}
 	}
-	close(held.release)
-	<-done
-	if runErr != nil || result.Status != runrecord.Answered || held.maximum.Load() != 16 {
-		t.Fatalf("%+v active max=%d err=%v", result, held.maximum.Load(), runErr)
+	if interrupt {
+		cancel()
+	} else {
+		close(held.release)
 	}
+	<-done
+	if held.active.Load() != 0 || int(held.maximum.Load()) != overlap || result.HadToolFailure {
+		t.Fatalf("active=%d peak=%d result=%+v", held.active.Load(), held.maximum.Load(), result)
+	}
+	if interrupt {
+		if result.Status != runrecord.Interrupted || err == nil {
+			t.Fatalf("cancelled: %+v %v", result, err)
+		}
+	} else if result.Status != runrecord.Answered || err != nil || len(g.requests) != 2 {
+		t.Fatalf("result=%+v calls=%d err=%v", result, len(g.requests), err)
+	}
+	return root, j
+}
+
+func TestParallelBoundedExecutionAndPairedResults(t *testing.T) {
+	var calls []toolapi.Call
+	outside := t.TempDir()
+	for i := range 18 {
+		path := fmt.Sprintf("dir%d", i)
+		if i >= 16 {
+			path = filepath.Join(outside, path)
+		}
+		calls = append(calls, batchCall(fmt.Sprint(i), "create_directory", map[string]any{"path": path}))
+	}
+	root, j := parallelBatch(t, calls, 16, false)
 	seen := make(map[string]bool)
 	for _, event := range innerOutcomes(j) {
 		var args struct {
@@ -133,28 +122,31 @@ func TestParallelBoundedExecutionAndPairedResults(t *testing.T) {
 		}
 		seen[args.Path] = true
 	}
-	if len(model.requests) != 2 {
-		t.Fatalf("unexpected main model calls: %d", len(model.requests))
-	}
-	if len(seen) != 18 {
+	if len(seen) != len(calls) {
 		t.Fatalf("paired results=%d", len(seen))
 	}
-	for i := 0; i < 18; i++ {
-		if !seen[fmt.Sprintf("dir%d", i)] {
-			t.Fatal("completed directory lost its result", i)
+	for _, call := range calls {
+		path := callText(call, "path")
+		if !seen[path] {
+			t.Fatalf("missing outcome for %q", path)
 		}
-		if _, err := os.Stat(filepath.Join(root, fmt.Sprintf("dir%d", i))); err != nil {
-			t.Fatal(err)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			t.Fatalf("%s: %v", path, err)
 		}
 	}
 }
+
 func TestParallelSerializesDependentTargets(t *testing.T) {
 	calls := []toolapi.Call{
 		batchCall("parent", "create_directory", map[string]any{"path": "dir"}),
 		batchCall("first", "write_file", map[string]any{"path": "dir/a", "content": "one"}),
 		batchCall("second", "write_file", map[string]any{"path": "dir/a", "content": "two"}),
 	}
-	r, _, root, _, _ := realBatchRunner(t, calls)
+	r := batchRunner(t, calls)
+	root := r.project
 	result, err := r.Run(context.Background(), "create then update", emit)
 	if err != nil || result.Status != runrecord.Answered {
 		t.Fatalf("%+v %v", result, err)
@@ -166,92 +158,28 @@ func TestParallelSerializesDependentTargets(t *testing.T) {
 }
 func TestParallelCancellationJoinsWorkersAndPairsResults(t *testing.T) {
 	calls := []toolapi.Call{batchCall("a", "create_directory", map[string]any{"path": "a"}), batchCall("b", "create_directory", map[string]any{"path": "b"})}
-	r, tools, _, j, _ := realBatchRunner(t, calls)
-	held := &heldTools{Executor: tools, entered: make(chan string, 2), release: make(chan struct{})}
-	r.Tools = held
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	done := make(chan struct{})
-	var result Result
-	var runErr error
-	go func() {
-		defer close(done)
-		result, runErr = r.Run(ctx, "create two directories", func(runrecord.Event) error { return ctx.Err() })
-	}()
-	t.Cleanup(func() { cancel(); <-done })
-	for i := 0; i < 2; i++ {
-		select {
-		case <-held.entered:
-		case <-ctx.Done():
-			t.Fatal("workers did not start")
-		}
-	}
-	cancel()
-	<-done
-	if runErr == nil || result.Status != runrecord.Interrupted || held.active.Load() != 0 {
-		t.Fatalf("%+v active=%d %v", result, held.active.Load(), runErr)
-	}
+	_, j := parallelBatch(t, calls, 2, true)
 	outcomes := innerOutcomes(j)
-	if len(outcomes) != 2 || outcomes[0].Kind != "tool_interrupted" || outcomes[1].Kind != "tool_interrupted" || result.HadToolFailure {
-		t.Fatalf("cancelled calls: %+v, failed=%t", outcomes, result.HadToolFailure)
-	}
-}
-
-func TestParallelDirectoryCreationRecordsBothOutcomes(t *testing.T) {
-	root := t.TempDir()
-	calls := []toolapi.Call{batchCall("a", "create_directory", map[string]any{"path": filepath.Join(root, "a")}), batchCall("b", "create_directory", map[string]any{"path": filepath.Join(root, "b")})}
-	r, _, _, j, _ := realBatchRunner(t, calls)
-	result, err := r.Run(t.Context(), "create both", emit)
-	if err != nil || result.Status != runrecord.Answered {
-		t.Fatal(result, err)
-	}
-	for _, name := range []string{"a", "b"} {
-		if info, err := os.Stat(filepath.Join(root, name)); err != nil || !info.IsDir() {
-			t.Fatal(name, err)
-		}
-	}
-	if count := len(innerOutcomes(j)); count != 2 {
-		t.Fatal("directory outcomes lost", count)
+	if len(outcomes) != 2 || outcomes[0].Kind != "tool_interrupted" || outcomes[1].Kind != "tool_interrupted" {
+		t.Fatalf("cancelled calls: %+v", outcomes)
 	}
 }
 
 func TestIndependentFileWritesOverlap(t *testing.T) {
 	root := t.TempDir()
 	calls := []toolapi.Call{batchCall("a", "write_file", map[string]any{"path": filepath.Join(root, "a"), "content": "first"}), batchCall("b", "write_file", map[string]any{"path": filepath.Join(root, "b"), "content": "second"})}
-	r, tools, _, _, _ := realBatchRunner(t, calls)
-
-	held := &heldTools{Executor: tools, entered: make(chan string, 2), release: make(chan struct{})}
-	r.Tools = held
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	done := make(chan struct{})
-	var result Result
-	var runErr error
-	go func() {
-		defer close(done)
-		result, runErr = r.Run(ctx, "write both files", emit)
-	}()
-	t.Cleanup(func() { cancel(); <-done })
-	for i := 0; i < 2; i++ {
-		select {
-		case <-held.entered:
-		case <-ctx.Done():
-			t.Fatal("writes did not overlap")
-		}
-	}
-	close(held.release)
-	<-done
-	if runErr != nil || result.Status != runrecord.Answered || held.maximum.Load() != 2 {
-		t.Fatalf("%+v concurrent=%d %v", result, held.maximum.Load(), runErr)
-	}
-	for _, name := range []string{"a", "b"} {
-		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
-			t.Fatal(err)
+	parallelBatch(t, calls, 2, false)
+	for _, call := range calls {
+		path := callText(call, "path")
+		if body, err := os.ReadFile(path); err != nil || string(body) != callText(call, "content") {
+			t.Fatalf("%s: %q %v", path, body, err)
 		}
 	}
 }
 
 func TestParallelProjectSearch(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	r, _, project, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	project := r.project
 	if err := os.WriteFile(filepath.Join(project, "main.ts"), []byte("// run(1)\nrun(2)\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -35,7 +35,7 @@ func validHost(host string) bool {
 }
 func validOrigin(origin string) bool {
 	u, err := url.Parse(origin)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && validHost(u.Host) && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && validHost(u.Host) && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && origin == u.Scheme+"://"+u.Host
 }
 func (t *Transport) authenticates(token string) bool {
 	got := sha256.Sum256([]byte(token))
@@ -116,7 +116,8 @@ func (t *Transport) authorize(r *http.Request, host bool) (*http.Request, func()
 	if t.ui.staticRequest(r) || t.ui.publicSession(r) || t.socketHandshake(r) || !t.ui.cookieStream(r) && t.bearerAuthenticated(r) {
 		return r, nil, true
 	}
-	if host {
+	// A rejected explicit credential must never fall through to an ambient cookie.
+	if host || len(r.Header.Values("Authorization")) != 0 {
 		return r, nil, false
 	}
 	return t.browserRequest(r)

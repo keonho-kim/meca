@@ -5,6 +5,8 @@
 package protocol
 
 import (
+	"slices"
+
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
@@ -108,7 +110,8 @@ func (e *Encoder) singleBody(kind connection.ProviderKind, baseURL string, info 
 
 func textHistorySize(messages []Message) (int, bool) {
 	total := 0
-	for _, m := range messages {
+	for i := range messages {
+		m := &messages[i]
 		if m.source.group != nil && m.encoded != nil {
 			total += m.sourceBytes
 			continue
@@ -126,4 +129,19 @@ func textHistorySize(messages []Message) (int, bool) {
 		}
 	}
 	return total, true
+}
+
+// Retain only the active prefix. The slice may alias the prior request or
+// have grown into a new allocation. The replayable body owns its fragments.
+func retainPrefix[T any](previous, current []T) []T {
+	if len(previous) > len(current) {
+		clear(previous[len(current):])
+	}
+	if len(current) == 0 {
+		return nil
+	}
+	if cap(current) > max(16, 2*len(current)) {
+		return slices.Clone(current)
+	}
+	return current
 }

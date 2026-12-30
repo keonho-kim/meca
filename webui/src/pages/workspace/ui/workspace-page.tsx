@@ -3,7 +3,6 @@
 // Usage: TanStack Router keeps App mounted while project/conversation routes change.
 // Related: webui/src/pages/workspace/ui/navigation/workspace-toolbar.tsx, webui/src/pages/workspace/ui/navigation/sidebar.tsx, webui/src/pages/workspace/api/events.ts.
 
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -13,49 +12,30 @@ import { Layout, LayoutContent, VStack } from '@astryxdesign/core/Layout';
 import type { SideNavControlledCollapsible } from '@astryxdesign/core/SideNav';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { useQuery } from '@tanstack/react-query';
-import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
-import {
-  Activity,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import {
-  dismissNotice,
-  reportError,
-  setServerLanguage,
-  useServerSession,
-} from '@/entities/server-session';
+import { Activity, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { dismissNotice, setServerLanguage, useServerSession } from '@/entities/server-session';
 import { observeConversationCache } from '@/pages/workspace/api/cache-policy';
-import { observe } from '@/pages/workspace/api/events';
-import {
-  capabilitiesOptions,
-  changed,
-  stateOptions,
-  workspaceOptions,
-} from '@/pages/workspace/api/queries';
-import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { capabilitiesOptions, stateOptions } from '@/pages/workspace/api/queries';
+import { useWorkspaceNavigation } from '@/pages/workspace/model/navigation/use-workspace-navigation';
+import { targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { observeUnsavedWork } from '@/pages/workspace/model/unsaved-work';
-import { useFileReferences } from '@/pages/workspace/model/use-file-references';
 import { EmptyChat } from '@/pages/workspace/ui/chat/empty-chat';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { useSwarmPanel } from '@/pages/workspace/ui/chat/use-swarm-panel';
 import { WorkIndicator } from '@/pages/workspace/ui/chat/work-indicator';
 import { Composer, type ComposerHandle } from '@/pages/workspace/ui/composer/composer';
+import { DiscardDialog } from '@/pages/workspace/ui/discard-dialog';
 import { Sidebar } from '@/pages/workspace/ui/navigation/sidebar';
 import { WorkspaceToolbar } from '@/pages/workspace/ui/navigation/workspace-toolbar';
 import { WorkspacePanel } from '@/pages/workspace/ui/workspace-panel';
-import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { describeError } from '@/shared/lib/errors';
 import { discardRecoveryFile } from '@/shared/lib/reload';
 import { FeatureBoundary } from '@/shared/ui/recovery';
 
+const ExtensionWelcome = lazy(() =>
+  import('@/pages/workspace/ui/settings/extensions').then((m) => ({ default: m.ExtensionWelcome }))
+);
 const Settings = lazy(() => import('@/pages/workspace/ui/settings/settings'));
 const SwarmBoard = lazy(() => import('@/pages/workspace/ui/chat/swarm-board'));
 const Chat = lazy(() =>
@@ -67,31 +47,15 @@ export default function WorkspaceShell() {
   const composerInput = useRef<ComposerHandle>(null);
   useEffect(observeConversationCache, []);
   useEffect(observeUnsavedWork, []);
-  const t = useLocale(),
-    route = useNavigate();
-  const params = useRouterState({ select: (state) => state.matches.at(-1)?.params }) as {
-    workspaceId?: string;
-    sessionId?: string;
-  };
-  const target = useMemo(
-    () => ({ workspace: params.workspaceId ?? '', session: params.sessionId ?? '' }),
-    [params.workspaceId, params.sessionId]
-  );
-  useFileReferences(target);
-  const workspaces = useQuery(workspaceOptions());
-  const removed = useWorkspaceStore((s) => s.removedTarget);
-  const composerTarget = useMemo(
-    () =>
-      removed?.workspace === target.workspace && removed.session === target.session
-        ? { workspace: target.workspace, session: '' }
-        : target,
-    [removed, target]
-  );
+  const t = useLocale();
+  const connected = useServerSession((s) => s.connected);
+  const { target, composerTarget, workspaces, navigate, navigation, create } =
+    useWorkspaceNavigation(connected);
   const mode = useWorkspaceStore((s) => s.mode),
     settings = useWorkspaceStore((s) => s.settings),
     picker = useWorkspaceStore((s) => s.picker);
   const notice = useServerSession((s) => s.notice);
-  const connected = useServerSession((s) => s.connected);
+  const native = useServerSession((s) => s.desktopTheme !== null);
   useEffect(() => {
     if (!connected)
       useWorkspaceStore.getState().set({
@@ -109,8 +73,6 @@ export default function WorkspaceShell() {
   useEffect(() => {
     if (capabilities.data?.language) setServerLanguage(capabilities.data.language);
   }, [capabilities.data?.language]);
-  const fileDirty = useWorkspaceStore((s) => s.fileDirty);
-  const [creating, setCreating] = useState(false);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const starting = useWorkspaceStore((s) => !!s.startingSessions?.has(targetKey(target)));
@@ -126,61 +88,6 @@ export default function WorkspaceShell() {
     () => ({ isCollapsed, onCollapsedChange, hasButton: false }),
     [isCollapsed]
   );
-  const navigation = useBlocker({
-    shouldBlockFn: () => fileDirty,
-    withResolver: true,
-    // Root owns document-exit warnings for files, composer drafts and queues.
-    enableBeforeUnload: false,
-  });
-  const navigate = useCallback(
-    (next: Target) => {
-      if (next.session)
-        void route({
-          to: '/w/$workspaceId/c/$sessionId',
-          params: { workspaceId: next.workspace, sessionId: next.session },
-        });
-      else void route({ to: '/w/$workspaceId', params: { workspaceId: next.workspace } });
-    },
-    [route]
-  );
-  useEffect(() => {
-    if (!target.workspace && workspaces.data?.defaultId)
-      navigate({ workspace: workspaces.data.defaultId, session: '' });
-  }, [target.workspace, workspaces.data?.defaultId, navigate]);
-  useLayoutEffect(() => {
-    useWorkspaceStore.getState().set({
-      selection: target,
-      boardHidden: false,
-      drafts: {},
-      events: [],
-      statistics: null,
-      mode: 'chat',
-    });
-  }, [target]);
-  useEffect(() => {
-    if (!target.workspace || !connected) return;
-    return observe(target);
-  }, [target, connected]);
-  useEffect(() => {
-    if (removed?.workspace === target.workspace && removed.session === target.session && !fileDirty)
-      navigate({ workspace: target.workspace, session: '' });
-  }, [removed, target, fileDirty, navigate]);
-  const create = async (workspace: string) => {
-    if (creating || fileDirty) return;
-    setCreating(true);
-    try {
-      const reply = await call(workspace, { selectSession: { create: true } });
-      const id = reply.state.session?.id;
-      if (id) {
-        changed({ workspace, session: id });
-        navigate({ workspace, session: id });
-      }
-    } catch (error) {
-      reportError(error);
-    } finally {
-      setCreating(false);
-    }
-  };
   const composer = (
     <Composer
       ref={composerInput}
@@ -294,6 +201,11 @@ export default function WorkspaceShell() {
         }
       />
       <Suspense fallback={null}>
+        {native && connected && !settings && !picker && (
+          <FeatureBoundary>
+            <ExtensionWelcome />
+          </FeatureBoundary>
+        )}
         {settings && (
           <FeatureBoundary>
             <Settings settings={settings} onCreated={navigate} />
@@ -306,16 +218,9 @@ export default function WorkspaceShell() {
         )}
       </Suspense>
       {navigation.status === 'blocked' && (
-        <AlertDialog
-          isOpen
-          title={t('dirty')}
-          description={t('unsavedFile')}
-          cancelLabel={t('keepEditing')}
-          actionLabel={t('discard')}
-          onOpenChange={(open) => {
-            if (!open) navigation.reset();
-          }}
-          onAction={() => {
+        <DiscardDialog
+          onCancel={() => navigation.reset()}
+          onDiscard={() => {
             discardRecoveryFile();
             navigation.proceed();
           }}

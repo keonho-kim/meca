@@ -3,9 +3,9 @@
 // Usage: Chat binds Ctrl+O. Tool rows subscribe to their own disclosure state.
 // Related: webui/src/pages/workspace/ui/chat/tool-call.tsx, webui/src/pages/workspace/model/types.ts.
 import { useEffect, useId } from 'react';
-import { toolGroupIdentity, toolIdentity } from '@/pages/workspace/model/chat-events';
-import { chatPresentationBlocked } from '@/pages/workspace/model/presentation';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { toolGroupIdentity, toolIdentity } from '@/pages/workspace/model/timeline/chat-events';
+import { chatPresentationBlocked } from '@/pages/workspace/model/timeline/presentation';
 
 export function useDisclosure(target: Target, key?: string, sequence?: string, top = true) {
   const owner = targetKey(target);

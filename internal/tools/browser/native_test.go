@@ -5,8 +5,10 @@
 package browser
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,12 +16,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
 func TestNativeBrowser(t *testing.T) {
 	session := nativeSession(t, func(s string) string { return strings.ReplaceAll(s, "SECRET", "MASKED") })
-	testCtx := surface.WithConversation(nativeTestContext(t), "conversation")
+	var logs bytes.Buffer
+	sink, err := diagnostics.New(diagnostics.Options{Writer: &logs, Level: slog.LevelDebug, Redact: func(s string) string { return s }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := sink.Close(); err != nil {
+			t.Error(err)
+		}
+		if strings.Contains(logs.String(), "SECRET") || strings.Contains(logs.String(), "Browser fixture") {
+			t.Error("private browser state in diagnostics")
+		}
+	}()
+	testCtx := surface.WithConversation(diagnostics.WithSink(nativeTestContext(t), sink), "conversation")
 	views := &surface.Registry{}
 	session.Observe(surface.Observer{Registry: views, Workspace: "project"})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

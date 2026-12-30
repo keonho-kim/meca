@@ -11,15 +11,18 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func (t *Transport) requestAPI(w http.ResponseWriter, r *http.Request) (*API, func()) {
+func (t *Transport) requestAPI(w http.ResponseWriter, r *http.Request, explicit string) (*API, func()) {
 	reject := func(err error) (*API, func()) {
 		t.writeControlReply(w, r, t.api.errorReply("", err))
 		return nil, nil
 	}
 
 	id := r.Header.Get("X-Meca-Workspace")
-	if len(id) > 128 || len(r.Header.Values("X-Meca-Workspace")) > 1 {
+	if len(id) > 128 || len(explicit) > 128 || len(r.Header.Values("X-Meca-Workspace")) > 1 || explicit != "" && id != "" && explicit != id {
 		return reject(fault.New(diag.InvalidArgument, diag.ServerPageInvalid))
+	}
+	if id == "" {
+		id = explicit
 	}
 	if id == "" {
 		return t.api, func() {}

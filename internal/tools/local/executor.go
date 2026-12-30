@@ -20,7 +20,9 @@ import (
 )
 
 type Executor struct {
-	desktop *desktop.Session
+	desktop      atomic.Pointer[desktop.Session]
+	desktopState string
+	views        surface.Observer
 	*FileAccess
 	scoped           bool
 	mcp              *mcp.Runtime
@@ -47,7 +49,7 @@ type Executor struct {
 
 type Options struct {
 	Views            surface.Observer
-	DisableDesktop   bool
+	EnableDesktop    bool
 	Services         *process.Services
 	Scoped           bool
 	MCP              *mcp.Runtime
@@ -86,8 +88,8 @@ func NewExecutor(project, home, private string, redact func(string) string, opti
 	}
 	executor.browser = browser.New(private, executor.artifacts, redact, executor.redactionVersion, options.Browser)
 	executor.browser.Observe(options.Views)
-	if !options.DisableDesktop {
-		executor.desktop = desktop.New(private, executor.artifacts, redact, options.Views)
+	if options.EnableDesktop {
+		executor.desktopState, executor.views = private, options.Views
 	}
 	executor.commands.CaptureDirectory = executor.artifacts
 	return executor, nil

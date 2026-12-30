@@ -202,8 +202,7 @@ func (e *Engine) sweep() {
 	}
 	e.mu.Unlock()
 	for _, s := range idle {
-		select {
-		case s.gate <- struct{}{}:
+		if s.gate.TryEnter() {
 			e.mu.Lock()
 			last, ok := e.active[s]
 			e.mu.Unlock()
@@ -212,8 +211,7 @@ func (e *Engine) sweep() {
 				e.recordCleanup(s.closeLocked(ctx))
 				cancel()
 			}
-			<-s.gate
-		default:
+			s.gate.Leave()
 		}
 	}
 	e.mu.Lock()

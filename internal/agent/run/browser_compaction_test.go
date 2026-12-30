@@ -23,6 +23,7 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/httpclient"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 	nativebrowser "github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tools/local/catalogtest"
@@ -57,7 +58,7 @@ func testBrowserCompaction(t *testing.T, otherTool bool) {
 	const summaryPrompt = "COMPACTION_FIXTURE"
 	ctx := t.Context()
 	project, home := t.TempDir(), t.TempDir()
-	db := persistedJournal(t, project)
+	db := sqlitetest.NewStore(t, t.TempDir(), project)
 	id := db.Session().ID
 	if err := db.AppendMessage(ctx, id, modelapi.Message{Role: "user", Content: "archive this earlier discussion"}); err != nil {
 		t.Fatal(err)

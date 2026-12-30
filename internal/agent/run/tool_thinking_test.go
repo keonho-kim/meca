@@ -18,7 +18,7 @@ import (
 func TestToolTransitionKeepsThinking(t *testing.T) {
 	r := fixture(&generator{}, &executor{}, &journal{})
 	calls := 0
-	r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
 		if calls > 1 {
 			return emit(modelapi.Event{Delta: "Final answer", Done: true})

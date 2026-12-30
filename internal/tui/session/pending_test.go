@@ -13,7 +13,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestPendingAcceptsManyRequests(t *testing.T) {
@@ -24,12 +24,12 @@ func TestPendingAcceptsManyRequests(t *testing.T) {
 		text := fmt.Sprintf("request %d", i)
 		requests = append(requests, text)
 		a.compose.editor.Set(text)
-		a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+		a.press(tcell.KeyTab)
 		if a.compose.editor.String() != "" || !a.work.state.agent() {
 			t.Fatalf("request %d was not reserved", i)
 		}
 	}
-	if keymapLabels(t, a)["Tab"] != "후속 예약" {
+	if keymapLabels(t, a)["Tab"] != "대기열에 추가" {
 		t.Fatal("Tab hint disappeared while requests were queued")
 	}
 	a.restorePending()
@@ -42,12 +42,12 @@ func TestPendingInputPreservesOrderAndDraft(t *testing.T) {
 	a := screenFixture(t)
 	a.work.state = workerAgent
 	a.compose.editor.Set("next request")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if len(a.compose.queued.Messages) != 1 || a.compose.queued.Messages[0].Text != "next request" || a.compose.editor.String() != "" || !a.work.state.active() {
 		t.Fatal("Tab did not reserve input")
 	}
 	a.compose.editor.Set("later draft")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if len(a.compose.queued.Messages) != 2 || a.compose.queued.Messages[0].Text != "next request" || a.compose.queued.Messages[1].Text != "later draft" || a.compose.editor.String() != "" {
 		t.Fatal("second Tab did not append the request")
 	}
@@ -55,7 +55,7 @@ func TestPendingInputPreservesOrderAndDraft(t *testing.T) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
 	a.work.cancel = cancel
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if ctx.Err() != context.Canceled || len(a.compose.queued.Messages) != 0 || a.compose.editor.String() != "next request\n\nlater draft\n\nunsent draft" {
 		t.Fatal("Esc lost pending input")
 	}
@@ -65,7 +65,7 @@ func TestPendingRejectsLocalCommands(t *testing.T) {
 	a := screenFixture(t)
 	a.work.state = workerAgent
 	a.compose.editor.Set("!quit")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if len(a.compose.queued.Messages) != 0 || a.exit || a.compose.editor.String() != "!quit" {
 		t.Fatal("local command was queued or executed")
 	}

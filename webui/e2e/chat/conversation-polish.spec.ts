@@ -6,7 +6,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { connectBrowser, createInGroup, input, skillTest, test } from '#e2e/fixture';
+import { connectBrowser, createInGroup, input, openSettings, skillTest, test } from '#e2e/fixture';
 
 test.beforeEach(async ({ page, server: fixture }) => {
   await mkdir(join(fixture.projectA, 'polish-folder'), { recursive: true });
@@ -30,7 +30,7 @@ skillTest(
     await page
       .locator('[data-testid="skill-entry"]')
       .filter({ hasText: 'architecture' })
-      .getByRole('button', { name: /입력에 스킬 넣기/ })
+      .getByRole('button', { name: /입력창에 스킬 삽입/ })
       .click();
     await expect(page.getByRole('tab', { name: '스킬', exact: true })).toHaveAttribute(
       'aria-selected',
@@ -60,9 +60,9 @@ test('model save keeps the confirmation open on rejection and closes after a suc
   server: fixture,
   page,
 }) => {
-  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await openSettings(page);
   const modal = page.getByRole('dialog');
-  await modal.getByRole('textbox', { name: /^Base URL/ }).fill(`${fixture.provider}/v1`);
+  await modal.getByRole('textbox', { name: /^기본 URL/ }).fill(`${fixture.provider}/v1`);
   await modal.getByRole('combobox', { name: /^모델 ID/ }).click();
   await page.getByRole('option', { name: 'fixture-model', exact: true }).click();
   let reject = true;

@@ -5,7 +5,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { connectBrowser, create, test } from '#e2e/fixture';
+import { openChat, test } from '#e2e/fixture';
 
 test('the move menu reaches a second destination page and moves the original file once', async ({
   server: fixture,
@@ -20,8 +20,7 @@ test('the move menu reaches a second destination page and moves the original fil
     )
   );
   await writeFile(join(fixture.projectA, name), 'Native move fixture');
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await page.getByRole('tab', { name: '파일', exact: true }).click();
   await page.getByRole('button', { name: `파일 작업 · ${name}`, exact: true }).click();
   await page.getByRole('menuitem', { name: '이동…', exact: true }).click();

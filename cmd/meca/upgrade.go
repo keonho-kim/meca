@@ -13,13 +13,14 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/upgrade"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
-func upgradeCurrent(ctx context.Context, home string) error {
+func upgradeCurrent(ctx context.Context, home string, lang locale.Language) error {
 	if runtime.GOOS == "windows" {
 		return fault.Errorf(catalog.UpgradeWindowsSource)
 	}
-	fmt.Fprintln(os.Stdout, catalog.Text(catalog.UpgradeCheckingDistribution))
+	fmt.Fprintln(os.Stdout, lang.Text("upgradeChecking"))
 	client, err := upgrade.NewClient(upgrade.Credential(ctx))
 	if err != nil {
 		return err
@@ -33,10 +34,10 @@ func upgradeCurrent(ctx context.Context, home string) error {
 		fmt.Fprintln(os.Stdout, result.Report)
 	}
 	if result.AlreadyCurrent {
-		fmt.Fprintln(os.Stdout, catalog.Text(catalog.UpgradeDistributionCurrent, result.Version))
+		fmt.Fprintln(os.Stdout, lang.Format("upgradeCurrent", result.Version))
 	} else {
-		fmt.Fprintln(os.Stdout, catalog.Text(catalog.UpgradeDistributionComplete, result.Version))
+		fmt.Fprintln(os.Stdout, lang.Format("upgradeDone", result.Version))
 	}
-	fmt.Fprintln(os.Stdout, catalog.Text(catalog.UpgradePromptsRefreshed))
+	fmt.Fprintln(os.Stdout, lang.Text("upgradePrompts"))
 	return nil
 }

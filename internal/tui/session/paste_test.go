@@ -16,7 +16,7 @@ func TestPasteCommitsOneEditWithoutExecuting(t *testing.T) {
 	revision := a.compose.editor.Revision()
 	a.terminalEvent(tcell.NewEventPaste(true))
 	typeInput(a, "!quit")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	typeInput(a, "한글 👩‍💻")
 	if a.exit || a.compose.editor.String() != "draft " {
 		t.Fatal("paste executed or edited before closing boundary")
@@ -31,7 +31,7 @@ func TestPasteKeepsTerminalLineFeed(t *testing.T) {
 	a := screenFixture(t)
 	a.terminalEvent(tcell.NewEventPaste(true))
 	typeInput(a, "first")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlJ, "", 0))
+	a.press(tcell.KeyCtrlJ)
 	typeInput(a, "second")
 	a.terminalEvent(tcell.NewEventPaste(false))
 	if a.compose.editor.String() != "first\nsecond" {

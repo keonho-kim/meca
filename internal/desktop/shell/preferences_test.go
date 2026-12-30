@@ -23,6 +23,18 @@ func TestRestoreDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.setNotifications(true)
+	firstApp := &Shell{}
+	firstApp.prefs.state = dir
+	firstApp.prefs.load()
+	if offer, err := firstApp.ClaimExtensionOffer(); err != nil || !offer {
+		t.Fatal("first offer", offer, err)
+	}
+	reopened := &Shell{}
+	reopened.prefs.state = dir
+	reopened.prefs.load()
+	if offer, err := reopened.ClaimExtensionOffer(); err != nil || offer {
+		t.Fatal("offer repeated", offer, err)
+	}
 	if !second.load() || second.Bounds != b || second.theme() != "dark" {
 		t.Fatal("window preferences lost")
 	}

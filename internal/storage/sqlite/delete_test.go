@@ -14,10 +14,7 @@ import (
 )
 
 func TestDeleteConversationOwnsOnlyItsFiles(t *testing.T) {
-	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sessions := testCatalog(t)
 	project := t.TempDir()
 	preserved := filepath.Join(project, "keep.txt")
 	if err := os.WriteFile(preserved, []byte("keep"), 0600); err != nil {

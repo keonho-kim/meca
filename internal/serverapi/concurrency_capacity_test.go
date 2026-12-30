@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
@@ -21,7 +22,7 @@ import (
 func TestConcurrentTasksAboveEightHonorConfiguredCapacity(t *testing.T) {
 	const limit = 9
 	release := make(chan struct{})
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -52,7 +53,7 @@ func TestConcurrentTasksAboveEightHonorConfiguredCapacity(t *testing.T) {
 
 func TestConcurrencyStatePreservesNativeIntegerRange(t *testing.T) {
 	limit := int(^uint(0) >> 1)
-	f := newFixture(t, generateFunc(idleGenerator), limit)
+	f := newFixture(t, idleGenerator, limit)
 	state := snapshot(f.app.State())
 	if int64(state.GetConcurrency()) != int64(limit) {
 		t.Fatal("state truncated configured concurrency", state.GetConcurrency(), limit)

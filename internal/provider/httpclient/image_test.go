@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
@@ -21,7 +20,7 @@ import (
 
 func TestImageRejectionDisablesOnlyImageInput(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := serveProvider(t, connection.VLLM, "", func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		var body struct {
 			Messages []struct{ Content json.RawMessage }
@@ -37,17 +36,7 @@ func TestImageRejectionDisablesOnlyImageInput(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"hello"},"finish_reason":"stop"}]}`)
 		}
-	}))
-	defer server.Close()
-	conn, err := connection.New(connection.VLLM, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	})
 	if err := client.BindModel(connection.ModelInfo{ID: "m", ImageInput: connection.DeclaredImageInput(true, "metadata")}); err != nil {
 		t.Fatal(err)
 	}

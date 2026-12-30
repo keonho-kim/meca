@@ -124,13 +124,6 @@ func prepareRefresh(state *os.Root) (*skillRefresh, error) {
 	return plan, nil
 }
 
-func (p *skillRefresh) commit() error {
-	if p.encoded == nil {
-		return nil
-	}
-	return statefs.Replace(p.root, manifestName, p.encoded)
-}
-
 func (p *skillRefresh) refresh(root *os.Root, name, relative string, read func(string) ([]byte, error)) error {
 	info, err := root.Lstat(name)
 	if err == nil {

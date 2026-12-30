@@ -37,12 +37,4 @@ func Prepare(ctx context.Context, home string) error {
 	return nil
 }
 
-func resolve(ctx context.Context) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return binary.Resolve(ctx, home)
-}
-
 func Prune(state *os.Root) { binary.Prune(state) }

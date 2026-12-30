@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os"
 	"os/exec"
 	goruntime "runtime"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
 	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
@@ -134,14 +134,7 @@ func (s *Session) capture(ctx context.Context, input []byte, captureLimit int, u
 	return captured{data: result.Data, memory: memory}, nil
 }
 func environment(sockets string) []string {
-	allowed := map[string]bool{"HOME": true, "PATH": true, "LANG": true, "LC_ALL": true, "TMPDIR": true, "DISPLAY": true, "WAYLAND_DISPLAY": true, "XDG_RUNTIME_DIR": true, "SSL_CERT_FILE": true, "SSL_CERT_DIR": true}
-	var env []string
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if allowed[strings.ToUpper(key)] {
-			env = append(env, entry)
-		}
-	}
+	env := platform.Inherit(nil, "HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR")
 	if goruntime.GOOS == "windows" {
 		env = append(env, "TEMP="+sockets, "TMP="+sockets, "USERPROFILE="+sockets, "LOCALAPPDATA="+sockets, "APPDATA="+sockets)
 	}

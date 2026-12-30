@@ -6,6 +6,8 @@ package catalog
 
 func MessageCode(message Message) string {
 	switch message {
+	case DesktopVMIntegrity:
+		return VMIntegrityFailed
 	case BrowserInput:
 		return InvalidArgument
 	case BrowserScope, BrowserImage, BrowserClosed, BrowserResult, BrowserStale:

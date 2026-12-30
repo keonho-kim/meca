@@ -17,8 +17,8 @@ import {
 } from '@astryxdesign/core/SideNav';
 import { Text } from '@astryxdesign/core/Text';
 import { FolderPlus, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
+import { useWorkspacePicker } from '@/pages/workspace/model/navigation/workspace-picker';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { useWorkspacePicker } from '@/pages/workspace/model/workspace-picker';
 import { WorkspaceGroup } from '@/pages/workspace/ui/navigation/workspace-group';
 import { ThemeShortcut } from '@/pages/workspace/ui/settings/theme-controls';
 import type { WorkspaceJson } from '@/shared/api';

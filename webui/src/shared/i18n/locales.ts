@@ -17,7 +17,13 @@ export type InterfaceLocale = (typeof languages)[number]['locale'];
 
 export function languageCode(value: string, preferences?: readonly string[]): InterfaceLocale {
   if (value !== 'auto') return languages.find((entry) => entry.value === value)?.locale ?? 'en';
-  const preferred = preferences ?? (typeof window === 'undefined' ? [] : navigator.languages);
+  const preferred =
+    preferences ??
+    (typeof window === 'undefined'
+      ? []
+      : navigator.languages.length
+        ? navigator.languages
+        : [navigator.language]);
   for (const candidate of preferred) {
     try {
       const language = new Intl.Locale(candidate).language;

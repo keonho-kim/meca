@@ -24,11 +24,12 @@ func TestImagePersistenceCompactionAndDisplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	invocation := toolapi.Call{ID: "read", Name: "view_image", Arguments: json.RawMessage(`{"path":"shot.png"}`)}
-	for _, message := range []modelapi.Message{{Role: "user", Content: "Inspect this image"}, {Role: "assistant", Calls: []toolapi.Call{invocation}}, {Role: "tool", ToolName: "view_image", ToolCallID: "read", Content: `{"Path":"shot.png","Width":16,"Height":16}`, Images: []media.Image{image}}, {Role: "user", Content: "Also check the spacing"}} {
-		if err := store.AppendMessage(ctx, id, message); err != nil {
-			t.Fatal(err)
-		}
-	}
+	seedMessages(t, store, []modelapi.Message{
+		{Role: "user", Content: "Inspect this image"},
+		{Role: "assistant", Calls: []toolapi.Call{invocation}},
+		{Role: "tool", ToolName: "view_image", ToolCallID: "read", Content: `{"Path":"shot.png","Width":16,"Height":16}`, Images: []media.Image{image}},
+		{Role: "user", Content: "Also check the spacing"},
+	})
 	mark, err := store.MemoryWatermark(ctx, id, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -78,17 +79,21 @@ func TestImageTextContextSkipsPixelsAndTheirBudget(t *testing.T) {
 	s := testStore(t)
 	ctx, id := context.Background(), s.Session().ID
 	picture, _ := media.New("shot.png", "image/png", "png", 32, 32, bytes.Repeat([]byte{42}, 1<<20))
-	if err := s.AppendMessage(ctx, id, modelapi.Message{Role: "user", Content: "Inspect", Images: []media.Image{picture}}); err != nil {
+	prompt := strings.Repeat("inspect the archived layout\n", 3000)
+	if err := s.AppendMessage(ctx, id, modelapi.Message{Role: "user", Content: prompt, Images: []media.Image{picture}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec("UPDATE payloads SET body=x'00'"); err != nil {
+	if _, err := s.ContextMessages(ctx, id, 0, len(prompt)-1, false, nil); err == nil {
+		t.Fatal("omitting the image also removed the text budget")
+	}
+	if _, err := s.db.Exec("UPDATE payloads SET body=x'00' WHERE raw_bytes > ?", len(prompt)*2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ContextMessages(ctx, id, 0, 16<<20, true, nil); err == nil {
 		t.Fatal("fixture did not make the original image unavailable")
 	}
-	got, err := s.ContextMessages(ctx, id, 0, 8192, false, nil)
-	if err != nil || len(got) != 1 || len(got[0].Images) != 0 || !strings.Contains(got[0].Content, modelapi.ImageOmissionNotice) {
+	got, err := s.ContextMessages(ctx, id, 0, len(prompt)+8192, false, nil)
+	if err != nil || len(got) != 1 || len(got[0].Images) != 0 || got[0].Content != prompt+modelapi.ImageOmissionNotice {
 		t.Fatalf("text context restored omitted pixels or counted their size: %v", err)
 	}
 }

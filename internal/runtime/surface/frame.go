@@ -1,5 +1,5 @@
 // Purpose: Reserve the exact byte length and check image geometry once per native frame.
-// Pattern: Bounded payload reader shared by files and Windows worker pipes.
+// Pattern: Bounded payload validation shared by native captures and guest replies.
 // Usage: The caller owns the lease on success and releases it after delivery.
 // Related: internal/tools/browser/screenshot.go, internal/tools/desktop/view.go.
 package surface
@@ -37,6 +37,14 @@ func ReadPNG(path string, lease *processmemory.PayloadLease) ([]byte, image.Conf
 	}
 	var extra [1]byte
 	if n, err := file.Read(extra[:]); n != 0 || err != io.EOF {
+		return nil, image.Config{}, fault.Errorf(diag.SurfaceFrame)
+	}
+	return CheckPNG(data)
+}
+
+// CheckPNG validates an already reserved frame without decoding its pixels.
+func CheckPNG(data []byte) ([]byte, image.Config, error) {
+	if len(data) > FrameLimit {
 		return nil, image.Config{}, fault.Errorf(diag.SurfaceFrame)
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))

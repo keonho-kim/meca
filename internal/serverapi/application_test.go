@@ -16,6 +16,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/media"
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
@@ -60,7 +61,7 @@ func TestApplicationCommandsAndEditor(t *testing.T) {
 
 func TestApplicationLookupNeverRepeatsGeneration(t *testing.T) {
 	var calls atomic.Int32
-	f := newFixture(t, generateFunc(func(_ context.Context, _ model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(_ context.Context, _ model.Request, emit func(model.Event) error) error {
 		calls.Add(1)
 		return emit(model.Event{Delta: "done", Done: true, Usage: &model.TokenUsage{Input: 7, Output: 5}})
 	}))
@@ -119,7 +120,7 @@ func TestApplicationUsageTrends(t *testing.T) {
 }
 
 func TestApplicationSessionRequestPreviews(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	ctx := t.Context()
 	image, err := media.New("private.png", "image/png", "png", 1, 1, []byte("pixels"))
 	if err != nil {

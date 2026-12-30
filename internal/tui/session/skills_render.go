@@ -13,12 +13,10 @@ func (a *app) renderSkills(w, h int) {
 		if a.skills.width != w && !a.skills.busy {
 			ctx, job := a.beginSkillJob()
 			document := *doc
-			a.workers.Add(1)
-			go func() {
-				defer a.workers.Done()
+			a.workers.Go(func() {
 				lines, err := view.BuildPreview(ctx, document.Body, max(12, w), false)
 				_ = a.post(a.ctx, notice{Skills: &skillNotice{document: &document, preview: lines, width: w, err: err, job: job, layoutOnly: true}})
-			}()
+			})
 		}
 		display.Title = doc.Name + "  ·  " + doc.Source
 		display.Total = a.skills.preview.Count()

@@ -3,7 +3,7 @@
 // Usage: Run through the Playwright browser suite.
 // Related: webui/src/pages/workspace/api/observer.ts, webui/e2e/workspace/reconciliation.spec.ts.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, rpc, test } from '#e2e/fixture';
+import { openChat, rpc, test } from '#e2e/fixture';
 
 // Playwright disables this browser feature by default; synthetic events alone
 // cannot establish that the real retained page restores its connection.
@@ -17,8 +17,7 @@ test('a cached page reauthenticates and reads a fresh snapshot without resubmitt
       Object.assign(window, { restoredFromCache: event.persisted });
     });
   });
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   const current = page.url();
   const workspace = new URL(current).pathname.split('/')[3] ?? '';
   await expect(page.locator('[data-testid="execution-status"]')).toContainText(/입력 0.*출력 0/);

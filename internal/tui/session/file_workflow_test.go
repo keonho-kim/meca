@@ -22,7 +22,7 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestFileBrowserDuringAgentWork(t *testing.T) {
@@ -97,31 +97,31 @@ func TestFileBrowserDuringAgentWork(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	a.compose.editor.Set("!dir")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	finishBrowserIO(t, a)
 	if a.page != "files" || !a.work.state.active() {
 		t.Fatal("file command was swallowed or interrupted the agent")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	finishVisibleReads(t, a)
 	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "R", tcell.ModShift))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if !a.work.state.active() || a.files.filePreview != nil {
 		t.Fatal("preview controls interrupted the agent")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " ", 0))
+	a.runes(" ")
 	select {
 	case <-blocked.started:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	a.press(tcell.KeyBacktab)
 	a.compose.editor.Set(steeringText)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if !a.files.fileSendConfirm || !strings.Contains(modelScreen(a), "Steer this request? (Y / Shift+N)") || keymapLabels(t, a)["Y"] != "Steer" {
 		t.Fatal("active file request did not explain steering")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.runes("y")
 	if a.compose.fileSubmission == nil || len(a.compose.steering) != 0 {
 		t.Fatal("steering bypassed pending file-selection persistence")
 	}
@@ -131,20 +131,20 @@ func TestFileBrowserDuringAgentWork(t *testing.T) {
 		t.Fatal("confirmed file selection did not become steering for the active request")
 	}
 	a.compose.editor.Set("!dir")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	finishBrowserIO(t, a)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	a.press(tcell.KeyBacktab)
 	a.compose.editor.Set(queuedText)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if !a.files.fileSendConfirm || !a.files.fileReserve || !strings.Contains(modelScreen(a), "Queue this request? (Y / Shift+N)") {
 		t.Fatal("file composer did not ask to queue the request")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "N", 0))
+	a.runes("N")
 	if a.page != "files" || a.compose.editor.String() != queuedText || len(a.compose.queued.Messages) != 0 {
 		t.Fatal("cancelled file queue changed the draft")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyTab)
+	a.runes("y")
 	if a.page != "chat" || len(a.compose.queued.Messages) != 1 || a.compose.queued.Messages[0].Text != queuedText || requests.Load() != 1 {
 		t.Fatal("queued request ran before the active task completed")
 	}

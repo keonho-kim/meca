@@ -7,7 +7,6 @@ package sqlite
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"strings"
 
@@ -27,79 +26,37 @@ func (r ProjectReferences) List(ctx context.Context, session string) (paths []st
 	defer func() { resultErr = errors.Join(resultErr, store.Close()) }()
 	return store.FileSelections(ctx, session)
 }
-func (r ProjectReferences) Select(ctx context.Context, session, path string, selected bool) (resultErr error) {
+
+func (r ProjectReferences) edit(ctx context.Context, session string, change func(*Store) error) (resultErr error) {
 	store, err := r.Sessions.Open(ctx, r.Project, session)
 	if err != nil {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, store.Close()) }()
-	return store.SelectFile(ctx, session, path, selected)
+	return change(store)
 }
+
+func (r ProjectReferences) Select(ctx context.Context, session, path string, selected bool) error {
+	return r.edit(ctx, session, func(s *Store) error { return s.SelectFile(ctx, session, path, selected) })
+}
+
 func (r ProjectReferences) Rewrite(ctx context.Context, transform func(context.Context, string) (string, error), changed func(string, []string)) error {
 	directory, err := r.Sessions.existingProject(r.Project)
 	if err != nil || directory == "" {
 		return err
 	}
-	file, err := os.Open(directory)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	// Reference rewrites need IDs only. Do not populate paginated conversation
-	// snapshots or read each conversation's metadata before opening its selections.
-	for {
-		entries, readErr := file.ReadDir(128)
-		for _, entry := range entries {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if !strings.HasSuffix(entry.Name(), ".db") {
-				continue
-			}
-			id := strings.TrimSuffix(entry.Name(), ".db")
-			if !sessionstate.ValidID(id) {
-				continue
-			}
-			if err := r.rewriteSession(ctx, id, transform, changed); err != nil && !errors.Is(err, sessionstate.ErrNotFound) {
-				return err
-			}
-		}
-		if errors.Is(readErr, io.EOF) {
+	// Unrelated or malformed filenames are not selection targets.
+	return walkDirectory(ctx, directory, func(entry os.DirEntry) error {
+		session, ok := strings.CutSuffix(entry.Name(), ".db")
+		if !ok || !sessionstate.ValidID(session) {
 			return nil
 		}
-		if readErr != nil {
-			return readErr
+		err := r.edit(ctx, session, func(store *Store) error {
+			return store.rewriteSelections(ctx, session, transform, changed)
+		})
+		if errors.Is(err, sessionstate.ErrNotFound) {
+			return nil
 		}
-	}
-}
-
-func (r ProjectReferences) rewriteSession(ctx context.Context, session string, transform func(context.Context, string) (string, error), changed func(string, []string)) (resultErr error) {
-	store, err := r.Sessions.Open(ctx, r.Project, session)
-	if err != nil {
 		return err
-	}
-	defer func() { resultErr = errors.Join(resultErr, store.Close()) }()
-	paths, err := store.FileSelections(ctx, session)
-	if err != nil {
-		return err
-	}
-	updates := make(map[string]string)
-	for _, path := range paths {
-		next, err := transform(ctx, path)
-		if err != nil {
-			return err
-		}
-		if next != path {
-			updates[path] = next
-		}
-	}
-	if len(updates) == 0 {
-		return nil
-	}
-	paths, err = store.ChangeFileSelections(ctx, session, updates)
-	if err != nil {
-		return err
-	}
-	changed(session, paths)
-	return nil
+	})
 }

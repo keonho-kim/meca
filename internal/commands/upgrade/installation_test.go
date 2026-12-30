@@ -19,14 +19,25 @@ func TestUpgradeDistributionAcceptance(t *testing.T) {
 		t.Skip("builds and runs the release installer")
 	}
 	ctx := t.Context()
-	binary := filepath.Join(t.TempDir(), "meca")
-	build := exec.CommandContext(ctx, "go", "build", "-tags=godbus_no_tcp", "-o", binary, "../../../cmd/meca")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, output)
-	}
-	body, err := os.ReadFile(binary)
-	if err != nil {
-		t.Fatal(err)
+	var archive []byte
+	if root := os.Getenv("MECA_TEST_RELEASE_DIR"); root != "" {
+		// Exercise the exact tarball, including its notices and executable.
+		var err error
+		archive, err = os.ReadFile(filepath.Join(root, "release.tar.gz"))
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		binary := filepath.Join(t.TempDir(), "meca")
+		build := exec.CommandContext(ctx, "go", "build", "-tags=godbus_no_tcp", "-o", binary, "../../../cmd/meca")
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build: %v\n%s", err, output)
+		}
+		body, err := os.ReadFile(binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive = tarball(t, archiveEntry{name: "meca", content: string(body)})
 	}
 	home := t.TempDir()
 	previous := filepath.Join(t.TempDir(), "previous")
@@ -37,7 +48,6 @@ func TestUpgradeDistributionAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("SHELL", "/bin/sh")
-	archive := tarball(t, archiveEntry{name: "meca", content: string(body)})
 	client := releaseFixture(t, archive, nil, nil)
 	if result, err := Run(ctx, home, client); err != nil || result.AlreadyCurrent {
 		t.Fatalf("release replacement: %+v %v", result, err)

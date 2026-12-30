@@ -15,11 +15,21 @@ sh scripts/build-ui.sh
 go build -tags=godbus_no_tcp -trimpath -o bin/meca ./cmd/meca
 ```
 
+### Interface messages
+
+The [shared Go catalog](../internal/locale/catalog.go) serves terminal, CLI and native desktop presentation. Put translated text in the corresponding locale files under `internal/locale/messages`. Use `Language.Text` for labels and `Language.Format` for parameterized messages. Localize registered, static error templates at the presentation boundary. Keep diagnostic identifiers, provider responses, user data and path values intact.
+
+The [WebUI catalog](../webui/src/shared/i18n/catalogs.ts) loads Astryx and MECA messages together. Use ICU arguments and plural forms. Keep tool effect names and argument meanings aligned with the Go catalog. Exercise singular and plural counts, non-English number formatting, narrow layouts and language changes with an unsaved draft. Run `sh scripts/test/check.sh tui` and the [WebUI checks](#embedded-webui).
+
 ### Desktop automation checks
+
+The [extension catalog](../internal/commands/extensions/catalog.go) owns platform availability, order and dependencies for the installer and native app. Interactive terminal workspaces leave native control disabled for the root session and every delegated executor. The [desktop bundle](../internal/tools/desktop/bundle/install.go) owns verified host binaries. The [VM provider](../internal/tools/desktop/vm/template_darwin.go) owns template setup and activation. An executor may start a [disposable clone](../internal/tools/desktop/vm/clone_darwin.go) only for an explicitly selected guest. Browser and desktop workflows use the [same session gate](../internal/runtime/surface/gate.go) for actions, opportunistic previews and shutdown.
 
 The [native app tool](desktop-tools.md) has an independent lifetime from the Wails shell. Test against a disposable profile. On Linux install the desktop extension and GTK 3 Python bindings, then run `MECA_TEST_DESKTOP="$HOME/.meca" go test -count=1 -run TestIndependentDisplays ./internal/tools/desktop`. In a container use an init process. On an interactive Windows AMD64 test host, compile the [test form](../scripts/test/desktop-window.cs), set `MECA_TEST_DESKTOP_APP` to its absolute path and `MECA_TEST_DESKTOP` to the installed state directory. Check the default private desktop and the explicit `MECA_DESKTOP=project` mode. On GitHub Actions the test form reports the name of its actual Win32 desktop. The test checks both UI Automation results and each process’s saved value, then closes one worker and checks the other. Both agents reopen their sessions after teardown. The install check repeats this scenario using the verified desktop extension from the installed profile. Do not grant permissions on a developer's behalf.
 
 For a same-origin collaboration test, set `MECA_BROWSER_NATIVE_AGENT` and `MECA_BROWSER_EXECUTABLE` to the installed helper and an isolated test Chrome. Run `go test -count=1 -run '^TestNative(Group|Browser)$' ./internal/tools/browser`. Verify a surviving peer can still change its page after another peer releases its browser context.
+
+The [native room controller](../internal/desktop/monitor/room.go) owns automatic window opening. The [surface registry](../internal/runtime/surface/registry.go) publishes view changes without retaining images. The [monitor endpoint](../internal/serverapi/ui_monitor.go) requires an authenticated local native window. It admits two captures at a time. The [gallery](../webui/src/pages/monitor/ui/room.tsx) subscribes to one list of changes and requests images only for visible tiles. Keep the browser viewer scoped to its conversation. Exercise both with `bun run --cwd webui test:e2e e2e/tools/` after building the embedded UI. In a desktop smoke test, use two surfaces, focus one, close and reopen the room, toggle the preference and verify that the last surface closing releases the window.
 
 ### Desktop source build
 
@@ -112,6 +122,10 @@ The `tui` and `server` build tags isolate adapters for development checks withou
 
 Group checks by feature and extend the nearest useful case. Test public rules at unit level, boundary contracts with minimal integration fixtures and essential user journeys end to end. Keep each regression at the simplest level that catches it. Preserve concurrency, security and recovery checks. Avoid duplicating assertions across levels or testing incidental text and styling.
 
+Keep input variations with the code that interprets them. For example, test stream framing in the provider and check one final transcript through the runtime. Use [scripted model events](../internal/agent/modeltest/generator.go) for decisions and [host fixtures](../internal/host/hosttest/serve.go) for external calls. The [runtime fixtures](../internal/agent/run/local_fixture_test.go) use isolated projects and journals. Tests in the same runtime package process share the bundled executables in a disposable home.
+
+Use [screen fixtures](../internal/tui/session/fixture_test.go) for keyboard and rendering checks. Use a session fixture when a scenario opens a file, runs tools or persists state. In [browser scenarios](../webui/e2e/fixture.ts), use `openChat` to sign in and create an empty conversation. Drive those steps individually when checking login, restoration or creation. Load the bundled skills only in scenarios that need them.
+
 Use the smallest feature check that covers the behavior, then run the shared checks for changes that cross packages. Reuse current evidence and keep live trials separate from the routine suite.
 
 | Command | Scope |
@@ -124,6 +138,7 @@ Use the smallest feature check that covers the behavior, then run the shared che
 | `sh scripts/test/check.sh tui` | Terminal, commands and search |
 | `sh scripts/test/check.sh config` | Configuration, installation and upgrade |
 | `sh scripts/test/check.sh unit` | Default shared Go suite with the server build tag and short tests |
+| `sh scripts/test/check.sh coverage` | Go statement coverage across packages and isolated CLI processes |
 | `sh scripts/test/check.sh deadcode` | Check the release executable, then all Go packages including tests |
 | `sh scripts/test/check.sh race` | Shared concurrent ownership checks |
 | `sh scripts/test/check.sh scripts` | Documentation links and runner cleanup |
@@ -147,11 +162,21 @@ The [integration workflow](../.github/workflows/integration.yml) checks reachabi
 
 Use local fixtures for providers and remote tools. Keep timings and allocation counts in [performance checks](#performance-change-criteria). For documentation alone, run `python3 -B scripts/test/documentation.py` and inspect embedded HTML images and command examples separately.
 
+### Functional coverage
+
+After a [source build](#source-builds), run `sh scripts/test/check.sh coverage`. The runner builds a temporary instrumented CLI and merges Go test and child-process counters by source block. It does not call a live model. Use the same commit, target, build tags and integration options for comparisons. A package-local `go test -cover` run misses calls made by other packages and child executables.
+
+- Add `--web` for the Go side of all Playwright scenarios against the current embedded UI. This does not measure JavaScript statements.
+- Add `--native` to also run the opt-in headless browser scenarios. Set `MECA_BROWSER_NATIVE_AGENT` and `MECA_BROWSER_EXECUTABLE` to absolute paths to trusted local Agent Browser and Chrome executables. They use a temporary home and loopback fixtures.
+- Add `--output /path/to/new.cover` for a Go profile. Inspect it with `go tool cover -func=/path/to/new.cover`. The path must be new.
+
+The product row counts hand-written Go in `cmd/` and `internal/` for this host build. Generated sources and test support have separate rows and remain in the combined profile. Use the missed statements to find untested behavior, especially at trust and recovery boundaries. Keep routine CI independent of the optional browser runs.
+
 ### CI coverage
 
 - [Contracts](../.github/workflows/contracts.yml) runs on pull requests and manual dispatch. A new commit supersedes the previous run for that pull request. It covers the server suite, isolated adapter boundaries, source analysis, concurrency, development tools and documentation. Go runs deterministic fuzz seeds with the regular suite. Dispatch Contracts manually to explore new inputs for 5 or 60 seconds per target.
 - [Integration](../.github/workflows/integration.yml) runs with Contracts or independently. Linux AMD64 and macOS ARM64 verify the managed browser. Linux AMD64 also builds the embedded UI once for the external-host scenario, frontend checks and Astryx Doctor. Linux ARM64 runs the isolated clipboard and installation recovery tests in Docker.
-- [Release](releases.md#automatic-publication) checks the integrated product from the exact main commit. Run `go test -tags=godbus_no_tcp ./...` after building the UI to include executable and upgrade tests. The release Go cache uses the module checksums and release series. [Runtime cache](#runtime-cache) keys track their own inputs independently.
+- [Release](releases.md#automatic-publication) checks the integrated product from the exact main commit. Run `go test -tags=godbus_no_tcp ./...` after building the UI to include local executable and upgrade tests. The [candidate rehearsal](releases.md#local-verification) supplies the host archive and extracted CLI to these tests so both exercise the same packaged build. The release Go cache uses the module checksums and release series. [Runtime cache](#runtime-cache) keys track their own inputs independently.
 
 ### Swarm timing
 
@@ -189,6 +214,8 @@ Commands acquire the workspace in the process registry after receiving an ID. A 
 
 ### Tool input acceptance
 
+The [local executor](../internal/tools/local/prepare.go) binds each prepared action to a [single-use operation](../internal/tools/local/operation.go). Both execution and abandonment claim the same reservation. Only the winner may release it. Keep target-specific checks with the action, including the live guard before a mutation. MCP acquires its workspace reservation at execution time because the external catalog can change after preparation.
+
 The owning catalog defines arguments and execution limits. Code Mode exposes these contracts to the model. Use the same bounds for schemas and runtime checks. Report rejected fields together without quoting their values. Test invalid inputs before effects and preserve exact JSON values across display and transport.
 
 Define the public route and field aliases in the [action mapping](../internal/agent/tool/actions.go). Keep the inputs, effect, result and guidance together in the owning [tool definition](../internal/agent/tool/schema.go). The initial index uses `Description` and any executable `Example`. Put additional guidance in `Detail` and parameter descriptions. Avoid repeating call syntax in system prompts.
@@ -216,7 +243,9 @@ The [name snapshots](../internal/fileview/mention_index.go) have a 2 MiB retenti
 
 ## Embedded WebUI
 
-[Live events](../webui/src/pages/workspace/model/stream-projection.ts) and [reconnect snapshots](../webui/src/pages/workspace/model/stream-slice.ts) share [task state](../webui/src/pages/workspace/model/task-state.ts) and [draft ownership](../webui/src/pages/workspace/model/stream-drafts.ts). The [history handoff](../webui/src/pages/workspace/model/history-handoff.ts) releases live content once its saved replacement is available. Use the execution identity when reconciling tool updates. A returned command observation can still describe a running process.
+Workspace state is organized by responsibility. [Navigation](../webui/src/pages/workspace/model/navigation/use-workspace-navigation.ts) owns selection and the unsaved-file guard. The [store](../webui/src/pages/workspace/model/store.ts) combines the view, composer and stream slices. File operations and timeline presentation consume those slices. Virtualized lists share [focus and key options](../webui/src/pages/workspace/ui/focused-range.ts). Call the virtualizer hook at the point of use so scrolling can change visible rows without replacing the virtualizer instance.
+
+[Live events](../webui/src/pages/workspace/model/stream/stream-projection.ts) and [reconnect snapshots](../webui/src/pages/workspace/model/stream/stream-slice.ts) share [task state](../webui/src/pages/workspace/model/stream/task-state.ts) and [draft ownership](../webui/src/pages/workspace/model/stream/stream-drafts.ts). The [history handoff](../webui/src/pages/workspace/model/stream/history-handoff.ts) releases live content once its saved replacement is available. Use the execution identity when reconciling tool updates. A returned command observation can still describe a running process.
 
 Edit theme and icon sources. The build installs locked dependencies with the [tracked patches](webui-patches.md) and embeds the generated assets.
 
@@ -240,6 +269,8 @@ sh scripts/test/check.sh browser
 Use the relevant browser feature checks for navigation, keyboard input, streaming and recovery. Check narrow layouts and reduced motion when presentation changes.
 
 ## Performance and long-lived resources
+
+The [generation loop](../internal/agent/run/usage.go) owns provider admission and retries. Each [attempt](../internal/agent/run/model_attempt.go) records its last usage and throughput before the next one starts. The [encoder](../internal/provider/protocol/encoder.go) releases excess prefix capacity when history shrinks. The request body remains independently replayable.
 
 [Memory leases](../internal/processmemory/lease.go) charge both the category and the process before a buffer grows. [Idle timers](../internal/runtime/watchdog/watch.go) exclude local processing and user interaction. Resume the remaining interval after local work. Begin a fresh interval for a network read or an MCP user response.
 

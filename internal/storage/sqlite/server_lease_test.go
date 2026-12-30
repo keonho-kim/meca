@@ -11,10 +11,7 @@ import (
 )
 
 func TestServerLeaseCanonicalProjectAndRelease(t *testing.T) {
-	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sessions := testCatalog(t)
 	project := t.TempDir()
 	alias := filepath.Join(t.TempDir(), "alias")
 	if err := os.Symlink(project, alias); err != nil {

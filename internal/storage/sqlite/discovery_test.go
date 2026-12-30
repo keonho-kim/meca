@@ -14,10 +14,7 @@ import (
 
 func TestDiscoveryOrderOpenAndRemoval(t *testing.T) {
 	ctx := context.Background()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	root := t.TempDir()
 	var ids []string
 	for _, stamp := range []string{"2026-10-14T00:00:00Z", "2026-10-14T00:00:00.1Z", "2026-10-14T00:00:01Z"} {
@@ -99,10 +96,7 @@ func TestDiscoveryRejectsRenamedAndSymlinkedDatabase(t *testing.T) {
 	}
 }
 func TestMissingSessionNeverCreatesDatabase(t *testing.T) {
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	id := "session_" + rand.Text()
 	if _, err := catalog.Open(context.Background(), t.TempDir(), id); err == nil {
 		t.Fatal("missing session opened")

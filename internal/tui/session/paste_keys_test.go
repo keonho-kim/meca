@@ -17,7 +17,7 @@ func TestLocalClipboardControlKey(t *testing.T) {
 	image, _ := media.New("clipboard.png", "image/png", "png", 1, 1, []byte("snapshot"))
 	a.opts.ReadImage = func(context.Context) (media.Image, error) { return image, nil }
 	a.modifiers = func() tcell.ModMask { return tcell.ModAlt }
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "√", 0))
+	a.runes("√")
 	a.receive(<-a.events)
 	a.workers.Wait()
 	if len(a.compose.images) != 1 {

@@ -40,13 +40,14 @@ const (
 	PersistenceFailed      = "persistence_failed"
 	IntegrityFailed        = "integrity_failed"
 	RuntimeIntegrityFailed = "runtime_integrity_failed"
+	VMIntegrityFailed      = "vm_integrity_failed"
 	DeliveryFailed         = "delivery_failed"
 )
 
 func Priority(code string) int {
 	code = Semantic(code)
 	switch code {
-	case IntegrityFailed, PersistenceFailed, CompletionNotSaved, RuntimeIntegrityFailed:
+	case IntegrityFailed, PersistenceFailed, CompletionNotSaved, RuntimeIntegrityFailed, VMIntegrityFailed:
 		return 100
 	case ResourceExhausted:
 		return 90

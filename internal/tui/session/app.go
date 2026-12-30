@@ -13,8 +13,9 @@ import (
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/clipboard"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
@@ -58,7 +59,7 @@ func Run(ctx context.Context, screen tcell.Screen, opts Options) (action Action,
 func (a *app) fail(err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		diagnostics.Log(a.ctx, diagcatalog.UIOperationFailed, "component", "tui", "operation", a.page, "error_code", diagnostics.Code(err))
-		a.status = a.opts.Vault.Redact(err.Error())
+		a.status = a.opts.Vault.Redact(fault.Display(err, a.language.Text))
 	}
 }
 

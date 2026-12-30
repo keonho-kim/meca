@@ -116,5 +116,5 @@ func (s *execution) generateCompaction(ctx context.Context, request modelapi.Req
 	if b.InputTokens > 0 && b.Window > 0 && request.MaxOutput > b.Window-b.InputTokens {
 		return &modelapi.ContextLimitError{Input: b.InputTokens, Capacity: b.Window, RequestedOutput: request.MaxOutput, Tokenized: true}
 	}
-	return s.generate(ctx, request, inference.Compaction, prepared.prepared.Send, emit)
+	return s.generate(ctx, &prepared, inference.Compaction, emit)
 }

@@ -49,15 +49,12 @@ func (a *app) startRequest(input requestinput.Request) {
 	ctx, cancel := context.WithCancel(a.requestClock)
 	a.work.cancel = cancel
 	var steering chan requestinput.Request
+	var steeringReady chan struct{}
 	if !input.CompactOnly {
 		steering = make(chan requestinput.Request, 16)
-	}
-	a.compose.steering = steering
-	var steeringReady chan struct{}
-	if mode != work.Single {
 		steeringReady = make(chan struct{}, 1)
 	}
-	a.compose.steeringReady = steeringReady
+	a.compose.steering, a.compose.steeringReady = steering, steeringReady
 	reader, settings := a.opts.Files, policy.System
 	exists := func(ctx context.Context, path string) bool {
 		_, err := reader.Reference(ctx, settings, path)
@@ -78,9 +75,7 @@ func (a *app) startRequest(input requestinput.Request) {
 			}
 		}, Generator: a.connection.client,
 	}
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		options.BindInput(ctx, input, exists)
 		delivery := requestDelivery{team: mode == work.Team}
@@ -92,5 +87,5 @@ func (a *app) startRequest(input requestinput.Request) {
 		}
 		result, err := teamrequest.Execute(ctx, a.opts.Team, mode, options, emit)
 		delivery.post(a.ctx, a.events, notice{Done: true, CompactOnly: input.CompactOnly, Err: err, RunStatus: result.Status})
-	}()
+	})
 }

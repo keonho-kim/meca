@@ -17,7 +17,7 @@ import (
 )
 
 func TestListenerKeepsPreparedCredential(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	path := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(path, []byte(testToken), 0600); err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func TestListenerKeepsPreparedCredential(t *testing.T) {
 
 // A failed second listener must not invalidate the running listener's disk credential.
 func TestFailedListenerDoesNotPublishCredential(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

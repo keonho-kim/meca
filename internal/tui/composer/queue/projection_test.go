@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestProjectionReleasesRemovedRows(t *testing.T) {

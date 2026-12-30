@@ -13,6 +13,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 )
@@ -22,7 +23,7 @@ func TestCostRetriesAndInterruption(t *testing.T) {
 		t.Run(map[bool]string{false: "retry", true: "interrupted"}[interrupted], func(t *testing.T) {
 			j := &journal{}
 			r := fixture(&generator{}, &executor{}, j)
-			r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+			r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 				cost := 0.001
 				usage := modelapi.TokenUsage{Input: 10, Output: 2, Cost: &cost}
 				if err := emit(modelapi.Event{Usage: &usage}); err != nil {
@@ -77,13 +78,13 @@ func TestCostRetriesAndInterruption(t *testing.T) {
 
 func TestCostCompactionUsesSameAccounting(t *testing.T) {
 	r := fixture(&generator{}, &executor{}, &journal{})
-	r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		return emit(modelapi.Event{Done: true, Usage: &modelapi.TokenUsage{Input: 10, Output: 2, Cost: new(0.001)}})
 	})
 	s := execution{runner: r, limits: DefaultLimits(), emit: emit, statistics: usage.New(time.Now())}
 
 	for _, role := range []inference.Role{inference.Agent, inference.Compaction} {
-		if err := s.generate(context.Background(), modelapi.Request{}, role, nil, func(modelapi.Event) error { return nil }); err != nil {
+		if err := s.generate(context.Background(), &decisionRequest{}, role, func(modelapi.Event) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -13,11 +13,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/platform"
 )
 
 func start(ctx context.Context, executable, base string) (_ *pipe, _ func() error, err error) {
@@ -83,7 +83,8 @@ func start(ctx context.Context, executable, base string) (_ *pipe, _ func() erro
 		return nil, nil, errors.Join(fault.Errorf(diag.WebFetchBrowserStart), err, input.Close(), output.Close())
 	}
 	started = true
-	p := newPipe(lifetime, input, output)
+	p := &pipe{ctx: lifetime, input: input, output: output, messages: make(chan incoming), readerDone: make(chan struct{})}
+	go p.read()
 	p.pid = command.Process.Pid
 	closeBrowser := func() error {
 		cancel()
@@ -112,13 +113,7 @@ func rejectTraffic(listener net.Listener, done chan<- struct{}) {
 
 func chromeEnvironment(profile, temporary string) []string {
 	env := []string{"HOME=" + profile, "XDG_CONFIG_HOME=" + profile, "XDG_CACHE_HOME=" + profile, "TMPDIR=" + temporary}
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		switch strings.ToUpper(key) {
-		case "PATH", "LANG", "LC_ALL":
-			env = append(env, entry)
-		}
-	}
+	env = platform.Inherit(env, "PATH", "LANG", "LC_ALL")
 	if tempBase == "" {
 		env = append(env, "TEMP="+temporary, "TMP="+temporary, "USERPROFILE="+profile, "LOCALAPPDATA="+profile, "APPDATA="+profile)
 	}

@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
 func (t *Transport) liveViews(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +36,10 @@ func (t *Transport) liveViews(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(t.api.Views.List(req.Workspace, req.Session))
 		return
 	}
-	read := t.api.Views.Lookup(req.Workspace, req.Session, req.ID)
+	writeFrame(w, r, t.api.Views.Lookup(req.Workspace, req.Session, req.ID))
+}
+
+func writeFrame(w http.ResponseWriter, r *http.Request, read surface.Capture) {
 	if read == nil {
 		w.WriteHeader(http.StatusNotFound)
 		return

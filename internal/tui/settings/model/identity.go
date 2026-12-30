@@ -5,9 +5,9 @@
 package model
 
 import (
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/identity"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
 func identifiedName(selected connection.Selection, redact func(string) string) string {

@@ -16,7 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -57,11 +57,11 @@ func TestModeSelectionPersistsWithoutStartingWork(t *testing.T) {
 	a := fixture(t)
 	a.opts.Team = &teamrequest.Service{}
 	typeInput(a, "!mode")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.configPanel == nil {
 		t.Fatal("expected mode picker")
 	}
-	key := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
+
 	for _, width := range []int{80, 18, 12} {
 		a.screen.SetSize(width, 18)
 		a.render()
@@ -72,8 +72,7 @@ func TestModeSelectionPersistsWithoutStartingWork(t *testing.T) {
 			}
 		}
 	}
-	key(tcell.KeyDown)
-	key(tcell.KeyEnter)
+	a.press(tcell.KeyDown, tcell.KeyEnter)
 	selected, err := a.opts.Store.ExecutionMode(a.ctx)
 	if err != nil || selected != work.Team || a.team.mode != work.Team || a.work.state.active() {
 		t.Fatal(selected, err)
@@ -197,24 +196,23 @@ func TestSwarmChatKeepsDraftAndModeDuringAssignments(t *testing.T) {
 			t.Fatal(text)
 		}
 	}
-	key := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
+
 	a.screen.SetSize(88, 34)
 	if text := shown(); !strings.Contains(text, "Activity") || !strings.Contains(text, "follow-up") {
 		t.Fatal(text)
 	}
-	key(tcell.KeyF2)
+	a.press(tcell.KeyF2)
 	if text := shown(); strings.Contains(text, "Inspect API") || !strings.Contains(text, "follow-up") || a.team.mode != work.Swarm || !a.work.state.active() {
 		t.Fatal(text)
 	}
-	key(tcell.KeyF3)
+	a.press(tcell.KeyF3)
 	if labels := keymapLabels(t, a); labels["Tab"] != "Assignments" || labels["Enter"] != "Open" || labels["F1"] != "" {
 		t.Fatal(labels)
 	}
 	if text := shown(); !strings.Contains(text, "Activity") || !strings.Contains(text, "Review tests") {
 		t.Fatal(text)
 	}
-	key(tcell.KeyUp)
-	key(tcell.KeyEscape)
+	a.press(tcell.KeyUp, tcell.KeyEscape)
 	if a.team.hud.BoardFocused() || a.compose.editor.String() != "follow-up" || !a.work.state.active() {
 		t.Fatal("board changed running request or draft")
 	}
@@ -231,35 +229,35 @@ func TestSwarmChatKeepsDraftAndModeDuringAssignments(t *testing.T) {
 
 func TestSwarmLimitInModePicker(t *testing.T) {
 	a := fixture(t)
-	key := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
+
 	open := func() { a.submitCommand(commands.Command{Kind: commands.Mode}) }
 	open()
-	key(tcell.KeyRight)
+	a.press(tcell.KeyRight)
 	if a.configPanel.value != config.DefaultSwarmConcurrency {
 		t.Fatal("disabled Swarm accepted edits")
 	}
-	key(tcell.KeyEscape)
+	a.press(tcell.KeyEscape)
 	a.team.mode = work.Swarm
 	open()
-	key(tcell.KeyRight)
+	a.press(tcell.KeyRight)
 	for range 10 {
-		key(tcell.KeyDown)
+		a.press(tcell.KeyDown)
 	}
-	key(tcell.KeyEscape)
+	a.press(tcell.KeyEscape)
 	if a.opts.Config.SwarmConcurrency != config.DefaultSwarmConcurrency {
 		t.Fatal("cancel committed the draft")
 	}
 	open()
-	key(tcell.KeyTab)
+	a.press(tcell.KeyTab)
 	for range 18 {
-		key(tcell.KeyUp)
+		a.press(tcell.KeyUp)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "2", 0))
+	a.runes("2")
 	a.render()
 	if !strings.Contains(strings.Join(screenRows(a, 18), "\n"), "↕ 16") {
 		t.Fatal("missing staged concurrency")
 	}
-	key(tcell.KeyEnter)
+	a.press(tcell.KeyEnter)
 	a.receive(<-a.events)
 	saved, err := config.Load(a.opts.State)
 	if err != nil || saved.SwarmConcurrency != 16 || a.opts.Config.SwarmConcurrency != 16 || a.configPanel != nil {

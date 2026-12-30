@@ -17,6 +17,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/media"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/processmemory"
+	"github.com/keonho-kim/meca/internal/streamio"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
@@ -61,7 +62,7 @@ func Decode(ctx context.Context, path string, data []byte) (media.Image, error) 
 		}
 
 	}
-	decoded, _, err := image.Decode(contextReader{ctx, bytes.NewReader(input)})
+	decoded, _, err := image.Decode(streamio.Reader{Context: ctx, Source: bytes.NewReader(input)})
 	if err != nil {
 		return media.Image{}, faults.Errorf(diagcatalog.ImagefileDecodeImage, err)
 	}
@@ -86,18 +87,6 @@ func Decode(ctx context.Context, path string, data []byte) (media.Image, error) 
 	value, err := media.New(path, mime, format, bounds.Dx(), bounds.Dy(), data)
 	value.Representative = animatedWebP || format == "gif" || format == "tiff" || animatedPNG
 	return value, err
-}
-
-type contextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.reader.Read(p)
 }
 
 type boundedWriter struct {

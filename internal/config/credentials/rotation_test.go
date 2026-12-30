@@ -7,7 +7,9 @@ package credentials
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,13 +52,19 @@ func (k *rotatingKeys) Get(ctx context.Context, ref string) (string, error) {
 	return k.Memory.Get(ctx, ref)
 }
 
+func rotationFixture(t *testing.T) (*Vault, *rotatingKeys) {
+	t.Helper()
+	keys := &rotatingKeys{}
+	v := &Vault{State: t.TempDir(), Keys: keys}
+	if err := v.Set(t.Context(), "provider", "scope", "provider-secret"); err != nil {
+		t.Fatal(err)
+	}
+	return v, keys
+}
+
 func TestRotationWorkerPeriodAndShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		keys := &rotatingKeys{}
-		v := &Vault{State: t.TempDir(), Keys: keys}
-		if err := v.Set(t.Context(), "provider", "scope", "provider-secret"); err != nil {
-			t.Fatal(err)
-		}
+		v, keys := rotationFixture(t)
 		stop := v.StartRotation(t.Context())
 		defer func() {
 			if err := stop(); err != nil {
@@ -88,51 +96,59 @@ func TestRotationWorkerPeriodAndShutdown(t *testing.T) {
 	})
 }
 
+type unavailableLog struct{}
+
+func (unavailableLog) Write([]byte) (int, error) { return 0, errors.New("private output failure") }
+
 func TestRotationWorkerFailureIsPrivateAndRetries(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		keys := &rotatingKeys{}
-		v := &Vault{State: t.TempDir(), Keys: keys}
-		if err := v.Set(t.Context(), "provider", "scope", "provider-secret"); err != nil {
-			t.Fatal(err)
-		}
-		var output bytes.Buffer
-		sink, err := diagnostics.New(diagnostics.Options{Writer: &output, Redact: v.Redact})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = sink.Close() }()
-		stop := v.StartRotation(diagnostics.WithSink(t.Context(), sink))
-		defer func() {
-			if err := stop(); err != nil {
-				t.Error(err)
-			}
-		}()
-		synctest.Wait()
-		keys.failed.Store(true)
-		time.Sleep(rotationPeriod)
-		synctest.Wait()
-		body := output.String()
-		if !strings.Contains(body, "deferred") || strings.Contains(string(body), "provider-secret") || strings.Contains(string(body), "untrusted-backend") {
-			t.Fatal("failure was missing or disclosed sensitive backend text", err)
-		}
-		if keys.writes.Load() != 1 {
-			t.Fatal("unavailable old key caused a replacement")
-		}
-		keys.failed.Store(false)
-		time.Sleep(rotationPoll)
-		synctest.Wait()
-		if keys.writes.Load() != 2 {
-			t.Fatal("deferred rotation was not retried")
-		}
-	})
+	for _, mode := range []string{"available", "unavailable"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				v, keys := rotationFixture(t)
+				var output bytes.Buffer
+				var writer io.Writer = &output
+				if mode == "unavailable" {
+					writer = unavailableLog{}
+				}
+				sink, err := diagnostics.New(diagnostics.Options{Writer: writer, Redact: v.Redact})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = sink.Close() }()
+				stop := v.StartRotation(diagnostics.WithSink(t.Context(), sink))
+				defer func() {
+					if err := stop(); err != nil {
+						t.Error(err)
+					}
+				}()
+				synctest.Wait()
+				keys.failed.Store(true)
+				time.Sleep(rotationPeriod)
+				synctest.Wait()
+				body := output.String()
+				if mode == "unavailable" {
+					if sink.Healthy() {
+						t.Fatal("diagnostic error not detected")
+					}
+				} else if !strings.Contains(body, "deferred") || strings.Contains(body, "provider-secret") || strings.Contains(body, "untrusted-backend") {
+					t.Fatal("failure was missing or disclosed sensitive backend text", err)
+				}
+				if keys.writes.Load() != 1 {
+					t.Fatal("unavailable old key caused a replacement")
+				}
+				keys.failed.Store(false)
+				time.Sleep(rotationPoll)
+				synctest.Wait()
+				if keys.writes.Load() != 2 {
+					t.Fatal("deferred rotation was not retried")
+				}
+			})
+		})
+	}
 }
 
 func TestRotationWorkerJoinsCanceledKeyAccess(t *testing.T) {
-	keys := &rotatingKeys{}
-	v := &Vault{State: t.TempDir(), Keys: keys}
-	if err := v.Set(t.Context(), "provider", "scope", "provider-secret"); err != nil {
-		t.Fatal(err)
-	}
+	v, keys := rotationFixture(t)
 	if err := v.rotateOnce(t.Context(), time.Now().Add(-rotationPeriod-time.Hour)); err != nil {
 		t.Fatal(err)
 	}

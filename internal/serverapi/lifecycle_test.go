@@ -21,23 +21,16 @@ import (
 
 func TestRequestSurvivesObserverAndSubmissionCancellation(t *testing.T) {
 	ctx := deadline(t)
-	release := make(chan struct{})
 	started := make(chan struct{})
 	var calls atomic.Int32
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
 		if calls.Add(1) > 1 {
 			return emit(model.Event{Delta: "steered answer", Done: true})
 		}
-		if err := emit(model.Event{Delta: "early"}); err != nil {
-			return err
-		}
+		// Only steering can unblock this provider, even before its first token.
 		close(started)
-		select {
-		case <-release:
-			return emit(model.Event{Delta: " answer", Done: true})
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+		<-ctx.Done()
+		return ctx.Err()
 	}))
 	state, err := f.app.Select(ctx, "", true)
 	if err != nil {
@@ -75,12 +68,11 @@ func TestRequestSurvivesObserverAndSubmissionCancellation(t *testing.T) {
 	if err := f.app.CloseSession(t.Context(), f.app.State().Session.ID); err == nil {
 		t.Fatal("active session closed")
 	}
+	cursor := f.app.State().Cursor
 	if err := f.app.Steer(task.ID, "finish with the new instruction"); err != nil {
 		t.Fatal(err)
 	}
-	cursor := f.app.State().Cursor
-	close(release)
-	finished := waitFinished(t, ctx, f.app, cursor)
+	finished := waitNativeTask(t, ctx, f.app, task.ID, cursor)
 	if finished.ID != task.ID || finished.Status != "answered" || calls.Load() != 2 {
 		t.Fatal(finished, calls.Load())
 	}
@@ -102,7 +94,7 @@ func TestRequestSurvivesObserverAndSubmissionCancellation(t *testing.T) {
 func TestAutomaticEffectRunsOnceAndHistoryRetainsOriginal(t *testing.T) {
 	ctx := deadline(t)
 	var calls atomic.Int32
-	f := newFixture(t, generateFunc(func(_ context.Context, _ model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(_ context.Context, _ model.Request, emit func(model.Event) error) error {
 		if calls.Add(1) == 1 {
 			return emit(model.Event{Calls: modeltest.Calls([]tool.Call{{ID: "write", Name: "write_file", Arguments: json.RawMessage(`{"path":"result.txt","content":"written"}`)}}), Done: true})
 		}
@@ -117,7 +109,7 @@ func TestAutomaticEffectRunsOnceAndHistoryRetainsOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	cursor := state.Cursor
-	finished := waitFinished(t, ctx, f.app, cursor)
+	finished := waitNativeTask(t, ctx, f.app, task.ID, cursor)
 	if finished.Status != "answered" || f.executed.Load() != 1 {
 		t.Fatal(finished, f.executed.Load())
 	}
@@ -151,7 +143,7 @@ func TestAutomaticEffectRunsOnceAndHistoryRetainsOriginal(t *testing.T) {
 func TestShutdownCancelsAndJoinsModel(t *testing.T) {
 	ctx := deadline(t)
 	started, joined := make(chan struct{}), make(chan struct{})
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
 		close(started)
 		<-ctx.Done()
 		close(joined)

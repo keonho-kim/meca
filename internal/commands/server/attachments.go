@@ -31,8 +31,8 @@ func (s *Service) StageImage(image media.Image) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.ctx.Err() != nil {
-		return "", faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerIsShuttingDown)
+	if err := s.checkOpenLocked(); err != nil {
+		return "", err
 	}
 	size := len(image.Data)
 	for _, a := range s.attachments {

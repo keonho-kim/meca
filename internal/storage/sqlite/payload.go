@@ -41,7 +41,11 @@ func (s *Store) restorePayload(ctx context.Context, codec, size int, digest, bod
 		return s.roomPayload(ctx, hex.EncodeToString(digest), size, body)
 	}
 	if codec == 4 {
-		return s.roomImages(ctx, hex.EncodeToString(digest), size, body)
+		images, err := s.verifiedRoomImages(ctx, hex.EncodeToString(digest), size, body)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(images)
 	}
 	return s.codec.Restore(codec, size, hex.EncodeToString(digest), body)
 }

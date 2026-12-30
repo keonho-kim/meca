@@ -22,9 +22,9 @@ func selectedReferences(body []byte, fields map[string]bool) (map[string]string,
 		return nil, err
 	}
 	for key := range refs {
-		var path []string
-		if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) == 0 {
-			return nil, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPath)
+		path, err := content.ReferencePath(key)
+		if err != nil {
+			return nil, err
 		}
 		if !fields[path[0]] {
 			delete(refs, key)

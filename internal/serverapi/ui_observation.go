@@ -38,7 +38,7 @@ func (t *Transport) observeUI(ctx context.Context, target *url.URL, send func(*v
 	defer release()
 	if target.Path == "/v1/files/events" {
 		return service.WatchFiles(ctx, query.Get("path"), func(change fileview.FileChange) error {
-			return send(&v1.ObserverBatch{Change: &v1.FileChange{Path: query.Get("path"), Refresh: change.Refresh, ChangedNames: change.Names, Rescan: change.Rescan}})
+			return send(&v1.ObserverBatch{Change: fileChange(query.Get("path"), change)})
 		})
 	}
 	stopCache := t.api.events.observe()

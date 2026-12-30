@@ -56,13 +56,8 @@ test('edits made while a save reply is delayed remain dirty', { tag: '@smoke' },
   await prepareFiles(page, fixture, { 'editor-save.js': source });
   const editor = await openEditor(page, 'editor-save.js');
   await editor.fill('const saved = 1;');
-  let applied!: () => void, release!: () => void;
-  const saved = new Promise<void>((resolve) => {
-    applied = resolve;
-  });
-  const delayed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: saved, resolve: applied } = Promise.withResolvers<void>();
+  const { promise: delayed, resolve: release } = Promise.withResolvers<void>();
   await page.route('**/v1/command', async (route) => {
     if (!route.request().postDataJSON()?.editorSave) {
       await route.continue();

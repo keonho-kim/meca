@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
@@ -33,12 +34,8 @@ func (b *eofNoticeBody) Read(p []byte) (int, error) {
 func (*eofNoticeBody) Close() error { return nil }
 
 func TestChunkedControlAdmission(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
-	transport, err := newTransport(t.Context(), f.api, "sse", testToken, []string{"localhost:8787"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer transport.Close()
+	f := newFixture(t, idleGenerator)
+	transport := nativeTransport(t, f, "sse")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	release, err := f.api.readLimit().Acquire(ctx, 1)
@@ -87,7 +84,7 @@ func (w *deadlineRecorder) FlushError() error {
 }
 
 func TestStreamingInputDeadline(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	transport := nativeTransport(t, f, "sse")
 	post := httptest.NewRequest("POST", "http://localhost:8787/v1/command", strings.NewReader(`{"state":{}}`))
 	post.Header.Set("Authorization", "Bearer "+testToken)
@@ -109,7 +106,7 @@ func TestStreamingInputDeadline(t *testing.T) {
 }
 
 func TestReservedControlAndReadAdmission(t *testing.T) {
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
 		<-ctx.Done()
 		return ctx.Err()
 	}))
@@ -142,7 +139,7 @@ func TestReservedControlAndReadAdmission(t *testing.T) {
 }
 
 func TestInputBudgetRejectsBeforeTaskAdmission(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	transport := nativeTransport(t, f, "sse")
 	release, ok := transport.inputs.Try(32 << 20)
 	if !ok {

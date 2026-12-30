@@ -5,15 +5,11 @@
 package sqlite
 
 import (
-	"path/filepath"
 	"testing"
 )
 
 func TestConversationPageOrderingAndIsolation(t *testing.T) {
-	sessions, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sessions := testCatalog(t)
 	project := t.TempDir()
 	for range 7 {
 		s, err := sessions.Create(t.Context(), project, project)

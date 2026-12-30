@@ -16,7 +16,10 @@ func (a *app) liveFormatter() transcript.Formatter {
 }
 
 func (a *app) showInstruction(text string, team bool) {
-	a.compose.acknowledgeSteering()
+	if drafts := a.compose.steeringDrafts; len(drafts) > 0 {
+		clear(drafts[:1])
+		a.compose.steeringDrafts = drafts[1:]
+	}
 	a.chat.output.AppendBlock((transcript.Formatter{Language: a.language}).User(a.opts.Vault.Redact(text), team))
 	a.compose.rememberInput(text)
 }

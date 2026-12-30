@@ -1,0 +1,19 @@
+{
+  "File": {"other": "파일"},
+  "Show MECA": {"other": "MECA 표시"},
+  "New Window": {"other": "새 창"},
+  "Monitoring Room": {"other": "모니터링 룸"},
+  "Open in Browser": {"other": "브라우저에서 열기"},
+  "Enable Notifications": {"other": "알림 켜기"},
+  "Mute Notifications": {"other": "알림 끄기"},
+  "Open Workspace": {"other": "작업 공간 열기"},
+  "Quit": {"other": "종료"},
+  "Quit MECA": {"other": "MECA 종료"},
+  "Quit MECA?": {"other": "MECA를 종료할까요?"},
+  "Keep Running": {"other": "계속 실행"},
+  "quitWarning": {"other": "지금 종료하면 진행 중인 작업이 중단됩니다. 작업을 마치려면 MECA를 계속 실행하세요."},
+  "browserOpenFailed": {"other": "브라우저를 열 수 없습니다."},
+  "notificationsUnavailable": {"other": "알림을 보낼 수 없습니다. 시스템 설정에서 MECA의 알림 권한을 확인하세요."},
+  "Task completed.": {"other": "작업을 완료했습니다."},
+  "A task needs attention.": {"other": "확인이 필요한 작업이 있습니다."}
+}

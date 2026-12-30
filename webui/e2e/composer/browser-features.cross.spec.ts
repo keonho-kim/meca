@@ -5,11 +5,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, send, test } from '#e2e/fixture';
+import { input, openChat, send, test } from '#e2e/fixture';
 
 test('large command serialization uses a short-lived worker', async ({ page, server: fixture }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   const worker = page.waitForEvent('worker');
   await send(page, 'fixture '.repeat(35000));
   const active = await worker;
@@ -22,8 +21,7 @@ test('plain-text typing uses native edit ranges and preserves a large middle edi
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await input(page).fill('x'.repeat(300000));
   await input(page).evaluate((node) => {
     const original = InputEvent.prototype.getTargetRanges;
@@ -58,8 +56,7 @@ test('preview images use bounded derived pixels and release their URL when remov
       original(url);
     };
   });
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   const bytes = await page.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 2048;
@@ -113,8 +110,7 @@ test('only Alt+V reads clipboard images directly and native paste stays availabl
     });
     Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
   }, bytes);
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await input(page).focus();
   await page.keyboard.press('Alt+KeyV');
   await expect(page.getByRole('group', { name: /^clipboard-1\.png/ })).toHaveCount(1);

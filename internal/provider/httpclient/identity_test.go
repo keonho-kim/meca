@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -30,7 +29,7 @@ func TestIdentifyProviderMetadata(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.kind), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			client := serveProvider(t, tc.kind, "secret", func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != tc.path {
 					t.Errorf("path=%s", r.URL.Path)
 				}
@@ -41,17 +40,7 @@ func TestIdentifyProviderMetadata(t *testing.T) {
 					}
 				}
 				fmt.Fprint(w, tc.body)
-			}))
-			t.Cleanup(server.Close)
-			conn, err := connection.New(tc.kind, server.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			client, err := NewClient(conn, "secret")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(client.Close)
+			})
 			report, err := catalogFor(client).Identify(context.Background(), "alias")
 			if err != nil {
 				t.Fatal(err)
@@ -68,17 +57,7 @@ func TestIdentifyProviderMetadata(t *testing.T) {
 }
 
 func TestIdentifyFailureAndCancellation(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) }))
-	defer server.Close()
-	conn, err := connection.New(connection.VLLM, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := serveProvider(t, connection.VLLM, "", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) })
 	report, err := catalogFor(client).Identify(context.Background(), "alias")
 	if err != nil || !report.Unavailable || report.State() != "unknown" {
 		t.Fatalf("report=%+v err=%v", report, err)

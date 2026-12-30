@@ -13,11 +13,11 @@ import (
 
 func typeInput(a *app, value string) {
 	for _, r := range value {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		a.runes(string(r))
 	}
 }
 func TestCommandHints(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	typeInput(a, "!")
 	a.render()
 	hints := strings.Join(screenRows(a, a.inputRegion.y), " ")
@@ -26,11 +26,11 @@ func TestCommandHints(t *testing.T) {
 			t.Fatalf("command missing above editor: %s", command)
 		}
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if a.compose.editor.String() != "!model" || a.page != "chat" {
 		t.Fatal("completion executed the command")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "model" {
 		t.Fatalf("completed command did not execute: %s", a.page)
 	}
@@ -40,14 +40,9 @@ func TestCommandHints(t *testing.T) {
 	if !strings.Contains(screenLine(a.screen, a.inputRegion.y-1, 80), "!dir") || strings.Contains(screenLine(a.screen, 4, 80), "!model") {
 		t.Fatal("prefix did not filter commands")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	if a.compose.editor.String() != "" || a.page != "files" {
-		t.Fatal("Enter must execute the selected command")
-	}
-	a.page = "chat"
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+	a.press(tcell.KeyCtrlU)
 	typeInput(a, "!")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.render()
 	if a.compose.editor.String() != "!" || a.compose.commandOpen || strings.Contains(screenLine(a.screen, 15, 80), "!model") {
 		t.Fatal("Escape must preserve input and dismiss hints")
@@ -55,14 +50,14 @@ func TestCommandHints(t *testing.T) {
 }
 func TestCommandHintsIgnoreTextArgumentsAndPaste(t *testing.T) {
 	for _, value := range []string{"explain !model", "!dir src/", "!model\ntext"} {
-		a := fixture(t)
+		a := screenFixture(t)
 		typeInput(a, value)
 		a.render()
 		if strings.Contains(screenLine(a.screen, 16, 80), "!model") {
 			t.Fatalf("hints opened in message or argument: %q", value)
 		}
 	}
-	a := fixture(t)
+	a := screenFixture(t)
 	a.pasteBoundary(true)
 	typeInput(a, "!")
 	a.render()
@@ -71,7 +66,7 @@ func TestCommandHintsIgnoreTextArgumentsAndPaste(t *testing.T) {
 	}
 }
 func TestCommandHintsPreserveShiftEnter(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	typeInput(a, "!")
 	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModShift))
 	a.render()

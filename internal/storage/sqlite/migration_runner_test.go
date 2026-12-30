@@ -119,15 +119,11 @@ func TestSessionMigrationRollsBackCorruptOriginal(t *testing.T) {
 func TestSessionMigrationExtendsExistingVersion29(t *testing.T) {
 	store := testStore(t)
 	id, path, project := store.Session().ID, store.path, store.Session().ProjectRoot
-	for _, message := range []model.Message{
+	seedMessages(t, store, []model.Message{
 		{Role: "user", Content: "visible request"},
 		{Role: "system", Content: "private peer context"},
 		{Role: "assistant", Content: ""},
-	} {
-		if err := store.AppendMessage(t.Context(), id, message); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	if err := store.RecordEvent(t.Context(), id, record.Event{Kind: "tool_succeeded", Text: "visible result"}); err != nil {
 		t.Fatal(err)
 	}

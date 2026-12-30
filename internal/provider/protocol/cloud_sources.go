@@ -93,21 +93,15 @@ func (e *Encoder) cloudMessages(ctx context.Context, kind connection.ProviderKin
 		}
 		index = end
 	}
-	if len(previous) > len(e.cloudGroups) {
-		clear(previous[len(e.cloudGroups):])
-	}
-	if len(e.cloudGroups) == 0 {
-		e.cloudGroups = nil
-	} else if cap(e.cloudGroups) > max(16, 2*len(e.cloudGroups)) {
-		e.cloudGroups = append([]*cloudSourceGroup(nil), e.cloudGroups...)
-	}
+	e.cloudGroups = retainPrefix(previous, e.cloudGroups)
+	entries := e.cloud
 	for len(e.cloud) > 0 && e.cloudRetained > e.limit()-e.cloudSourceBytes-e.tools.bytes {
 		last := len(e.cloud) - 1
 		e.cloudRetained -= e.cloud[last].retainedBytes()
-		e.cloud[last] = cloudEntry{}
+
 		e.cloud = e.cloud[:last]
 	}
-	e.shrinkCloud()
+	e.cloud = retainPrefix(entries, e.cloud)
 	return out, nil
 }
 

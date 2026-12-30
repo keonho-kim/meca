@@ -1,13 +1,13 @@
 // Purpose: Render read-only file pages and navigation in the document layout slots.
 // Pattern: Astryx presentation over a page-owned query state.
 // Usage: FileDocument supplies the revision-bound paging state.
-// Related: webui/src/pages/workspace/model/file-preview.ts, webui/src/shared/ui/code-preview/index.tsx.
+// Related: webui/src/pages/workspace/model/files/file-preview.ts, webui/src/shared/ui/code-preview/index.tsx.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
-import type { useFilePreview } from '@/pages/workspace/model/file-preview';
+import type { useFilePreview } from '@/pages/workspace/model/files/file-preview';
 import { useLocale } from '@/shared/i18n';
 import { codeLanguage } from '@/shared/lib/code-language';
 import { describeError } from '@/shared/lib/errors';

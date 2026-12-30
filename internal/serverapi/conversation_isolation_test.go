@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
 func TestNativeSelectionDoesNotReassignTask(t *testing.T) {
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
 		<-ctx.Done()
 		return ctx.Err()
 	}))
@@ -48,7 +49,7 @@ func TestNativeSelectionDoesNotReassignTask(t *testing.T) {
 }
 
 func TestSnapshotSeparatesExecutingConversation(t *testing.T) {
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
 		<-ctx.Done()
 		return ctx.Err()
 	}))

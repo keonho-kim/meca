@@ -3,12 +3,11 @@
 // Usage: Run with the portable chat browser tests.
 // Related: webui/src/pages/workspace/ui/chat/chat.tsx, docs/webui-patches.md.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, send, test, transcriptViewport } from '#e2e/fixture';
+import { input, openChat, send, test, transcriptViewport } from '#e2e/fixture';
 
 test('transcript focus pauses following until the reader resumes it', async ({ page, server }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   await send(page, 'LONG_THINKING_FIXTURE');
   const thinking = page.locator('[data-testid="live-output"] [data-testid="thinking"]');
   await expect(thinking).toContainText('First reasoning tail');

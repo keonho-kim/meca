@@ -5,9 +5,13 @@
 package desktop
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/keonho-kim/meca/internal/runtime/surface"
 )
 
 func TestGuestStagesOnlyTheSelectedApplication(t *testing.T) {
@@ -15,43 +19,36 @@ func TestGuestStagesOnlyTheSelectedApplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AGENT_DESKTOP_HOME", root)
+
 	write := func(path, text string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(text), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	helper := filepath.Join(root, "helper")
+	helper := filepath.Join(root, "guest")
 	write(helper, `#!/bin/sh
 set -eu
-test "$1" = sandbox
-clone="$AGENT_DESKTOP_HOME/sandboxes/$3"
-case "$3" in meca-*) ;; *) exit 1 ;; esac
-case "$2" in
-  create) mkdir -p "$clone/vm/share"; state=stopped ;;
-  start) state=running ;;
-  stop) touch "$clone/stopped"; state=stopped ;;
-  rm) test -f "$clone/stopped"; touch "$clone/removed"; state=stopped ;;
-  exec)
-    test "$4" = --
-    if test "$5" = launch; then
-      test "$6" = --no-attach
-      test "$7" = 'MECA Guest'
-      test -x "$clone/vm/share/meca/Project.app/Contents/MacOS/App"
-      touch "$clone/launched"
-      echo '{"ok":true,"data":{"pid":12}}'
-    elif test "$5" = list-apps && test "$7" = com.example.App; then
-      if test -e "$clone/launched"; then
-        echo '{"ok":true,"data":{"apps":[{"pid":42,"bundle_id":"com.example.App"}]}}'
-      else
-        echo '{"ok":true,"data":{"apps":[]}}'
-      fi
-    else exit 1; fi
-    exit 0 ;;
+if test "$1" = launch; then
+ test "$2" = --no-attach
+ test "$3" = 'MECA Guest'
+ test -x vm/share/meca/Project.app/Contents/MacOS/App
+ touch launched
+ echo '{"ok":true,"data":{"pid":12}}'
+elif test "$1" = list-apps && test "$3" = com.example.App; then
+ if test -e launched; then
+  echo '{"ok":true,"data":{"apps":[{"pid":42,"bundle_id":"com.example.App"}]}}'
+ else
+  echo '{"ok":true,"data":{"apps":[]}}'
+ fi
+elif test "$1" = --session && test "$2" = agent; then
+ case "$3" in
+  list-windows) echo '{"ok":true,"data":[{"id":"selected","pid":42}]}' ;;
+  screenshot) test "$#" = 5 && test "$4" = --window-id && test "$5" = selected || exit 1
+   echo '{"ok":true,"data":{"format":"png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}' ;;
   *) exit 1 ;;
-esac
-printf '{"ok":true,"data":{"state":"%s"}}\n' "$state"
+ esac
+else exit 1; fi
 `)
 	bundle := filepath.Join(root, "A project.app")
 	mac := filepath.Join(bundle, "Contents", "MacOS")
@@ -65,8 +62,12 @@ printf '{"ok":true,"data":{"state":"%s"}}\n' "$state"
 	if err := os.Symlink(helper, app); err != nil {
 		t.Fatal(err)
 	}
-	e := environment{dir: t.TempDir(), helper: helper, mode: "macos:base"}
-	if err := e.init(t.Context()); err != nil {
+	e := environment{dir: root, share: filepath.Join(root, "vm", "share"), guest: func(ctx context.Context, args ...string) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, helper, args...)
+		cmd.Dir = root
+		return cmd
+	}}
+	if err := os.MkdirAll(e.share, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.launch(t.Context(), bundle); err == nil {
@@ -79,10 +80,20 @@ printf '{"ok":true,"data":{"state":"%s"}}\n' "$state"
 	if err := e.launch(t.Context(), bundle); err != nil || e.pid != 42 {
 		t.Fatal("failed to bind the guest app", e.pid, err)
 	}
+	views := &surface.Registry{}
+	session := Session{id: "agent", env: &e, gate: surface.NewGate(), observer: surface.Observer{Registry: views, Workspace: "project"}}
+	ctx := surface.WithConversation(t.Context(), "test")
+	session.bindWindow(ctx, window{ID: "selected", PID: 42})
+	if session.view == nil {
+		t.Fatal("guest window not published")
+	}
+	defer session.view.Detach()
+	frame, err := views.RoomCapture(session.view.ID)(ctx)
+	if err != nil || len(frame.PNG) == 0 {
+		t.Fatal("guest frame missing", err)
+	}
+	frame.Release()
 	if err := e.close(); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "sandboxes", e.guest, "removed")); err != nil {
-		t.Fatal("guest was not retired", err)
 	}
 }

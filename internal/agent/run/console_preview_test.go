@@ -12,12 +12,11 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestConsolePreview(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	paths := receiptPaths()
 	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(paths), 0600); err != nil {
 		t.Fatal(err)

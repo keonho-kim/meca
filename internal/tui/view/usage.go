@@ -13,7 +13,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport, all, failed, details bool, offset, width, height int) (int, int) {
@@ -23,7 +23,7 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 	title := "◆ MECA  /  " + lang.Text("Tokens & cost")
 	current, global := " "+lang.Text("Current session")+" ", " "+lang.Text("All sessions")+" "
 	if report != nil && all {
-		count := fmt.Sprintf("· %d ", report.Sessions)
+		count := lang.Format("· %d ", report.Sessions)
 		if uniseg.StringWidth(global+count)+len("!usage ") <= c.width {
 			global += count
 		}
@@ -70,12 +70,12 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 	hit := "—"
 	measuredCache := total.Input > 0 && total.Breakdown.MeasuredInput == total.Input
 	if measuredCache {
-		hit = fmt.Sprintf("%.1f%%", 100*float64(total.CacheRead)/float64(total.Input))
+		hit = lang.Percent(float64(total.CacheRead) / float64(total.Input))
 	}
 	// Daily amounts follow completed requests through the snapshot's UTC date.
 	today := c.dayCost(report.Days[model.UsageDays-1], report.Unavailable > 0)
 	todayDetail := ""
-	input, output := usageCount(total.Input), usageCount(total.Output)
+	input, output := usageCount(lang, total.Input), usageCount(lang, total.Output)
 	y := 1
 	if c.width >= 70 && height >= 11 && max(uniseg.StringWidth(price), uniseg.StringWidth(today)) <= c.width/5-2 {
 		labels := [...]string{"Usage total cost", "Today (UTC)", "INPUT", "OUTPUT", "Cache hit"}
@@ -117,7 +117,7 @@ func Usage(screen tcell.Screen, lang locale.Language, report *model.UsageReport,
 		}
 	}
 	if report.Unavailable > 0 {
-		c.put(0, y, c.width, fmt.Sprintf("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), panelColor(3))
+		c.put(0, y, c.width, lang.Format("! %s · %d", lang.Text("Usage unavailable"), report.Unavailable), panelColor(3))
 		y++
 	}
 	if c.height-y < 2 {
@@ -162,16 +162,16 @@ func shortTokens(n int64) string {
 	return "—"
 }
 
-func usageCount(n int64) string {
+func usageCount(lang locale.Language, n int64) string {
 	switch {
 	case n >= 1e9:
-		return fmt.Sprintf("%.2fB", float64(n)/1e9)
+		return lang.Format("%.2fB", float64(n)/1e9)
 	case n >= 1e6:
-		return fmt.Sprintf("%.2fM", float64(n)/1e6)
+		return lang.Format("%.2fM", float64(n)/1e6)
 	case n >= 10000:
-		return fmt.Sprintf("%.1fk", float64(n)/1e3)
+		return lang.Format("%.1fk", float64(n)/1e3)
 	default:
-		return fmt.Sprint(n)
+		return lang.Format("%d", n)
 	}
 }
 
@@ -187,7 +187,7 @@ func (c panelCanvas) models(report *model.UsageReport, y, offset int) (int, int)
 		return 0, page
 	}
 	if len(rows) > page {
-		c.right(c.width, y, fmt.Sprintf("%d–%d / %d", offset+1, offset+page, len(rows)), muted)
+		c.right(c.width, y, c.lang.Format("%d–%d / %d", offset+1, offset+page, len(rows)), muted)
 	}
 	for i := offset; i < min(offset+page, len(rows)); i++ {
 		row := rows[i]
@@ -210,7 +210,7 @@ func (c panelCanvas) models(report *model.UsageReport, y, offset int) (int, int)
 			filled := int(math.Round(float64(bar) * ratio))
 			c.put(left, line, bar, strings.Repeat("─", bar), muted)
 			c.put(left, line, bar, strings.Repeat("▅", filled), accent.Bold(true))
-			c.right(stop-1, line, fmt.Sprintf("%.1f%%", 100*ratio), accent)
+			c.right(stop-1, line, c.lang.Percent(ratio), accent)
 			stop = left
 		}
 		if uniseg.StringWidth(name) > stop-3 {

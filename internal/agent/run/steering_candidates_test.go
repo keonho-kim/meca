@@ -50,7 +50,7 @@ func TestSingleSteeringBetweenWavesPreservesTheCompletedSibling(t *testing.T) {
 	tools, j := &executor{}, &journal{}
 	r := fixture(&generator{}, tools, j)
 	requests, delivered := 0, false
-	r.Generator = boundaryModel(func(_ context.Context, request model.Request, emit func(model.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request model.Request, emit func(model.Event) error) error {
 		requests++
 		if requests == 1 {
 			return emit(model.Event{Done: true, Calls: modeltest.Calls([]tool.Call{

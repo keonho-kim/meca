@@ -6,10 +6,10 @@ import { reportError } from '@/entities/server-session';
 import { invalidate } from '@/pages/workspace/api/cache-refresh';
 import { applyAssignments, applyPreferences } from '@/pages/workspace/api/execution-state';
 import { stateOptions } from '@/pages/workspace/api/queries';
-import { isHistoryBoundary, isResponseEvent } from '@/pages/workspace/model/chat-events';
-import { refreshReferences } from '@/pages/workspace/model/file-references';
-import { consumeMutation } from '@/pages/workspace/model/mutation-correlation';
+import { refreshReferences } from '@/pages/workspace/model/files/file-references';
+import { consumeMutation } from '@/pages/workspace/model/files/mutation-correlation';
 import { targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { isHistoryBoundary, isResponseEvent } from '@/pages/workspace/model/timeline/chat-events';
 import type { EventJson, SnapshotJson } from '@/shared/api';
 import { queries } from '@/shared/api';
 

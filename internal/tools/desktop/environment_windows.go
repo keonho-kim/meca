@@ -149,7 +149,7 @@ func (e *environment) spawn(cmd *exec.Cmd, files []*os.File) (child, error) {
 		return child{}, errors.Join(err, windows.CloseHandle(job))
 	}
 	env := slices.Clone(cmd.Env)
-	// inherited() uses fixed key casing, so sorting only keys never copies
+	// platform.Inherit uses fixed key casing, so sorting only keys never copies
 	// user paths or folds environment values.
 	slices.SortFunc(env, func(a, b string) int {
 		k, _, _ := strings.Cut(a, "=")

@@ -9,14 +9,14 @@ import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { Network, SquareTerminal } from 'lucide-react';
 import { memo, useMemo } from 'react';
+import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import {
   mergeToolEvents,
   toolGroupIdentity,
   toolIdentity,
-} from '@/pages/workspace/model/chat-events';
-import { codeCall, commandCounts } from '@/pages/workspace/model/command-runs';
-import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { toolStatus } from '@/pages/workspace/model/tool-status';
+} from '@/pages/workspace/model/timeline/chat-events';
+import { codeCall, commandCounts } from '@/pages/workspace/model/timeline/command-runs';
+import { toolStatus } from '@/pages/workspace/model/timeline/tool-status';
 import { commandLabel } from '@/pages/workspace/ui/chat/command-label';
 import { DetailContent } from '@/pages/workspace/ui/chat/detail-content';
 import { ToolRequest } from '@/pages/workspace/ui/chat/tool-request';

@@ -15,6 +15,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 )
 
@@ -98,7 +99,7 @@ func TestThroughputMeasuredPerAttempt(t *testing.T) {
 func TestThroughputDuplicateUsageKeepsItsMeasuredInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := fixture(&generator{}, &executor{}, &journal{})
-		r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+		r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			time.Sleep(2 * time.Second)
 			if err := emit(modelapi.Event{Usage: &modelapi.TokenUsage{Input: 100, Output: 20, Cost: new(0.001)}}); err != nil {
 				return err
@@ -136,7 +137,7 @@ func TestThroughputSeparatesFirstOutput(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			j := &journal{}
 			r := fixture(&generator{}, &executor{}, j)
-			r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+			r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 				if err := emit(modelapi.Event{InputBudget: &modelapi.InputBudget{Window: 4096, InputTokens: 100, OutputTokens: 900}}); err != nil {
 					return err
 				}

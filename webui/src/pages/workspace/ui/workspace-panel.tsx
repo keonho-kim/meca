@@ -7,7 +7,7 @@ import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import type { WorkspaceState } from '@/pages/workspace/model/types';
 import { useLocale } from '@/shared/i18n';
 import { FeatureBoundary } from '@/shared/ui/recovery';

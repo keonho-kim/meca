@@ -19,7 +19,11 @@ import (
 // Only admitted code obtains a result allowance or reaches the executor.
 func (s *execution) handleToolDecision(ctx context.Context, d *decisionRequest, reply model.Response) error {
 	s.commandReview = ""
-	if err := s.checkInstructions(ctx, d.instructionRevision); err != nil {
+	_, err := s.admitContext(ctx, "")
+	if err == nil {
+		err = s.checkSteering(ctx, d.instructionRevision)
+	}
+	if err != nil {
 		var failure *faults.Failure
 		if errors.As(err, &failure) && failure.Code == diag.InstructionChanged {
 			s.traceSwarm(ctx, "superseded")

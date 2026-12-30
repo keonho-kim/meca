@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -20,7 +19,7 @@ import (
 func TestIdentityNativeProvenanceAndLimitedAccess(t *testing.T) {
 	for _, kind := range []connection.ProviderKind{connection.Ollama, connection.LiteLLM} {
 		t.Run(string(kind), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			client := serveProvider(t, kind, "", func(w http.ResponseWriter, r *http.Request) {
 				if kind == connection.Ollama {
 					fmt.Fprint(w, `{"model_info":{"general.source.repo_url":"https://huggingface.co/Qwen/Qwen3.8-27B","general.base_model.0.repo_url":"https://huggingface.co/Qwen/older-base"}}`)
 					return
@@ -33,17 +32,7 @@ func TestIdentityNativeProvenanceAndLimitedAccess(t *testing.T) {
 					t.Errorf("group query=%s", r.URL.String())
 				}
 				fmt.Fprint(w, `{"data":[{"model_group":"alias/a+b","providers":["vllm","ollama"]}]}`)
-			}))
-			defer server.Close()
-			conn, err := connection.New(kind, server.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			client, err := NewClient(conn, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer client.Close()
+			})
 			report, err := catalogFor(client).Identify(context.Background(), "alias/a+b")
 			if err != nil {
 				t.Fatal(err)
@@ -67,15 +56,7 @@ func TestIdentityNativeRejectsUnsafeAndOversizedMetadata(t *testing.T) {
 	} {
 		t.Run(sample.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				conn, err := connection.New(connection.VLLM, "http://localhost:1234")
-				if err != nil {
-					t.Fatal(err)
-				}
-				client, err := NewClient(conn, "secret")
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer client.Close()
+				client := providerClient(t, connection.VLLM, "http://localhost:1234", "secret")
 				client.transport.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(sample.body)), Request: r}, nil
 				})
@@ -89,19 +70,9 @@ func TestIdentityNativeRejectsUnsafeAndOversizedMetadata(t *testing.T) {
 }
 
 func TestIdentityNativeRepositoryNamespaceIsNotProvider(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := serveProvider(t, connection.LiteLLM, "", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":[{"model_name":"alias","litellm_params":{"model":"Qwen/Qwen3.8-27B"}}]}`)
-	}))
-	defer server.Close()
-	conn, err := connection.New(connection.LiteLLM, server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	})
 	report, err := catalogFor(client).Identify(context.Background(), "alias")
 	if err != nil {
 		t.Fatal(err)

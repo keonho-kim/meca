@@ -3,7 +3,7 @@
 // Usage: Run in Chromium, Firefox and WebKit with the portable suite.
 // Related: webui/src/shared/i18n/, webui/src/pages/workspace/ui/navigation/language-menu.tsx.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, rpc, send, test } from '#e2e/fixture';
+import { connectBrowser, openChat, rpc, send, test } from '#e2e/fixture';
 
 const choices = [
   ['en', 'en', 'English', 'Language', 'Settings'],
@@ -26,8 +26,7 @@ test('eight languages preserve drafts and the editor while switching and reopeni
     if (/\/ui\/assets\/(zh-CN|ja|fr|de|es|pt-BR)-/.test(request.url()))
       languagesRequested.push(request.url());
   });
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   expect(languagesRequested).toEqual([]);
   const request = 'THINKING_FIXTURE language switching';
   await send(page, request);
@@ -99,8 +98,7 @@ test('a failed catalog leaves the language and draft intact and can be retried',
   page,
   server,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   const draft = page.locator('[data-testid="composer"]').getByRole('combobox');
   await draft.fill('Do not lose this draft');
   await page.route('**/ui/assets/fr-*.js', (route) =>
@@ -126,8 +124,7 @@ test('fixed commands follow locale changes and open the keyboard-accessible lang
   page,
   server,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   const draft = page.locator('[data-testid="composer"]').getByRole('combobox');
   await rpc(page, { setSettings: { language: 'fr' } });
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr-FR');

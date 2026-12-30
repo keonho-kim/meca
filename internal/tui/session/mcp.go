@@ -64,9 +64,7 @@ func (a *app) mcpRun(action string) {
 	m.cancel, m.job, m.message = cancel, job, "…"
 	runtime := a.opts.MCP
 	width, _ := a.screen.Size()
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		job.data, job.err = runtime.Run(ctx, q)
 		if job.err == nil {
@@ -78,7 +76,7 @@ func (a *app) mcpRun(action string) {
 			}
 		}
 		_ = a.post(a.ctx, notice{MCP: job})
-	}()
+	})
 }
 
 func (a *app) receiveMCP(n *mcpNotice) {

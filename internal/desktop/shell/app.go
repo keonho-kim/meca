@@ -20,13 +20,20 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/desktop/folderpicker"
+	"github.com/keonho-kim/meca/internal/desktop/monitor"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 //go:embed icon.png
 var icon []byte
 
 type Shell struct {
+	Monitor  *monitor.Room
+	language atomic.Uint32
+	relabel  func(locale.Language)
+	ready    atomic.Bool
 	app      *application.App
 	link     func(bool) string
 	active   func() int
@@ -37,7 +44,7 @@ type Shell struct {
 }
 
 func New(state string) *Shell {
-	s := &Shell{}
+	s := &Shell{Monitor: monitor.New(state)}
 	s.prefs.state = state
 	s.app = application.New(application.Options{
 		Name: "MECA", Description: "The Coding Agent", Icon: icon,
@@ -51,6 +58,27 @@ func New(state string) *Shell {
 		ShouldQuit: s.canQuit,
 	})
 	return s
+}
+
+func (s *Shell) text(key string) string { return locale.Language(s.language.Load()).Text(key) }
+
+// ChangeLanguage runs once before startup and after a committed preference change.
+// Native windows and menus stay on the UI thread. Notifications can read the
+// selected language without waiting for that thread.
+func (s *Shell) ChangeLanguage(ctx context.Context, preference config.Language) {
+	lang := locale.Resolve(ctx, preference)
+	if old := s.language.Swap(uint32(lang)); old == uint32(lang) || !s.ready.Load() {
+		return
+	}
+	application.InvokeAsync(func() {
+		if s.quitting.Load() {
+			return
+		}
+		s.relabel(locale.Language(s.language.Load()))
+		if room, ok := s.app.Window.GetByName(roomName); ok {
+			room.SetTitle("MECA · " + s.text("Monitoring Room"))
+		}
+	})
 }
 
 func (s *Shell) Theme() string                { return s.prefs.theme() }
@@ -75,7 +103,7 @@ func (s *Shell) PickFolder(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	path, err := s.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).SetTitle("Open Workspace").PromptForSingleSelection()
+	path, err := s.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).SetTitle(s.text("Open Workspace")).PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -88,9 +116,15 @@ func (s *Shell) PickFolder(ctx context.Context) (string, error) {
 func (s *Shell) Run(ctx context.Context, link func(bool) string, active func() int, stop func()) error {
 	restoreAlerts := s.prefs.load()
 	s.link, s.active = link, active
+	roomCtx, stopRoom := context.WithCancel(ctx)
+	roomDone := make(chan struct{})
+	go func() { defer close(roomDone); s.Monitor.Run(roomCtx, s.presentRoom) }()
+	defer func() { stopRoom(); <-roomDone }()
 	s.app.OnShutdown(func() {
 		s.quitting.Store(true)
-		for _, w := range s.app.Window.GetAll() {
+		stopRoom()
+		<-roomDone
+		for _, w := range s.workspaceWindows() {
 			if !w.IsMinimised() && !w.IsMaximised() && !w.IsFullscreen() {
 				s.prefs.saveBounds(w.Bounds())
 				break
@@ -104,6 +138,7 @@ func (s *Shell) Run(ctx context.Context, link func(bool) string, active func() i
 			s.quit()
 			return
 		}
+		s.ready.Store(true)
 		if restoreAlerts {
 			s.notifications(true, false)
 		}
@@ -133,9 +168,9 @@ func (s *Shell) canQuit() bool {
 	}
 	if s.active != nil && s.active() > 0 {
 		if s.asking.CompareAndSwap(false, true) {
-			d := s.app.Dialog.Question().SetTitle("Quit MECA?").SetMessage("Running tasks will be interrupted. Keep MECA open to let them finish.")
-			d.AddButton("Keep Running").SetAsDefault().SetAsCancel().OnClick(func() { s.asking.Store(false) })
-			d.AddButton("Quit").OnClick(s.quit)
+			d := s.app.Dialog.Question().SetTitle(s.text("Quit MECA?")).SetMessage(s.text("quitWarning"))
+			d.AddButton(s.text("Keep Running")).SetAsDefault().SetAsCancel().OnClick(func() { s.asking.Store(false) })
+			d.AddButton(s.text("Quit")).OnClick(s.quit)
 			d.Show()
 		}
 		return false

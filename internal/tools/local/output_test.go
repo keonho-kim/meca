@@ -5,7 +5,6 @@
 package local
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"strings"
@@ -42,16 +41,8 @@ func TestCommandOutputArchiveAndCleanup(t *testing.T) {
 
 func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 	e, _ := testExecutor(t)
-	settings := policy.System
-	op, err := e.Prepare(context.Background(), settings, call("execute_command", `{"command":"i=0; while [ \"$i\" -lt 10000 ]; do printf '%s%s row\\n' provider- secret; i=$((i+1)); done"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := op.Execute(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	result.Capture, err = captureBytes(t, e, result.Process.CommandID)
+	result := executeCall(t, e, policy.System, call("execute_command", `{"command":"i=0; while [ \"$i\" -lt 10000 ]; do printf '%s%s row\\n' provider- secret; i=$((i+1)); done"}`))
+	capture, err := captureBytes(t, e, result.Process.CommandID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,20 +50,15 @@ func TestCommandCaptureIsSanitizedAndReReadable(t *testing.T) {
 	if err = json.Unmarshal(result.Content, &output); err != nil {
 		t.Fatal(err)
 	}
-	if output.StdoutPath == "" || len(output.Stdout) > outputExcerptBytes+150 || len(result.Capture) == 0 {
+	if output.StdoutPath == "" || len(output.Stdout) > outputExcerptBytes+150 || len(capture) == 0 {
 		t.Fatalf("missing excerpt/capture: %+v", output)
 	}
-	if strings.Contains(string(result.Capture), "provider-secret") {
+	if strings.Contains(string(capture), "provider-secret") {
 		t.Fatal("secret persisted in original capture")
 	}
-	body, _ := json.Marshal(map[string]string{"command": "sed -n '10,12p' '" + output.StdoutPath + "'"})
-	read, err := e.Prepare(context.Background(), settings, call("execute_command", string(body)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	observed, err := read.Execute(context.Background())
-	if err != nil || !strings.Contains(string(observed.Content), "[redacted] row") {
-		t.Fatalf("capture cannot be reread: %s %v", observed.Content, err)
+	observed := commandTool(t, e, "execute_command", map[string]string{"command": "sed -n '10,12p' '" + output.StdoutPath + "'"})
+	if !strings.Contains(string(observed.Content), "[redacted] row") {
+		t.Fatalf("capture cannot be reread: %s", observed.Content)
 	}
 }
 

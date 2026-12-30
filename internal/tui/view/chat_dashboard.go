@@ -10,7 +10,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/rivo/uniseg"
 
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func welcome(screen tcell.Screen, lang locale.Language, width, rows int) {

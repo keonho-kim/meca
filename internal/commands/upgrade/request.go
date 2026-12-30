@@ -53,9 +53,10 @@ func releaseRedirect(request *http.Request, previous []*http.Request) error {
 	if len(previous) >= 10 {
 		return faults.Errorf(diagcatalog.UpgradeTooManyReleaseDownloadRedirects)
 	}
-	if request.URL.Scheme != "https" {
+	if request.URL.Scheme != "https" || request.URL.User != nil || request.URL.Hostname() == "" {
 		return faults.Errorf(diagcatalog.UpgradeReleaseDownloadRequiresHTTPS)
 	}
+	request.Header.Del("Referer")
 	if request.URL.Host != previous[0].URL.Host {
 		request.Header.Del("Authorization")
 	}

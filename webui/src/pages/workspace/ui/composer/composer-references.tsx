@@ -1,12 +1,12 @@
 // Purpose: Keep selected file references visible and removable in the current draft.
 // Pattern: Stateless projection of reference selection.
 // Usage: The composer renders this row only for drafts with pinned paths.
-// Related: webui/src/pages/workspace/model/file-references.ts.
+// Related: webui/src/pages/workspace/model/files/file-references.ts.
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack } from '@astryxdesign/core/Layout';
 import { reportError } from '@/entities/server-session';
-import { selectReference } from '@/pages/workspace/model/file-references';
+import { selectReference } from '@/pages/workspace/model/files/file-references';
 import type { Target } from '@/pages/workspace/model/store';
 import { useLocale } from '@/shared/i18n';
 import { ReferenceToken } from '@/shared/ui/reference-token';

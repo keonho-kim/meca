@@ -26,9 +26,9 @@ func (message MessageText) reference(refsBody []byte) (string, error) {
 	}
 	reference := ""
 	for key, id := range refs {
-		var path []string
-		if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) == 0 {
-			return "", faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPath)
+		path, err := ReferencePath(key)
+		if err != nil {
+			return "", err
 		}
 		if path[0] != "content" {
 			continue

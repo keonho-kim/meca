@@ -12,11 +12,18 @@ import (
 	"time"
 )
 
-func Credential(ctx context.Context) string {
+// EnvironmentTokens yields configured download tokens without starting gh.
+func EnvironmentTokens(yield func(string) bool) {
 	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
-		if token := strings.TrimSpace(os.Getenv(name)); token != "" {
-			return token
+		if token := strings.TrimSpace(os.Getenv(name)); token != "" && !yield(token) {
+			return
 		}
+	}
+}
+
+func Credential(ctx context.Context) string {
+	for token := range EnvironmentTokens {
+		return token
 	}
 	path, err := exec.LookPath("gh")
 	if err != nil {

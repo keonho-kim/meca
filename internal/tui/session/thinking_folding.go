@@ -56,15 +56,13 @@ func (a *app) startThinkingSave() {
 	// A final choice still commits on normal exit. Bound lock waiting and join
 	// this worker; only the newest queued choice needs another write.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.ctx), 2*time.Second)
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		_, err := update(ctx, func(next *config.Config) {
 			next.UI.AutoCollapseThinking = enabled
 		})
 		done <- thinkingSaveResult{enabled: enabled, err: err}
-	}()
+	})
 }
 
 func (a *app) receiveThinkingSave(result thinkingSaveResult) {

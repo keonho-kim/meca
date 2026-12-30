@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/identity"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
 func TestIdentityContextBudgets(t *testing.T) {
 	selected := connection.Selection{Model: "alias", Details: &connection.ModelInfo{ID: "alias", ContextWindow: 8192}}
 	text := strings.Join(identityLines(selected, 262144, func(s string) string { return s }, locale.Korean), "\n")
-	for _, want := range []string{"설정 컨텍스트 예산: 262,144", "적용 컨텍스트 예산: 8,192", "서빙 컨텍스트 한도: 8,192"} {
+	for _, want := range []string{"설정한 컨텍스트 한도: 262,144", "실제 컨텍스트 한도: 8,192", "서버 컨텍스트 한도: 8,192"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}

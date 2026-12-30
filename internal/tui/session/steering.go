@@ -50,10 +50,3 @@ func (a *app) restoreSteering() {
 	a.compose.steering, a.compose.steeringDrafts = nil, nil
 	a.compose.steeringReady = nil
 }
-
-func (r *requestState) acknowledgeSteering() {
-	if len(r.steeringDrafts) > 0 {
-		r.steeringDrafts[0] = requestinput.Request{}
-		r.steeringDrafts = r.steeringDrafts[1:]
-	}
-}

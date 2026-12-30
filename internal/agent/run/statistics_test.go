@@ -13,22 +13,17 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/inference"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/usage"
 )
-
-type statisticsModel func(context.Context, modelapi.Request, func(modelapi.Event) error) error
-
-func (g statisticsModel) Generate(ctx context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
-	return g(ctx, request, emit)
-}
 
 func TestRunStatisticsAttemptsAndRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &journal{}
 		r := fixture(&generator{}, &executor{}, j)
 		r.Pricing = modelapi.Pricing{Provider: "openai", Model: "gpt-6.1-terra", Input: 1, Output: 5}
-		r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+		r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			for _, output := range []int64{2, 20} {
 				time.Sleep(time.Second)
 				if err := emit(modelapi.Event{Usage: &modelapi.TokenUsage{Input: 100, Output: output}}); err != nil {
@@ -102,7 +97,7 @@ func TestRunStatisticsUsage(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				j := &journal{}
 				r := fixture(&generator{}, &executor{}, j)
-				r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, send func(modelapi.Event) error) error {
+				r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, send func(modelapi.Event) error) error {
 					if tc.final != nil && tc.final.Output > 0 {
 						if err := send(modelapi.Event{Usage: &modelapi.TokenUsage{Input: 20, Output: 2}}); err != nil {
 							return err
@@ -170,7 +165,7 @@ func TestRunStatisticsIncludesCompaction(t *testing.T) {
 		s := execution{runner: r, limits: DefaultLimits(), emit: emit, statistics: usage.New(time.Now())}
 
 		for _, role := range []inference.Role{inference.Agent, inference.Compaction} {
-			if err := s.generate(context.Background(), modelapi.Request{}, role, nil, func(modelapi.Event) error { return nil }); err != nil {
+			if err := s.generate(context.Background(), &decisionRequest{}, role, func(modelapi.Event) error { return nil }); err != nil {
 				t.Fatal(err)
 			}
 		}

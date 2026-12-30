@@ -10,6 +10,7 @@ import (
 	json "github.com/goccy/go-json"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/storage/content"
 )
 
 func (group pendingToolGroup) selectedRecord() (storedRecord, error) {
@@ -36,9 +37,9 @@ func (group pendingToolGroup) selectedRecord() (storedRecord, error) {
 		return storedRecord{}, err
 	}
 	for key := range refs {
-		var path []string
-		if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) == 0 {
-			return storedRecord{}, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPath)
+		path, err := content.ReferencePath(key)
+		if err != nil {
+			return storedRecord{}, err
 		}
 		if path[0] != "calls" {
 			delete(refs, key)

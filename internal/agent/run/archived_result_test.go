@@ -12,7 +12,8 @@ import (
 )
 
 func TestArchivedCalculation(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	if err := os.WriteFile(filepath.Join(root, "sample"), []byte("abc"), 0600); err != nil {
 		t.Fatal(err)
 	}

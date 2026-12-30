@@ -1,7 +1,7 @@
 // Purpose: Show public feedback with natural bilingual attribution and preserve literal work details.
 // Pattern: Pure transcript contract tests.
 // Usage: go test ./internal/tui/transcript -run TestPublicDiscussion.
-// Related: internal/tui/transcript/team.go, internal/tui/locale/messages/en/messages.json.
+// Related: internal/tui/transcript/team.go, internal/locale/messages/en/messages.json.
 package transcript
 
 import (
@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/storage/history"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
 func TestPublicDiscussionUsesNaturalAttribution(t *testing.T) {

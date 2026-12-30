@@ -53,8 +53,7 @@ func TestCompactionActivityCoversPreparationAndFailure(t *testing.T) {
 			model := &capacityGenerator{base: base}
 			store := &activityRepository{preparationError: failure}
 			store.messages = []modelapi.Message{{Role: "user", Content: "Earlier work"}}
-			r := fixture(base, &executor{}, &store.journal)
-			r.Generator, r.Journal = model, store
+			r := fixture(model, &executor{}, store)
 			r.Memory = &compact.Controller{ContextWindow: 256 << 10, Repository: store, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 			starts, finishes := 0, 0
 			_, err := r.Run(context.Background(), "Continue work", func(event runrecord.Event) error {

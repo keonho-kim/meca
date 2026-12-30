@@ -23,14 +23,6 @@ type childActivity struct {
 }
 type activityLabel struct{ phase, tool string }
 
-func (a *childActivity) waiting() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if len(a.peers) == 0 {
-		a.owner.phase(a.slot, "waiting", "")
-	}
-}
-
 func (a *childActivity) update(agent, phase, tool string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -19,7 +19,7 @@ func TestOfflineCompilerRejectsChangedExecutable(t *testing.T) {
 	if err != nil || result.Js == "" {
 		t.Fatal(result, err)
 	}
-	path, err := resolve(t.Context())
+	path, err := compiler.ResolveUser(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestOfflineCompilerRejectsChangedExecutable(t *testing.T) {
 	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolve(t.Context()); err == nil {
+	if _, err := compiler.ResolveUser(t.Context()); err == nil {
 		t.Fatal("modified compiler was trusted")
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestPendingListSelectionAndSavedOrder(t *testing.T) {
@@ -35,7 +35,7 @@ func TestPendingListSelectionAndSavedOrder(t *testing.T) {
 		t.Fatal("the second queued request was not selected")
 	}
 	a.compose.editor.Set("revised second")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	a.render()
 	if !slices.Equal(queuedTexts(a.compose.queued.Messages), []string{"first", "revised second", "third"}) || a.compose.editor.String() != "draft" ||
 		!strings.Contains(screenLine(a.screen, 3, 80), "2. revised second") {

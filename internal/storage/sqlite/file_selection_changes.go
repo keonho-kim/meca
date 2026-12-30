@@ -75,3 +75,29 @@ func (s *Store) ChangeFileSelections(ctx context.Context, session string, change
 	}
 	return out, tx.Commit()
 }
+
+func (s *Store) rewriteSelections(ctx context.Context, session string, transform func(context.Context, string) (string, error), changed func(string, []string)) error {
+	paths, err := s.FileSelections(ctx, session)
+	if err != nil {
+		return err
+	}
+	updates := make(map[string]string)
+	for _, path := range paths {
+		next, err := transform(ctx, path)
+		if err != nil {
+			return err
+		}
+		if next != path {
+			updates[path] = next
+		}
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	paths, err = s.ChangeFileSelections(ctx, session, updates)
+	if err != nil {
+		return err
+	}
+	changed(session, paths)
+	return nil
+}

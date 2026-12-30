@@ -13,39 +13,23 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/inference"
 )
 
-func TestAgentConfigurationUsesTopLevelTable(t *testing.T) {
+func TestInferenceRoleOverridesRoundTrip(t *testing.T) {
 	directory := t.TempDir()
-	if err := Save(directory, Defaults()); err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(filepath.Join(directory, Filename))
-	if err != nil || !strings.Contains(string(body), "[agent]") {
-		t.Fatalf("main-agent configuration must use [agent]: %s %v", body, err)
-	}
-	if err := os.WriteFile(filepath.Join(directory, Filename), []byte("[agent]\ntemperature=0.0\nmax_output_tokens=12345\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := Load(directory)
-	if err != nil || loaded.Agent.Temperature != 0 || loaded.Agent.MaxOutputTokens != 12345 || loaded.InferenceSettings().Agent != loaded.Agent {
-		t.Fatalf("top-level agent settings were lost: %+v %v", loaded.Agent, err)
-	}
-}
+	const content = `[agent]
+temperature=0.0
+max_output_tokens=12345
 
-func TestSupportingRolesUseTopLevelTables(t *testing.T) {
-	directory := t.TempDir()
-	if err := Save(directory, Defaults()); err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(filepath.Join(directory, Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, section := range []string{"[agent]", "[compaction]", "[diagnostics]"} {
-		if strings.Count(string(body), section) != 1 {
-			t.Fatalf("expected one %s section: %s", section, body)
-		}
-	}
-	content := "[compaction]\ntemperature=0.0\nmax_output_tokens=4321\nkeep_recent_tokens=2048\nmax_input_bytes=1048576\nmax_summary_bytes=1048576\n\n[diagnostics]\ntemperature=0.0\nmax_output_tokens=2345\n"
+[compaction]
+temperature=0.0
+max_output_tokens=4321
+keep_recent_tokens=2048
+max_input_bytes=1048576
+max_summary_bytes=1048576
+
+[diagnostics]
+temperature=0.0
+max_output_tokens=2345
+`
 	if err := os.WriteFile(filepath.Join(directory, Filename), []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +38,9 @@ func TestSupportingRolesUseTopLevelTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	parameters := loaded.InferenceSettings()
+	if loaded.Agent.Temperature != 0 || loaded.Agent.MaxOutputTokens != 12345 || parameters.Agent != loaded.Agent {
+		t.Fatalf("agent override lost: %+v", loaded.Agent)
+	}
 	if parameters.Compaction.Temperature != 0 || parameters.Compaction.MaxOutputTokens != 4321 || parameters.Compaction.Thinking != "off_if_supported" || parameters.Diagnostic.Temperature != 0 || parameters.Diagnostic.MaxOutputTokens != 2345 {
 		t.Fatalf("top-level role overrides lost: %+v", parameters)
 	}
@@ -79,8 +66,8 @@ func TestInferenceDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, role := range []string{"agent", "compaction", "diagnostics"} {
-		if !strings.Contains(string(body), "["+role+"]") {
-			t.Fatalf("missing persisted role %s", role)
+		if strings.Count(string(body), "["+role+"]") != 1 {
+			t.Fatalf("expected one top-level table for %s", role)
 		}
 	}
 	loaded, err := Load(directory)
@@ -112,6 +99,7 @@ func TestInferenceDefaultsAndOverrides(t *testing.T) {
 		t.Fatalf("role override lost: %+v", c.InferenceSettings())
 	}
 }
+
 func TestInferenceRejectsInvalidSettings(t *testing.T) {
 	for _, value := range []string{"temperature=-1", "temperature=nan", "temperature=inf", "max_output_tokens=-1", "max_output_tokens=1073741825"} {
 		t.Run(value, func(t *testing.T) {

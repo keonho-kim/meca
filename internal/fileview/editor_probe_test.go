@@ -19,15 +19,7 @@ func probeReader(tb testing.TB, body string) (*Reader, string) {
 	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 		tb.Fatal(err)
 	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.Cleanup(func() {
-		if err := root.Close(); err != nil {
-			tb.Error(err)
-		}
-	})
+	root := openTestRoot(tb, base)
 	reader := NewGuarded(base, nil, func(_ policy.Scope, p string) (Target, error) {
 		return Target{Absolute: filepath.Join(base, p), Relative: p, Root: root}, nil
 	}, func(v string) string { return v })

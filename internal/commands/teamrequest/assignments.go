@@ -193,7 +193,13 @@ func (c *coordinator) executeChild(ctx context.Context, o agentrequest.Options, 
 	if err != nil {
 		return err
 	}
-	o.ModelWaiting = func() { live.waiting() }
+	o.ModelWaiting = func() {
+		live.mu.Lock()
+		defer live.mu.Unlock()
+		if len(live.peers) == 0 {
+			live.owner.phase(live.slot, "waiting", "")
+		}
+	}
 	emit := func(e record.Event) error {
 		out.observe(e, c)
 		live.observe(e)

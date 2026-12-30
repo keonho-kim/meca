@@ -53,19 +53,16 @@ func (p *journalEncoder) packMessage(message modelapi.Message) ([]byte, map[stri
 	p.referenced = append(p.referenced, &preparedPayload{storedValue: storedValue{id: id, codec: 3, size: encoded.size, body: reference}})
 	p.retained += len(reference)
 	// Marshal metadata once; never allocate a full JSON message just to discard its content.
-	body, err := messageEnvelope(message)
+	type metadata modelapi.Message
+	body, err := json.MarshalWithOption(struct {
+		metadata
+		Content any `json:"content"`
+	}{metadata: metadata(message)}, json.DisableHTMLEscape())
+
 	if err != nil {
 		return nil, nil, 0, err
 	}
 	return body, map[string]string{`["content"]`: slot}, len(body) - len("null") + encoded.size, nil
-}
-
-func messageEnvelope(message modelapi.Message) ([]byte, error) {
-	type metadata modelapi.Message
-	return json.MarshalWithOption(struct {
-		metadata
-		Content any `json:"content"`
-	}{metadata: metadata(message)}, json.DisableHTMLEscape())
 }
 
 func (s *Store) roomPayload(ctx context.Context, id string, size int, body []byte) (json.RawMessage, error) {

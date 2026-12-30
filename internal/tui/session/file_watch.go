@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/keonho-kim/meca/internal/tui/browser/controller"
 )
 
 func (a *app) watchPath(path string) string {
@@ -28,11 +27,6 @@ func (a *app) syncFileWatch() {
 	a.fail(a.files.reads.SyncWatch(a.ctx, a, a.watchPath(column.Path)))
 }
 func (a *app) stopFileWatch() { a.fail(a.files.reads.StopWatch()) }
-func (a *app) receiveFileWatch(result *controller.WatchResult) {
-	if err := a.files.reads.AcceptWatch(a.ctx, a, result, a.page == "files" && !a.exit, a.files.filePreview != nil); err != nil {
-		a.status = a.language.Format("Live file updates unavailable: %s", a.opts.Vault.Redact(err.Error()))
-	}
-}
 func (a *app) fileWatchFailed(err error) {
 	if err = a.files.reads.WatchFailed(err, a.files.filePreview != nil); err != nil {
 		a.status = a.language.Format("Live file updates unavailable: %s", a.opts.Vault.Redact(err.Error()))

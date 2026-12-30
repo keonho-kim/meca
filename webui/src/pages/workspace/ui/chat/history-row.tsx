@@ -7,10 +7,13 @@ import { ChatMessage, ChatMessageBubble, ChatMessageMetadata } from '@astryxdesi
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { memo } from 'react';
-import type { HistoryJump, HistoryMessageItem } from '@/pages/workspace/model/history-rows';
-import type { InspectionActions } from '@/pages/workspace/model/inspection';
-import { messageContent } from '@/pages/workspace/model/message-content';
 import type { Target } from '@/pages/workspace/model/store';
+import type {
+  HistoryJump,
+  HistoryMessageItem,
+} from '@/pages/workspace/model/timeline/history-rows';
+import type { InspectionActions } from '@/pages/workspace/model/timeline/inspection';
+import { messageContent } from '@/pages/workspace/model/timeline/message-content';
 import { AttachmentImage } from '@/pages/workspace/ui/chat/attachment-image';
 import { DetailContent } from '@/pages/workspace/ui/chat/detail-content';
 import { NoticeRow } from '@/pages/workspace/ui/chat/notice-row';

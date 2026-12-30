@@ -21,7 +21,11 @@ func (s *Session) screenshot(ctx context.Context, observeURL bool) (out Page, er
 			memory.Close()
 		}
 	}()
-	path := filepath.Join(s.work, "viewport.png")
+	name := "viewport.png"
+	if !observeURL {
+		name = "preview.png"
+	}
+	path := filepath.Join(s.work, name)
 	defer os.Remove(path)
 	var receipt captured
 	if observeURL {

@@ -1,7 +1,7 @@
 // Purpose: Define the supported persisted interface language choices.
 // Pattern: Configuration value.
 // Usage: Configuration loading and the language settings use case validate Language.
-// Related: internal/config/settings.go, internal/commands/settings/language.go, internal/tui/locale/preference.go.
+// Related: internal/config/settings.go, internal/commands/settings/language.go, internal/locale/preference.go.
 package config
 
 import (

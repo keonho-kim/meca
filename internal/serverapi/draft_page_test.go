@@ -10,15 +10,15 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
-func TestDraftPagesRecoverBeyondSnapshotWithoutStoppingTask(t *testing.T) {
-	text := strings.Repeat("가나다", 40000)
-	release := make(chan struct{})
+func liveDraft(t *testing.T, text string, release <-chan struct{}) (*fixture, <-chan struct{}) {
+	t.Helper()
 	emitted := make(chan struct{})
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
 		if err := emit(model.Event{Delta: text, Streaming: true}); err != nil {
 			return err
 		}
@@ -30,6 +30,13 @@ func TestDraftPagesRecoverBeyondSnapshotWithoutStoppingTask(t *testing.T) {
 			return ctx.Err()
 		}
 	}))
+	return f, emitted
+}
+
+func TestDraftPagesRecoverBeyondSnapshotWithoutStoppingTask(t *testing.T) {
+	text := strings.Repeat("가나다", 40000)
+	release := make(chan struct{})
+	f, emitted := liveDraft(t, text, release)
 	transport := nativeTransport(t, f, "sse")
 	started, cursor := startNativeTask(t, f, "paged-live-draft", "stream")
 	<-emitted
@@ -66,15 +73,7 @@ func TestDraftPagesRecoverBeyondSnapshotWithoutStoppingTask(t *testing.T) {
 
 func TestDraftPagesMaskCredentialsAcrossPageBoundaries(t *testing.T) {
 	text := strings.Repeat("x", (64<<10)-4) + "private-test-key" + "tail"
-	emitted := make(chan struct{})
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
-		if err := emit(model.Event{Delta: text, Streaming: true}); err != nil {
-			return err
-		}
-		close(emitted)
-		<-ctx.Done()
-		return ctx.Err()
-	}))
+	f, emitted := liveDraft(t, text, nil)
 	vault := &credentials.Vault{}
 	if err := vault.Remember("private-test-key"); err != nil {
 		t.Fatal(err)

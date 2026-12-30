@@ -16,22 +16,11 @@ import (
 )
 
 func TestConversationSummariesStayScopedAndNoticeWAL(t *testing.T) {
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	project, foreignProject := t.TempDir(), t.TempDir()
 	create := func(root, title string) (*Store, string) {
 		t.Helper()
-		store, err := catalog.Create(t.Context(), root, root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := store.Close(); err != nil {
-				t.Error(err)
-			}
-		})
+		store := createSession(t, catalog, root)
 		if title != "" {
 			if err := store.AppendMessage(t.Context(), store.Session().ID, model.Message{Role: "user", Content: title}); err != nil {
 				t.Fatal(err)

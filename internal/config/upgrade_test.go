@@ -11,17 +11,27 @@ import (
 	"testing"
 )
 
-func TestUpgradeRemovesRetiredExecutionSetting(t *testing.T) {
-	directory := t.TempDir()
-	path := filepath.Join(directory, Filename)
-	if err := os.WriteFile(path, []byte("permission = \"all_mighty\"\nlanguage = \"ko\"\ncontext_length = 131072\n[loop]\nmax_model_calls = 20\nmax_seconds = 300\nmax_model_seconds = 123\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot(directory)
+func upgradeFixture(t *testing.T, body []byte) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := root.WriteFile(Filename, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestUpgradeRemovesRetiredExecutionSetting(t *testing.T) {
+	root := upgradeFixture(t, []byte("permission = \"all_mighty\"\nlanguage = \"ko\"\ncontext_length = 131072\n[loop]\nmax_model_calls = 20\nmax_seconds = 300\nmax_model_seconds = 123\n"))
+	directory := root.Name()
+	path := filepath.Join(directory, Filename)
 	if _, err := Load(directory); err == nil {
 		t.Fatal("ordinary startup accepted a retired setting")
 	}
@@ -52,17 +62,9 @@ func TestUpgradeRemovesRetiredExecutionSetting(t *testing.T) {
 	}
 }
 func TestUpgradePreservesUnsupportedConfiguration(t *testing.T) {
-	directory := t.TempDir()
-	path := filepath.Join(directory, Filename)
 	body := []byte("permission = \"default\"\nunknown_current_setting = true\n")
-	if err := os.WriteFile(path, body, 0600); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := upgradeFixture(t, body)
+	path := filepath.Join(root.Name(), Filename)
 	if err := Upgrade(root); err == nil {
 		t.Fatal("unsupported configuration was rewritten")
 	}

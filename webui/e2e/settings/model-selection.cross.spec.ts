@@ -3,15 +3,20 @@
 // Usage: bun run test:e2e --project=chromium settings/model-selection.cross.spec.ts.
 // Related: cmd/meca/ui_provider_test.go, cmd/meca/ui_markdown_provider_test.go.
 import { expect, type Page } from '@playwright/test';
-import { type BrowserFixture, connectBrowser, create, send, test } from '#e2e/fixture';
+import {
+  type BrowserFixture,
+  connectBrowser,
+  create,
+  openChat,
+  openSettings,
+  send,
+  test,
+} from '#e2e/fixture';
 
 async function saveSuggestion(page: Page, server: BrowserFixture, method: 'keyboard' | 'pointer') {
-  await connectBrowser(page, server);
-  await create(page);
-  const settings = page.getByRole('button', { name: '설정', exact: true });
-  await settings.click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-  const endpoint = dialog.getByRole('textbox', { name: /^Base URL/ });
+  await openChat(page, server);
+  const dialog = await openSettings(page);
+  const endpoint = dialog.getByRole('textbox', { name: /^기본 URL/ });
   const model = dialog.getByRole('combobox', { name: /^모델 ID/ });
   const save = dialog.getByRole('button', { name: '저장', exact: true });
   await endpoint.fill(server.provider);
@@ -28,7 +33,7 @@ async function saveSuggestion(page: Page, server: BrowserFixture, method: 'keybo
   await save.click();
   await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await settings.click();
+  await openSettings(page);
   await expect(endpoint).toHaveValue(server.provider);
   const selected = dialog.getByRole('button', { name: /^모델 ID.*selected-fixture-model$/ });
   await expect(selected).toBeVisible();
@@ -77,10 +82,9 @@ test('invalid provider addresses return focus to the field and explain the error
   page,
   server: fixture,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  const endpoint = page.getByRole('textbox', { name: /Base URL/ });
+  await openChat(page, fixture);
+  await openSettings(page);
+  const endpoint = page.getByRole('textbox', { name: /기본 URL/ });
   await endpoint.fill('https://');
   await page.getByRole('button', { name: '연결 진단', exact: true }).click();
   await expect(endpoint).toBeFocused();
@@ -97,13 +101,11 @@ test('OpenRouter routing survives model selection and reopening settings', async
   server,
 }) => {
   await connectBrowser(page, server);
-  const settings = page.getByRole('button', { name: '설정', exact: true });
-  await settings.click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const dialog = await openSettings(page);
   await dialog.getByRole('radio', { name: 'OpenRouter', exact: true }).check();
   await expect(dialog.getByText(/OPENROUTER_API_KEY/)).toBeVisible();
   await expect(dialog.getByLabel('API Key', { exact: true })).toHaveValue('');
-  await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(server.provider);
+  await dialog.getByRole('textbox', { name: /^기본 URL/ }).fill(server.provider);
   await expect(dialog.getByText(/OPENROUTER_API_KEY/)).toHaveCount(0);
   await dialog.getByLabel('API Key', { exact: true }).fill('local-fixture');
   const standard = dialog.getByRole('radio', { name: /균형/ });
@@ -124,7 +126,7 @@ test('OpenRouter routing survives model selection and reopening settings', async
   await dialog.getByRole('button', { name: '저장', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await settings.click();
+  await openSettings(page);
   await expect(dialog.getByRole('radio', { name: /Floor/ })).toBeChecked();
   await expect(
     dialog.getByRole('button', { name: /^모델 ID.*selected-fixture-model$/ })
@@ -136,11 +138,9 @@ test('OpenAI selection and effort persist and usage is attributed to the saved m
   server,
 }) => {
   await connectBrowser(page, server);
-  const settings = page.getByRole('button', { name: '설정', exact: true });
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-  await settings.click();
+  const dialog = await openSettings(page);
   await dialog.getByRole('radio', { name: 'OpenAI', exact: true }).check();
-  await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(`${server.provider}/openai/v1`);
+  await dialog.getByRole('textbox', { name: /^기본 URL/ }).fill(`${server.provider}/openai/v1`);
   await dialog.getByLabel('API Key', { exact: true }).fill('local-fixture');
   await dialog.getByRole('combobox', { name: /^모델 ID/ }).fill('gpt-6.1');
   await page.getByRole('option', { name: 'gpt-6.1-terra', exact: true }).click();
@@ -150,7 +150,7 @@ test('OpenAI selection and effort persist and usage is attributed to the saved m
   await dialog.getByRole('button', { name: '저장', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '네', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await settings.click();
+  await openSettings(page);
   await expect(effort).toContainText('max');
   await dialog.getByRole('button', { name: '닫기', exact: true }).click();
   await create(page);

@@ -17,25 +17,6 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-func testExecutor(t *testing.T) (*Executor, string) {
-	t.Helper()
-	project, home := t.TempDir(), t.TempDir()
-	executor, err := NewExecutor(project, home, filepath.Join(home, ".meca"), func(text string) string { return strings.ReplaceAll(text, "provider-secret", "[redacted]") }, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := executor.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return executor, project
-}
-
-func call(name, arguments string) toolapi.Call {
-	return toolapi.Call{ID: "call_1", Name: name, Arguments: json.RawMessage(arguments)}
-}
-
 func TestExternalWriteExecutesDirectlyAndCannotReplay(t *testing.T) {
 	executor, _ := testExecutor(t)
 	path := filepath.Join(t.TempDir(), "auth.go")
@@ -47,6 +28,14 @@ func TestExternalWriteExecutesDirectlyAndCannotReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	op, err := executor.Prepare(t.Context(), policy.System, call("write_file", string(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolapi.Release(op)
+	if _, err := op.Execute(t.Context()); err == nil {
+		t.Fatal("released write executed without its lease")
+	}
+	op, err = executor.Prepare(t.Context(), policy.System, call("write_file", string(body)))
 	if err != nil {
 		t.Fatal(err)
 	}

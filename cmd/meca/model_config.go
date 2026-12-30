@@ -8,6 +8,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
+
+	"github.com/rivo/uniseg"
 
 	"github.com/keonho-kim/meca/internal/commands/modelchange"
 	"github.com/keonho-kim/meca/internal/commands/startup"
@@ -15,6 +18,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/provider/setup"
 )
@@ -29,7 +33,7 @@ func runModelConfig(ctx context.Context, state string, opts startup.ModelConfig,
 		return err
 	}
 	if opts == (startup.ModelConfig{}) {
-		return printDefaultModel(out, current)
+		return printDefaultModel(out, locale.Resolve(ctx, cfg.Language), current)
 	}
 	next, err := requestedModel(current, opts)
 	if err != nil {
@@ -40,7 +44,7 @@ func runModelConfig(ctx context.Context, state string, opts startup.ModelConfig,
 		return err
 	}
 	if key == "" && modelchange.SameSettings(current, next) {
-		return printDefaultModel(out, current)
+		return printDefaultModel(out, locale.Resolve(ctx, cfg.Language), current)
 	}
 	vault := &credentials.Vault{State: state}
 
@@ -53,7 +57,7 @@ func runModelConfig(ctx context.Context, state string, opts startup.ModelConfig,
 	if err != nil {
 		return err
 	}
-	return printDefaultModel(out, selected)
+	return printDefaultModel(out, locale.Resolve(ctx, cfg.Language), selected)
 }
 
 func requestedModel(current connection.Selection, opts startup.ModelConfig) (connection.Selection, error) {
@@ -105,47 +109,62 @@ func requestedModel(current connection.Selection, opts startup.ModelConfig) (con
 	return next, nil
 }
 
-func printDefaultModel(out io.Writer, selected connection.Selection) error {
+func printDefaultModel(out io.Writer, lang locale.Language, selected connection.Selection) error {
+	t := lang.Text
 	if selected.Model == "" {
-		_, err := fmt.Fprintln(out, catalog.Text(catalog.ModelConfigEmpty))
+		_, err := fmt.Fprintln(out, t("noDefaultModel"), "meca config --provider ID --model ID")
 		return err
 	}
+	type field struct{ key, value string }
+	rows := make([]field, 0, 7)
 	if selected.External != nil {
-		_, err := fmt.Fprintf(out, "External host   %s\nModel           %s\n", selected.External.App, selected.Model)
-		return err
+		rows = append(rows, field{"External host", selected.External.App}, field{"model", selected.Model})
+	} else {
+		conn := selected.Connection
+		source := t("Not set")
+		if conn.CredentialRef != "" {
+			source = t("Saved")
+		} else if name := conn.EnvironmentKey(); name != "" {
+			source = t("Environment") + " (" + name + ")"
+		}
+		thinking := "auto"
+		if selected.Thinking != nil {
+			thinking = "off"
+			if *selected.Thinking {
+				thinking = "on"
+			}
+		}
+		level := selected.Effort()
+		if level == "" {
+			level = "auto"
+		}
+		model, route := selected.Model, ""
+		if conn.Kind == connection.OpenRouter {
+			var suffix string
+			model, suffix = connection.SplitOpenRouterModel(model)
+			route = t("Standard (Balanced)")
+			switch suffix {
+			case connection.Floor:
+				route = t("Cheapest (Floor)")
+			case connection.Nitro:
+				route = t("Fastest (Nitro)")
+			}
+		}
+		rows = append(rows, field{"Provider", string(conn.Kind)}, field{"Endpoint", conn.Endpoint}, field{"model", model})
+		if route != "" {
+			rows = append(rows, field{"Routing", route})
+		}
+		rows = append(rows, field{"thinking", thinking}, field{"effort", level}, field{"API Key", source})
 	}
-	conn := selected.Connection
-	source := "Not set"
-	if conn.CredentialRef != "" {
-		source = "Saved"
-	} else if name := conn.EnvironmentKey(); name != "" {
-		source = "Environment (" + name + ")"
+	width := 0
+	for i := range rows {
+		rows[i].key = t(rows[i].key)
+		width = max(width, uniseg.StringWidth(rows[i].key))
 	}
-	thinking := "auto"
-	if selected.Thinking != nil {
-		thinking = "off"
-		if *selected.Thinking {
-			thinking = "on"
+	for _, row := range rows {
+		if _, err := fmt.Fprintln(out, row.key+strings.Repeat(" ", width-uniseg.StringWidth(row.key)+2)+row.value); err != nil {
+			return err
 		}
 	}
-	level := selected.Effort()
-	if level == "" {
-		level = "auto"
-	}
-	model, routing := selected.Model, ""
-	if conn.Kind == connection.OpenRouter {
-		var suffix string
-		model, suffix = connection.SplitOpenRouterModel(model)
-		route := "Standard (Balanced)"
-		switch suffix {
-		case connection.Floor:
-			route = "Cheapest (Floor)"
-		case connection.Nitro:
-			route = "Fastest (Nitro)"
-		}
-		routing = "\nRouting         " + route
-	}
-	_, err := fmt.Fprintf(out, "Provider        %s\nEndpoint        %s\nModel           %s%s\nThinking        %s\nThinking level  %s\nAPI key         %s\n",
-		conn.Kind, conn.Endpoint, model, routing, thinking, level, source)
-	return err
+	return nil
 }

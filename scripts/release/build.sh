@@ -4,6 +4,7 @@
 # Usage: bash scripts/release/build.sh [vMAJOR.MINOR.YYYYMMDD] from the repository root.
 # Related: scripts/release/prepare.sh, scripts/release/artifacts.sh, docs/releases.md.
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/targets.sh"
 
 tag=${1-v$(<.release-version).$(TZ=Asia/Seoul date +%Y%m%d)}
 if (( $# > 1 )) || [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]{8}$ ]]; then
@@ -33,22 +34,19 @@ package_target() {
     cp webui/dist/THIRD_PARTY_NOTICES.txt "$files/WEBUI_THIRD_PARTY_NOTICES.txt"
     GOOS=${target%_*} GOARCH=${target#*_} go build -tags=godbus_no_tcp -trimpath \
         -ldflags "$ldflags" -o "$files/meca" ./cmd/meca
-    (cd "$files" && tar -czf "../$archive" -- *)
+    # Keep local file provenance and other extended attributes out of archives.
+    (cd "$files" && LC_ALL=C tar --no-xattrs -czf "../$archive" -- *)
 }
 
 workers=()
-for target in linux_amd64 linux_arm64 darwin_arm64; do
+for target in "${release_targets[@]}"; do
     package_target "$target" &
     workers+=("$!")
 done
 for pid in "${workers[@]}"; do wait "$pid"; done
 (
     cd "$stage"
-    if command -v sha256sum >/dev/null; then
-        sha256sum -- *.tar.gz
-    else
-        shasum -a 256 -- *.tar.gz
-    fi
+    "${release_sha[@]}" -- *.tar.gz
 ) > "$stage/checksums.txt"
 mv "$stage"/*.tar.gz dist/
 mv "$stage/checksums.txt" dist/

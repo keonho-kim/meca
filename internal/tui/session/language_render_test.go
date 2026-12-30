@@ -11,12 +11,12 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/preview"
 )
 
 func TestLanguageChoicesVisible(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	for _, width := range []int{40, 100} {
 		a.screen.SetSize(width, 18)
 		for _, choice := range languageChoices {

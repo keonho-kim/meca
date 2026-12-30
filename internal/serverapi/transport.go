@@ -80,11 +80,7 @@ func newTransport(ctx context.Context, api *API, protocol, token string, hosts, 
 	mux.HandleFunc("POST /v1/command", t.command)
 	mux.HandleFunc("GET /v1/events", t.sse)
 	mux.HandleFunc("GET /v1/files/events", t.filesWatch)
-	mux.HandleFunc("/v1/tasks/", t.taskControl)
-	mux.HandleFunc("/v1/sessions/", t.historyImage)
-	mux.HandleFunc("/v1/workspaces/", t.workspaceHTTP)
-	mux.HandleFunc("/v1/attachments", t.attachment)
-	mux.HandleFunc("/v1/attachments/", t.attachment)
+	t.resourceRoutes(mux)
 	switch protocol {
 	case "sse":
 	case "socket":

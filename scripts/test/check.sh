@@ -1,24 +1,25 @@
 #!/bin/sh
 # Purpose: Run one feature, shared Go checks or the embedded browser suite from a checkout.
 # Pattern: Test selection over native Go, Bun and Playwright entry points.
-# Usage: sh scripts/test/check.sh [unit|feature|scripts|race|web|browser [feature|all]].
+# Usage: sh scripts/test/check.sh [unit|feature|scripts|race|web|browser [feature|all]|coverage [options]].
 # Related: .github/workflows/contracts.yml, webui/playwright.config.ts, docs/development.md.
 set -eu
 cd "$(dirname "$0")/../.."
 
 print_check_usage() {
-    echo 'usage: check.sh [unit|deadcode|agent|tools|provider|server|storage|tui|config|scripts|race|web|browser [feature|all]]' >&2
+    echo 'usage: check.sh [unit|deadcode|agent|tools|provider|server|storage|tui|config|scripts|race|web|browser [feature|all]|coverage [options]]' >&2
     exit 2
 }
 
 profile=${1:-unit}
-if [ "$#" -gt 1 ] && [ "$profile" != browser ]; then print_check_usage; fi
+if [ "$#" -gt 1 ] && [ "$profile" != browser ] && [ "$profile" != coverage ]; then print_check_usage; fi
 if [ "$profile" != scripts ]; then
     target="$(go env GOOS)_$(go env GOARCH)"
     (unset GOOS GOARCH; go -C devtools run ./cmd/tsbundle -target "$target")
 fi
 case "$profile" in
     unit) exec go test -short -tags=godbus_no_tcp,server ./... ;;
+    coverage) shift; exec python3 -B scripts/test/coverage_report.py "$@" ;;
     deadcode)
         # Run the native analyzer even when Go loads a different release target.
         analyzer=$(unset GOOS GOARCH; go tool -modfile=devtools/go.mod -n deadcode)
@@ -46,7 +47,7 @@ case "$profile" in
     provider) set -- ./internal/provider/... ./internal/host ./internal/redaction/... ;;
     server) set -- ./internal/commands/server/... ./internal/serverapi/... ./internal/httpencoding ;;
     storage) set -- ./internal/storage/... ;;
-    tui) set -- ./internal/tui/... ./internal/commands ./internal/searchmatch ;;
+    tui) set -- ./internal/tui/... ./internal/locale ./internal/commands ./internal/searchmatch ;;
     config) set -- ./internal/config/... ./internal/commands/install ./internal/commands/upgrade ;;
     scripts)
         python3 -B scripts/test/documentation.py

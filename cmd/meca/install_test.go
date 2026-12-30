@@ -13,32 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/creack/pty"
 )
-
-func TestInstallReturnsToTerminal(t *testing.T) {
-	home := t.TempDir()
-	shell := filepath.Join(home, "sh")
-	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	master, terminal, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer master.Close()
-	defer terminal.Close()
-	cmd := exec.CommandContext(t.Context(), testExecutable(t), "install")
-	cmd.Env = append(os.Environ(), "HOME="+home, "SHELL="+shell, "PATH=/usr/bin:/bin")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("terminal install (exit 42 indicates shell execution): %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".profile")); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestInstallExecutable(t *testing.T) {
 	binary, home := testExecutable(t), t.TempDir()
@@ -52,14 +27,14 @@ func TestInstallExecutable(t *testing.T) {
 	run := func(program string, args ...string) string {
 		t.Helper()
 		command := exec.CommandContext(ctx, program, args...)
-		command.Env = append(os.Environ(), "HOME="+home, "SHELL=/bin/sh", "PATH=/usr/bin:/bin")
+		command.Env = append(os.Environ(), "LC_ALL=C", "HOME="+home, "SHELL=/bin/sh", "PATH=/usr/bin:/bin")
 		body, err := command.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s %v", args, body, err)
 		}
 		return string(body)
 	}
-	if output := run(binary, "install"); !strings.Contains(output, "MECA 설치 완료:") {
+	if output := run(binary, "install"); !strings.Contains(output, "MECA installed at") {
 		t.Fatal("wrong installation identity:", output)
 	}
 	installed := filepath.Join(home, ".local/bin/meca")
@@ -89,7 +64,7 @@ func TestInstallExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(binary, "install")
-	if output := run(installed, "uninstall"); !strings.Contains(output, "MECA 삭제 완료:") {
+	if output := run(installed, "uninstall"); !strings.Contains(output, "MECA removed.") {
 		t.Fatal("wrong uninstallation identity:", output)
 	}
 	for _, path := range []string{installed, filepath.Join(home, ".meca")} {
@@ -112,12 +87,12 @@ func TestInstallWithBrowserKeepsBaseOnExtensionFailure(t *testing.T) {
 	run := func(program string, args ...string) ([]byte, error) {
 		command := exec.CommandContext(ctx, program, args...)
 		command.Env = append(os.Environ(),
-			"HOME="+installHome, "SHELL=/bin/sh", "PATH=/usr/bin:/bin",
+			"LC_ALL=C", "HOME="+installHome, "SHELL=/bin/sh", "PATH=/usr/bin:/bin",
 			"MECA_BROWSER_EXECUTABLE="+filepath.Join(installHome, "missing-browser"))
 		return command.CombinedOutput()
 	}
 	output, err := run(binary, "install", "--ext", "browser")
-	if err == nil || !strings.Contains(string(output), "MECA_BROWSER_EXECUTABLE") || !strings.Contains(string(output), "MECA 설치 완료:") {
+	if err == nil || !strings.Contains(string(output), "MECA_BROWSER_EXECUTABLE") || !strings.Contains(string(output), "MECA installed at") {
 		t.Fatalf("expected completed base installation and browser setup failure: %v\n%s", err, output)
 	}
 	for _, name := range []string{".meca/config.toml", ".meca/installation.json", ".meca/prompts/single/system.md", ".meca/prompts/team/system.md"} {

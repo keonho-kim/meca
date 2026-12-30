@@ -21,6 +21,39 @@ import (
 	"github.com/keonho-kim/meca/internal/mcp"
 )
 
+type registeredPeer struct {
+	*mcp.Runtime
+	server  mcp.Server
+	vault   *credentials.Vault
+	project string
+}
+
+// Each scenario owns its resource handlers and transport capabilities.
+// Settings, token storage, SDK connection and listener share one lifetime.
+func registerPeer(t *testing.T, handler http.Handler, spec mcp.Server, secret string) registeredPeer {
+	t.Helper()
+	httpServer := httptest.NewServer(handler)
+	t.Cleanup(httpServer.Close)
+	spec.Scope, spec.Transport, spec.Target = "project", "http", httpServer.URL
+	vault := &credentials.Vault{State: t.TempDir(), Keys: &credentialtest.Memory{}}
+	project := t.TempDir()
+	app := mcp.New(vault.State, project, vault)
+	t.Cleanup(func() {
+		if err := app.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := app.Run(t.Context(), mcp.Request{Action: "save", Server: spec, Secret: secret}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := app.Resolve(spec.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.Revision = saved.Revision
+	return registeredPeer{app, spec, vault, project}
+}
+
 func TestRegisteredServer(t *testing.T) {
 	peer := sdk.NewServer(&sdk.Implementation{Name: "fixture", Version: "1"}, nil)
 	type input struct {
@@ -41,20 +74,16 @@ func TestRegisteredServer(t *testing.T) {
 	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return peer }, nil)
 	var count atomic.Int32
 	const key = "probe-credential-234"
-	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	listener := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		count.Add(1)
 		if r.Header.Get("Authorization") != "Bearer "+key {
 			w.WriteHeader(401)
 			return
 		}
 		handler.ServeHTTP(w, r)
-	}))
-	defer h.Close()
-	state := t.TempDir()
-	vault := &credentials.Vault{State: state, Keys: &credentialtest.Memory{}}
-	app := mcp.New(state, t.TempDir(), vault)
-	defer app.Close()
-	s := mcp.Server{Transport: "http", Name: "sample", Target: h.URL, Scope: "project"}
+	})
+	app := registerPeer(t, listener, mcp.Server{Name: "sample"}, key)
+	s := app.server
 	ctx := mcp.WithToolDiscovery(t.Context())
 	run := func(q mcp.Request) string {
 		t.Helper()
@@ -64,7 +93,6 @@ func TestRegisteredServer(t *testing.T) {
 		}
 		return string(raw)
 	}
-	run(mcp.Request{Action: "save", Secret: key, Server: s})
 	var list []mcp.Server
 	if json.Unmarshal([]byte(run(mcp.Request{Action: "list"})), &list) != nil || len(list) != 1 || count.Load() != 0 {
 		t.Fatal("registration must be offline")
@@ -106,7 +134,7 @@ func TestRegisteredServer(t *testing.T) {
 	if !strings.Contains(run(q), "hello") {
 		t.Fatal("missing result")
 	}
-	if err := vault.Remember("protected-A&B"); err != nil {
+	if err := app.vault.Remember("protected-A&B"); err != nil {
 		t.Fatal(err)
 	}
 	q.Params = json.RawMessage(`{"name":"echo","arguments":{"text":"protected-A&B"}}`)

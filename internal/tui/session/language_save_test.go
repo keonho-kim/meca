@@ -12,8 +12,8 @@ import (
 	"testing/synctest"
 
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/storage/history"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
 type settingsHistoryStore struct{ Store }

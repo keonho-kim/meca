@@ -23,21 +23,21 @@ func TestIdentityInfoMenuAndScroll(t *testing.T) {
 	a.connection.selection.Identity = report
 	a.openModel()
 	a.connection.modelForm.Row = modelsettings.Information
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	if a.page != "model" || !a.connection.modelForm.Details {
 		t.Fatalf("page=%s", a.page)
 	}
 	a.render()
-	if got := modelScreen(a); !strings.Contains(got, "복수") {
+	if got := modelScreen(a); !strings.Contains(got, a.language.Text("Multiple models / dynamic routing")) {
 		t.Fatalf("identity state=%s", got)
 	}
 	a.screen.SetSize(36, 10)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyPgDn, "", 0))
+	a.press(tcell.KeyPgDn)
 	a.render()
 	if a.connection.modelForm.DetailsOffset == 0 {
 		t.Fatal("identity evidence did not scroll")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "model" {
 		t.Fatalf("return page=%s", a.page)
 	}

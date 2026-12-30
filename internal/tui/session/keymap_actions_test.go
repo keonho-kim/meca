@@ -34,17 +34,17 @@ func TestKeymapActionsSteeringAndFollowup(t *testing.T) {
 			a.compose.editor.Set("Run this after finishing")
 			labels := keymapLabels(t, a)
 			enter := "방향 수정"
-			tab := "후속 예약"
+			tab := "대기열에 추가"
 			if page == "files" {
 				enter = "방향 수정 확인"
-				tab = "예약 확인"
+				tab = "대기열 추가 확인"
 			}
 			if labels["Enter"] != enter || labels["Tab"] != tab {
 				t.Fatal(labels)
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+			a.press(tcell.KeyTab)
 			if page == "files" {
-				a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+				a.runes("y")
 				a.page, a.files.browser.Input = "files", true
 			}
 			if len(a.compose.queued.Messages) != 1 || a.compose.queued.Messages[0].Text != "Run this after finishing" {
@@ -55,9 +55,9 @@ func TestKeymapActionsSteeringAndFollowup(t *testing.T) {
 			if labels["Tab"] != tab || labels["Enter"] != enter {
 				t.Fatal(labels)
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+			a.press(tcell.KeyEnter)
 			if page == "files" {
-				a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+				a.runes("y")
 			}
 			select {
 			case text := <-a.compose.steering:
@@ -93,7 +93,7 @@ func TestKeymapActionsFieldReturn(t *testing.T) {
 	if labels := keymapLabels(t, a); labels["Enter"] != "복귀" || labels["Tab"] != "" || labels["↑/↓"] != "" {
 		t.Fatal(labels)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "chat" {
 		t.Fatal("field return hint did not match action")
 	}
@@ -106,7 +106,7 @@ func TestKeymapActionsBusyQuitConfirmation(t *testing.T) {
 	if labels := keymapLabels(t, a); labels["Enter"] != "종료 확인" || labels["Tab"] != "" {
 		t.Fatal(labels)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "quit" || a.exit {
 		t.Fatal("quit confirmation hint did not match action")
 	}
@@ -119,7 +119,7 @@ func TestKeymapActionsCloseFileWhileLoading(t *testing.T) {
 	if labels["Esc"] != "닫기" || labels["Enter"] != "" || labels[":q"] != "" {
 		t.Fatal(labels)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "chat" || a.files.directoryLoading {
 		t.Fatal("Esc should cancel lookup and close the browser")
 	}
@@ -145,7 +145,7 @@ func TestKeymapActionsDeleteSelection(t *testing.T) {
 				t.Fatal(labels)
 			}
 			before := a.compose.editor.String()
-			a.keyEvent(tcell.NewEventKey(tcell.KeyDelete, "", 0))
+			a.press(tcell.KeyDelete)
 			if changed := a.compose.editor.String() != before; changed != (scope == "input") {
 				t.Fatal("selection deletion hint did not match action")
 			}

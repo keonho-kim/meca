@@ -26,14 +26,12 @@ func (a *app) diagnoseModel() {
 	a.connection.setupRevision++
 	revision := a.connection.setupRevision
 	client, selection, settings := a.connection.client, a.connection.selection, a.opts.Config.InferenceSettings()
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		_, err := diagnostic.Check(ctx, client, selection, &settings)
 		if err == nil && selection.Effort() != "" {
 			err = diagnostic.Effort(ctx, client, selection.Model, selection.Effort(), &settings)
 		}
 		a.post(a.ctx, notice{Done: true, SetupRevision: revision, Diagnostic: true, Err: err})
-	}()
+	})
 }

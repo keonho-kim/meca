@@ -53,7 +53,7 @@ func (r *request) execute(ctx context.Context, member identity.Member, input str
 	own.Session.ProjectRoot = r.options.Session.ProjectRoot
 	own.Images = nil // Public room owns user attachments; private journals retain its source.
 	own.Skills = local.Skills()
-	own.PollSteering, own.SteeringReady = nil, peer.Notifications()
+	own.PollSteering, own.SteeringReady = nil, nil
 	own.LoadPrompts = func() (prompt.Templates, error) { return r.templates, nil }
 	if own.Board != nil {
 		own.Board, err = own.Board.Join(ctx, member.Session, member.ID)

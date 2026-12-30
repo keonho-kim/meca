@@ -28,12 +28,12 @@ func TestNativeReasoningMenu(t *testing.T) {
 		t.Fatal(line)
 	}
 	f.Row = modelsettings.Thinking
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	if f.Thinking == nil || !*f.Thinking {
 		t.Fatal("mandatory ON became OFF")
 	}
 	f.Row = modelsettings.Effort
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	if f.Effort != "Deep" || a.connection.selection.Effort() != "" {
 		t.Fatal("literal native effort lost or persisted early")
 	}

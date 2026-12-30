@@ -17,18 +17,19 @@ import (
 )
 
 type Mode struct {
-	ImagePaths                         []string
-	Config                             *ModelConfig
-	Print, Export, Diagnose            bool
-	Server, Desktop                    bool
-	ServerOptions                      ServerOptions
-	MigrateSessions                    bool
-	BrowserExtension, DesktopExtension bool
-	Execution                          *work.Mode
-	Output, Prompt, Session            string
-	Action                             Action
-	DevelopArgs                        []string
-	Project, Display                   string
+	ImagePaths              []string
+	Config                  *ModelConfig
+	Print, Export, Diagnose bool
+	Server, Desktop         bool
+	ServerOptions           ServerOptions
+	MigrateSessions         bool
+	Extensions              []string
+	PromptExtensions        bool
+	Execution               *work.Mode
+	Output, Prompt, Session string
+	Action                  Action
+	DevelopArgs             []string
+	Project, Display        string
 }
 
 type Action string
@@ -36,6 +37,7 @@ type Action string
 const (
 	Help      Action = "help"
 	Install   Action = "install"
+	Setup     Action = "setup"
 	Uninstall Action = "uninstall"
 	Upgrade   Action = "upgrade"
 	Develop   Action = "develop"
@@ -58,32 +60,11 @@ func Parse(args []string, cwd string) (Mode, error) {
 		}
 		return Mode{Action: Develop, DevelopArgs: args[1:]}, nil
 	}
+	if len(args) > 0 && args[0] == string(Setup) {
+		return parseSetup(args[1:])
+	}
 	if len(args) > 0 && args[0] == string(Install) {
-		mode := Mode{Action: Install}
-		flags := flag.NewFlagSet("meca install", flag.ContinueOnError)
-		flags.SetOutput(io.Discard)
-		flags.BoolVar(&mode.MigrateSessions, "migrate-sessions", false, "upgrade saved session schemas after installation")
-		flags.Func("ext", "prepare an optional runtime as part of installation", func(name string) error {
-			switch {
-			case name == "browser" && !mode.BrowserExtension:
-				mode.BrowserExtension = true
-			case name == "desktop" && !mode.DesktopExtension:
-				mode.DesktopExtension = true
-			default:
-				return faults.Errorf(diagcatalog.StartupUsageMecaInstall)
-			}
-			return nil
-		})
-		if err := flags.Parse(args[1:]); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return Mode{Action: Help}, nil
-			}
-			return Mode{}, err
-		}
-		if flags.NArg() != 0 {
-			return Mode{}, faults.Errorf(diagcatalog.StartupUsageMecaInstall)
-		}
-		return mode, nil
+		return parseInstall(args[1:])
 	}
 	if len(args) > 0 && args[0] == string(Upgrade) {
 		if len(args) == 1 {

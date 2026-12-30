@@ -103,14 +103,5 @@ func TestIdleRetryAfterWaitIsCancellable(t *testing.T) {
 
 func idleClient(t *testing.T) *Client {
 	t.Helper()
-	conn, err := connection.New(connection.VLLM, "http://localhost:8000")
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := NewClient(conn, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	return client
+	return providerClient(t, connection.VLLM, "http://localhost:8000", "")
 }

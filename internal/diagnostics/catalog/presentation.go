@@ -13,6 +13,8 @@ func NativeCode(code string) string {
 
 func PublicMessage(code string) Message {
 	switch code {
+	case VMIntegrityFailed:
+		return DesktopVMIntegrity
 	case RuntimeIntegrityFailed:
 		return RuntimeIntegrity
 	case StorageBusy:

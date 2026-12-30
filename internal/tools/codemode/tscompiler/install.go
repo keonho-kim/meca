@@ -5,7 +5,6 @@
 package tscompiler
 
 import (
-	"context"
 	_ "embed"
 	"os"
 
@@ -19,13 +18,5 @@ var license []byte
 var notice []byte
 
 var compiler = nativeruntime.Binary{Name: "typescript-7", File: "tsc", Digest: digest, Compressed: compressed, Notices: map[string][]byte{"LICENSE": license, "NOTICE.txt": notice}}
-
-func resolve(ctx context.Context) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return compiler.Resolve(ctx, home)
-}
 
 func Prune(state *os.Root) { compiler.Prune(state) }

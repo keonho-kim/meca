@@ -11,48 +11,34 @@ import (
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
-func TestReasoningProgressIgnoresEmptyAndRepeatedOpaqueFragments(t *testing.T) {
-	s := streamState{provider: connection.OpenRouter}
-	progress := 0
-	emit := func(event modelapi.Event) error {
-		if event.Progress {
-			progress++
-		}
-		return nil
-	}
-	if err := s.consume([]byte(`{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":""}]}}]}`), false, emit); err != nil {
-		t.Fatal(err)
-	}
-	if progress != 0 {
-		t.Fatal("empty reasoning extended semantic idle")
-	}
-	opaque := []byte(`{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"opaque-reasoning"}]}}]}`)
-	for range 2 {
-		if err := s.consume(opaque, false, emit); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if progress != 1 {
-		t.Fatal("opaque progress missing or repeated", progress)
-	}
-}
-
-func TestReasoningProgressIncludesNewCompletedResponsesItems(t *testing.T) {
-	s := streamState{provider: connection.OpenAI}
-	progress := 0
-	emit := func(event modelapi.Event) error {
-		if event.Progress {
-			progress++
-		}
-		return nil
-	}
-	frame := []byte(`{"type":"response.output_item.done","output_index":0,"item":{"id":"rs_one","type":"reasoning","summary":[],"encrypted_content":"opaque"}}`)
-	for range 2 {
-		if err := s.consume(frame, false, emit); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if progress != 1 {
-		t.Fatal("completed opaque item did not mark one progress transition", progress)
+func TestReasoningProgress(t *testing.T) {
+	for _, tc := range []struct {
+		provider      connection.ProviderKind
+		empty, opaque []byte
+	}{
+		{connection.OpenRouter, []byte(`{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":""}]}}]}`), []byte(`{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"opaque-reasoning"}]}}]}`)},
+		{connection.OpenAI, nil, []byte(`{"type":"response.output_item.done","output_index":0,"item":{"id":"rs_one","type":"reasoning","summary":[],"encrypted_content":"opaque"}}`)},
+	} {
+		t.Run(string(tc.provider), func(t *testing.T) {
+			s := streamState{provider: tc.provider}
+			progress := 0
+			check := func(body []byte, want int) {
+				t.Helper()
+				err := s.consume(body, false, func(event modelapi.Event) error {
+					if event.Progress {
+						progress++
+					}
+					return nil
+				})
+				if err != nil || progress != want {
+					t.Fatalf("progress=%d want=%d err=%v", progress, want, err)
+				}
+			}
+			if tc.empty != nil {
+				check(tc.empty, 0)
+			}
+			check(tc.opaque, 1)
+			check(tc.opaque, 1)
+		})
 	}
 }

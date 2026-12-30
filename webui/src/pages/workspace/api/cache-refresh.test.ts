@@ -7,19 +7,18 @@ import { QueryObserver } from '@tanstack/react-query';
 import { invalidate, observeQueryRefresh } from '@/pages/workspace/api/cache-refresh';
 import { queries } from '@/shared/api';
 
-test('invalidations coalesce and disposing the page cancels deferred work', async () => {
-  queries.clear();
-  let calls = 0,
-    scheduled = 0,
-    pending: (() => void) | undefined;
+function observeReads(load: () => Promise<number>) {
+  const queryKey = ['sessions', 'refresh'];
   const observer = new QueryObserver(queries, {
-    queryKey: ['sessions', 'clock'],
+    queryKey,
     initialData: 0,
     staleTime: Infinity,
     gcTime: Infinity,
-    queryFn: async () => ++calls,
+    queryFn: load,
   });
   const unsubscribe = observer.subscribe(() => {});
+  let scheduled = 0;
+  let pending: (() => void) | undefined;
   const stop = observeQueryRefresh((run) => {
     scheduled++;
     pending = run;
@@ -27,120 +26,71 @@ test('invalidations coalesce and disposing the page cancels deferred work', asyn
       pending = undefined;
     };
   });
-  try {
-    invalidate(['sessions', 'clock']);
-    invalidate(['sessions', 'clock']);
-    expect(scheduled).toBe(1);
-    expect(calls).toBe(0);
-    pending?.();
-    await queries.refetchQueries(
-      { queryKey: ['sessions', 'clock'], exact: true },
-      { cancelRefetch: false }
-    );
-    expect(calls).toBe(1);
-    invalidate(['sessions', 'clock']);
-    expect(scheduled).toBe(2);
-    stop();
-    expect(pending).toBeUndefined();
-  } finally {
-    stop();
-    unsubscribe();
-    observer.destroy();
-    queries.clear();
-  }
-});
-
-test('a stale in-flight response cannot erase a later invalidation', async () => {
-  queries.clear();
-  let calls = 0,
-    pending: (() => void) | undefined,
-    release: (value: number) => void = () => {};
-  const held = new Promise<number>((resolve) => {
-    release = resolve;
-  });
-  const observer = new QueryObserver(queries, {
-    queryKey: ['sessions', 'overlap'],
-    initialData: 0,
-    staleTime: Infinity,
-    gcTime: Infinity,
-    queryFn: () => (++calls === 1 ? held : Promise.resolve(2)),
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  const stop = observeQueryRefresh((run) => {
-    pending = run;
-    return () => {
+  return {
+    observer,
+    invalidate: () => invalidate(queryKey),
+    settle: () => queries.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false }),
+    get scheduled() {
+      return scheduled;
+    },
+    tick() {
+      const run = pending;
       pending = undefined;
-    };
-  });
-  try {
-    const first = observer.refetch();
-    invalidate(['sessions', 'overlap']);
-    release(1);
-    await first;
-    pending?.();
-    expect(calls).toBe(2);
-    await queries.refetchQueries(
-      { queryKey: ['sessions', 'overlap'], exact: true },
-      { cancelRefetch: false }
-    );
-  } finally {
-    stop();
-    unsubscribe();
-    observer.destroy();
-    queries.clear();
-  }
-});
-
-test('busy reads receive one follow-up without cancellation or repeated waiters', async () => {
-  queries.clear();
-  let calls = 0,
-    scheduled = 0,
-    pending: (() => void) | undefined,
-    release: (value: number) => void = () => {};
-  const held = new Promise<number>((resolve) => {
-    release = resolve;
-  });
-  const observer = new QueryObserver(queries, {
-    queryKey: ['sessions', 'busy'],
-    initialData: 0,
-    staleTime: Infinity,
-    gcTime: Infinity,
-    queryFn: () => (++calls === 1 ? held : Promise.resolve(2)),
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  const stop = observeQueryRefresh((run) => {
-    scheduled++;
-    pending = run;
-    return () => {
-      pending = undefined;
-    };
-  });
-  const tick = () => {
-    const run = pending;
-    pending = undefined;
-    run?.();
+      run?.();
+      return !!run;
+    },
+    close() {
+      stop();
+      unsubscribe();
+      observer.destroy();
+      queries.removeQueries({ queryKey, exact: true });
+    },
   };
+}
+
+test('invalidation bursts coalesce and disposal cancels the pending refresh', async () => {
+  let reads = 0;
+  const clock = observeReads(async () => ++reads);
   try {
-    const first = observer.refetch();
-    invalidate(['sessions', 'busy']);
-    tick();
-    invalidate(['sessions', 'busy']);
-    invalidate(['sessions', 'busy']);
-    expect(calls).toBe(1);
-    expect(scheduled).toBe(1);
-    release(1);
-    await first;
-    expect(scheduled).toBe(2);
-    tick();
-    expect(calls).toBe(2);
-    await queries.refetchQueries(
-      { queryKey: ['sessions', 'busy'], exact: true },
-      { cancelRefetch: false }
-    );
+    clock.invalidate();
+    clock.invalidate();
+    expect(clock.scheduled).toBe(1);
+    expect(reads).toBe(0);
+    expect(clock.tick()).toBe(true);
+    await clock.settle();
+    expect(reads).toBe(1);
+    clock.invalidate();
+    expect(clock.scheduled).toBe(2);
   } finally {
-    stop();
-    unsubscribe();
-    observer.destroy();
-    queries.clear();
+    clock.close();
   }
+  expect(clock.tick()).toBe(false);
 });
+
+for (const timing of ['before tick', 'during refresh'] as const) {
+  test(`invalidation during a read survives the stale reply ${timing}`, async () => {
+    const held = Promise.withResolvers<number>();
+    let reads = 0;
+    const clock = observeReads(() => (++reads === 1 ? held.promise : Promise.resolve(2)));
+    try {
+      const first = clock.observer.refetch();
+      clock.invalidate();
+      if (timing === 'during refresh') {
+        clock.tick();
+        clock.invalidate();
+        clock.invalidate();
+      }
+      expect(reads).toBe(1);
+      expect(clock.scheduled).toBe(1);
+      held.resolve(1);
+      await first;
+      expect(clock.scheduled).toBe(timing === 'during refresh' ? 2 : 1);
+      expect(clock.tick()).toBe(true);
+      expect(reads).toBe(2);
+      await clock.settle();
+      expect(clock.observer.getCurrentResult().data).toBe(2);
+    } finally {
+      clock.close();
+    }
+  });
+}

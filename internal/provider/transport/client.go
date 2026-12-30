@@ -35,9 +35,10 @@ func New(key string, provider connection.ProviderKind) *Client {
 			TLSHandshakeTimeout: 10 * time.Second,
 		},
 		CheckRedirect: func(request *http.Request, previous []*http.Request) error {
-			if len(previous) >= 5 || request.URL.Scheme != previous[0].URL.Scheme || request.URL.Host != previous[0].URL.Host {
+			if len(previous) >= 5 || request.URL.User != nil || request.URL.Scheme != previous[0].URL.Scheme || request.URL.Host != previous[0].URL.Host {
 				return faults.Errorf(diagcatalog.TransportCrossOriginOrExcessiveProviderRedirectDenied)
 			}
+			request.Header.Del("Referer")
 			return nil
 		},
 	}}

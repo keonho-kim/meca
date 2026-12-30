@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/keonho-kim/meca/internal/commands/extensions"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
@@ -38,17 +39,21 @@ import (
 )
 
 type desktopHost struct {
-	access   serverapi.Desktop
-	finished func(receipt.Task)
-	pick     func(context.Context) (string, error)
-	ready    func(func(bool) string, func() int)
+	languageChanged func(context.Context, config.Language)
+	monitor         serverapi.Monitor
+	access          serverapi.Desktop
+	offer           func() (bool, error)
+	finished        func(receipt.Task)
+	pick            func(context.Context) (string, error)
+	ready           func(func(bool) string, func() int)
 }
 
-func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
-	return serve(ctx, mode, cfg, home, state, sessions, web, nil)
+func runServer(ctx context.Context, mode startup.Mode, cfg config.Config, home string, vault *credentials.Vault, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
+	return serve(ctx, mode, cfg, home, vault, sessions, web, nil)
 }
 
-func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine, shell *desktopHost) (err error) {
+func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home string, vault *credentials.Vault, sessions *sqlite.Sessions, web *browser.Engine, shell *desktopHost) (err error) {
+	state := vault.State
 	canonical, canonicalErr := filesystem.Canonical(mode.Project)
 	if canonicalErr != nil {
 		return canonicalErr
@@ -71,7 +76,6 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 	if err != nil {
 		return err
 	}
-	vault := &credentials.Vault{State: state}
 	ctx = diagnostics.WithRedactor(ctx, vault.Redact)
 	pages := detail.NewCache()
 	defer func() { err = errors.Join(err, pages.Close()) }()
@@ -84,7 +88,14 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 		defer configMu.Unlock()
 		next, err := config.Update(ctx, state, apply)
 		if err == nil {
+			prior := snapshot().Language
 			current.Store(next)
+			if shell != nil && shell.languageChanged != nil && prior != next.Language {
+				shell.languageChanged(ctx, next.Language)
+				if shell.monitor != nil {
+					shell.monitor.Registry().RefreshRoom()
+				}
+			}
 		}
 		return next, err
 	}
@@ -107,7 +118,11 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 	feed, capacity, effects := server.NewFeed(), server.NewCapacity(mode.ServerOptions.Concurrency), &workspacegate.Gate{}
 	projects := projectDependencies{host: executionHost, browsers: web, home: home, state: state, sessions: sessions, vault: vault, pages: pages, feed: feed, capacity: capacity, effects: effects, attachments: attachments, current: snapshot, update: update}
 	if address, parseErr := netip.ParseAddrPort(o.Listen); parseErr == nil && address.Addr().IsLoopback() && o.UI && !o.ExternalHost && len(o.Origins) == 0 && len(o.Hosts) == 0 {
-		projects.views = &surface.Registry{}
+		if shell != nil && shell.monitor != nil {
+			projects.views = shell.monitor.Registry()
+		} else {
+			projects.views = &surface.Registry{}
+		}
 	}
 	if shell != nil {
 		projects.onFinished = shell.finished
@@ -157,6 +172,8 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home, stat
 	}
 	if shell != nil {
 		api.Desktop = shell.access
+		api.Monitor = shell.monitor
+		api.Extensions = &extensions.Manager{State: state, Claim: shell.offer}
 		return serverapi.ListenAndServe(ctx, api, token, options, func(address string) {
 			shell.ready(func(native bool) string { return tickets.URL(address, native) }, capacity.Active)
 		})

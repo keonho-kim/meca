@@ -11,12 +11,13 @@ import (
 
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 )
 
-func runServer(context.Context, startup.Mode, config.Config, string, string, *sqlite.Sessions, *browser.Engine) error {
+func runServer(context.Context, startup.Mode, config.Config, string, *credentials.Vault, *sqlite.Sessions, *browser.Engine) error {
 	return fault.New(catalog.FailedPrecondition, catalog.DistributionServerRequired)
 }

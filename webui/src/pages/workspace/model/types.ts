@@ -3,7 +3,7 @@
 // Usage: Workspace model slices and presentation use these types.
 // Related: webui/src/pages/workspace/model/store.ts.
 
-import type { TaskPhases } from '@/pages/workspace/model/task-phase';
+import type { TaskPhases } from '@/pages/workspace/model/stream/task-phase';
 import type { EventJson, HistoryPageJson, SnapshotJson, StatisticsJson } from '@/shared/api';
 import type { TextEdit } from '@/shared/lib/utf8';
 export type InputEdit = TextEdit & { revision: number };
@@ -36,7 +36,7 @@ export type TaskView = {
 export const targetKey = (t: Target) => `${t.workspace}/${t.session}`;
 export const emptyInput = (): Input => ({ text: '', paths: [], files: [], revision: 0 });
 
-export type SettingsTab = 'model' | 'execution' | 'mcp' | 'general';
+export type SettingsTab = 'model' | 'execution' | 'mcp' | 'extensions' | 'general';
 
 export interface WorkspaceState {
   boardHidden?: boolean;

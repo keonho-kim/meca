@@ -15,7 +15,7 @@ import (
 )
 
 func TestNativeHeartbeatAfterFiveSecondsThenEverySecond(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	cursor := f.app.State().Cursor
 	synctest.Test(t, func(t *testing.T) {
 		defer func() {

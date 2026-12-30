@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -18,8 +17,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/config/credentials"
-	"github.com/keonho-kim/meca/internal/config/credentials/credentialtest"
 	"github.com/keonho-kim/meca/internal/mcp"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/tools/local"
@@ -44,24 +41,13 @@ func TestPeerCalls(t *testing.T) {
 			}
 		})
 	}
-	server := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return peer }, &sdk.StreamableHTTPOptions{Stateless: true}))
-	defer server.Close()
-	state, root := t.TempDir(), t.TempDir()
-	vault := &credentials.Vault{State: state, Keys: &credentialtest.Memory{}}
-	app := mcp.New(state, root, vault)
-	defer app.Close()
+	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return peer }, &sdk.StreamableHTTPOptions{Stateless: true})
+	app := registerPeer(t, handler, mcp.Server{Name: "shared"}, "")
+	s := app.server
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
-	s := mcp.Server{Name: "shared", Scope: "project", Transport: "http", Target: server.URL}
-	if _, err := app.Run(ctx, mcp.Request{Action: "save", Server: s}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := app.Resolve(s.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := app.Run(ctx, mcp.Request{Server: s, Action: "tools/search", Params: json.RawMessage(`{"query":"lookup"}`)}); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +58,7 @@ func TestPeerCalls(t *testing.T) {
 	}
 	alice, bob, write := lookup("lookup", "alice"), lookup("lookup", "bob"), lookup("update", "write")
 	call := func(ctx context.Context, request tool.Call) <-chan error {
-		worker, err := local.NewExecutor(root, t.TempDir(), state, vault.Redact, local.Options{MCP: app})
+		worker, err := local.NewExecutor(app.project, t.TempDir(), app.vault.State, app.vault.Redact, local.Options{MCP: app.Runtime})
 		if err != nil {
 			t.Fatal(err)
 		}

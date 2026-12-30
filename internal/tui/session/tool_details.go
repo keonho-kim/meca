@@ -94,9 +94,7 @@ func (a *app) loadToolDetail(layout *viewport.Transcript) {
 	language, redact := a.language, a.opts.Vault.Redact
 	originalReader, _ := a.opts.Store.(history.OriginalReader)
 	newMask := a.opts.Vault.NewChunkMask
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		result.memory = processmemory.NewPayloadLease()
 		reserve := func(bytes int) error {
@@ -135,7 +133,7 @@ func (a *app) loadToolDetail(layout *viewport.Transcript) {
 		if a.post(a.ctx, notice{Detail: &result}) != nil {
 			result.close()
 		}
-	}()
+	})
 }
 func (a *app) receiveToolDetail(result *detailResult) {
 	defer result.close()

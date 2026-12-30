@@ -18,7 +18,7 @@ import (
 )
 
 func TestPublishRelease(t *testing.T) {
-	for _, mode := range []string{"existing", "new", "extra build tags", "stale", "changed tag", "bad checksum", "missing notice", "missing UI notice", "conflicting tags", "wrong platform", "CGO enabled", "missing build tag", "lookalike build tag", "wrong variant tag", "unreadable build metadata", "immutable", "auth failure", "lease failure", "upload failure"} {
+	for _, mode := range []string{"existing", "new", "extra build tags", "stale", "changed tag", "bad checksum", "missing notice", "missing UI notice", "conflicting tags", "wrong platform", "CGO enabled", "missing build tag", "lookalike build tag", "wrong variant tag", "desktop variant", "unreadable build metadata", "immutable", "auth failure", "lease failure", "upload failure", "signed", "partial retry", "unchanged", "digest mismatch"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			copyReleaseScript(t, root, "publish.sh")
@@ -34,8 +34,19 @@ func TestPublishRelease(t *testing.T) {
 			if mode == "bad checksum" {
 				writeReleaseFile(t, root, "dist/meca_0.0.20261026_linux_amd64.tar.gz", "corrupted")
 			}
-			if _, err := exec.LookPath("sha256sum"); err != nil {
-				writeReleaseFile(t, root, "commands/sha256sum", "#!/bin/sh\nexec shasum -a 256 \"$@\"\n")
+			if mode == "partial retry" || mode == "unchanged" {
+				var prior strings.Builder
+				for i, line := range strings.Split(strings.TrimSpace(manifest.String()), "\n") {
+					parts := strings.Fields(line)
+					if i == 1 && mode == "partial retry" {
+						continue
+					}
+					fmt.Fprintf(&prior, "%s\tsha256:%s\n", parts[1], parts[0])
+				}
+				if mode == "unchanged" {
+					fmt.Fprintf(&prior, "checksums.txt\tsha256:%x\n", sha256.Sum256([]byte(manifest.String())))
+				}
+				writeReleaseFile(t, root, "prior", prior.String())
 			}
 			writeReleaseFile(t, root, "commands/git", fakeReleaseGit)
 			writeReleaseFile(t, root, "commands/gh", fakeReleaseGitHub)
@@ -51,10 +62,15 @@ func TestPublishRelease(t *testing.T) {
 			if mode == "changed tag" {
 				remote = strings.Repeat("4", 40)
 			}
+			key := ""
+			if mode == "signed" {
+				key = "fixture-public"
+			}
 			command := exec.Command("bash", "publish.sh")
 			command.Dir = root
 			command.Env = append(os.Environ(),
 				"PATH="+filepath.Join(root, "commands")+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"MECA_RELEASE_PUBLIC_KEY="+key, "MECA_RELEASE_PRIVATE_KEY=", "MECA_RELEASE_PASSWORD=",
 				"GITHUB_REPOSITORY=example/meca", "GITHUB_SHA="+commit, "GH_TOKEN=fixture-token",
 				"GITHUB_STEP_SUMMARY="+filepath.Join(root, "output"), "MECA_RELEASE_TAG=v0.0.20261026", "MECA_PREVIOUS_TAG="+previous,
 				"RELEASE_TEST_COMMIT="+commit, "RELEASE_TEST_MAIN="+main, "RELEASE_TEST_TAG="+remote,
@@ -67,7 +83,7 @@ func TestPublishRelease(t *testing.T) {
 			}
 			calls, _ := os.ReadFile(filepath.Join(root, "calls"))
 			summary, _ := os.ReadFile(filepath.Join(root, "output"))
-			success := mode == "existing" || mode == "new" || mode == "extra build tags"
+			success := mode == "existing" || mode == "new" || mode == "extra build tags" || mode == "signed" || mode == "partial retry" || mode == "unchanged"
 			if success {
 				metadataCalls, readErr := os.ReadFile(filepath.Join(root, "metadata-calls"))
 				if readErr != nil || strings.Count(string(metadataCalls), "\n") != 3 {
@@ -85,8 +101,22 @@ func TestPublishRelease(t *testing.T) {
 					t.Fatal("existing release was not reused", string(calls))
 				}
 				upload := strings.Index(string(calls), "release upload")
-				if upload < 0 || strings.Index(string(calls), "release edit") < upload {
-					t.Fatal("expected upload before publishing", string(calls))
+				edit := strings.Index(string(calls), "release edit")
+				if mode == "unchanged" {
+					if upload >= 0 || edit < 0 {
+						t.Fatal("identical assets must be reused", string(calls))
+					}
+					return
+				}
+				if (mode == "signed") != strings.Contains(string(calls), "dist/checksums.txt.minisig") {
+					t.Fatal("signature did not match the selected signing policy")
+				}
+				checksums := strings.Index(string(calls), "dist/checksums.txt")
+				if upload < 0 || checksums < upload || edit < checksums || strings.Count(string(calls), "release upload") != 2 {
+					t.Fatal("expected payloads then manifest before publishing", string(calls))
+				}
+				if mode == "partial retry" && (!strings.Contains(string(calls), "linux_arm64.tar.gz") || strings.Count(string(calls), ".tar.gz") != 1) {
+					t.Fatal("only the missing archive should be uploaded", string(calls))
 				}
 				return
 			}
@@ -99,7 +129,10 @@ func TestPublishRelease(t *testing.T) {
 			if err == nil || len(summary) != 0 || strings.Contains(string(calls), "release edit") {
 				t.Fatalf("failed publication reported success: %v\n%s\n%s", err, output, calls)
 			}
-			if mode != "lease failure" && mode != "upload failure" && (strings.Contains(string(calls), "push ") || strings.Contains(string(calls), "release upload")) {
+			if mode == "upload failure" && strings.Contains(string(calls), "dist/checksums.txt") {
+				t.Fatal("manifest advanced after a failed archive upload")
+			}
+			if mode != "lease failure" && mode != "upload failure" && mode != "digest mismatch" && (strings.Contains(string(calls), "push ") || strings.Contains(string(calls), "release upload")) {
 				t.Fatal("preflight failure moved the remote tag or uploaded assets")
 			}
 			if mode == "lease failure" && strings.Contains(string(calls), "release upload") {
@@ -153,20 +186,41 @@ esac
 `
 
 const fakeReleaseGitHub = `#!/bin/sh
+set -eu
 if [ "$1 $2" = 'release view' ]; then
   case "$RELEASE_TEST_MODE" in
-    new) echo 'release not found' >&2; exit 1 ;;
+    new) if [ ! -e created ];then echo 'release not found' >&2; exit 1;fi ;;
     'auth failure') echo 'gh: Unauthorized (HTTP 401)' >&2; exit 1 ;;
-    immutable) echo true ;;
-    *) echo false ;;
+    immutable) echo true; exit ;;
   esac
-else
-  printf '%s\n' "$*" >> "$RELEASE_TEST_CALLS"
-  if [ "$2" = upload ] && [ "$RELEASE_TEST_MODE" = 'upload failure' ]; then exit 1; fi
+  echo false
+  if [ -e prior ];then cat prior;fi
+  if [ -e uploaded ] && [ "$RELEASE_TEST_MODE" != "digest mismatch" ];then cat uploaded;fi
+  exit
 fi
+printf '%s\n' "$*" >> "$RELEASE_TEST_CALLS"
+case "$2" in
+  create) touch created ;;
+  upload)
+    if [ "$RELEASE_TEST_MODE" = 'upload failure' ]; then exit 1;fi
+    shift 3
+    for file in "$@"; do
+      case "$file" in
+        dist/*)
+          if command -v sha256sum >/dev/null;then hash=$(sha256sum "$file");else hash=$(shasum -a 256 "$file");fi
+          printf '%s\tsha256:%s\n' "${file##*/}" "${hash%% *}" >> uploaded ;;
+      esac
+    done ;;
+  edit) ;;
+  *) exit 2 ;;
+esac
 `
 
 const fakeReleaseGo = `#!/bin/sh
+if [ "$*" = "-C devtools run ./cmd/signrelease" ] && [ "$MECA_RELEASE_PUBLIC_KEY" = fixture-public ]; then
+  echo fixture >dist/checksums.txt.minisig
+  exit
+fi
 [ "$1" = version ] && [ "$2" = -m ] && [ "$#" = 3 ] || exit 2
 printf '%s\n' "$3" >> "$RELEASE_TEST_METADATA"
 if grep -Fq 'invalid executable' "$3"; then

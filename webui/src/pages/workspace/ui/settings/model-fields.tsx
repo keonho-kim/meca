@@ -8,7 +8,7 @@ import { VStack } from '@astryxdesign/core/Layout';
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
-import { type ModelValues, splitRouting } from '@/pages/workspace/model/model-values';
+import { type ModelValues, splitRouting } from '@/pages/workspace/model/settings/model-values';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { ModelConnection } from '@/pages/workspace/ui/settings/model-connection';
 import { ModelIdInput } from '@/pages/workspace/ui/settings/model-id-input';

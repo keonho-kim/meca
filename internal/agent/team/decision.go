@@ -36,8 +36,12 @@ func (p *Peer) UserChanges() (<-chan struct{}, error) {
 	if err := p.checkUserDecisionLocked(); err != nil {
 		return nil, err
 	}
+	return r.userChangesLocked(), nil
+}
+
+func (r *Room) userChangesLocked() <-chan struct{} {
 	if r.userChanged == nil {
 		r.userChanged = make(chan struct{})
 	}
-	return r.userChanged, nil
+	return r.userChanged
 }

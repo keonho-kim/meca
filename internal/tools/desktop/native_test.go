@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/runtime/surface"
+	"github.com/keonho-kim/meca/internal/tools/desktop/bundle"
 )
 
 func TestIndependentDisplays(t *testing.T) {
@@ -24,10 +25,10 @@ func TestIndependentDisplays(t *testing.T) {
 	}
 	if state == "install" {
 		state = t.TempDir()
-		if _, err := Install(t.Context(), state); err != nil {
+		if _, err := bundle.Install(t.Context(), state); err != nil {
 			t.Fatal(err)
 		}
-		t.Log("installed agent-desktop", version)
+		t.Log("installed agent-desktop", bundle.Path(state))
 	}
 	app := nativeApp(t)
 	base := t.TempDir()

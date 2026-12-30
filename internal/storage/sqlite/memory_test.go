@@ -137,11 +137,10 @@ func TestCompactionTail(t *testing.T) {
 	store := testStore(t)
 	ctx := t.Context()
 	session := store.Session()
-	for _, text := range []string{"older", "recent exact content"} {
-		if err := store.AppendMessage(ctx, session.ID, modelapi.Message{Role: "user", Content: text}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	seedMessages(t, store, []modelapi.Message{
+		{Role: "user", Content: "older"},
+		{Role: "user", Content: "recent exact content"},
+	})
 	mark, err := store.MemoryWatermark(ctx, session.ID, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -165,11 +164,10 @@ func TestMemoryTailSkipsOlderLargeResult(t *testing.T) {
 	ctx, id := t.Context(), store.Session().ID
 	for _, pair := range []struct{ id, output string }{{"old", strings.Repeat("large listing\n", 3000)}, {"recent", "current observation"}} {
 		call := toolapi.Call{ID: pair.id, Name: "execute_command", Arguments: json.RawMessage(`{"command":"cat source"}`)}
-		for _, message := range []modelapi.Message{{Role: "assistant", Calls: []toolapi.Call{call}}, {Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: pair.output}} {
-			if err := store.AppendMessage(ctx, id, message); err != nil {
-				t.Fatal(err)
-			}
-		}
+		seedMessages(t, store, []modelapi.Message{
+			{Role: "assistant", Calls: []toolapi.Call{call}},
+			{Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: pair.output},
+		})
 	}
 	mark, err := store.MemoryWatermark(ctx, id, 0)
 	if err != nil {
@@ -208,16 +206,12 @@ func TestProjectedTailRetainsCompleteGroups(t *testing.T) {
 	store := testStore(t)
 	ctx, id := t.Context(), store.Session().ID
 	call := toolapi.Call{ID: "inspect", Name: "codemode", Arguments: json.RawMessage(`{"code":"return 1"}`)}
-	for _, m := range []modelapi.Message{
+	seedMessages(t, store, []modelapi.Message{
 		{Role: "user", Content: "original"},
 		{Role: "assistant", Calls: []toolapi.Call{call}},
 		{Role: "tool", ToolName: call.Name, ToolCallID: call.ID, Content: strings.Repeat("large result", 4096)},
 		{Role: "assistant", Content: "done"},
-	} {
-		if err := store.AppendMessage(ctx, id, m); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	// The large result is just a receipt in the projection. Reaching the
 	// target inside its native pair must include the matching assistant.
 	for _, tc := range []struct {

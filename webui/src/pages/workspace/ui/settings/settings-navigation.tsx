@@ -7,13 +7,15 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
-import { Cpu, MonitorCog, Play, Plug } from 'lucide-react';
+import { Cpu, MonitorCog, Play, Plug, Puzzle } from 'lucide-react';
+import { useServerSession } from '@/entities/server-session';
 import type { SettingsTab } from '@/pages/workspace/model/types';
 import { useLocale } from '@/shared/i18n';
 
-const sections = [
+const destinations = [
   { id: 'model', icon: Cpu },
   { id: 'execution', icon: Play },
+  { id: 'extensions', icon: Puzzle },
   { id: 'mcp', icon: Plug },
   { id: 'general', icon: MonitorCog },
 ] as const;
@@ -28,6 +30,8 @@ export function SettingsNavigation({
   onChange: (value: SettingsTab) => void;
 }) {
   const t = useLocale();
+  const native = useServerSession((s) => s.desktopTheme !== null);
+  const sections = native ? destinations : destinations.filter((item) => item.id !== 'extensions');
   if (compact)
     return (
       <Selector

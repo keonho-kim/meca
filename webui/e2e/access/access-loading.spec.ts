@@ -7,10 +7,7 @@ import { authenticateBrowser, test } from '#e2e/fixture';
 
 test('startup announces loading until the workspace is ready', async ({ page, server }) => {
   await authenticateBrowser(page, server);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route('**/ui/assets/workspace-*.js', async (route) => {
     await held;
     await route.continue();

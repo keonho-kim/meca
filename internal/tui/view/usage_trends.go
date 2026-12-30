@@ -126,7 +126,7 @@ func (c panelCanvas) trends(report *model.UsageReport, top, space int) int {
 		c.right(c.width, y, value, tcell.StyleDefault.Bold(true))
 		y++
 	}
-	title(c.lang.Text("Tokens"), usageCount(period.Tokens), usageCount(peakTokens), 1)
+	title(c.lang.Text("Tokens"), usageCount(c.lang, period.Tokens), usageCount(c.lang, peakTokens), 1)
 	c.tokenLine(report, y, line, peakTokens)
 	y += line
 	peak := ""

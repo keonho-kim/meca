@@ -15,7 +15,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestFileSendRequiresExplicitConfirmation(t *testing.T) {
@@ -25,7 +25,7 @@ func TestFileSendRequiresExplicitConfirmation(t *testing.T) {
 		a.page, a.files.browser.Input = "files", true
 		a.compose.editor.Set("review the selected files")
 		a.files.browser.Selected = map[string]bool{"src/main.py": true}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+		a.press(tcell.KeyEnter)
 		if !a.files.fileSendConfirm || a.page != "files" || !strings.Contains(modelScreen(a), "Send this request? (Y / Shift+N)") {
 			t.Fatal("Enter did not ask for confirmation")
 		}
@@ -34,13 +34,13 @@ func TestFileSendRequiresExplicitConfirmation(t *testing.T) {
 			t.Fatal(labels)
 		}
 		a.pasteBoundary(true)
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+		a.runes("y")
 		a.pasteBoundary(false)
-		a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+		a.press(tcell.KeyEnter)
 		if !a.files.fileSendConfirm || a.compose.editor.String() != "review the selected files" || a.work.state.active() {
 			t.Fatal("paste or Enter bypassed explicit confirmation")
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "n", 0))
+		a.runes("n")
 		if !a.files.fileSendConfirm || a.page != "files" {
 			t.Fatal("lowercase n dismissed send confirmation")
 		}
@@ -48,7 +48,7 @@ func TestFileSendRequiresExplicitConfirmation(t *testing.T) {
 		if a.files.fileSendConfirm || a.page != "files" || a.compose.editor.String() != "review the selected files" || !a.files.browser.Selected["src/main.py"] {
 			t.Fatal("cancellation changed the draft or selected paths")
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+		a.press(tcell.KeyEscape)
 		if a.page != "chat" || a.compose.editor.String() != "review the selected files" {
 			t.Fatal("Escape did not close the browser while preserving the draft")
 		}
@@ -74,19 +74,19 @@ func TestFileSelectionPendingSendPreservesDraft(t *testing.T) {
 			finishBrowserIO(t, a)
 			a.work.state = workerAgent
 			a.compose.steering = make(chan requestinput.Request, 1)
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " ", 0))
+			a.runes(" ")
 			<-blocked.started
-			a.keyEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+			a.press(tcell.KeyBacktab)
 			a.compose.editor.Set("review src")
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+			a.press(tcell.KeyEnter)
+			a.runes("y")
 			if a.page != "chat" || a.compose.fileSubmission == nil {
 				t.Fatal("send did not wait for persistence in chat")
 			}
 			if action == "cancel" {
-				a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+				a.press(tcell.KeyEscape)
 			} else if action == "edit" {
-				a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " changed", 0))
+				a.runes(" changed")
 			}
 			release()
 			finishBrowserIO(t, a)
@@ -104,8 +104,8 @@ func TestFileSendWithoutModelKeepsDraft(t *testing.T) {
 	a := fixture(t)
 	a.page, a.files.browser.Input = "files", true
 	a.compose.editor.Set("review files")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyEnter)
+	a.runes("y")
 	if a.page != "chat" || a.compose.editor.String() != "review files" || a.work.state.active() || a.status == "" {
 		t.Fatal("unavailable connection lost the confirmed draft")
 	}

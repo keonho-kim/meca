@@ -2,13 +2,14 @@
 // Pattern: Conversation-owned viewport hook.
 // Usage: Chat supplies saved rows; the hook releases its position entry through bounded retention.
 // Related: webui/src/pages/workspace/ui/chat/chat.tsx, webui/patches/astryx-chat@0.7.36.patch.
+
 import { useChatLayoutContext } from '@astryxdesign/core/Chat';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useLayoutEffect, useMemo } from 'react';
-import { toolGroupIdentity, toolIdentity } from '@/pages/workspace/model/chat-events';
-import type { HistoryRowValue } from '@/pages/workspace/model/history-rows';
 import { type Target, targetKey } from '@/pages/workspace/model/store';
-import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { toolGroupIdentity, toolIdentity } from '@/pages/workspace/model/timeline/chat-events';
+import type { HistoryRowValue } from '@/pages/workspace/model/timeline/history-rows';
+import { useFocusedOptions } from '@/pages/workspace/ui/focused-range';
 
 const positions = new Map<string, number>();
 export function useHistoryViewport(
@@ -30,20 +31,18 @@ export function useHistoryViewport(
       ),
     [visibleRows]
   );
-  const { rangeExtractor, setFocused: retainFocus } = useFocusedRange(keys);
+  const { options, setFocused: retainFocus } = useFocusedOptions({
+    keys,
+    getScrollElement: () => scroller,
+    estimate: 140,
+    overscan: 5,
+  });
+  const virtual = useVirtualizer(options);
   const setFocused = useCallback(
     (index: number) => retainFocus(index < 0 ? null : (keys[index] ?? null)),
     [retainFocus, keys]
   );
-  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys]);
-  const virtual = useVirtualizer({
-    count: visibleRows.length,
-    getScrollElement: () => scroller,
-    estimateSize: () => 140,
-    overscan: 5,
-    getItemKey,
-    rangeExtractor,
-  });
+
   virtual.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     if (scroll?.isFollowing()) return false;
     const offset = instance.scrollOffset ?? 0;

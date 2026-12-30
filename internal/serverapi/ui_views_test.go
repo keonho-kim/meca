@@ -17,7 +17,7 @@ import (
 )
 
 func TestLocalViews(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	f.api.Views = &surface.Registry{}
 	tr := nativeTransport(t, f, "sse")
 	if err := tr.enableUI(http.NotFoundHandler()); err != nil {

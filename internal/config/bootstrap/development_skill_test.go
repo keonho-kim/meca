@@ -14,91 +14,84 @@ import (
 	"github.com/keonho-kim/meca/internal/skills/instruction"
 )
 
-func readDevelopmentSkills(t *testing.T, home string) {
-	t.Helper()
-	r := skills.New(t.TempDir(), home, skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
-	page, err := r.List(t.Context(), "", 32)
-	if err != nil {
+func TestBootstrapPreservesEditsAndRestoresMissingSkillFiles(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, ".meca", "skills")
+	const personal = "---\nname: custom-review\ndescription: User-owned instructions.\n---\nKeep this skill.\n"
+	const own = "custom-review/SKILL.md"
+	if err := os.MkdirAll(filepath.Join(root, "custom-review"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"architecture", "backend", "frontend", "design", "engineering"} {
-		id := "meca:" + name
-		found := false
-		for _, item := range page.Items {
-			if item.ID == id && !item.ManualOnly {
-				found = true
-				break
-			}
+	if err := os.WriteFile(filepath.Join(root, own), []byte(personal), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Initialize(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	const manifest = "create-skill/SKILL.md"
+	edited := map[string]string{
+		manifest:                         "---\nname: create-skill\ndescription: Custom authoring instructions\n---\nKeep this user edit.\n",
+		"create-skill/note.txt":          "user resource",
+		"design/references/ui/motion.md": "User-owned motion guidance.\n",
+		"design/scripts/layout-check.js": "// User-owned diagnostic.\n",
+	}
+	for name, text := range edited {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
 		}
-		if !found {
-			t.Fatal("not discoverable", id)
+	}
+	edited[own] = personal
+	missing := []string{"backend/references/storage.md", "design/scripts/motion-check.js"}
+	for _, name := range missing {
+		if err := os.Remove(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
 		}
-		doc, err := r.Load(t.Context(), instruction.Selector{ID: id}, false)
-		if err != nil || doc.Name != name || doc.Revision == "" || doc.Body == "" {
-			t.Fatal(id, err)
+	}
+	if _, err := Initialize(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range edited {
+		if data, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(data) != want {
+			t.Errorf("bootstrap changed %s: %v", name, err)
 		}
+	}
+	for _, name := range missing {
+		if data, err := os.ReadFile(filepath.Join(root, name)); err != nil || len(data) == 0 {
+			t.Errorf("did not restore %s: %v", name, err)
+		}
+	}
+	if err := os.Remove(filepath.Join(root, manifest)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Initialize(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	reader := skills.New(t.TempDir(), home, skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
+	doc, err := reader.Load(t.Context(), instruction.Selector{ID: "meca:create-skill"}, false)
+	if err != nil || doc.Name != "create-skill" || doc.Body == "" || doc.Revision == "" || doc.Source != "meca" || doc.Description == "" {
+		t.Fatal("unreadable default skill", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "create-skill/note.txt")); err != nil || string(data) != "user resource" {
+		t.Fatal("lost user resource", err)
 	}
 }
 
-func TestBootstrapPreservesAndRestoresDevelopmentResources(t *testing.T) {
-	home := t.TempDir()
-	previous := filepath.Join(home, ".meca/skills/custom-review/SKILL.md")
-	if err := os.MkdirAll(filepath.Dir(previous), 0700); err != nil {
+func skillState(t *testing.T) *os.Root {
+	t.Helper()
+	root, err := statefs.Open(filepath.Join(t.TempDir(), ".meca"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	userSkill := []byte("---\nname: custom-review\ndescription: User-owned instructions.\n---\nKeep this skill.\n")
-	if err := os.WriteFile(previous, userSkill, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Initialize(t.Context(), home); err != nil {
-		t.Fatal(err)
-	}
-	directory := filepath.Join(home, ".meca/skills/design")
-	custom := []byte("User-owned motion guidance.\n")
-	path := filepath.Join(directory, "references/ui/motion.md")
-	if err := os.WriteFile(path, custom, 0600); err != nil {
-		t.Fatal(err)
-	}
-	script := filepath.Join(directory, "scripts/layout-check.js")
-	customScript := []byte("// User-owned diagnostic.\n")
-	if err := os.WriteFile(script, customScript, 0600); err != nil {
-		t.Fatal(err)
-	}
-	missing := filepath.Join(home, ".meca/skills/backend/references/storage.md")
-	if err := os.Remove(missing); err != nil {
-		t.Fatal(err)
-	}
-	missingScript := filepath.Join(directory, "scripts/motion-check.js")
-	if err := os.Remove(missingScript); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Initialize(t.Context(), home); err != nil {
-		t.Fatal(err)
-	}
-	if body, err := os.ReadFile(path); err != nil || string(body) != string(custom) {
-		t.Fatal("edited reference changed during initialization", err)
-	}
-	if body, err := os.ReadFile(script); err != nil || string(body) != string(customScript) {
-		t.Fatal("development diagnostic edit was overwritten", err)
-	}
-	if body, err := os.ReadFile(missing); err != nil || len(body) == 0 {
-		t.Fatal("missing development resource was not restored", err)
-	}
-	if body, err := os.ReadFile(missingScript); err != nil || len(body) == 0 {
-		t.Fatal("missing development diagnostic was not restored", err)
-	}
-	if body, err := os.ReadFile(previous); err != nil || string(body) != string(userSkill) {
-		t.Fatal("previous user-owned skill was changed", err)
-	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return root
 }
 
 func TestReinstallRefusesLinkedBuiltinSkill(t *testing.T) {
-	home := t.TempDir()
-	root, err := statefs.Open(filepath.Join(home, ".meca"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := skillState(t)
 	if err := Install(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +99,7 @@ func TestReinstallRefusesLinkedBuiltinSkill(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("keep this content"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(home, ".meca/skills/architecture/SKILL.md")
+	path := filepath.Join(root.Name(), "skills/architecture/SKILL.md")
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -127,15 +120,18 @@ func TestReinstallRefusesLinkedBuiltinSkill(t *testing.T) {
 }
 
 func TestNewBuiltinPreservesCollidingPersonalFiles(t *testing.T) {
-	home := t.TempDir()
-	root, err := statefs.Open(filepath.Join(home, ".meca"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	state := filepath.Join(home, ".meca")
+	root := skillState(t)
+	state := root.Name()
 	path := filepath.Join(state, "skills", "backend", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// The former bundle name may now belong to a personal skill.
+	legacy := filepath.Join(state, "skills", "development", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("mine"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	const personal = "personal backend guidance"
@@ -147,6 +143,9 @@ func TestNewBuiltinPreservesCollidingPersonalFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if data, err := os.ReadFile(legacy); err != nil || string(data) != "mine" {
+		t.Fatal("unowned skill retired", err)
+	}
 	matches, err := filepath.Glob(filepath.Join(state, "skill-backup-*", "backend", "SKILL.md"))
 	if err != nil || len(matches) != 1 {
 		t.Fatalf("backups %v: %v", matches, err)
@@ -154,7 +153,7 @@ func TestNewBuiltinPreservesCollidingPersonalFiles(t *testing.T) {
 	if data, err := os.ReadFile(matches[0]); err != nil || string(data) != personal {
 		t.Fatalf("lost original: %q %v", data, err)
 	}
-	reader := skills.New(t.TempDir(), home, skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
+	reader := skills.New(t.TempDir(), filepath.Dir(state), skills.Options{Redact: func(s string) string { return s }, Check: func(string) error { return nil }})
 	if _, err := reader.Load(t.Context(), instruction.Selector{ID: "meca:backend"}, false); err != nil {
 		t.Fatal(err)
 	}

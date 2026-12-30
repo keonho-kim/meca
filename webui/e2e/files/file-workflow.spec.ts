@@ -16,7 +16,7 @@ const source =
 test.beforeEach(async ({ page, server: fixture }) => {
   await writeFile(join(fixture.projectA, filename), source);
   await connectBrowser(page, fixture);
-  await expect(page.getByRole('navigation', { name: '워크스페이스', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '작업 공간', exact: true })).toBeVisible();
   await createInGroup(page);
   await page.getByRole('tab', { name: '파일', exact: true }).click();
 });
@@ -31,10 +31,10 @@ test('folder navigation and refresh preserve the selected file', async ({
   await expect(page.locator('[data-testid="directory-column"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'inside.txt', exact: true }).click();
   await expect(page.getByRole('textbox', { name: /inside\.txt$/ })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: '워크스페이스', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '작업 공간', exact: true })).toBeVisible();
   const listing = page.locator('[data-testid="directory-column"]');
   const refresh = listing.getByRole('button', { name: '새로고침', exact: true });
-  await expect(listing.getByText('작업공간', { exact: true })).toBeVisible();
+  await expect(listing.getByText('작업 공간', { exact: true })).toBeVisible();
   await expect(refresh).toBeVisible();
   const refreshed = page.waitForResponse(
     (response) =>
@@ -57,17 +57,17 @@ test('selecting a file edits directly and clicking Markdown preview restores foc
   await page.getByRole('button', { name: filename, exact: true }).click();
   const editor = page.getByRole('textbox', { name: /inline-edit\.md$/ });
   await expect(editor).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Raw', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: '원문', exact: true })).toBeChecked();
   await editor.fill('# Click to edit\n\n**Unsaved draft**');
   await page.getByRole('button', { name: filename, exact: true }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeEnabled();
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click();
+  await page.getByRole('radio', { name: '미리보기', exact: true }).click();
   await page
     .locator('[data-testid="file-document"]')
     .getByRole('heading', { name: 'Click to edit', exact: true })
     .click();
-  await expect(page.getByRole('radio', { name: 'Raw', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: '원문', exact: true })).toBeChecked();
   await expect(editor).toBeFocused();
   await editor.pressSequentially('!');
   expect(await readFile(join(fixture.projectA, filename), 'utf8')).toBe(source);

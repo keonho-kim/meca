@@ -16,6 +16,7 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/desktop/shell"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
@@ -36,7 +37,8 @@ func startDesktop(ctx context.Context, mode startup.Mode, home string, started t
 	}
 	ready := make(chan endpoint, 1)
 	host := &desktopHost{
-		access: s, pick: s.PickFolder,
+		languageChanged: s.ChangeLanguage,
+		monitor:         s.Monitor, access: s, pick: s.PickFolder, offer: s.ClaimExtensionOffer,
 		ready: func(link func(bool) string, active func() int) { ready <- endpoint{link, active} },
 		finished: func(t receipt.Task) {
 			s.Finished(t.Outcome == string(work.Completed) && t.Persistence == receipt.PersistenceConfirmed)
@@ -46,8 +48,9 @@ func startDesktop(ctx context.Context, mode startup.Mode, home string, started t
 	go func() {
 		defer cancel()
 		done <- fault.Guard(func() error {
-			return withRuntime(ctx, mode, home, started, func(ctx context.Context, m startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) error {
-				return serve(ctx, m, cfg, home, state, sessions, web, host)
+			return withRuntime(ctx, mode, home, started, func(ctx context.Context, m startup.Mode, cfg config.Config, home string, vault *credentials.Vault, sessions *sqlite.Sessions, web *browser.Engine) error {
+				s.ChangeLanguage(ctx, cfg.Language)
+				return serve(ctx, m, cfg, home, vault, sessions, web, host)
 			})
 		})
 	}()

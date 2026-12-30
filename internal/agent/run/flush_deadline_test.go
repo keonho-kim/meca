@@ -51,7 +51,7 @@ func TestThinkingFlushDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.askResponse(ctx, decision.request, decision.prepared.Send, &replyDraft{}); err != nil {
+	if _, err := s.askResponse(ctx, &decision); err != nil {
 		t.Fatal(err)
 	}
 	if !j.seen {

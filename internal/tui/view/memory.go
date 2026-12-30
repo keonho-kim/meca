@@ -4,7 +4,7 @@
 // Related: internal/tui/session/memory_usage.go, internal/tui/view/tokens.go.
 package view
 
-import "github.com/keonho-kim/meca/internal/tui/locale"
+import "github.com/keonho-kim/meca/internal/locale"
 
 // MemorySize is a comparable RSS display value, not an additional raw sample.
 type MemorySize struct {

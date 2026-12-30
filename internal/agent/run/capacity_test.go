@@ -181,8 +181,7 @@ func testRefitBeforeCompaction(t *testing.T, kind connection.ProviderKind) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	r := fixture(nil, &executor{}, &journal{})
-	r.Generator = client
+	r := fixture(client, &executor{}, &journal{})
 	for range 2 {
 		if result, err := r.Run(t.Context(), "Give the result", emit); err != nil || result.Text != "ok" {
 			t.Fatal(result, err)

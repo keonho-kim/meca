@@ -9,17 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/team/source"
-
 	model "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/team/source"
 	"github.com/keonho-kim/meca/internal/agent/tool"
 )
 
 func TestPeerObservationDuringPreparationPreservesNativePairing(t *testing.T) {
 	g := &generator{replies: []string{nativeCall("inspect_fixture", map[string]any{"path": "a"}), "Read the actual result and peer note"}}
-	tools, j := &executor{}, &contextJournalFixture{}
-	r := fixture(g, tools, &j.journal)
-	r.Journal = j
+	tools, j := &executor{}, &journal{}
+	r := fixture(g, tools, j)
+
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if tools.prepared > 0 && j.cursor == 0 {
 			return ContextBatch{Cursor: 7, Messages: []model.Message{{ID: "peer:Ren/7", Source: &source.Public{Author: "Ren", Kind: "team_message", Sequence: 7}, Role: "system", Content: "Public conversation — Ren\nI am reviewing the existing interface."}}}, nil
@@ -44,9 +43,8 @@ func TestPeerObservationBetweenWavesPreservesTheWholeNativeGroup(t *testing.T) {
 		batchCall("first", "inspect_fixture", map[string]any{"path": "first"}),
 		batchCall("second", "inspect_fixture", map[string]any{"path": "second"}),
 	}}
-	tools, j := &executor{}, &contextJournalFixture{}
-	r := fixture(&generator{}, tools, &j.journal)
-	r.Journal, r.Generator = j, g
+	tools, j := &executor{}, &journal{}
+	r := fixture(g, tools, j)
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if tools.executed > 0 && j.cursor == 0 {
 			return ContextBatch{Cursor: 9, Messages: []model.Message{{ID: "peer:Ren/9", Source: &source.Public{Author: "Ren", Kind: "team_message", Sequence: 9}, Role: "system", Content: "Public conversation — Ren\nThe interface review is complete."}}}, nil
@@ -63,7 +61,7 @@ func TestPeerObservationBetweenWavesPreservesTheWholeNativeGroup(t *testing.T) {
 		}
 		note = note || strings.Contains(message.Content, "The interface review is complete")
 	}
-	if paired != 1 || !note || tools.executed != 2 || len(innerOutcomes(&j.journal)) != 2 {
+	if paired != 1 || !note || tools.executed != 2 || len(innerOutcomes(j)) != 2 {
 		t.Fatal("peer reception broke a valid batch or lost observations", paired, note, tools.executed)
 	}
 }

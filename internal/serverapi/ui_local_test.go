@@ -34,7 +34,7 @@ func TestLocalConnectionsUseTheBoundEndpoint(t *testing.T) {
 }
 
 func TestLocalLaunchRequiresDirectConnectionAndProof(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	var tickets launch.Tickets
 	f.api.ClaimLaunch = tickets.Claim
 	tr := nativeTransport(t, f, "sse")

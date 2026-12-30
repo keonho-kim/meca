@@ -5,7 +5,7 @@
 package startup
 
 import (
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 

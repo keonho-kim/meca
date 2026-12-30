@@ -78,10 +78,7 @@ func (op *browserOperation) checkInteractionPage() error {
 	return nil
 }
 
-func (op *browserOperation) Execute(ctx context.Context) (tool.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return tool.Result{}, err
-	}
+func (op *browserOperation) execute(ctx context.Context) (tool.Result, error) {
 	if op.request.View == "screenshot" && !op.executor.skillImageInput.Load() {
 		return tool.Result{}, fault.Errorf(diag.BrowserImage)
 	}

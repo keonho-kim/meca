@@ -4,7 +4,7 @@
 // Related: cmd/meca/ui_browser_test.go, webui/src/pages/workspace/ui/settings/model-form.tsx.
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { connectBrowser, test } from '#e2e/fixture';
+import { connectBrowser, openSettings, test } from '#e2e/fixture';
 
 test.use({ externalHost: true });
 
@@ -31,10 +31,9 @@ test('external model references save through the existing settings screen', {
   });
   expect(registered.ok()).toBe(true);
   await connectBrowser(page, server);
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const dialog = await openSettings(page);
   await dialog.getByRole('radio', { name: '외부 앱', exact: true }).check();
-  await expect(dialog.getByRole('textbox', { name: /^Base URL/ })).toHaveCount(0);
+  await expect(dialog.getByRole('textbox', { name: /^기본 URL/ })).toHaveCount(0);
   await expect(dialog.getByRole('textbox', { name: /API Key/ })).toHaveCount(0);
   await dialog.getByRole('textbox', { name: /앱 ID/ }).fill('browser-app');
   await dialog.getByRole('textbox', { name: /모델 참조/ }).fill('chat');
@@ -52,6 +51,6 @@ test('external model references save through the existing settings screen', {
   expect(body.endpoint).toBeUndefined();
   expect(body.credential).toBeUndefined();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await openSettings(page);
   await expect(dialog.getByRole('textbox', { name: /앱 ID/ })).toHaveValue('browser-app');
 });

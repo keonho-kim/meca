@@ -19,10 +19,7 @@ type mcpOperation struct {
 	server mcp.Server
 }
 
-func (op *mcpOperation) Execute(ctx context.Context) (tool.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return tool.Result{}, err
-	}
+func (op *mcpOperation) execute(ctx context.Context) (tool.Result, error) {
 	if op.spec.Effect == policy.Change {
 		var group string
 		if op.executor.mcp.Parallel(op.server, op.input.Action, op.input.Params) {

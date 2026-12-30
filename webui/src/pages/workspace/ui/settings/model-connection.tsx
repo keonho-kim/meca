@@ -9,7 +9,7 @@ import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Controller, type UseFormReturn } from 'react-hook-form';
-import type { ModelValues } from '@/pages/workspace/model/model-values';
+import type { ModelValues } from '@/pages/workspace/model/settings/model-values';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { ExternalModelFields } from '@/pages/workspace/ui/settings/external-model-fields';
 import type { ProviderJson } from '@/shared/api';

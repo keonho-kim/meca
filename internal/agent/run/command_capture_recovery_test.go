@@ -67,7 +67,8 @@ func TestCommandCaptureFailureDrainsEveryCompletedCommand(t *testing.T) {
 
 func TestCommandCaptureFailureImmediateOutcomeRemainsDurable(t *testing.T) {
 	calls := []tool.Call{batchCall("missing", "execute_command", map[string]any{"command": "printf harmless"})}
-	r, tools, _, journal, _ := realBatchRunner(t, calls)
+	r := batchRunner(t, calls)
+	tools, journal := r.native, r.log
 	r.Tools = &missingCaptureExecutor{tools}
 	_, err := r.Run(t.Context(), "Inspect output", emit)
 	if err == nil || tools.HasCommands() {

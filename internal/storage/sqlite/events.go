@@ -128,9 +128,10 @@ func (p *journalEncoder) event(value *preparedRecord) error {
 	return nil
 }
 
-func (s *Store) writeEvent(ctx context.Context, tx *sql.Tx, session string, value *preparedRecord, now string, receipt *journalReceipt) error {
-	if value.state != nil {
-		if err := s.writeRunState(ctx, tx, session, value.state); err != nil {
+func (s *Store) writeEvent(ctx context.Context, tx *sql.Tx, value *preparedRecord, now string, receipt *journalReceipt) error {
+	if state := value.state; state != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO run_states(run_id,body,codec,digest,raw_bytes) VALUES(?,?,?,?,?)\nON CONFLICT(run_id) DO UPDATE SET sequence=excluded.sequence,body=excluded.body,codec=excluded.codec,digest=excluded.digest,raw_bytes=excluded.raw_bytes",
+			state.run, state.body, state.codec, state.id, state.size); err != nil {
 			return err
 		}
 	}

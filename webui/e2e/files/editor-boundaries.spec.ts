@@ -116,8 +116,8 @@ test('Preview reads preserve the current typing group', async ({ server: fixture
   const initial = await input.inputValue();
   await atEnd(input);
   await input.pressSequentially('alpha');
-  await page.getByRole('radio', { name: 'Preview', exact: true }).click();
-  await page.getByRole('radio', { name: 'Raw', exact: true }).click();
+  await page.getByRole('radio', { name: '미리보기', exact: true }).click();
+  await page.getByRole('radio', { name: '원문', exact: true }).click();
   await atEnd(input);
   await input.pressSequentially('beta');
   await input.press(`${modifier}+z`);

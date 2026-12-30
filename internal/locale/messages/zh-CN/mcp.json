@@ -1,0 +1,23 @@
+{
+  "MCP servers": {"other": "MCP 服务器"},
+  "Add MCP server": {"other": "添加 MCP 服务器"},
+  "Search registry": {"other": "搜索注册表"},
+  "Search": {"other": "搜索"},
+  "Configuration": {"other": "配置"},
+  "Enable": {"other": "启用"},
+  "Disable": {"other": "禁用"},
+  "Test connection": {"other": "测试连接"},
+  "Reconnect": {"other": "重新连接"},
+  "Disconnect": {"other": "断开连接"},
+  "Name": {"other": "名称"},
+  "Scope": {"other": "范围"},
+  "Project": {"other": "项目"},
+  "Global": {"other": "全局"},
+  "Arguments": {"other": "参数"},
+  "Import JSON": {"other": "导入 JSON"},
+  "Secret": {"other": "凭据"},
+  "Parameters": {"other": "请求参数"},
+  "Clear credential": {"other": "清除凭据"},
+  "Save only trusted servers. Enabled servers can run tools automatically and receive task data.": {"other": "请仅保存可信服务器。启用的服务器可自动运行工具并接收任务数据。"},
+  "Remove": {"other": "移除"}
+}

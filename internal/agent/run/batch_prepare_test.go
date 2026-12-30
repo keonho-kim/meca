@@ -56,7 +56,8 @@ func TestParallelPreparationBoundsFailureAndCancellation(t *testing.T) {
 			for i := range 8 {
 				calls = append(calls, batchCall(fmt.Sprint(i), "write_file", map[string]any{"path": fmt.Sprintf("file%d", i), "content": "body"}))
 			}
-			r, tools, root, journal, _ := realBatchRunner(t, calls)
+			r := batchRunner(t, calls)
+			tools, root, journal := r.native, r.project, r.log
 			preparing := &preparingTools{Executor: tools, entered: make(chan string, 8), release: make(chan struct{}), fail: mode == "failure"}
 			r.Tools = preparing
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -16,13 +16,12 @@ var errEmptyReply = faults.Errorf(diagcatalog.RunEmptyReply)
 
 func (s *execution) drive(ctx context.Context) (resultErr error) {
 	var err error
-	var draft replyDraft
 	if d := s.runner.Delegation; d != nil {
 		defer d.Close()
 	}
 	defer s.releaseModel()
 	defer func() {
-		if resultErr != nil && draft.output.bytes() != 0 {
+		if draft := &s.draft; resultErr != nil && draft.output.bytes() != 0 {
 			s.presentation = draft.presentation
 			resultErr = errors.Join(resultErr, s.recordReply(ctx, draft.output.text, draft.output.thinking, true))
 		}
@@ -56,11 +55,8 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			}
 			continue
 		}
-		if tail := draft.continuation; tail != nil && tail.revision != s.instructionRevision {
-			// The new instruction needs an ordinary tool-enabled decision.
-			// Keep the visible draft until that decision produces a validated replacement.
-			draft.continuation, draft.truncatedText = nil, false
-			retry.corrected = false
+		if retry.revision != s.instructionRevision {
+			retry = decisionRecovery{revision: s.instructionRevision}
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -71,7 +67,7 @@ func (s *execution) drive(ctx context.Context) (resultErr error) {
 			return err
 		}
 		var decision decisionRequest
-		reply, again, err := s.nextDecision(ctx, &decision, &draft, &retry)
+		reply, again, err := s.nextDecision(ctx, &decision, &retry)
 		if err != nil {
 			return err
 		}

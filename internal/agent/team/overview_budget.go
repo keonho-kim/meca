@@ -54,15 +54,3 @@ func (b *overviewBuffer) WriteByte(value byte) error {
 	}
 	return nil
 }
-
-func (b *overviewBuffer) add(part overviewPart) {
-	b.WriteString(part.text)
-	b.shortened = b.shortened || part.shortened
-}
-
-func (b *overviewBuffer) finish() string {
-	if b.shortened {
-		b.body.WriteString(teamOverviewNotice)
-	}
-	return b.body.String()
-}

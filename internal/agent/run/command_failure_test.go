@@ -5,8 +5,10 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,23 +16,14 @@ import (
 	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/tools/local"
+	"github.com/keonho-kim/meca/internal/diagnostics"
 )
 
 func TestCommandExitReachesModel(t *testing.T) {
-	project, home := t.TempDir(), t.TempDir()
-	tools, err := local.NewExecutor(project, home, filepath.Join(home, ".meca"), func(s string) string { return s }, local.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := tools.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	r := batchRunner(t, nil)
 	g := &generator{replies: []string{codeCall(`
         const response = await tools.command({action:"run",command:"printf progress; printf 'missing dependency' >&2; exit 7"});
         const {status, value} = response;
@@ -38,10 +31,19 @@ func TestCommandExitReachesModel(t *testing.T) {
         if(value.exitCode!==7 || value.stdout!=="progress" || value.stderr!=="missing dependency") throw Error("lost output");
         return {status, value};
     `), "Check the dependency"}}
-	r := fixture(g, &executor{}, &journal{})
-	r.Tools = tools
-	r.Scope = policy.System
-	result, err := r.Run(t.Context(), "run check", emit)
+	r.Generator = g
+	var log bytes.Buffer
+	sink, err := diagnostics.New(diagnostics.Options{Writer: &log, Level: slog.LevelDebug, Redact: r.Redact})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := r.Run(diagnostics.WithSink(t.Context(), sink), "run check", emit)
+	if err := sink.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(log.String(), "missing dependency") || !strings.Contains(log.String(), "process_nonzero") {
+		t.Fatal("command diagnostics lost exit status or included its body")
+	}
 	if err != nil || result.HadToolFailure || len(g.requests) != 2 {
 		t.Fatalf("command did not resolve normally: %+v %v", result, err)
 	}
@@ -54,7 +56,8 @@ func TestCommandExitReachesModel(t *testing.T) {
 }
 
 func TestTypeScriptReusesOneStringForFileAndStdin(t *testing.T) {
-	r, _, root, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	root := r.project
 	source := "한글 ``bool`` ${name} \\n '\"$HOME\"'\\path\nsecond line"
 	literal, _ := json.Marshal(source)
 	code := "const text: string = " + string(literal) + `;
@@ -74,7 +77,8 @@ func TestTypeScriptReusesOneStringForFileAndStdin(t *testing.T) {
 }
 
 func TestNoMatchSearchFinishesWithoutCorrectionOrRetry(t *testing.T) {
-	r, _, root, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	root := r.project
 	if err := os.WriteFile(filepath.Join(root, "app.txt"), []byte("done\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +94,7 @@ func TestNoMatchSearchFinishesWithoutCorrectionOrRetry(t *testing.T) {
 }
 
 func TestBackgroundCommandControl(t *testing.T) {
-	r, _, _, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
 	g := &generator{replies: []string{codeCall(`
         const {value: job} = await tools.command({action:"run",command:"while :; do sleep 1; done",mode:"background"});
         const {value: current} = await tools.command({action:"status", id:job.id});
@@ -109,7 +113,7 @@ func TestBackgroundCommandControl(t *testing.T) {
 }
 
 func TestCommandOutcomeKeepsDistinctInput(t *testing.T) {
-	r, _, _, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
 	g := &generator{replies: []string{
 		codeCall(`const {value}=await tools.command({action:"run",command:"sh",stdin:"echo failed-case; exit 1"});return value.stdout`),
 		codeCall(`const {value}=await tools.command({action:"run",command:"sh",stdin:"echo passing-case"});return value.stdout`),
@@ -133,14 +137,15 @@ func TestCommandOutcomeKeepsDistinctInput(t *testing.T) {
 
 // The process finishes while the model is preparing a wait for its ID.
 func TestBackgroundCompletionAndWaitShareOneObservation(t *testing.T) {
-	r, project, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	project := r.ProjectRoot
 	payload := strings.Repeat("fresh evidence ", 150)
 	if err := os.WriteFile(filepath.Join(project, "sample"), []byte(payload), 0600); err != nil {
 		t.Fatal(err)
 	}
 	g := &generator{replies: []string{codeCall(`const {value}=await tools.command({action:"run",command:"while [ ! -e ready ]; do sleep 0.01; done; cat sample",mode:"background"});return value.id`), "", "done"}}
 	collected := make(chan struct{})
-	r.Generator = statisticsModel(func(ctx context.Context, req modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(ctx context.Context, req modelapi.Request, emit func(modelapi.Event) error) error {
 		if len(g.requests) == 1 {
 			var job struct{ Result string }
 			if err := json.Unmarshal([]byte(latestCodeOutput(req)), &job); err != nil {

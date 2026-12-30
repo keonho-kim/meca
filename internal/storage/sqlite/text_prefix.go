@@ -7,7 +7,6 @@ package sqlite
 import (
 	"context"
 	"encoding/hex"
-	"io"
 
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/storage/content"
@@ -50,37 +49,8 @@ func (s *Store) readTextPrefix(ctx context.Context, id string, budget *readBudge
 	if err := budget.take(min(value.size, 6*limit+16)); err != nil {
 		return "", false, err
 	}
-	reader := &payloadChunks{ctx: ctx, store: s, id: id, size: stored}
+	reader := &payloadChunks{ctx: ctx, db: s.db, id: id, size: stored}
 	memory := processmemory.NewPayloadLease()
 	defer memory.Close()
 	return content.StreamTextPrefix(ctx, value.codec, value.size, hex.EncodeToString(value.digest), reader, limit, quoted, memory.Resize)
-}
-
-type payloadChunks struct {
-	ctx          context.Context
-	store        *Store
-	id           string
-	size, offset int
-	buffer       []byte
-}
-
-func (r *payloadChunks) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	if len(r.buffer) == 0 {
-		if r.offset >= r.size {
-			return 0, io.EOF
-		}
-		if err := r.store.db.QueryRowContext(r.ctx, "SELECT substr(body,?,?) FROM payloads WHERE id=?", r.offset+1, min(64<<10, r.size-r.offset), r.id).Scan(&r.buffer); err != nil {
-			return 0, err
-		}
-		if len(r.buffer) == 0 {
-			return 0, io.ErrUnexpectedEOF
-		}
-		r.offset += len(r.buffer)
-	}
-	n := copy(p, r.buffer)
-	r.buffer = r.buffer[n:]
-	return n, nil
 }

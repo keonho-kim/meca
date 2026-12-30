@@ -3,8 +3,8 @@
 // Usage: WorkspacePage provides the toolbar action and preserves the mounted board.
 // Related: webui/src/pages/workspace/ui/chat/swarm-board.tsx, webui/src/pages/workspace/ui/workspace-page.tsx.
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { chatPresentationBlocked } from '@/pages/workspace/model/presentation';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
+import { chatPresentationBlocked } from '@/pages/workspace/model/timeline/presentation';
 
 function focusComposer() {
   document

@@ -91,7 +91,7 @@ func (d projectDependencies) open(ctx context.Context, mode startup.Mode, worksp
 	cleanup = append(cleanup, files.Close)
 	skillReader := files.SkillReader(vault.RedactRange, vault.RedactionVersion)
 	project := workspace.New(mode.Project, home, state, vault, d.browsers, d.host)
-	project.DisableDesktop = d.views == nil
+	project.EnableDesktop = d.views != nil
 	project.Views = surface.Observer{Registry: d.views, Workspace: workspaceID}
 	project.MCP.Apps = mode.ServerOptions.UI
 	cleanup = append(cleanup, project.Close)

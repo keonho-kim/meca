@@ -11,9 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/storage/content"
 	"github.com/keonho-kim/meca/internal/storage/history"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 

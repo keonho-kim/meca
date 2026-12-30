@@ -3,7 +3,15 @@
 // Usage: Run through the Playwright browser suite.
 // Related: webui/e2e/fixture.ts, cmd/meca/ui_provider_test.go, cmd/meca/ui_burst_provider_test.go.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, rpc, send, test, transcriptViewport } from '#e2e/fixture';
+import {
+  connectBrowser,
+  create,
+  openSettings,
+  rpc,
+  send,
+  test,
+  transcriptViewport,
+} from '#e2e/fixture';
 
 test.beforeEach(async ({ page, server: fixture }) => {
   await connectBrowser(page, fixture);
@@ -69,8 +77,7 @@ test('completion and usage arrive while settings are open', async ({ server: fix
   await create(page);
   await send(page, 'BURST_FIXTURE');
   await expect(page.locator('[data-testid="live-output"]')).toContainText('Burst ready.');
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const dialog = await openSettings(page);
   await expect(dialog).toBeVisible();
   await page.request.post(`${fixture.provider}/test/start-burst`);
   await expect(page.locator('[data-testid="completion-summary"]')).toContainText('입력 12,000');

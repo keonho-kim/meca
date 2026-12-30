@@ -57,7 +57,7 @@ func (a *app) receiveFilePreview(n notice) {
 	if next := a.files.reads.Preview.Complete(n.PreviewRevision); next != nil && !a.exit && a.ctx.Err() == nil {
 		a.startPreviewRead(*next)
 	}
-	a.files.applyPreview(n.PreviewRevision, n.FilePreview, n.Err, a.opts.Vault.Redact)
+	a.files.applyPreview(n.PreviewRevision, n.FilePreview, n.Err, a.opts.Vault.Redact, a.language.Text)
 }
 
 func (a *app) previewKey(e *tcell.EventKey) {

@@ -1,7 +1,7 @@
 // Purpose: Own a queued request's temporary text only while its editing dialog exists.
 // Pattern: Mount-scoped form.
 // Usage: Queue mounts this for one current queue entry and discards its text on close or removal.
-// Related: webui/src/pages/workspace/ui/composer/queue.tsx, webui/src/pages/workspace/model/followups.ts.
+// Related: webui/src/pages/workspace/ui/composer/queue.tsx, webui/src/pages/workspace/model/composer/followups.ts.
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack, Layout, LayoutContent, VStack } from '@astryxdesign/core/Layout';

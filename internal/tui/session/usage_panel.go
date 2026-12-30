@@ -46,15 +46,13 @@ func (a *app) showUsage(all bool) {
 	if !all {
 		project, id = a.opts.Session.ProjectRoot, a.opts.Session.ID
 	}
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		report, err := read(ctx, project, id)
 		if ctx.Err() != nil {
 			return
 		}
 		_ = a.post(ctx, notice{UsageReport: &usageResult{panel, report, err}})
-	}()
+	})
 }
 
 func (a *app) receiveUsage(r *usageResult) {

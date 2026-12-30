@@ -1,0 +1,19 @@
+{
+  "File": {"other": "ファイル"},
+  "Show MECA": {"other": "MECA を表示"},
+  "New Window": {"other": "新規ウインドウ"},
+  "Monitoring Room": {"other": "モニタリングルーム"},
+  "Open in Browser": {"other": "ブラウザで開く"},
+  "Enable Notifications": {"other": "通知をオンにする"},
+  "Mute Notifications": {"other": "通知をオフにする"},
+  "Open Workspace": {"other": "ワークスペースを開く"},
+  "Quit": {"other": "終了"},
+  "Quit MECA": {"other": "MECA を終了"},
+  "Quit MECA?": {"other": "MECA を終了しますか？"},
+  "Keep Running": {"other": "実行を続ける"},
+  "quitWarning": {"other": "終了すると実行中のタスクが中断されます。完了するまで MECA を開いたままにしてください。"},
+  "browserOpenFailed": {"other": "ブラウザを開けませんでした。"},
+  "notificationsUnavailable": {"other": "通知を送信できません。システム設定で MECA の通知権限を確認してください。"},
+  "Task completed.": {"other": "タスクが完了しました。"},
+  "A task needs attention.": {"other": "確認が必要なタスクがあります。"}
+}

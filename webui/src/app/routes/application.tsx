@@ -31,7 +31,10 @@ export function App() {
         setStartup('preparing');
         // Mount the resolved component directly so restoration never suspends a second time.
         const [workspace, reply] = await Promise.all([
-          loadWorkspace().catch(() => ({ default: Recovery })),
+          (desktopTheme && views && location.search === '?monitor=1'
+            ? import('@/pages/monitor')
+            : loadWorkspace()
+          ).catch(() => ({ default: Recovery })),
           call('', { capabilities: {} }, controller.signal),
         ]);
         controller.signal.throwIfAborted();

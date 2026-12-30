@@ -19,11 +19,7 @@ func TestEditorRevisionAndRedaction(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello 한글\n"), 0640); err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := openTestRoot(t, base)
 	reader := NewGuarded(base, nil, func(_ policy.Scope, p string) (Target, error) {
 		return Target{Absolute: path, Relative: "source.txt", Root: root}, nil
 	}, func(v string) string { return strings.ReplaceAll(v, "SECRET", "[redacted]") })

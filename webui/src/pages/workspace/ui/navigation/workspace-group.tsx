@@ -1,7 +1,7 @@
 // Purpose: Own one project's paged conversations and confirmed deletion through Astryx navigation.
 // Pattern: Scoped query controller composed with official navigation and dialogs.
 // Usage: Sidebar renders one WorkspaceGroup per project.
-// Related: webui/src/pages/workspace/ui/navigation/sidebar.tsx, webui/src/pages/workspace/model/deletion.ts.
+// Related: webui/src/pages/workspace/ui/navigation/sidebar.tsx, webui/src/pages/workspace/model/navigation/deletion.ts.
 
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -16,9 +16,9 @@ import { Folder, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { reportError } from '@/entities/server-session';
 import { changed } from '@/pages/workspace/api/queries';
-import { forgetConversation } from '@/pages/workspace/model/deletion';
+import { forgetConversation } from '@/pages/workspace/model/navigation/deletion';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { workspaceTasks } from '@/pages/workspace/model/task-state';
+import { workspaceTasks } from '@/pages/workspace/model/stream/task-state';
 import { WorkspaceSessions } from '@/pages/workspace/ui/navigation/workspace-sessions';
 import type { SessionJson, WorkspaceJson } from '@/shared/api';
 import { call } from '@/shared/api';

@@ -46,7 +46,7 @@ func Compile(ctx context.Context, code, types string) (*wire.Result, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	path, err := resolve(ctx)
+	path, err := compiler.ResolveUser(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

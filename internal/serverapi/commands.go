@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/commands/extensions"
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -32,10 +33,20 @@ type Desktop interface {
 	Reveal(string) error
 }
 
+// Monitor is available only in the native app that owns these views.
+type Monitor interface {
+	Registry() *surface.Registry
+	Open()
+	Enabled() (bool, error)
+	Set(context.Context, bool) error
+}
+
 type API struct {
+	Monitor          Monitor
 	Views            *surface.Registry
 	ClaimLaunch      func(origin, key string) (native, ok bool)
 	Desktop          Desktop
+	Extensions       *extensions.Manager
 	UsageReport      func(context.Context, string, string) (model.UsageReport, error)
 	Host             *host.Registry
 	PickFolder       func(context.Context) (string, error)

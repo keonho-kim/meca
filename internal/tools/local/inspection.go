@@ -35,10 +35,7 @@ type filePage struct {
 	Next    string `json:"next_cursor"`
 }
 
-func (op *inspection) Execute(ctx context.Context) (tool.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return tool.Result{}, err
-	}
+func (op *inspection) execute(ctx context.Context) (tool.Result, error) {
 	in := op.input
 	cursor, err := observation.ParseFileCursor(in.Cursor)
 	if err != nil {

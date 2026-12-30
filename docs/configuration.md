@@ -2,6 +2,17 @@
 
 Use `!model` to connect a provider. Use [`!config`](usage.md#session-information) to check the active conversation. The language choices are visible at the top of `!config`. Select automatic detection or a language with Left and Right, then press Enter to save.
 
+The [Monitoring Room](desktop-tools.md#watch-a-running-task) opens automatically when the desktop app has a live agent screen. Change this preference in the desktop app under **Settings → Execution** and **Settings → Extensions**. The setting is `monitoring_room` in the `[ui]` section of `~/.meca/config.toml`. It defaults to `true`. Changing it does not install, enable or disable either extension.
+
+## Interface language
+
+MECA supports English, Korean, Japanese, Simplified Chinese, French, German, Spanish and Brazilian Portuguese. The saved setting applies to your MECA profile. It does not change the language of model replies or translate conversation history.
+
+- In the terminal, open `!config`. Use Left and Right to choose a language. Press Enter to save or Esc to discard the selection.
+- In the WebUI or desktop app, use the language menu or **Settings → General**. The desktop app updates its own menu entries, notifications, dialogs and Monitoring Room without restarting. Menus supplied by the operating system follow its language settings.
+- **System default** uses the host locale for terminal and CLI messages. On macOS and Windows, MECA checks native preferences if the environment has no locale. The WebUI uses the browser’s preferred languages in order. For a consistent language across devices, choose a specific language.
+- Installation, removal, updates, help and the model settings summary use the saved preference when available. Command names, flags, environment variable names, model identifiers, JSON fields and external output retain their original form.
+
 ## Model connections
 
 The WebUI model form and [`meca config`](cli.md#global-model) save the global default. A conversation with its own model keeps that selection. API clients can target either `defaultModel` or a `sessionId` in [`setModel`](server.md#common-commands).
@@ -98,7 +109,7 @@ Streamable HTTP requires HTTPS except on loopback. You can import a definition l
 {"name":"learn","scope":"project","transport":"http","target":"https://learn.microsoft.com/api/mcp"}
 ```
 
-Enter a bearer token or `{"auth":"oauth"}` in the secret field. For OAuth, follow the displayed link and paste the complete redirect URL into the pending prompt. The default redirect is `http://127.0.0.1:49152/callback`. MECA does not open a callback listener.
+Enter a bearer token or `{"auth":"oauth"}` in the secret field. For OAuth, follow the displayed link and paste the complete redirect URL into the pending prompt. The default redirect is `http://127.0.0.1:49152/callback`. MECA does not open a callback listener. Paste the response for the current prompt, including its state parameter when supplied. A mismatched response leaves the prompt open. Use HTTPS for issuer and client metadata URLs. A custom callback must use HTTP on `127.0.0.1` with an explicit port from 1 to 65535. Public server cards and registry searches do not forward MCP credentials or follow redirects.
 
 Leaving a saved secret blank preserves it. Clear or replace it before changing the destination.
 

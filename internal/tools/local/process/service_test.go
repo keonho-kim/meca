@@ -13,12 +13,18 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/workspacegate"
 )
 
-func TestTemporaryServiceReleasesWorkspace(t *testing.T) {
+func workspacePeers(t *testing.T) (context.Context, context.Context) {
+	t.Helper()
 	var gate workspacegate.Gate
 	first, closeFirst := workspacegate.Bind(t.Context(), &gate)
-	defer closeFirst()
+	t.Cleanup(closeFirst)
 	second, closeSecond := workspacegate.Bind(t.Context(), &gate)
-	defer closeSecond()
+	t.Cleanup(closeSecond)
+	return first, second
+}
+
+func TestTemporaryServiceReleasesWorkspace(t *testing.T) {
+	first, second := workspacePeers(t)
 	var r Registry
 	r.Begin(first)
 	defer r.End()
@@ -43,16 +49,12 @@ func TestTemporaryServiceReleasesWorkspace(t *testing.T) {
 }
 
 func TestQueuedShellCanBeStoppedBeforeLaunch(t *testing.T) {
-	var gate workspacegate.Gate
-	owner, end := workspacegate.Bind(t.Context(), &gate)
-	defer end()
+	owner, worker := workspacePeers(t)
 	release, err := workspacegate.Acquire(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
-	worker, closeWorker := workspacegate.Bind(t.Context(), &gate)
-	defer closeWorker()
 	var r Registry
 	r.Begin(worker)
 	defer r.End()
@@ -74,11 +76,7 @@ func TestQueuedShellCanBeStoppedBeforeLaunch(t *testing.T) {
 }
 
 func TestWaitYieldsToBlockedPeerWithoutEndingCommand(t *testing.T) {
-	var gate workspacegate.Gate
-	first, done := workspacegate.Bind(t.Context(), &gate)
-	defer done()
-	second, closeSecond := workspacegate.Bind(t.Context(), &gate)
-	defer closeSecond()
+	first, second := workspacePeers(t)
 	var r Registry
 	r.Begin(first)
 	defer r.End()

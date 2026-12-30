@@ -14,21 +14,24 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
+	"github.com/keonho-kim/meca/internal/tools/desktop/bundle"
+	"github.com/keonho-kim/meca/internal/tools/desktop/vm"
 )
 
 type Request struct {
 	Action, Path, Target, Value, Direction string
-	Recheck                                func() (string, error)
+	Recheck                                func(context.Context) (string, error)
 }
 
-func (r Request) checkPath() error {
+func (r Request) checkPath(ctx context.Context) error {
 	if r.Recheck != nil {
-		actual, err := r.Recheck()
+		actual, err := r.Recheck(ctx)
 		if err != nil {
 			return err
 		}
@@ -50,7 +53,7 @@ type Session struct {
 	state, base, mode string
 	observer          surface.Observer
 	redact            func(string) string
-	gate              chan struct{}
+	gate              surface.Gate
 	env               *environment
 	release           func()
 	id                string
@@ -62,11 +65,8 @@ type Session struct {
 }
 
 func New(state, base string, redact func(string) string, observer surface.Observer) *Session {
-	mode := os.Getenv("MECA_DESKTOP")
-	if mode == "off" || state == "" || distribution.target == "" {
-		return nil
-	}
-	if info, err := os.Lstat(filepath.Join(directory(state), helperName)); err != nil || !info.Mode().IsRegular() {
+	mode := vm.Mode(state)
+	if mode == "off" || !bundle.Available(state) {
 		return nil
 	}
 	if mode == "" {
@@ -79,7 +79,7 @@ func New(state, base string, redact func(string) string, observer surface.Observ
 			mode = "project"
 		}
 	}
-	return &Session{state: state, base: base, mode: mode, redact: redact, observer: observer, gate: make(chan struct{}, 1)}
+	return &Session{state: state, base: base, mode: mode, redact: redact, observer: observer, gate: surface.NewGate()}
 }
 
 var capacity = sync.OnceValues(func() (*surface.Pool, error) {
@@ -91,20 +91,33 @@ var capacity = sync.OnceValues(func() (*surface.Pool, error) {
 		}
 		n = v
 	}
-	if strings.HasPrefix(os.Getenv("MECA_DESKTOP"), "macos:") {
-		n = min(n, 2)
-	}
 	return surface.NewPool("desktop", n), nil
 })
+
+var vmCapacity = sync.OnceValue(func() *surface.Pool { return surface.NewPool("macos-vm", 2) })
 
 func (s *Session) open(ctx context.Context) (err error) {
 	slots, err := capacity()
 	if err != nil {
 		return err
 	}
-	s.release, err = slots.Acquire(ctx, nil, true)
-	if err != nil {
-		return err
+	if strings.HasPrefix(s.mode, "macos:") && slots.Limit() > 2 {
+		release, err := vmCapacity().Acquire(ctx, nil, true)
+		if err != nil {
+			return err
+		}
+
+		give, err := slots.Acquire(ctx, nil, true)
+		if err != nil {
+			release()
+			return err
+		}
+		s.release = func() { give(); release() }
+	} else {
+		s.release, err = slots.Acquire(ctx, nil, true)
+		if err != nil {
+			return err
+		}
 	}
 	defer func() {
 		if err != nil {
@@ -112,7 +125,7 @@ func (s *Session) open(ctx context.Context) (err error) {
 		}
 	}()
 	// Verify the launched version after queueing. A waiter may span an update.
-	if err = verify(directory(s.state)); err != nil {
+	if err = bundle.Verify(filepath.Dir(bundle.Path(s.state))); err != nil {
 		return fault.Errorf(diag.DesktopHelperMissing)
 	}
 	if high, cause := processmemory.Pressure(); cause != nil {
@@ -124,17 +137,17 @@ func (s *Session) open(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	s.env = &environment{dir: dir, helper: filepath.Join(directory(s.state), helperName), mode: s.mode}
+	s.env = &environment{state: s.state, dir: dir, helper: bundle.Path(s.state), mode: s.mode}
 	if err = s.env.init(ctx); err != nil {
 		return err
 	}
 	// Never launch a host app that this macOS caller cannot inspect.
-	if runtime.GOOS == "darwin" && s.env.guest == "" {
-		var permissions struct{ Accessibility struct{ State string } }
-		if err = s.env.invoke(ctx, s.env.command(ctx, "permissions"), "permissions", &permissions); err != nil {
-			return err
+	if runtime.GOOS == "darwin" && s.env.guest == nil {
+		access, _, cause := s.env.permissions(ctx, false)
+		if cause != nil {
+			return cause
 		}
-		if permissions.Accessibility.State != "granted" {
+		if !access {
 			return fault.Errorf(diag.DesktopDenied)
 		}
 	}
@@ -164,15 +177,16 @@ func (s *Session) Run(ctx context.Context, r Request) (out Result, err error) {
 	if s == nil {
 		return out, fault.Errorf(diag.DesktopUnavailable)
 	}
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	case <-ctx.Done():
-		return out, ctx.Err()
-	}
-	if err = ctx.Err(); err != nil {
+	if err := s.gate.Enter(ctx); err != nil {
 		return out, err
 	}
+	defer func() {
+		view := s.view
+		s.gate.Leave()
+		if err == nil && !out.Busy && r.Action != "windows" {
+			view.Advance()
+		}
+	}()
 	if r.Action == "close" {
 		return out, s.closeLocked()
 	}
@@ -201,7 +215,7 @@ func (s *Session) Run(ctx context.Context, r Request) (out Result, err error) {
 		if s.env.pid != 0 || s.lease != nil {
 			return out, fault.Errorf(diag.DesktopPath)
 		}
-		if err = r.checkPath(); err != nil {
+		if err = r.checkPath(ctx); err != nil {
 			return out, errors.Join(err, s.closeLocked())
 		}
 		if err = s.env.launch(ctx, r.Path); err != nil {
@@ -229,14 +243,16 @@ func (s *Session) Close(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	return surface.Shutdown(ctx, s.gate, func(context.Context) error { return s.closeLocked() })
+	return s.gate.Shutdown(ctx, func(context.Context) error { return s.closeLocked() })
 }
 
 func (s *Session) closeLocked() error {
 	s.view.Detach()
 	var err error
 	if s.id != "" {
-		err = s.finish()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err = s.env.invoke(ctx, s.env.command(ctx, "session", "end", s.id), "session", nil)
+		cancel()
 	}
 	if s.env != nil {
 		err = errors.Join(err, s.env.close())

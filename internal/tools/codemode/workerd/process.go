@@ -55,7 +55,7 @@ func (p *Process) Close() {
 }
 
 func Start(ctx context.Context, bridge, code string, heap int) (*Process, error) {
-	path, err := resolve(ctx)
+	path, err := binary.ResolveUser(ctx)
 	if err != nil {
 		return nil, err
 	}

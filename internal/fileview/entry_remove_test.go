@@ -45,15 +45,11 @@ func TestRemoveEntryCancellationAndSymlinks(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(directory, "tree", "outside")); err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := openTestRoot(t, directory)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	// Cancel during traversal, after some effects have completed.
-	err = removeEntry(&removalContext{Context: ctx, remaining: 12, cancel: cancel}, root, "tree")
+	err := removeEntry(&removalContext{Context: ctx, remaining: 12, cancel: cancel}, root, "tree")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("tree deletion ignored cancellation: %v", err)
 	}

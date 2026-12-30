@@ -1,8 +1,8 @@
 // Purpose: Describe public outcomes in a single localized disclosure heading.
 // Pattern: Bounded display of attention items, coordination and ordinary effects.
 // Usage: ToolCalls keeps individual requests and outputs available on expansion.
-// Related: webui/src/pages/workspace/model/command-runs.ts, internal/tui/viewport/command_intent.go.
-import type { commandCounts } from '@/pages/workspace/model/command-runs';
+// Related: webui/src/pages/workspace/model/timeline/command-runs.ts, internal/tui/viewport/command_intent.go.
+import type { commandCounts } from '@/pages/workspace/model/timeline/command-runs';
 import type { useLocale } from '@/shared/i18n';
 
 export function commandLabel(c: ReturnType<typeof commandCounts>, t: ReturnType<typeof useLocale>) {

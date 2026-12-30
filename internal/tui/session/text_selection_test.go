@@ -54,8 +54,7 @@ func TestTextSelectionCopyDoesNotExit(t *testing.T) {
 		if a.shortcuts()[0].Label != "복사" {
 			t.Fatal("copy hint missing")
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
-		a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlC, "", 0))
+		a.press(tcell.KeyEscape, tcell.KeyCtrlC)
 		if !a.exit {
 			t.Fatal("unselected Ctrl+C no longer exits")
 		}
@@ -78,7 +77,7 @@ func TestTextSelectionCopiesInputAndFreezesStreaming(t *testing.T) {
 	if a.textSelection.Text() != before {
 		t.Fatal("streaming altered copied text")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	a.runes("x")
 	if a.textSelection.Active() || a.compose.editor.String() != "copy my inputx" {
 		t.Fatal("typing did not clear selection and edit input")
 	}
@@ -134,7 +133,7 @@ func TestSelectionPublishesLatestDragWithoutWaitingForShortcut(t *testing.T) {
 	if !strings.Contains(screenLine(a.screen, 24-a.footerRows, 80), a.language.Text("Copied")) {
 		t.Fatal("copy confirmation hidden behind selection")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.textSelection.Active() || a.clipboard.feedback != "" {
 		t.Fatal("stale selection")
 	}
@@ -152,14 +151,13 @@ func TestSelectionFailureCanRetryAndDoesNotFollowAnotherView(t *testing.T) {
 		t.Fatalf("missing error: %q", a.clipboard.feedback)
 	}
 	a.clipboard.write = func(context.Context, string) error { return errors.ErrUnsupported }
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlC, "", 0))
+	a.press(tcell.KeyCtrlC)
 	a.receive(<-a.events)
 	if a.screen.(*clipboardScreen).copied != "visible" || a.clipboard.feedback != a.language.Text("Clipboard copy requested") {
 		t.Fatal("terminal copy must not claim confirmed delivery")
 	}
 	a.clipboard.write = func(context.Context, string) error { return nil }
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlC, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyCtrlC, tcell.KeyEscape)
 	a.receive(<-a.events)
 	if a.exit || a.clipboard.feedback != "" {
 		t.Fatal("late copy changed the new view")

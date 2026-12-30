@@ -5,7 +5,6 @@
 package run
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,12 +14,11 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func TestReturnedRows(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	var text strings.Builder
 	for i := range 80 {
 		fmt.Fprintf(&text, "fetch('https://example.org/orders/%05d');\n", i*2)
@@ -83,7 +81,8 @@ func TestReturnedRows(t *testing.T) {
 }
 
 func TestReturnedRowsLargeEdit(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	original := strings.Repeat("source", 7500)
 	if err := os.WriteFile(filepath.Join(root, "original"), []byte(original), 0600); err != nil {
 		t.Fatal(err)
@@ -108,12 +107,8 @@ func TestReturnedRowsLargeEdit(t *testing.T) {
 	// The same selection under real context pressure keeps the derived
 	// sibling, but the recoverable original becomes a preview.
 	g.replies = append(g.replies, g.replies[0], "done")
-	r.Generator = boundaryModel(func(ctx context.Context, req model.Request, emit func(model.Event) error) error {
-		if err := emit(model.Event{InputBudget: &model.InputBudget{Window: 65536, InputTokens: 30000, OutputTokens: 8192}}); err != nil {
-			return err
-		}
-		return g.Generate(ctx, req, emit)
-	})
+	g.budget = &model.InputBudget{Window: 65536, InputTokens: 30000, OutputTokens: 8192}
+	r.Generator = g
 	if _, err := r.Run(t.Context(), "compare again", emit); err != nil {
 		t.Fatal(err)
 	}
@@ -131,25 +126,21 @@ func TestReturnedRowsLargeEdit(t *testing.T) {
 // An app supplies arbitrary field names. A diagnostic that repeats the exact
 // same bytes must remain available even when its sibling is condensed.
 func TestReturnedRowsExternal(t *testing.T) {
-	r, _, _, _ := historyRunner(t)
+	r := historyRunner(t)
 	var rows []map[string]any
 	for i := range 80 {
 		rows = append(rows, map[string]any{"category": "category for the current workspace", "position": i})
 	}
 	raw, _ := json.Marshal(map[string]any{"matches": rows, "warnings": rows})
 	r.Tools = &executor{outcomes: []tool.Result{{Content: raw}}}
-	g := &generator{replies: []string{codeCall(`const {value}=await tools.app({action:"inspect_fixture",args:{path:"report"}}); return value`), "done"}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
-		t.Fatal(err)
-	}
+	body := r.codeResult(t, "inspect", `const {value}=await tools.app({action:"inspect_fixture",args:{path:"report"}}); return value`)
 	var out struct {
 		Result struct {
 			Matches  struct{ RowCount int }
 			Warnings []json.RawMessage
 		}
 	}
-	if err := json.Unmarshal([]byte(latestCodeOutput(g.requests[1])), &out); err != nil || out.Result.Matches.RowCount != len(rows) || len(out.Result.Warnings) != len(rows) {
+	if err := json.Unmarshal([]byte(body), &out); err != nil || out.Result.Matches.RowCount != len(rows) || len(out.Result.Warnings) != len(rows) {
 		t.Fatal("lost app rows or warnings", err)
 	}
 }

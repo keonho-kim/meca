@@ -1,6 +1,6 @@
-// Purpose: Collect completed commands on the runtime owner during provider preparation and generation.
+// Purpose: Observe user steering and command completions during provider preparation and generation.
 // Pattern: Joined I/O worker with synchronous event handoff.
-// Usage: Preparation and generation use this boundary while commands can finish independently.
+// Usage: Cancel only the superseded model I/O and join it before the next decision.
 // Related: internal/agent/run/commands.go, internal/agent/run/decision_request.go, internal/agent/run/usage.go.
 package run
 
@@ -13,9 +13,11 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
-func (s *execution) observeModelIO(ctx context.Context, send modelapi.Stream, consume func(modelapi.Event) error) error {
+func (s *execution) observeModelIO(ctx context.Context, input *decisionInput, send modelapi.Stream, consume func(modelapi.Event) error) error {
 	commands, ok := s.runner.Tools.(toolapi.CommandExecutor)
-	if !ok || !commands.HasCommands() {
+	active := ok && commands.HasCommands()
+	ready := input.ready
+	if !active && ready == nil {
 		return send(ctx, consume)
 	}
 	child, cancel := context.WithCancel(ctx)
@@ -42,7 +44,10 @@ func (s *execution) observeModelIO(ctx context.Context, send modelapi.Stream, co
 	}
 	done := make(chan error, 1)
 	go func() { done <- faults.Guard(func() error { return send(child, emit) }) }()
-	updates := commands.CommandUpdates()
+	var updates <-chan struct{}
+	if active {
+		updates = commands.CommandUpdates()
+	}
 	observe := func() error {
 		_, err := s.collectCommands(ctx)
 		return err
@@ -50,7 +55,34 @@ func (s *execution) observeModelIO(ctx context.Context, send modelapi.Stream, co
 	var failure error
 	for {
 		select {
+		case _, open := <-ready:
+			if !open {
+				ready = nil
+			}
+			if failure != nil || ctx.Err() != nil {
+				continue
+			}
+			if poll := s.runner.PollSteering; poll != nil {
+				// A boundary poll may have already drained this notification.
+				input.messages = poll()
+				if len(input.messages) == 0 {
+					continue
+				}
+			}
+			// Team signals close only after the room has committed the input.
+			// Leave the conversation and running effects on their original context.
+			input.interrupted = true
+			cancel()
+			err := <-done
+			if faults.IsPanic(err) {
+				return err
+			}
+			return ctx.Err()
 		case message := <-events:
+			if message.Done {
+				// A complete reply goes through normal publication/effect checks.
+				ready = nil
+			}
 			if failure == nil {
 				failure = consume(message)
 			}
@@ -66,7 +98,7 @@ func (s *execution) observeModelIO(ctx context.Context, send modelapi.Stream, co
 				cancel()
 			}
 		case err := <-done:
-			if failure == nil && ctx.Err() == nil {
+			if active && failure == nil && ctx.Err() == nil {
 				failure = observe()
 			}
 			return errors.Join(err, failure)

@@ -6,26 +6,30 @@ package main
 
 import (
 	"fmt"
-	"os"
+	"io"
+	"strings"
 
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/distribution"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
-func printHelp() {
+func printHelp(out io.Writer, lang locale.Language, model bool) error {
+	usage := lang.Text("Usage:")
+	if model {
+		_, err := fmt.Fprintln(out, usage, catalog.Text(catalog.ModelConfigUsage)+"\n\n"+lang.Text("modelHelp"))
+		return err
+	}
+	var help strings.Builder
 	if distribution.Name == distribution.Server {
-		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpAPI))
+		fmt.Fprintf(&help, "MECA (server)\n%s %s\n", usage, catalog.Text(catalog.MecaHelpAPI))
 	} else {
-		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpCommon))
-		fmt.Fprintln(os.Stdout, "       "+catalog.Text(catalog.ModelConfigUsage))
+		fmt.Fprintf(&help, "MECA\n%s %s\n       %s\n", usage, catalog.Text(catalog.MecaHelpCommon), catalog.Text(catalog.ModelConfigUsage))
 	}
 	if distribution.Name == distribution.Full {
-		fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpServer))
+		fmt.Fprintln(&help, catalog.Text(catalog.MecaHelpServer))
 	}
-	fmt.Fprintln(os.Stdout, catalog.Text(catalog.MecaHelpMaintenance))
-}
-
-func printConfigHelp() error {
-	_, err := fmt.Fprintln(os.Stdout, catalog.Text(catalog.ModelConfigHelp))
+	fmt.Fprintln(&help, catalog.Text(catalog.MecaHelpMaintenance, lang.Text("extExperimental"), lang.Text("guideSearch")))
+	_, err := io.WriteString(out, help.String())
 	return err
 }

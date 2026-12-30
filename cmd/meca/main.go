@@ -20,9 +20,11 @@ import (
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/bootstrap"
 	"github.com/keonho-kim/meca/internal/config/credentials"
+	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 )
@@ -52,9 +54,10 @@ func main() {
 	if err == nil {
 		err = faults.Guard(func() error { return start(ctx) })
 	}
-	code := diagnostics.Exit(ctx, output, err)
+	translate := func(key string) string { return commandLanguage(ctx).Text(key) }
+	code := diagnostics.Exit(ctx, output, err, translate)
 	if closeErr := sink.Close(); closeErr != nil && code == 0 {
-		code = diagnostics.Exit(ctx, output, closeErr)
+		code = diagnostics.Exit(ctx, output, closeErr, translate)
 	}
 	_ = output.Close()
 	cancel()
@@ -62,6 +65,14 @@ func main() {
 		os.Exit(code)
 	}
 }
+func commandLanguage(ctx context.Context) locale.Language {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return locale.Resolve(ctx, config.LanguageAuto)
+	}
+	return locale.FromState(ctx, filepath.Join(home, statefs.DirectoryName))
+}
+
 func start(ctx context.Context) (err error) {
 	started := time.Now()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && (runtime.GOOS != "windows" || runtime.GOARCH != "amd64") {
@@ -87,12 +98,8 @@ func start(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if mode.Action == startup.Help && mode.Config != nil {
-		return printConfigHelp()
-	}
 	if mode.Action == startup.Help {
-		printHelp()
-		return nil
+		return printHelp(os.Stdout, commandLanguage(ctx), mode.Config != nil)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -117,7 +124,7 @@ func start(ctx context.Context) (err error) {
 	return withRuntime(ctx, mode, home, started, runMode)
 }
 
-type executeMode func(context.Context, startup.Mode, config.Config, string, string, *sqlite.Sessions, *browser.Engine) error
+type executeMode func(context.Context, startup.Mode, config.Config, string, *credentials.Vault, *sqlite.Sessions, *browser.Engine) error
 
 func withRuntime(ctx context.Context, mode startup.Mode, home string, started time.Time, execute executeMode) (err error) {
 	lease, err := install.OpenRuntime(home)
@@ -140,7 +147,11 @@ func withRuntime(ctx context.Context, mode startup.Mode, home string, started ti
 		web = browser.NewEngine()
 		defer func() { err = errors.Join(err, web.Close()) }()
 	}
-	ctx, closeLogs, err := loggingContext(ctx, state, mode)
+	vault, err := runtimeVault(state)
+	if err != nil {
+		return err
+	}
+	ctx, closeLogs, err := loggingContext(ctx, vault, mode)
 	if err != nil {
 		return err
 	}
@@ -152,12 +163,12 @@ func withRuntime(ctx context.Context, mode startup.Mode, home string, started ti
 		diagnostics.Phase(ctx, "services_ready", bootstrapEnd)
 	}
 	if !mode.Export {
-		stopRotation := (&credentials.Vault{State: state}).StartRotation(ctx)
+		stopRotation := vault.StartRotation(ctx)
 		defer func() { err = errors.Join(err, stopRotation()) }()
 	}
 	sessions, err := sqlite.OpenSessions(filepath.Join(state, "sessions"))
 	if err != nil {
 		return faults.Errorf(diagcatalog.MecaOpenSessionDirectory, err)
 	}
-	return execute(ctx, mode, configuration, home, state, sessions, web)
+	return execute(ctx, mode, configuration, home, vault, sessions, web)
 }

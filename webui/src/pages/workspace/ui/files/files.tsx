@@ -3,7 +3,6 @@
 // Usage: Header and !dir open this surface.
 // Related: webui/src/pages/workspace/ui/files/directory-column.tsx, webui/src/pages/workspace/ui/files/file-document.tsx.
 
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Center } from '@astryxdesign/core/Center';
@@ -15,9 +14,10 @@ import { ToastViewport } from '@astryxdesign/core/Toast';
 import { Files as FilesIcon, FolderOpen } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { reportError } from '@/entities/server-session';
-import { useFileEvents } from '@/pages/workspace/model/file-events';
-import { mutateFile } from '@/pages/workspace/model/file-mutations';
+import { useFileEvents } from '@/pages/workspace/model/files/file-events';
+import { mutateFile } from '@/pages/workspace/model/files/file-mutations';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { DiscardDialog } from '@/pages/workspace/ui/discard-dialog';
 import { DirectoryColumn } from '@/pages/workspace/ui/files/directory-column';
 import { EntryDialog, FolderDialog } from '@/pages/workspace/ui/files/entry-dialog';
 import type { EntryAction } from '@/pages/workspace/ui/files/entry-row';
@@ -180,16 +180,9 @@ export default function Files({ target }: { target: Target }) {
         action && <EntryDialog action={action} close={() => setAction(null)} mutate={mutate} />
       )}
       {pending && (
-        <AlertDialog
-          isOpen={!!pending}
-          title={t('dirty')}
-          description={t('unsavedFile')}
-          onOpenChange={(open) => {
-            if (!open) setPending(null);
-          }}
-          cancelLabel={t('keepEditing')}
-          actionLabel={t('discard')}
-          onAction={() => {
+        <DiscardDialog
+          onCancel={() => setPending(null)}
+          onDiscard={() => {
             discardRecoveryFile();
             pending.run();
             setPending(null);

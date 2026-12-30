@@ -17,7 +17,7 @@ import (
 )
 
 func TestLargeOriginalSurvivesSmallerPreviewBudget(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	state, err := f.app.Select(t.Context(), "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestLargeOriginalSurvivesSmallerPreviewBudget(t *testing.T) {
 }
 
 func TestLargeOriginalFieldsStreamThroughAuthorizedReadLease(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	state, err := f.app.Select(t.Context(), "", true)
 	if err != nil {
 		t.Fatal(err)

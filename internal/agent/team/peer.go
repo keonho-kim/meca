@@ -29,10 +29,3 @@ type Peer struct {
 }
 
 func (p *Peer) InitialCursor() int64 { return max(0, p.room.firstMessage-1) }
-
-// Notifications coalesces room changes. Only unread input requires inference.
-func (p *Peer) Notifications() <-chan struct{} {
-	p.room.mu.Lock()
-	defer p.room.mu.Unlock()
-	return p.room.active[p.ID].wake
-}

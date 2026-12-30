@@ -12,18 +12,22 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func (s *Shell) show() {
 	if s.quitting.Load() {
 		return
 	}
-	if windows := s.app.Window.GetAll(); len(windows) > 0 {
+	if windows := s.workspaceWindows(); len(windows) > 0 {
 		w := windows[0]
 		if w.IsMinimised() {
 			w.Restore()
 		}
 		w.Show().Focus()
+	} else if s.link != nil {
+		s.window(false)
 	}
 }
 
@@ -48,7 +52,7 @@ func (s *Shell) window(first bool) {
 		if s.quitting.Load() {
 			return
 		}
-		if len(s.app.Window.GetAll()) > 1 {
+		if len(s.workspaceWindows()) > 1 {
 			return
 		}
 		remember()
@@ -62,7 +66,7 @@ func (s *Shell) window(first bool) {
 		}
 	})
 	w.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) {
-		if !s.quitting.Load() && len(s.app.Window.GetAll()) == 1 {
+		if !s.quitting.Load() && len(s.workspaceWindows()) == 1 {
 			remember()
 		}
 	})
@@ -87,15 +91,19 @@ func (s *Shell) window(first bool) {
 }
 
 func (s *Shell) menu() {
-	add := func(m *application.Menu, label string, fn func()) *application.MenuItem {
-		return m.Add(label).OnClick(func(*application.Context) { fn() })
+	labels := make(map[*application.MenuItem]string)
+	add := func(m *application.Menu, key string, fn func()) *application.MenuItem {
+		item := m.Add(s.text(key)).OnClick(func(*application.Context) { fn() })
+		labels[item] = key
+		return item
 	}
 	actions := func(m *application.Menu, keys bool) {
 		add(m, "Show MECA", s.show)
 		n := add(m, "New Window", func() { s.window(false) })
+		add(m, "Monitoring Room", s.Monitor.Open)
 		b := add(m, "Open in Browser", func() {
 			if err := s.app.Browser.OpenURL(s.link(false)); err != nil {
-				s.app.Dialog.Warning().SetMessage("Could not open the browser.").Show()
+				s.app.Dialog.Warning().SetMessage(s.text("browserOpenFailed")).Show()
 			}
 		})
 		if keys {
@@ -110,7 +118,10 @@ func (s *Shell) menu() {
 	if runtime.GOOS == "darwin" {
 		menu.AddRole(application.AppMenu)
 	}
-	file := menu.AddSubmenu("File")
+	file := menu.AddSubmenu(s.text("File"))
+	if item := menu.FindByLabel(s.text("File")); item != nil {
+		labels[item] = "File"
+	}
 	actions(file, true)
 	if runtime.GOOS != "darwin" {
 		add(file, "Quit", s.app.Quit).SetAccelerator("Ctrl+q")
@@ -127,4 +138,12 @@ func (s *Shell) menu() {
 	list.AddSeparator()
 	add(list, "Quit MECA", s.app.Quit)
 	tray.SetMenu(list)
+	s.relabel = func(lang locale.Language) {
+		file.SetLabel(lang.Text("File"))
+		for item, key := range labels {
+			item.SetLabel(lang.Text(key))
+		}
+		menu.Update()
+		list.Update()
+	}
 }

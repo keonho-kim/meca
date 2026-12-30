@@ -4,7 +4,7 @@
 // Related: webui/tests/event-stream.ts, webui/src/pages/workspace/api/events.ts.
 import { streamFetch, TestSocket } from '#test/event-stream';
 import { observe } from '@/pages/workspace/api/events';
-import { forgetConversation } from '@/pages/workspace/model/deletion';
+import { forgetConversation } from '@/pages/workspace/model/navigation/deletion';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import { queries } from '@/shared/api';
 import { requestAccessAllowed, setRequestAccess } from '@/shared/api/access-lifetime';

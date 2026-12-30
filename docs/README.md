@@ -116,7 +116,8 @@ Every [release archive](releases.md#release-archives) includes these components.
 
 - **[Skills](skills.md)** — Browse with `!skills` or type `$` to select a skill. Put project-wide instructions in `AGENTS.md`.
 - **[MCP](configuration.md#mcp-servers)** — Use `!mcp` to connect tools and resources. Team peers can [reuse identical read-only results](configuration.md#concurrent-access) or request a fresh check.
-- **[Native apps](desktop-tools.md)** — Run `meca install --ext desktop` to test project applications through their accessibility trees. Follow a worker in **Agent screens**.
+- **[Extensions](cli.md#installation)** — Run `meca install` to choose with ↑/↓, Space and Enter, or `meca install --ext browser desktop` for browser and native app automation. In the desktop app, open **Settings → Extensions**. Apple Silicon also offers an [experimental macOS VM](desktop-tools.md#macos-guest-setup).
+- **[Native apps](desktop-tools.md)** — Run `meca install --ext desktop` to test project applications through their accessibility trees. Watch browser and desktop agents together in the desktop app’s [Monitoring Room](desktop-tools.md#watch-a-running-task) or select a worker in the local WebUI’s **Agent screens**.
 - **[Browser](codemode.md#browser-tools)** — Stop MECA and run `meca install --ext browser` to prepare Chrome or Chromium for page inspection and interaction.
 
 ## Automation and API

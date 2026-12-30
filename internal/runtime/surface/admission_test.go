@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/runtime/admission"
 )
@@ -69,4 +70,61 @@ func TestWaitingDisplayYieldsToItsController(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
+}
+
+func TestGateSkipsBusyPreviewsAndJoinsAfterCancellation(t *testing.T) {
+	gate := NewGate()
+	if err := gate.Enter(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if gate.TryEnter() {
+		t.Fatal("preview interrupted an action")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := gate.Enter(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	gate.Leave()
+	ran := false
+	if err := gate.Shutdown(ctx, func(cleanup context.Context) error {
+		ran = true
+		return cleanup.Err()
+	}); err != nil || !ran {
+		t.Fatal("cleanup skipped", err)
+	}
+	if !gate.TryEnter() {
+		t.Fatal("shutdown retained the session gate")
+	}
+	gate.Leave()
+}
+
+func TestActionPreemptsPreviewAndJoinsCleanup(t *testing.T) {
+	gate := NewGate()
+	started, cleaned := make(chan struct{}), make(chan struct{})
+	preview := gate.Preview(func(ctx context.Context, _ *Source) (Frame, error) {
+		close(started)
+		<-ctx.Done()
+		return Frame{Release: func() { close(cleaned) }}, ctx.Err()
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := preview(ctx, nil); done <- err }()
+	<-started
+	if err := gate.Enter(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Leave()
+	select {
+	case <-cleaned:
+	default:
+		t.Fatal("action overlapped preview cleanup")
+	}
+	if err := <-done; err != nil {
+		t.Fatal("preemption must be a skipped frame", err)
+	}
+	if _, err := preview(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
 }

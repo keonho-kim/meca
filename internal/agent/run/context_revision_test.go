@@ -5,17 +5,16 @@
 package run
 
 import (
-	"github.com/keonho-kim/meca/internal/agent/modeltest"
-	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
-	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
-
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	model "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/tool"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
 type contextDecisionTools struct {
@@ -27,10 +26,10 @@ func (e contextDecisionTools) CheckUserDecision() error { return e.check() }
 
 func TestRepeatedObjectiveDoesNotHideInterveningUserRestriction(t *testing.T) {
 	g := &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "auth.py", "content": "obsolete candidate"}), "Understood the current restriction"}}
-	j := &contextJournalFixture{}
+	j := &journal{}
 	tools := &executor{}
-	r := fixture(g, tools, &j.journal)
-	r.Journal = j
+	r := fixture(g, tools, j)
+
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if len(g.requests) == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 2, UserSequence: 2, Objective: "Continue implementation", Reconsider: true, Messages: []model.Message{{Role: "user", Content: "Do not modify auth.py."}, {Role: "user", Content: "Continue implementation"}}}, nil
@@ -44,10 +43,10 @@ func TestRepeatedObjectiveDoesNotHideInterveningUserRestriction(t *testing.T) {
 }
 
 func TestUserInstructionBetweenWavesPreservesOnlyCompletedEffects(t *testing.T) {
-	j := &contextJournalFixture{}
+	j := &journal{}
 	tools := &executor{}
-	r := fixture(&generator{}, tools, &j.journal)
-	r.Journal = j
+	r := fixture(&generator{}, tools, j)
+
 	r.Tools = contextDecisionTools{tools, func() error {
 		if tools.executed == 1 && j.cursor == 0 {
 			return faults.NewInstructionChanged()
@@ -56,7 +55,7 @@ func TestUserInstructionBetweenWavesPreservesOnlyCompletedEffects(t *testing.T) 
 	}}
 	requests := 0
 	sawInstructionFeedback := false
-	r.Generator = boundaryModel(func(_ context.Context, request model.Request, emit func(model.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request model.Request, emit func(model.Event) error) error {
 		requests++
 		if requests > 1 {
 			for _, message := range request.Messages {

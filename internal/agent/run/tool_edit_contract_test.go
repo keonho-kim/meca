@@ -18,7 +18,8 @@ import (
 )
 
 func TestToolReadThenEditIsAutomatic(t *testing.T) {
-	r, _, root, _, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	root := r.project
 	path := filepath.Join(root, "note.txt")
 	if err := os.WriteFile(path, []byte("name: demo\nstatus: pending\ncount: 3\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -49,7 +50,8 @@ func TestToolReadThenEditIsAutomatic(t *testing.T) {
 }
 
 func TestInvalidEditReturnsPairedFeedback(t *testing.T) {
-	r, _, root, journal, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	root, journal := r.project, r.log
 	const observed = "inspection evidence for the edit"
 	read := toolapi.Call{ID: "inspect", Name: toolapi.BrowserInspect, Arguments: json.RawMessage(`{"view":"text"}`)}
 	journal.messages = append(journal.messages,
@@ -86,7 +88,8 @@ func TestInvalidEditReturnsPairedFeedback(t *testing.T) {
 }
 
 func TestRepeatedMissingContentStopsBeforeEffects(t *testing.T) {
-	r, _, root, journal, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	root, journal := r.project, r.log
 	invalid := nativeCall("write_file", map[string]any{"path": "unexpected"})
 	g := &generator{replies: []string{invalid, invalid, invalid, invalid, invalid, invalid, "unproductive loop"}}
 	r.Generator = g

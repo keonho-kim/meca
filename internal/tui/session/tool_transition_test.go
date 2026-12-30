@@ -53,17 +53,17 @@ func TestLiveToolDetailsToggleBeforeAnyResult(t *testing.T) {
 	if keymapLabels(t, a)["Ctrl+O"] != "도구 펴기" || strings.Contains(activityTranscript(a), "COMMAND_TAIL") {
 		t.Fatal("pending tool lacks a compact display and an expand action")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if a.chat.output.Collapsed || !strings.Contains(activityTranscript(a), "COMMAND_TAIL") {
 		t.Fatal("Ctrl+O could not expand a pending tool before its first result")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if !a.chat.output.Collapsed || strings.Contains(activityTranscript(a), "COMMAND_TAIL") {
 		t.Fatal("pending tool retained stale expanded text after folding")
 	}
 	event.Kind, event.Output = "tool_succeeded", []byte(`{"Stdout":"result","Status":"exited","ExitCode":0}`)
 	a.receiveRuntime(&event)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if shown := activityTranscript(a); !strings.Contains(shown, "COMMAND_TAIL") || !strings.Contains(shown, "result") {
 		t.Fatal("completion lost the command or original output")
 	}
@@ -80,7 +80,7 @@ func TestLiveToolMaskChangesInvalidateCachedText(t *testing.T) {
 	if shown := activityTranscript(a); strings.Contains(shown, "newly-secret") || !strings.Contains(shown, "[redacted]") {
 		t.Fatal("pending display reused text from an older credential revision")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if strings.Contains(activityTranscript(a), "newly-secret") {
 		t.Fatal("expansion exposed a stale pending detail")
 	}
@@ -135,7 +135,7 @@ func TestLiveToolCommandSnapshotTogglesWithoutClockTick(t *testing.T) {
 	if strings.Contains(activityTranscript(a), "COMMAND_TAIL") {
 		t.Fatal("command-only snapshot ignored initial folding")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if !strings.Contains(activityTranscript(a), "COMMAND_TAIL") {
 		t.Fatal("snapshot cache waited for a clock tick before expanding")
 	}
@@ -143,7 +143,7 @@ func TestLiveToolCommandSnapshotTogglesWithoutClockTick(t *testing.T) {
 	if shown := activityTranscript(a); strings.Contains(shown, "newly-secret") || !strings.Contains(shown, "[redacted]") {
 		t.Fatal("command-only snapshot kept an outdated mask")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if strings.Contains(activityTranscript(a), "COMMAND_TAIL") {
 		t.Fatal("snapshot cache waited for a clock tick before folding")
 	}

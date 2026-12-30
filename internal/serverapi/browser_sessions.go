@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -25,6 +26,16 @@ type browserSession struct {
 type browserSessions struct {
 	mu     sync.Mutex
 	values map[[32]byte]*browserSession
+}
+
+// Cookie names keep listeners separate in the browser. Bind the grant itself
+// to the issuing origin as well, including aliases on one listener.
+func sessionKey(origin, token string) [32]byte {
+	return sha256.Sum256([]byte(origin + "\x00" + token))
+}
+
+func browserOrigin(r *http.Request) string {
+	return strings.ToLower(requestOrigin(r))
 }
 
 func newBrowserSession(parent context.Context, expiry time.Time) *browserSession {
@@ -42,7 +53,7 @@ func (s *browserSession) expired(now time.Time) bool {
 
 // Replace one browser grant under the same lock as capacity checks. Native
 // windows share a cookie jar, so another window must not cancel live reads.
-func (s *browserSessions) issue(parent context.Context, seed, old string, native, local bool) (string, bool) {
+func (s *browserSessions) issue(parent context.Context, origin, seed, old string, native, local bool) (string, bool) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -52,7 +63,7 @@ func (s *browserSessions) issue(parent context.Context, seed, old string, native
 		}
 	}
 	if old != "" {
-		key := sha256.Sum256([]byte(old))
+		key := sessionKey(origin, old)
 		if session := s.values[key]; local && session != nil && session.local && session.native == native {
 			return "", true
 		}
@@ -68,7 +79,7 @@ func (s *browserSessions) issue(parent context.Context, seed, old string, native
 	value := seed + "." + rand.Text()
 	session := newBrowserSession(parent, expiry)
 	session.local = local
-	s.values[sha256.Sum256([]byte(value))] = session
+	s.values[sessionKey(origin, value)] = session
 	return value, true
 }
 
@@ -83,16 +94,22 @@ func (t *Transport) browserSession(r *http.Request) *browserSession {
 	if t.ui.sessions == nil {
 		return nil
 	}
-	cookie, err := r.Cookie(browserCookieName(r))
-	if err != nil || len(cookie.Value) < 26 || len(cookie.Value) > 128 {
+	if len(r.Header.Values("Origin")) != 0 && !sameOrigin(r) {
+		return nil
+	}
+	if sites := r.Header.Values("Sec-Fetch-Site"); len(sites) > 1 || len(sites) == 1 && sites[0] != "same-origin" && sites[0] != "none" {
+		return nil
+	}
+	cookies := r.CookiesNamed(browserCookieName(r))
+	if len(cookies) != 1 || len(cookies[0].Value) < 26 || len(cookies[0].Value) > 128 {
 		return nil
 	}
 	if r.Method != "GET" && r.Method != "HEAD" {
-		if !sameOrigin(r) || r.Header.Get("X-Meca-UI") != "1" {
+		if !sameOrigin(r) || !markedUI(r) {
 			return nil
 		}
 	}
-	key := sha256.Sum256([]byte(cookie.Value))
+	key := sessionKey(browserOrigin(r), cookies[0].Value)
 	t.ui.sessions.mu.Lock()
 	session := t.ui.sessions.values[key]
 	if session != nil && session.expired(time.Now()) {

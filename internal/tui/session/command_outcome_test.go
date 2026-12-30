@@ -15,7 +15,7 @@ import (
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/transcript"
 )
 
@@ -37,7 +37,7 @@ func TestCommandOutcomeScreen(t *testing.T) {
 			}
 			for _, toggle := range []bool{false, true, true} {
 				if toggle {
-					a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+					a.press(tcell.KeyCtrlO)
 				}
 				a.render()
 				shown := strings.Join(screenRows(a, 22), "\n")

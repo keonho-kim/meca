@@ -1,7 +1,7 @@
 // Purpose: Yield non-urgent preparation to browser input without abandoning cancellation.
 // Pattern: Feature-detected native scheduling with an owned timer fallback.
 // Usage: Large submission preflight uses this between bounded scan chunks.
-// Related: webui/src/pages/workspace/model/submission-limits.ts.
+// Related: webui/src/pages/workspace/model/composer/submission-limits.ts.
 export async function yieldToInput(signal?: AbortSignal) {
   signal?.throwIfAborted();
   const scheduler = (globalThis as unknown as { scheduler?: { yield?: () => Promise<void> } })

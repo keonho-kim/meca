@@ -1,22 +1,25 @@
 // Purpose: Keep local native selection, cancellation and unavailable-desktop fallback distinct.
 // Pattern: Real workspace registration with a controlled desktop HTTP response.
 // Usage: Run through the Playwright browser suite.
-// Related: webui/src/pages/workspace/model/workspace-picker.ts, internal/serverapi/ui_folder_test.go.
+// Related: webui/src/pages/workspace/model/navigation/workspace-picker.ts, internal/serverapi/ui_folder_test.go.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { connectBrowser, test } from '#e2e/fixture';
 
+test.beforeEach(async ({ page, server: fixture }) => {
+  await connectBrowser(page, fixture);
+  await page.unroute('**/v1/ui/pick-folder');
+});
+
 test('local native cancellation leaves the current workspace unchanged and selection registers its canonical identity', async ({
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await page.unroute('**/v1/ui/pick-folder');
   let path = '';
   await page.route('**/v1/ui/pick-folder', (route) => route.fulfill({ json: { path } }));
   const before = page.url();
-  const add = page.getByRole('button', { name: '워크스페이스 추가', exact: true });
+  const add = page.getByRole('button', { name: '작업 공간 추가', exact: true });
   const canceled = page.waitForResponse((response) =>
     response.url().endsWith('/v1/ui/pick-folder')
   );
@@ -36,23 +39,20 @@ test('local native cancellation leaves the current workspace unchanged and selec
 });
 
 test('native failure, timeout and busy states keep a usable folder fallback and a safe diagnosis', async ({
-  server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await page.unroute('**/v1/ui/pick-folder');
   let status = 500;
   await page.route('**/v1/ui/pick-folder', (route) =>
     route.fulfill({ status, body: 'private OS diagnostic' })
   );
   for (const [code, message] of [
-    [500, 'OS 폴더 선택창을 열지 못했습니다.'],
-    [504, 'OS 폴더 선택 시간이 초과되었습니다.'],
-    [409, 'OS 폴더 선택창이 이미 열려 있습니다.'],
+    [500, '폴더 선택 창을 열 수 없습니다.'],
+    [504, '폴더를 선택할 시간이 지났습니다.'],
+    [409, '이미 열린 폴더 선택 창이나 작업 공간 목록에서 폴더를 선택하세요.'],
   ] as const) {
     status = code;
-    await page.getByRole('button', { name: '워크스페이스 추가', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: '워크스페이스 추가', exact: true });
+    await page.getByRole('button', { name: '작업 공간 추가', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '작업 공간 추가', exact: true });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: '폴더 선택', exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();

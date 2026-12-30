@@ -140,7 +140,7 @@ func (r *composedPayloadReader) openLeaf(id int64) error {
 	if codec < 0 || codec > 2 && codec != blockedPayloadCodec || size < 1 || size > content.MaxBytes || stored < 1 || stored > size || len(digest) != sha256.Size {
 		return fault.New(diag.IntegrityFailed, diag.ContentStoredPayloadIntegrityCheckFailed)
 	}
-	var source io.Reader = &payloadChunks{ctx: r.ctx, store: r.store, id: strconv.FormatInt(id, 10), size: stored}
+	var source io.Reader = &payloadChunks{ctx: r.ctx, db: r.store.db, id: id, size: stored}
 	reserve := r.leafLease.Resize
 	if codec == blockedPayloadCodec {
 		payload, err := r.store.blockMetadata(r.ctx, strconv.FormatInt(id, 10), r.leafLease.Resize)

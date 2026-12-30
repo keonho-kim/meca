@@ -23,7 +23,6 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/provider/httpclient"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
@@ -118,22 +117,9 @@ func TestCompactionUsesPreparedInput(t *testing.T) {
 				fmt.Fprintf(w, `{"choices":[{"message":{"content":%q},"finish_reason":"stop"}]}`, reply)
 			}))
 			t.Cleanup(server.Close)
-			connection, err := modelconn.New(modelconn.VLLM, server.URL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			client, err := httpclient.NewClient(connection, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(client.Close)
 			t.Cleanup(a.workers.Wait)
 			info := modelconn.ModelInfo{ID: "fixture", ContextWindow: max(131072, tc.window)}
-			if err := client.BindModel(info); err != nil {
-				t.Fatal(err)
-			}
-			a.connection.client = client
-			a.connection.selection = modelconn.Selection{Connection: connection, Model: info.ID, Details: &info}
+			useProvider(t, a, modelconn.VLLM, server.URL, modelconn.Selection{Model: info.ID, Details: &info})
 			a.startRequest(requestinput.Capture(objective, nil))
 			drainTask(t, a)
 			mu.Lock()

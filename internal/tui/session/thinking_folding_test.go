@@ -27,7 +27,7 @@ func TestThinkingFold(t *testing.T) {
 	if !strings.Contains(strings.Join(screenRows(a, 32), "\n"), thought) {
 		t.Fatal("the Swarm board hid the live parent reasoning")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+	a.press(tcell.KeyCtrlG)
 	if keymapLabels(t, a)["Ctrl+G"] != "추론 접기: 켜짐" {
 		t.Fatal("Ctrl+G did not enable and advertise thinking folding")
 	}
@@ -49,13 +49,13 @@ func TestThinkingFold(t *testing.T) {
 	if !a.chat.output.Collapsed {
 		t.Fatal("Ctrl+Shift+O was confused with Ctrl+O")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	a.render()
 	screen = strings.Join(screenRows(a, 32), "\n")
 	if strings.Contains(screen, thought) || !strings.Contains(screen, "Completion statistics") || !strings.Contains(screen, "Tool details") {
 		t.Fatal("reasoning and tool folding affected each other's content:", screen)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+	a.press(tcell.KeyCtrlG)
 	a.render()
 	screen = strings.Join(screenRows(a, 32), "\n")
 	if !strings.Contains(screen, thought) || keymapLabels(t, a)["Ctrl+G"] != "추론 접기: 꺼짐" || a.chat.output.Collapsed {
@@ -119,7 +119,7 @@ func TestThinkingFoldStreaming(t *testing.T) {
 	a.work.state = workerAgent
 	a.receiveRuntime(&runrecord.Event{Kind: "stream", Thinking: thinkingMarkdown})
 	checkThinkingMarkdown(t, a)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+	a.press(tcell.KeyCtrlG)
 	a.render()
 	shown := strings.Join(screenRows(a, 24), "\n")
 	if !strings.Contains(shown, "추론 · 접힘") || strings.Contains(shown, "Review") {
@@ -132,7 +132,7 @@ func TestThinkingFoldStreaming(t *testing.T) {
 	if !strings.Contains(shown, "추론 · 접힘") || strings.Contains(shown, "Next reasoning chunk.") {
 		t.Fatal("streaming expanded folded reasoning:", shown)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+	a.press(tcell.KeyCtrlG)
 	checkThinkingMarkdown(t, a)
 	shown = strings.Join(screenRows(a, 24), "\n")
 	if !strings.Contains(shown, "Next reasoning chunk.") || a.chat.thinking != updated || !a.work.state.agent() {

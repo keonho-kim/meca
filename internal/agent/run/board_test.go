@@ -16,20 +16,14 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/redaction"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 )
 
 func TestSharedEvidence(t *testing.T) {
 	ctx := t.Context()
-	r, _, project, _, _ := realBatchRunner(t, nil)
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	r := batchRunner(t, nil)
+	project := r.project
+	db := sqlitetest.NewStore(t, t.TempDir(), project)
 	mask := new(redaction.Registry)
 	r.ProjectRoot, r.Redact, r.NewChunkMask, r.RedactionVersion = project, mask.Redact, mask.NewChunkMask, mask.RedactionVersion
 	client := channel.Client{Store: db, Group: &channel.Group{}, Actor: channel.Actor{Space: "Swarm"}}
@@ -109,14 +103,15 @@ func TestSharedEvidence(t *testing.T) {
 	// A second report arrives after the inbox was drained but before sending.
 	// The next provider call should already include both reports.
 	prepared := false
-	r.BeforeDecision = func() {
+	r.BeforeDecision = func() (<-chan struct{}, bool) {
 		if prepared {
-			return
+			return nil, true
 		}
 		prepared = true
 		if _, err := worker.Send(ctx, "ready", []string{"parent"}, "Result is ready"); err != nil {
 			t.Fatal(err)
 		}
+		return nil, true
 	}
 	got = execute(db, parent, `return await tools.swarm({action:"instruct",task:1,message:"Reviewed"});`)
 	r.BeforeDecision = nil

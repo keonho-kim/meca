@@ -1,12 +1,11 @@
-// Purpose: Start a private app directly or clone a prepared Apple Silicon guest on demand.
+// Purpose: Stage and bind a project application in the host or an isolated guest.
 // Pattern: Owned guest lifecycle over agent-desktop's macOS sandbox provider.
-// Usage: MECA_DESKTOP=macos:<base> selects a stopped, user-provisioned template.
+// Usage: Use the enabled template or an explicitly named external base.
 // Related: internal/tools/desktop/environment.go, docs/desktop-tools.md.
 package desktop
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"os"
 	"os/exec"
@@ -18,77 +17,16 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/runtime/surface"
+	"github.com/keonho-kim/meca/internal/tools/desktop/vm"
 )
 
 func (e *environment) prepare(ctx context.Context) error {
-	base, ok := strings.CutPrefix(e.mode, "macos:")
-	if !ok || base == "" || len(base) > 32 || base[0] == '-' || strings.Trim(base, "0123456789abcdefghijklmnopqrstuvwxyz-") != "" {
-		return fault.Errorf(diag.DesktopUnsupported)
-	}
-	root, custom := os.LookupEnv("AGENT_DESKTOP_HOME")
-	if custom {
-		if !filepath.IsAbs(root) {
-			return fault.Errorf(diag.DesktopVM)
-		}
-		e.env = append(e.env, "AGENT_DESKTOP_HOME="+root)
-	} else {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		root = filepath.Join(home, ".agent-desktop")
-	}
-	name := "meca-" + strings.ToLower(rand.Text())
-	clone := filepath.Join(root, "sandboxes", name)
-	if _, err := os.Lstat(clone); !errors.Is(err, os.ErrNotExist) {
-		return fault.Errorf(diag.DesktopVM)
-	}
-	control := func(ctx context.Context, verb string, args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, e.helper, append([]string{"sandbox", verb, name}, args...)...)
-		cmd.Env = e.env
-		cmd.Dir = e.dir
-		cmd.WaitDelay = 2 * time.Second
-		var data struct{ State string }
-		err := e.invoke(ctx, cmd, "sandbox", &data)
-		return data.State, err
-	}
-	// A provider may leave a partial clone on failure. Only the newly
-	// allocated sandbox belongs to this invocation, never the template.
-	_, createErr := control(ctx, "create", "--provider", "macos", "--set", "from="+base)
-	if info, err := os.Lstat(clone); err != nil || !info.IsDir() {
-		return errors.Join(createErr, fault.Errorf(diag.DesktopVM))
-	}
-	e.cleanup = append(e.cleanup, func() error {
-		shutdown, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if createErr == nil {
-			if _, err := control(shutdown, "stop"); err != nil {
-				return err
-			}
-		}
-		_, err := control(shutdown, "rm")
-		return err
-	})
-	if createErr != nil {
-		return createErr
-	}
-	e.share = filepath.Join(clone, "vm", "share")
-	state, err := control(ctx, "start")
-	for err == nil && state == "working" {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
-		state, err = control(ctx, "status")
-	}
+	guest, err := vm.Start(ctx, e.state, e.mode)
 	if err != nil {
 		return err
 	}
-	if state != "running" {
-		return fault.Errorf(diag.DesktopVM)
-	}
-	e.guest = name
+	e.cleanup = append(e.cleanup, guest.Close)
+	e.share, e.guest = guest.Share, guest.Command
 	return nil
 }
 
@@ -96,7 +34,7 @@ func (e *environment) stageGuestApp(ctx context.Context, path string) error {
 	if !strings.HasSuffix(path, ".app") {
 		return fault.Errorf(diag.DesktopPath)
 	}
-	if _, err := appPath(ctx, path); err != nil {
+	if _, err := ExecutablePath(ctx, path); err != nil {
 		return err
 	}
 	// Keep bundle names separate from helper files at the share root.
@@ -121,7 +59,7 @@ func (e *environment) stageGuestApp(ctx context.Context, path string) error {
 	if err := copyApp.Run(); err != nil {
 		return err
 	}
-	if _, err := appPath(ctx, staged); err != nil {
+	if _, err := ExecutablePath(ctx, staged); err != nil {
 		return err
 	}
 	id, err := bundleField(ctx, staged, "CFBundleIdentifier")
@@ -175,9 +113,9 @@ func (e *environment) stageGuestApp(ctx context.Context, path string) error {
 	}
 }
 
-// Resolve CFBundleExecutable locally. Launching the binary directly prevents
+// ExecutablePath resolves CFBundleExecutable locally. Launching the binary directly prevents
 // Launch Services from reusing and later closing a user's existing instance.
-func appPath(ctx context.Context, path string) (string, error) {
+func ExecutablePath(ctx context.Context, path string) (string, error) {
 	if !strings.HasSuffix(path, ".app") {
 		return path, nil
 	}

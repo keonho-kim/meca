@@ -1,10 +1,10 @@
 // Purpose: Show fixed lifecycle notices separately from run measurements and authored messages.
 // Pattern: Stateless Astryx notice presentation.
 // Usage: HistoryRow passes only a validated notice body.
-// Related: webui/src/pages/workspace/model/event-notice.ts, webui/src/pages/workspace/ui/chat/completion-row.tsx.
+// Related: webui/src/pages/workspace/model/stream/event-notice.ts, webui/src/pages/workspace/ui/chat/completion-row.tsx.
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
-import { eventNotice } from '@/pages/workspace/model/event-notice';
+import { eventNotice } from '@/pages/workspace/model/stream/event-notice';
 import type { NoticeJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 export function NoticeRow({ notice }: { notice: NoticeJson }) {

@@ -49,13 +49,13 @@ test('conversation paging keeps focus and reopened conversations retain their de
   const group = page
     .locator('[data-testid="workspace-group"]')
     .filter({ has: page.locator('[data-testid="workspace-name"]', { hasText: 'alpha' }) });
-  await group.getByRole('button', { name: '이전 이력 더 보기', exact: true }).waitFor();
+  await group.getByRole('button', { name: '이전 기록 더 보기', exact: true }).waitFor();
   const next = page.waitForResponse(
     (response) =>
       operation(response, 'listSessions') &&
       !!response.request().postDataJSON()?.listSessions.cursor
   );
-  await group.getByRole('button', { name: '이전 이력 더 보기', exact: true }).click();
+  await group.getByRole('button', { name: '이전 기록 더 보기', exact: true }).click();
   expect((await readReply(await next)).error).toBeUndefined();
   const list = group.getByRole('group', { name: '대화 목록', exact: true });
   const first = list.getByRole('link').first();
@@ -83,7 +83,7 @@ test('conversation paging keeps focus and reopened conversations retain their de
   });
   await expect(retained).toBeInViewport();
   await page.goto(cold);
-  await page.getByLabel('작업 입력', { exact: true }).fill('Reopened after runtime eviction');
+  await page.getByLabel('요청 입력', { exact: true }).fill('Reopened after runtime eviction');
   await page.getByRole('button', { name: /^(전송|보내기)$/, exact: true }).click();
   await expect(page.locator('[data-testid="history-rows"]')).toContainText(
     'Completed: Reopened after runtime eviction'
@@ -94,7 +94,7 @@ test('the composer status line displays completed usage', async ({ page }) => {
   await create(page);
   await expect(page.locator('[data-testid="execution-status"]')).toBeVisible();
   await expect(page.locator('[data-testid="execution-status"]')).toContainText(/입력 0.*출력 0/);
-  await page.getByLabel('작업 입력', { exact: true }).fill('METRICS_FIXTURE');
+  await page.getByLabel('요청 입력', { exact: true }).fill('METRICS_FIXTURE');
   await page.getByRole('button', { name: /^(전송|보내기)$/, exact: true }).click();
   await expect(page.locator('[data-testid="completion-summary"]')).toContainText(
     /소요 시간 \d{2}:\d{2}:\d{2}.*입력 13.*출력 7/
@@ -114,7 +114,7 @@ archiveTest(
     await page.goto(new URL(archive, active).href);
     await expect(page.locator('[data-testid="history-rows"]')).toContainText('Archive message 299');
     const { jump, scrollUpFromEnd } = transcriptViewport(page);
-    await page.getByLabel('작업 입력', { exact: true }).fill('LONG_THINKING_FIXTURE');
+    await page.getByLabel('요청 입력', { exact: true }).fill('LONG_THINKING_FIXTURE');
     await page.getByRole('button', { name: /^(전송|보내기)$/, exact: true }).click();
     const reasoning = page.locator('[data-testid="live-output"] [data-testid="thinking"]');
     await expect(reasoning.getByText('First reasoning tail', { exact: true })).toBeInViewport();

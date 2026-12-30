@@ -1,0 +1,35 @@
+# Purpose: Run native browser acceptance with the managed executable on a hosted runner.
+# Pattern: Temporary profile scoped to the isolated Chrome installation.
+# Usage: Invoke after Go setup on Linux or macOS.
+# Related: scripts/test/integration.py, .github/workflows/integration.yml.
+name: Verify managed browser
+description: Verify native browser isolation, lifetime and WebFetch.
+runs:
+  using: composite
+  steps:
+    - name: Allow the managed test browser sandbox
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        cat > "$RUNNER_TEMP/meca-test-chrome.apparmor" <<EOF
+        abi <abi/4.0>,
+        include <tunables/global>
+        profile meca-test-chrome "$RUNNER_TEMP/meca-integration-*/runtime/chrome-*/chrome-linux{64,-arm64}/chrome" flags=(unconfined) {
+          userns,
+        }
+        EOF
+        sudo apparmor_parser -r "$RUNNER_TEMP/meca-test-chrome.apparmor"
+    - name: Verify native browser lifetime and managed runtime
+      env:
+        TMPDIR: ${{ runner.temp }}
+      shell: bash
+      run: python3 scripts/test/integration.py native
+    - name: Remove the test browser sandbox profile
+      if: always() && runner.os == 'Linux'
+      shell: bash
+      run: |
+        profile="$RUNNER_TEMP/meca-test-chrome.apparmor"
+        if [ -f "$profile" ]; then
+          sudo apparmor_parser -R "$profile"
+          rm -f "$profile"
+        fi

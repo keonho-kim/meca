@@ -9,10 +9,7 @@ import { queries } from '@/shared/api';
 
 test('one canceled subscriber leaves the shared metadata and stream read alive', async () => {
   const original = globalThis.fetch;
-  let finish!: (response: Response) => void;
-  const reply = new Promise<Response>((resolve) => {
-    finish = resolve;
-  });
+  const { promise: reply, resolve: finish } = Promise.withResolvers<Response>();
   let requests = 0;
   let requestSignal: AbortSignal | undefined;
   const first = new AbortController(),

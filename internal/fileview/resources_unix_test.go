@@ -13,8 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keonho-kim/meca/internal/policy"
 	"golang.org/x/sys/unix"
+
+	"github.com/keonho-kim/meca/internal/policy"
 )
 
 func TestSpecialFileReadDoesNotBlock(t *testing.T) {
@@ -25,11 +26,7 @@ func TestSpecialFileReadDoesNotBlock(t *testing.T) {
 			if err := unix.Mkfifo(path, 0600); err != nil {
 				t.Fatal(err)
 			}
-			root, err := os.OpenRoot(base)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer root.Close()
+			root := openTestRoot(t, base)
 			reader := NewGuarded(base, nil, func(policy.Scope, string) (Target, error) {
 				return Target{Absolute: path, Relative: "pipe", Root: root}, nil
 			}, func(s string) string { return s })

@@ -140,6 +140,9 @@ function createMeasurementFormatters(locale: string) {
       return costAmount(day.cost, day.estimated) + (partial ? '+' : '');
     },
     throughput,
+    transferSize: (bytes: number) =>
+      bytes < 1024 ? `${counts.format(bytes)} B` : `${rates.format(bytes / 1024)} KiB`,
+    cacheRate: (cached: number, input: number) => percent.format(cached / input),
     memory: (bytes: number) =>
       bytes >= 1073741824
         ? `${decimals.format(bytes / 1073741824)} GiB`

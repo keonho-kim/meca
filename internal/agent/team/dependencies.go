@@ -228,10 +228,7 @@ func (p *Peer) waitLocked(refs []int64, member string, canSuspend bool) (string,
 	live.waitMember = member
 	live.waiting = slices.Clone(refs)
 	r.invalidateWorkLocked()
-	if r.userChanged == nil {
-		r.userChanged = make(chan struct{})
-	}
-	changed := r.userChanged
+	changed := r.userChangesLocked()
 	return "waiting", func(ctx context.Context) (string, error) {
 		defer func() {
 			r.mu.Lock()

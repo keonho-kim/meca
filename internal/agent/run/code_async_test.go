@@ -52,7 +52,8 @@ func (op *pipelineOperation) Execute(ctx context.Context) (toolapi.Result, error
 }
 
 func TestCodePipelinesFastResultBeforeEarlierSlowCall(t *testing.T) {
-	r, native, _, journal, _ := realBatchRunner(t, nil)
+	r := batchRunner(t, nil)
+	native, journal := r.native, r.log
 	g := &generator{replies: []string{codeCall(`
 		const slow=tools.command({action:"run",command:"printf slow"});
 		const fast=await tools.command({action:"run",command:"printf fast"});

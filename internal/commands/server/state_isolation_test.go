@@ -16,16 +16,24 @@ import (
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
-func TestMismatchedSessionTaskState(t *testing.T) {
+func twoSessions(t *testing.T) (*Service, *Conversation, *Conversation) {
+	t.Helper()
 	s := detailFixture(&detailHistory{}, nil)
-	defer s.Close()
-	first := s.conversations.conversation
-	second := &Conversation{History: &detailHistory{}, Close: func() error { return nil }}
-	second.Runtime.Session.ID = "session_BBBBBBBBBBBBBBBBBBBBBBBBBB"
-	s.conversations.jobs = map[string]*Conversation{second.Runtime.Session.ID: second}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	background := &Conversation{History: &detailHistory{}, Close: func() error { return nil }}
+	background.Runtime.Session.ID = "session_BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	s.conversations.jobs = map[string]*Conversation{background.Runtime.Session.ID: background}
+	return s, s.conversations.conversation, background
+}
 
-	s.requests.register(&request{task: receipt.Task{ID: "task_b", Session: second.Runtime.Session.ID, Status: "running"}, conversation: second})
-	state, err := s.StatePage(t.Context(), first.Runtime.Session.ID, "task_b", "", 32)
+func TestMismatchedSessionTaskState(t *testing.T) {
+	s, selected, background := twoSessions(t)
+	s.requests.register(&request{task: receipt.Task{ID: "task_b", Session: background.Runtime.Session.ID, Status: "running"}, conversation: background})
+	state, err := s.StatePage(t.Context(), selected.Runtime.Session.ID, "task_b", "", 32)
 	if faults.Code(err) != diagcatalog.InvalidArgument {
 		t.Fatalf("mismatched session and task accepted: %+v, %v", state, err)
 	}
@@ -48,27 +56,28 @@ func TestRejoinedAgentRejectsOldDraftGeneration(t *testing.T) {
 }
 
 func TestTargetedSettingEventSession(t *testing.T) {
-	s := detailFixture(&detailHistory{}, nil)
-	defer s.Close()
-	first := s.conversations.conversation
-	second := &Conversation{History: &detailHistory{}, Close: func() error { return nil }}
-	second.Runtime.Session.ID = "session_BBBBBBBBBBBBBBBBBBBBBBBBBB"
-	s.conversations.conversation = second
-	s.conversations.jobs = map[string]*Conversation{first.Runtime.Session.ID: first}
+	s, _, background := twoSessions(t)
 	cursor := s.State().Cursor
-	first.Mode = work.Team
+	background.Mode = work.Team
 	enabled := false
-	if _, err := s.Configure(t.Context(), first.Runtime.Session.ID, ExecutionSettings{Team: &enabled}); err != nil {
+	if _, err := s.Configure(t.Context(), background.Runtime.Session.ID, ExecutionSettings{Team: &enabled}); err != nil {
 		t.Fatal(err)
 	}
 	batch, err := s.Replay(cursor)
 	if err != nil {
 		t.Fatal(err)
 	}
+	found := false
 	for _, event := range batch.Events {
-		if event.Record.Kind == "settings_changed" && event.Session != first.Runtime.Session.ID {
-			t.Fatalf("setting for %s broadcast as %s", first.Runtime.Session.ID, event.Session)
+		if event.Record.Kind == "settings_changed" {
+			found = true
+			if event.Session != background.Runtime.Session.ID {
+				t.Fatalf("setting for %s broadcast as %s", background.Runtime.Session.ID, event.Session)
+			}
 		}
+	}
+	if !found {
+		t.Fatal("no settings event for the background session")
 	}
 }
 

@@ -1,7 +1,7 @@
 // Purpose: Present conversation history and live output while owning reader focus and scroll intent.
 // Pattern: Flow-positioned virtual history with independently subscribed live output.
 // Usage: App mounts Chat for the selected conversation.
-// Related: webui/src/pages/workspace/model/use-conversation-history.ts, webui/src/pages/workspace/ui/chat/completion-row.tsx,
+// Related: webui/src/pages/workspace/model/timeline/use-conversation-history.ts, webui/src/pages/workspace/ui/chat/completion-row.tsx,
 // webui/src/pages/workspace/ui/chat/live-output.tsx, webui/src/pages/workspace/ui/inspection/conversation-inspector.tsx.
 
 import { Banner } from '@astryxdesign/core/Banner';
@@ -18,13 +18,13 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerSession } from '@/entities/server-session';
 import { stateOptions } from '@/pages/workspace/api/queries';
-import { reached } from '@/pages/workspace/model/history-handoff';
-import type { HistoryJump } from '@/pages/workspace/model/history-rows';
-import { useConversationInspection } from '@/pages/workspace/model/inspection';
-import { useChatPresentationBlocked } from '@/pages/workspace/model/presentation';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
-import { useConversationHistory } from '@/pages/workspace/model/use-conversation-history';
+import { reached } from '@/pages/workspace/model/stream/history-handoff';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
+import type { HistoryJump } from '@/pages/workspace/model/timeline/history-rows';
+import { useConversationInspection } from '@/pages/workspace/model/timeline/inspection';
+import { useChatPresentationBlocked } from '@/pages/workspace/model/timeline/presentation';
+import { useConversationHistory } from '@/pages/workspace/model/timeline/use-conversation-history';
 import { CompletionRow } from '@/pages/workspace/ui/chat/completion-row';
 import { EmptyChat } from '@/pages/workspace/ui/chat/empty-chat';
 import { HistoryWindow } from '@/pages/workspace/ui/chat/history-window';

@@ -15,36 +15,33 @@ func trusted(sid, user *windows.SID) bool {
 	return sid.Equals(user) || sid.IsWellKnown(windows.WinLocalSystemSid) || sid.IsWellKnown(windows.WinBuiltinAdministratorsSid)
 }
 
-func Own(path string, info os.FileInfo) bool {
+func ownedSecurity(path string, info os.FileInfo, extra windows.SECURITY_INFORMATION) (*windows.SECURITY_DESCRIPTOR, *windows.SID) {
 	if Reparse(info) {
-		return false
+		return nil, nil
 	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	token, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		return false
+		return nil, nil
 	}
-	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|extra)
 	if err != nil {
-		return false
+		return nil, nil
 	}
 	owner, _, err := sd.Owner()
-	return err == nil && owner != nil && trusted(owner, user.User.Sid)
+	if err != nil || owner == nil || !trusted(owner, token.User.Sid) {
+		return nil, nil
+	}
+	return sd, token.User.Sid
+}
+
+func Own(path string, info os.FileInfo) bool {
+	sd, _ := ownedSecurity(path, info, 0)
+	return sd != nil
 }
 
 func Private(path string, info os.FileInfo) bool {
-	if Reparse(info) {
-		return false
-	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return false
-	}
-	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.OWNER_SECURITY_INFORMATION)
-	if err != nil {
-		return false
-	}
-	owner, _, err := sd.Owner()
-	if err != nil || owner == nil || !trusted(owner, user.User.Sid) {
+	sd, user := ownedSecurity(path, info, windows.DACL_SECURITY_INFORMATION)
+	if sd == nil {
 		return false
 	}
 	acl, _, err := sd.DACL()
@@ -59,7 +56,7 @@ func Private(path string, info os.FileInfo) bool {
 		if ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE {
 			continue
 		}
-		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE || !trusted((*windows.SID)(unsafe.Pointer(&ace.SidStart)), user.User.Sid) {
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE || !trusted((*windows.SID)(unsafe.Pointer(&ace.SidStart)), user) {
 			return false
 		}
 	}

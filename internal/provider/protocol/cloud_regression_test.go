@@ -107,3 +107,50 @@ func TestCloudOpenAIHistoryKeepsMessageOrder(t *testing.T) {
 		t.Fatal("message content was coalesced", err)
 	}
 }
+
+// Both Responses transports share the same assembly rules. Replay each
+// framing case once, including incomplete snapshots and repeated deltas.
+func TestResponsesTextAssembly(t *testing.T) {
+	const delta = `{"type":"response.output_text.delta","sequence_number":1,"output_index":0,"content_index":0,"item_id":"m","delta":"Alpha"}`
+	const done = `{"type":"response.output_text.done","sequence_number":3,"output_index":0,"content_index":0,"item_id":"m","text":"Alpha Beta"}`
+	const final = `{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","id":"m","content":[{"type":"output_text","text":"Alpha Beta"}]}]}}`
+	const omitted = `{"type":"response.completed","response":{"status":"completed"}}`
+	for _, tc := range []struct {
+		name, want string
+		frames     []string
+	}{
+		{"final only", "Alpha Beta", []string{final}},
+		{"part done only", "Alpha Beta", []string{done, omitted}},
+		{"item done only", "Alpha Beta", []string{`{"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"m","content":[{"type":"output_text","text":"Alpha Beta"}]}}`, omitted}},
+		{"partial delta", "Alpha Beta", []string{delta, final}},
+		{"duplicate sequence", "Alpha Beta", []string{delta, delta, done, final}},
+		{"part envelope only", "Alpha Beta", []string{`{"type":"response.content_part.done","output_index":0,"content_index":0,"part":{"type":"output_text","text":"Alpha Beta"}}`, omitted}},
+		{"refusal envelope only", "Refused", []string{`{"type":"response.content_part.done","output_index":0,"content_index":0,"part":{"type":"refusal","refusal":"Refused"}}`, omitted}},
+		{"item removes obsolete part", "Final", []string{`{"type":"response.output_text.delta","output_index":0,"content_index":1,"delta":"Old"}`, `{"type":"response.output_item.done","output_index":0,"item":{"type":"message","content":[{"type":"output_text","text":"Final"}]}}`, omitted}},
+		{"part by bound identity", "FirstSecond", []string{`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"second"}}`, `{"type":"response.output_text.delta","item_id":"second","delta":"Second"}`, `{"type":"response.output_text.delta","output_index":0,"delta":"First"}`, omitted}},
+		{"different terminal", "Alpha Beta", []string{strings.Replace(delta, "Alpha", "Other", 1), final}},
+		{"legitimate repetition", "AlphaAlpha", []string{delta, strings.Replace(delta, `number":1`, `number":2`, 1), omitted}},
+	} {
+
+		t.Run(tc.name, func(t *testing.T) {
+			events, err := cloudRead(t, connection.OpenAI, true, tc.frames...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var text strings.Builder
+			done := 0
+			for _, event := range events {
+				if event.ReplaceOutput {
+					text.Reset()
+				}
+				text.WriteString(event.Delta)
+				if event.Done {
+					done++
+				}
+			}
+			if done != 1 || text.String() != tc.want {
+				t.Fatalf("done=%d text=%q want=%q", done, text.String(), tc.want)
+			}
+		})
+	}
+}

@@ -21,7 +21,7 @@ import (
 )
 
 func TestListenerShutdownClosesUnstartedConnectionAndDrainsResponse(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	ctx, stop := context.WithCancel(deadline(t))
 	ready, done := make(chan string, 1), make(chan error, 1)
 	started, finish := make(chan struct{}), make(chan struct{})

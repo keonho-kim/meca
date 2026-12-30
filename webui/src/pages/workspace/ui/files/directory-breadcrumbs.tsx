@@ -1,12 +1,12 @@
 // Purpose: Keep the directory trail within its panel and collapse older ancestors first.
 // Pattern: Astryx Breadcrumbs with the official overflow measurement hook.
 // Usage: DirectoryColumn supplies navigation; only the last three named ancestors are measured.
-// Related: webui/src/pages/workspace/model/directory-trail.ts, webui/src/pages/workspace/ui/files/directory-column.tsx.
+// Related: webui/src/pages/workspace/model/files/directory-trail.ts, webui/src/pages/workspace/ui/files/directory-column.tsx.
 import { BreadcrumbItem, Breadcrumbs } from '@astryxdesign/core/Breadcrumbs';
 import { useOverflow } from '@astryxdesign/core/hooks';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
-import { directoryTrail } from '@/pages/workspace/model/directory-trail';
+import { directoryTrail } from '@/pages/workspace/model/files/directory-trail';
 import { useLocale } from '@/shared/i18n';
 
 export function DirectoryBreadcrumbs({
@@ -34,7 +34,7 @@ export function DirectoryBreadcrumbs({
     <HStack width="80%" data-slot="breadcrumb-trail" gap={0}>
       <Breadcrumbs
         ref={overflow.containerRef}
-        label={t('fileWorkspace')}
+        label={t('folderPath')}
         variant="default"
         data-testid="directory-breadcrumbs"
       >

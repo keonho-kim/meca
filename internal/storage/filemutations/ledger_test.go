@@ -55,6 +55,15 @@ func TestReceiptSurvivesRestartWithoutReadmittingEffects(t *testing.T) {
 	if fault.Code(err) != diag.Conflict {
 		t.Fatalf("key conflict: %v", err)
 	}
+	if _, err := ledger.Lookup(ctx, "other-session", "key-one-123"); fault.Code(err) != diag.NotFound {
+		t.Fatal("receipt visible across sessions", err)
+	}
+	if err := ledger.Finish(ctx, "session", "key-two-123", receipt.Mutation{State: "applied", Path: "broken\x00name"}); fault.Code(err) != diag.IntegrityFailed {
+		t.Fatal("accepted invalid path", err)
+	}
+	if current, err := ledger.Lookup(ctx, "session", "key-two-123"); err != nil || current.State != "pending" {
+		t.Fatal("rejected completion lost the pending receipt", err)
+	}
 	var entries, charged, actual int
 	if err := ledger.db.QueryRow("SELECT entries,bytes,(SELECT sum(charge) FROM receipts) FROM budget").Scan(&entries, &charged, &actual); err != nil {
 		t.Fatal(err)

@@ -1,6 +1,6 @@
 // Purpose: Verify response bodies reach the UI before generation finishes without leaking native tool arguments.
 // Pattern: Task streaming contract tests.
-// Usage: go test ./internal/agent/run -run TestStreaming.
+// Usage: go test ./internal/agent/run -run 'TestStreaming|TestHiddenThinking'.
 // Related: internal/agent/run/generate.go, internal/agent/tool/arguments.go.
 package run
 
@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 )
@@ -64,14 +65,22 @@ func TestStreamingAnswerArrivesBeforeDone(t *testing.T) {
 	}
 }
 
+func protectedStream(t *testing.T) (Runner, *journal) {
+	t.Helper()
+	j := &journal{}
+	r := fixture(nil, &executor{}, j)
+	vault := &credentials.Vault{}
+	if err := vault.Remember("provider-secret"); err != nil {
+		t.Fatal(err)
+	}
+	r.Redact, r.NewStreamMask = vault.Redact, vault.NewStreamMask
+	return r, j
+}
+
 func TestStreamingCancellationPreservesOnlyMaskedBody(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	j := &journal{}
-	r := fixture(&generator{}, &executor{}, j)
-	vault := &credentials.Vault{}
-	vault.Remember("provider-secret")
-	r.Redact, r.NewStreamMask = vault.Redact, vault.NewStreamMask
+	r, j := protectedStream(t)
 	r.Generator = &chunkGenerator{chunks: []string{"hello provider-", "secret"}, cancel: cancel}
 	var partial string
 	_, err := r.Run(ctx, "hello", func(event runrecord.Event) error {
@@ -98,7 +107,7 @@ func TestStreamingOutputLimitKeepsOnePartialReply(t *testing.T) {
 	r.Limits = DefaultLimits()
 	limit := &modelapi.OutputLimitError{Reason: "output token limit"}
 	calls := 0
-	r.Generator = boundaryModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
 		if err := emit(modelapi.Event{Thinking: "reasoning", Delta: "partial", Streaming: true}); err != nil {
 			return err
@@ -111,5 +120,52 @@ func TestStreamingOutputLimitKeepsOnePartialReply(t *testing.T) {
 	}
 	if len(j.messages) != 2 || !j.messages[1].Incomplete || j.messages[1].Content != "partial" {
 		t.Fatalf("partial reply was lost or recorded multiple times: %+v", j.messages)
+	}
+}
+
+func TestHiddenThinkingKeepsSanitizedTraceUsageAndCancellation(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		t.Run(map[bool]string{false: "completed", true: "interrupted"}[interrupted], func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r, j := protectedStream(t)
+			r.HideThinking = true
+			r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+				for _, text := range []string{"Private provider-", "secret reasoning"} {
+					if err := emit(modelapi.Event{Thinking: text, Streaming: true}); err != nil {
+						return err
+					}
+				}
+				if err := emit(modelapi.Event{Usage: &modelapi.TokenUsage{Input: 10, Output: 20}}); err != nil {
+					return err
+				}
+				if interrupted {
+					cancel()
+					return ctx.Err()
+				}
+				return emit(modelapi.Event{Delta: "Done", Streaming: true, Done: true})
+			})
+			_, err := r.Run(ctx, "Inspect the service", func(event runrecord.Event) error {
+				if event.Kind == "thinking" || event.Thinking != "" {
+					t.Error("hidden thinking reached presentation")
+				}
+				return nil
+			})
+			if (err != nil) != interrupted {
+				t.Fatal("unexpected completion state", err)
+			}
+			trace, usage := false, false
+			for _, event := range j.events {
+				if event.Kind == "thinking" {
+					trace = strings.Contains(event.Thinking, "[redacted]") && !strings.Contains(event.Thinking, "provider-secret")
+				}
+				if event.Kind == "usage" && event.Usage != nil {
+					usage = event.Usage.Output == 20
+				}
+			}
+			if !trace || !usage {
+				t.Fatal("private trace or reported reasoning-inclusive output was lost", trace, usage)
+			}
+		})
 	}
 }

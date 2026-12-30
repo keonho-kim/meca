@@ -34,15 +34,18 @@ Tags use `v<major>.<minor>.<YYYYMMDD>`. The [version file](../.release-version) 
 
 1. Update [release notes](release-notes.md) for the current capabilities and operating constraints. Check the diff, upstream branch and existing release.
 2. Run the [applicable checks](development.md#change-verification). A push to `main` starts the serialized [release workflow](../.github/workflows/release.yml). Use manual dispatch only when necessary.
-3. Monitor the single Ubuntu release job. It restores [verified runtimes](development.md#runtime-cache) or builds missing assets for all three targets, checks the embedded compilers, builds the WebUI once, runs the integrated Go tests including installation and upgrade, checks dependencies and runs the Chromium smoke cases. It then packages and verifies the archives before publishing.
-4. Verify public visibility, tag commit and notes. Confirm all three platform archives and `checksums.txt`. For signed builds, verify `checksums.txt.minisig` is present. Check the [archive verification](../scripts/release/artifacts.sh) result.
-5. If publication stops, inspect the workflow, remote tag, draft and uploaded assets before retrying. A superseded run can skip publication. Verify that the public commit includes the intended changes before removing merged branches.
+3. Monitor the single Ubuntu job. The [preparation step](../scripts/release/prepare.sh) checks the triggering commit against remote `main` before setup. A superseded run skips the build. A current run records the previous daily tag for the publication lease, restores [verified runtimes](development.md#runtime-cache) or builds missing assets, then embeds the WebUI once.
+4. Follow the [candidate checks](../scripts/release/validate.sh). Packaging and integrated Go tests run alongside Chromium smoke tests and dependency checks. The CLI and installer tests use the packaged host executable. The upgrade test serves that same archive over local HTTPS. Both groups must pass. Their times in the job summary can overlap.
+5. Verify public visibility, tag commit and notes. Confirm all three platform archives and `checksums.txt`. For signed builds, verify `checksums.txt.minisig` is present. Check the [archive verification](../scripts/release/artifacts.sh) result.
+6. If publication stops, inspect the workflow, remote tag, draft and uploaded assets before retrying. A superseded run can skip publication. Verify that the public commit includes the intended changes before removing merged branches.
 
 The [development checks](development.md#ci-coverage) run separately. When pushing directly to `main`, run the relevant development checks before the push. The release job does not wait for macOS, Docker or randomized fuzzing.
 
 Release archives use the commit timestamp and normalized ownership so identical inputs produce comparable checksums on the same runner image. Compiler vulnerability checks, archive verification and configured signatures still run on a cache hit.
 
-A same-day retry replaces the three named archives, checksum manifest and configured signature. It leaves other assets untouched. The publication script checks the current remote commit and tag, uses a tag lease, and publishes the release only after all uploads succeed.
+The publication step validates the archive contents and build settings for each target in parallel. It checks remote `main` and the daily tag again, and uses a tag lease to prevent a conflicting update. It uploads changed archives before the manifest and optional signature. It compares every required SHA-256 digest with GitHub before marking the release as published or latest.
+
+For a same-day retry, leave the draft and successful uploads in place. A matching name, completed upload and matching digest allow the script to reuse that file. Missing or different assets are sent again. Other assets are left untouched. If the tag lease fails, inspect the new target before retrying.
 
 ## Local verification
 
@@ -56,4 +59,6 @@ bash scripts/release/build.sh
 
 With no argument the builder writes dated `-snapshot` archives and `checksums.txt` to `dist/`. No tag is created and nothing is uploaded. CI passes the prepared tag to build release archives. Each target builds in its own staging directory. All three builds must succeed before the builder replaces the named outputs and writes the checksum manifest last. Other files in `dist/` are left alone.
 
-Use the [publication script](../scripts/release/publish.sh) and workflow as the authoritative implementation. Test failure recovery with `go test ./scripts/release -run TestPublishRelease`.
+For a full candidate rehearsal, substitute `bash scripts/release/validate.sh` for the last command. Run it on a supported build host with Node.js, Playwright’s Chromium system libraries and network access for the browser and vulnerability database. The script builds snapshots, tests the host package and checks all three embedded compilers. It never changes tags or calls GitHub publication commands. On the hosted Linux runner, Playwright installs system dependencies only if the pinned browser fails its launch probe.
+
+Use the [publication script](../scripts/release/publish.sh) and workflow as the authoritative implementation. Run `go test ./scripts/release` for offline checks of stale checkouts, tag conflicts, archive failures, interrupted uploads and retry behavior.

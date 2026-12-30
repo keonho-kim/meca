@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
 func TestChatConnectionAcceptsOrdinaryResponse(t *testing.T) {
 	calls := 0
-	generate := generatorFunc(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	generate := modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
 		if len(request.Tools) != 0 || len(request.Messages) != 1 || request.Messages[0].Role != "user" || strings.TrimSpace(request.Messages[0].Content) == "" {
 			t.Errorf("connection must request a plain conversation: %+v", request)
@@ -30,7 +31,7 @@ func TestChatConnectionAcceptsOrdinaryResponse(t *testing.T) {
 
 func TestChatConnectionRejectsMissingAnswerOrCompletion(t *testing.T) {
 	for _, event := range []modelapi.Event{{Delta: " \n", Done: true}, {Delta: "hello"}, {Thinking: "reasoning only", Done: true}} {
-		generate := generatorFunc(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+		generate := modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 			return emit(event)
 		})
 		if _, err := Check(context.Background(), generate, connection.Selection{Model: "alias"}, nil); err == nil {
@@ -40,7 +41,7 @@ func TestChatConnectionRejectsMissingAnswerOrCompletion(t *testing.T) {
 }
 
 func TestChatConnectionRetryDiscardsPreviousAnswer(t *testing.T) {
-	generate := generatorFunc(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+	generate := modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		for _, event := range []modelapi.Event{{Delta: "old answer", Done: true}, {Retry: &modelapi.Retry{Attempt: 2}}, {Done: true}} {
 			if err := emit(event); err != nil {
 				return err
@@ -55,7 +56,7 @@ func TestChatConnectionRetryDiscardsPreviousAnswer(t *testing.T) {
 
 func TestThinkingDiagnosticRejectsIgnoredControls(t *testing.T) {
 	for _, ignoresOn := range []bool{true, false} {
-		generate := generatorFunc(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+		generate := modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 			thinking := ""
 			if !ignoresOn {
 				thinking = "always thinking"

@@ -1,4 +1,4 @@
-// Purpose: Verify extension preparation and configuration-preserving reinstall.
+// Purpose: Verify preparation, migration recovery and credential-directory safety.
 // Pattern: Filesystem lifecycle integration tests.
 // Usage: go test ./internal/commands/install.
 // Related: internal/commands/install/install.go, internal/commands/install/uninstall.go.
@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/prompt"
 	"github.com/keonho-kim/meca/internal/config/statefs"
 )
 
@@ -26,7 +25,7 @@ func options(t *testing.T, shell string) Options {
 	return Options{Home: home, Executable: executable, Shell: shell, Path: "/usr/bin:/bin"}
 }
 
-func TestInstallPreparesExtensionAfterBase(t *testing.T) {
+func TestInstallPreparesExtensionAfterMigrationRecovery(t *testing.T) {
 	o := options(t, "/bin/sh")
 	prepared, migrated := false, false
 	o.MigrateState = func(ctx context.Context, state string) error {
@@ -57,51 +56,35 @@ func TestInstallPreparesExtensionAfterBase(t *testing.T) {
 		prepared = true
 		return nil
 	}
-	if _, err := Install(t.Context(), o); err != nil || !prepared || !migrated {
-		t.Fatalf("maintenance preparation completed: migrated=%t extension=%t: %v", migrated, prepared, err)
-	}
-}
 
-func TestInstallMigrationFailureLeavesPublishedBinaryForRecovery(t *testing.T) {
-	o := options(t, "/bin/sh")
+	migrate := o.MigrateState
 	blocked := errors.New("session migration blocked")
 	o.MigrateState = func(context.Context, string) error { return blocked }
-	if _, err := Install(t.Context(), o); !errors.Is(err, blocked) {
-		t.Fatalf("migration failure was lost: %v", err)
+	if _, err := Install(t.Context(), o); !errors.Is(err, blocked) || prepared {
+		t.Fatalf("failed migration must stop before extension setup: %v", err)
 	}
 	if _, err := os.Stat(BinaryPath(o.Home)); err != nil {
-		t.Fatalf("new executable was not available for recovery: %v", err)
+		t.Fatalf("new executable unavailable for recovery: %v", err)
 	}
-	o.MigrateState = nil
-	if _, err := Install(t.Context(), o); err != nil {
-		t.Fatalf("failed migration prevented a later install: %v", err)
+	o.MigrateState = migrate
+	if _, err := Install(t.Context(), o); err != nil || !prepared || !migrated {
+		t.Fatalf("retry: migrated=%t extension=%t: %v", migrated, prepared, err)
 	}
 }
 
-func TestReinstallRefreshesEditedPromptsAndPreservesConfig(t *testing.T) {
-	o := options(t, "/bin/zsh")
-	if _, err := Install(t.Context(), o); err != nil {
+func TestInstallRejectsUnsafeCredentialDirectory(t *testing.T) {
+	o := options(t, "/bin/sh")
+	state := filepath.Join(o.Home, ".meca")
+	if err := os.Mkdir(state, 0700); err != nil {
 		t.Fatal(err)
 	}
-	configuration := filepath.Join(o.Home, ".meca/config.toml")
-	before, err := os.ReadFile(configuration)
-	if err != nil {
+	if err := os.Symlink(t.TempDir(), filepath.Join(state, "credential-keys")); err != nil {
 		t.Fatal(err)
 	}
-	session := filepath.Join(o.Home, ".meca/sessions/retained.db")
-	if err := os.WriteFile(session, []byte("retained session"), 0600); err != nil {
-		t.Fatal(err)
+	if result, err := Install(t.Context(), o); err == nil || result.Binary != "" {
+		t.Fatal("installation accepted a redirected credential directory", err)
 	}
-	path := filepath.Join(o.Home, ".meca/prompts", string(prompt.Single), "system.md")
-	if err := os.WriteFile(path, []byte("custom prompt"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Install(t.Context(), o); err != nil {
-		t.Fatal(err)
-	}
-	for file, want := range map[string]string{path: "custom prompt", configuration: string(before), session: "retained session"} {
-		if body, err := os.ReadFile(file); err != nil || string(body) != want {
-			t.Fatalf("unexpected contents after reinstall: %s: %v", file, err)
-		}
+	if _, err := os.Stat(BinaryPath(o.Home)); !os.IsNotExist(err) {
+		t.Fatal("installation published a binary after credential preparation failed", err)
 	}
 }

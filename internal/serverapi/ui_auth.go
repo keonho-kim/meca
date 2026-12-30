@@ -49,6 +49,12 @@ func (t *Transport) enableUI(handler http.Handler) error {
 	mux.HandleFunc("POST /v1/ui/login", t.uiLogin)
 	if t.api.Desktop != nil {
 		mux.HandleFunc("POST /v1/ui/desktop", t.desktopAction)
+		if t.api.Monitor != nil && t.api.Views != nil && t.api.Views == t.api.Monitor.Registry() {
+			mux.HandleFunc("POST /v1/ui/monitor", t.monitorHandler())
+		}
+		if t.api.Extensions != nil {
+			mux.HandleFunc("POST /v1/ui/extensions", t.uiExtensions)
+		}
 	}
 	mux.HandleFunc("POST /v1/ui/pick-folder", t.pickFolder)
 	mux.HandleFunc("POST /v1/ui/logout", t.uiLogout)
@@ -78,10 +84,14 @@ func (t *Transport) uiSession(w http.ResponseWriter, r *http.Request) {
 	}{Views: t.api.Views != nil && session != nil && localUI(r), DesktopTheme: appearance, Authenticated: session != nil, BuildID: buildID})
 }
 
+func markedUI(r *http.Request) bool {
+	return len(r.Header.Values("X-Meca-UI")) == 1 && r.Header.Get("X-Meca-UI") == "1"
+}
+
 func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {
 	native, ok := false, t.bearerAuthenticated(r)
 	ticket, launch := strings.CutPrefix(r.Header.Get("Authorization"), "Launch ")
-	if launch && len(r.Header.Values("Authorization")) == 1 && t.api.ClaimLaunch != nil && localUI(r) && sameOrigin(r) && r.Header.Get("X-Meca-UI") == "1" {
+	if launch && len(r.Header.Values("Authorization")) == 1 && t.api.ClaimLaunch != nil && localUI(r) && sameOrigin(r) && markedUI(r) {
 		native, ok = t.api.ClaimLaunch(requestOrigin(r), ticket)
 		ok = ok && (!native || t.api.Desktop != nil)
 	}
@@ -93,7 +103,7 @@ func (t *Transport) uiLogin(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(browserCookieName(r)); err == nil {
 		old = c.Value
 	}
-	value, issued := t.ui.sessions.issue(t.ctx, t.ui.seed, old, native, launch)
+	value, issued := t.ui.sessions.issue(t.ctx, browserOrigin(r), t.ui.seed, old, native, launch)
 	if !issued {
 		http.Error(w, diag.Text(diag.UIAuthCapacity), http.StatusTooManyRequests)
 		return
@@ -115,7 +125,7 @@ func writeUICookie(w http.ResponseWriter, r *http.Request, value string, age int
 func (t *Transport) uiLogout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(browserCookieName(r)); err == nil {
 		t.ui.sessions.mu.Lock()
-		t.ui.sessions.revokeLocked(sha256.Sum256([]byte(cookie.Value)))
+		t.ui.sessions.revokeLocked(sessionKey(browserOrigin(r), cookie.Value))
 		t.ui.sessions.mu.Unlock()
 	}
 	writeUICookie(w, r, "", -1)

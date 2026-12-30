@@ -31,10 +31,7 @@ type searchEntry struct {
 	Text string `json:"text"`
 }
 
-func (op *projectSearch) Execute(ctx context.Context) (tool.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return tool.Result{}, err
-	}
+func (op *projectSearch) execute(ctx context.Context) (tool.Result, error) {
 	e := op.executor
 	root, err := e.resolve(policy.Directory, op.input.Path)
 	if err != nil {

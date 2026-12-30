@@ -4,8 +4,8 @@
 // Related: webui/src/pages/workspace/model/types.ts.
 
 import { create } from 'zustand';
-import { createComposerSlice } from '@/pages/workspace/model/composer-slice';
-import { createStreamSlice } from '@/pages/workspace/model/stream-slice';
+import { createComposerSlice } from '@/pages/workspace/model/composer/composer-slice';
+import { createStreamSlice } from '@/pages/workspace/model/stream/stream-slice';
 import type { WorkspaceState } from '@/pages/workspace/model/types';
 import { createViewSlice } from '@/pages/workspace/model/view-slice';
 

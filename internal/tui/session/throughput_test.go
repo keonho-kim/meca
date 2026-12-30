@@ -66,9 +66,9 @@ func TestUsageDashboardScopes(t *testing.T) {
 		report.Providers[0].USD[13] = 0.25
 		return report, nil
 	}
-	press := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
+
 	typeInput(a, "!usage")
-	press(tcell.KeyEnter)
+	a.press(tcell.KeyEnter)
 	for _, want := range []string{"all-model", "single-model"} {
 		if a.configPanel == nil || a.configPanel.usage == nil {
 			t.Fatal("usage dashboard missing")
@@ -95,17 +95,17 @@ func TestUsageDashboardScopes(t *testing.T) {
 			a.screen.SetSize(32, 10)
 			space := tcell.NewEventKey(tcell.KeyRune, " ", 0)
 			a.keyEvent(space)
-			press(tcell.KeyEnd)
+			a.press(tcell.KeyEnd)
 			a.render()
 			if !strings.Contains(strings.Join(screenRows(a, 10), " "), "openai") {
 				t.Fatal("provider amounts inaccessible on a narrow screen")
 			}
 			a.keyEvent(space)
 			a.screen.SetSize(80, 24)
-			press(tcell.KeyTab)
+			a.press(tcell.KeyTab)
 		}
 	}
-	press(tcell.KeyEscape)
+	a.press(tcell.KeyEscape)
 	if a.configPanel != nil || a.page != "chat" || a.compose.editor.String() != "" {
 		t.Fatal("dashboard did not return to the draft")
 	}

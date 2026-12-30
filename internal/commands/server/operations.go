@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/keonho-kim/meca/internal/config"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -20,12 +21,20 @@ type sessionChange struct {
 	finish       func()
 }
 
-// trackLocked requires s.mu; Close cannot begin waiting before registration.
-func (s *Service) trackLocked(ctx context.Context) (context.Context, func()) {
-	s.workers.Add(1)
+// Start the reference before releasing the owner's lock. Shutdown joins
+// both request cancellation and loss of the enclosing conversation.
+func trackLocked(ctx, owner context.Context, users *sync.WaitGroup) (context.Context, func()) {
+	users.Add(1)
 	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(s.ctx, cancel)
-	return ctx, func() { stop(); cancel(); s.workers.Done() }
+	stop := context.AfterFunc(owner, cancel)
+	return ctx, func() { stop(); cancel(); users.Done() }
+}
+
+func (s *Service) checkOpenLocked() error {
+	if s.closed || s.ctx.Err() != nil {
+		return faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerIsShuttingDown)
+	}
+	return nil
 }
 
 func (s *Service) beginOperation(ctx context.Context) (context.Context, func(), error) {
@@ -34,10 +43,10 @@ func (s *Service) beginOperation(ctx context.Context) (context.Context, func(), 
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	if s.closed || s.ctx.Err() != nil {
-		return nil, nil, faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerIsShuttingDown)
+	if err := s.checkOpenLocked(); err != nil {
+		return nil, nil, err
 	}
-	ctx, done := s.trackLocked(ctx)
+	ctx, done := trackLocked(ctx, s.ctx, &s.workers)
 	return ctx, done, nil
 }
 
@@ -48,20 +57,29 @@ func (s *Service) beginChange(ctx context.Context) (sessionChange, error) {
 // Task admission additionally owns a queue slot. Transfer it together with
 // the change reservation so every error path releases both.
 func (s *Service) reserveChange(ctx context.Context, gate chan struct{}) (sessionChange, error) {
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return sessionChange{}, err
 	}
-	if err := s.requireAvailable(); err != nil {
+	if err := s.checkOpenLocked(); err != nil {
 		return sessionChange{}, err
 	}
+	if s.completionErr != nil {
+		return sessionChange{}, faults.New(diagcatalog.CompletionNotSaved, diagcatalog.CompletionUncertain)
+	}
+	if s.executionErr != nil {
+		return sessionChange{}, faults.New(diagcatalog.Internal, diagcatalog.UnexpectedFailure)
+	}
+	if s.changing {
+		return sessionChange{}, faults.New(diagcatalog.Conflict, diagcatalog.ServerSessionConfigurationIsChanging)
+	}
+
 	if gate != nil && len(s.requests.active) >= s.concurrency() {
 		return sessionChange{}, faults.New(diagcatalog.ResourceExhausted, diagcatalog.ServerTaskCapacity)
 	}
 	s.changing = true
-	ctx, done := s.trackLocked(ctx)
+	ctx, done := trackLocked(ctx, s.ctx, &s.workers)
 	return sessionChange{ctx: ctx, conversation: s.conversations.conversation, config: s.currentConfig(), finish: func() {
 		s.endChange()
 		if gate != nil {
@@ -97,8 +115,11 @@ func (s *Service) beginRead(ctx context.Context) (*Conversation, context.Context
 	if err := ctx.Err(); err != nil {
 		return nil, nil, nil, err
 	}
-	if err := s.requireConversation(); err != nil {
+	if err := s.checkOpenLocked(); err != nil {
 		return nil, nil, nil, err
+	}
+	if s.conversations.conversation == nil {
+		return nil, nil, nil, faults.New(diagcatalog.FailedPrecondition, diagcatalog.ServerOpenASessionFirst)
 	}
 	if s.changing {
 		return nil, nil, nil, faults.New(diagcatalog.Conflict, diagcatalog.ServerSessionConfigurationIsChanging)
@@ -111,8 +132,6 @@ func (s *Service) borrowReadLocked(ctx context.Context, c *Conversation) (*Conve
 	if c.readContext == nil {
 		c.readContext, c.stopReaders = context.WithCancel(s.ctx)
 	}
-	c.readers.Add(1)
-	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(c.readContext, cancel)
-	return c, ctx, func() { stop(); cancel(); c.readers.Done() }, nil
+	child, done := trackLocked(ctx, c.readContext, &c.readers)
+	return c, child, done, nil
 }

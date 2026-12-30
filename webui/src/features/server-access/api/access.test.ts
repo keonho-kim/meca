@@ -5,13 +5,13 @@
 import { afterEach, expect, test } from 'bun:test';
 import { login } from '@/features/server-access/api/access';
 
+const token = 'test-server-token-for-browser-authentication';
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
 test('the complete startup token line can be pasted into login', async () => {
-  const token = 'test-server-token-for-browser-authentication';
   let authorization = '';
   globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
     if (init?.method === 'POST') {
@@ -29,23 +29,11 @@ test('a successful token exchange must establish a browser session', async () =>
     init?.method === 'POST'
       ? new Response(null, { status: 204 })
       : Response.json({ authenticated: false })) as typeof fetch;
-  const rejected = await login('test-server-token-for-browser-authentication').then(
-    () => null,
-    (error) => error as unknown
-  );
-  expect(rejected).toMatchObject({
-    code: 'browser_cookie',
-  });
+  await expect(login(token)).rejects.toMatchObject({ code: 'browser_cookie' });
 });
 
 test('a rejected origin is not reported as an incorrect token', async () => {
   globalThis.fetch = (async (_input: unknown, _init?: RequestInit) =>
     new Response(null, { status: 403 })) as typeof fetch;
-  const rejected = await login('test-server-token-for-browser-authentication').then(
-    () => null,
-    (error) => error as unknown
-  );
-  expect(rejected).toMatchObject({
-    code: 'forbidden',
-  });
+  await expect(login(token)).rejects.toMatchObject({ code: 'forbidden' });
 });

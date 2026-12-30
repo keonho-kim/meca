@@ -14,7 +14,7 @@ import (
 )
 
 func TestDeselectRemovedFile(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	transport := nativeTransport(t, f, "sse")
 	state := nativeCommand(t, transport, &v1.Command{Operation: &v1.Command_SelectSession{SelectSession: &v1.SelectSession{Create: true}}}).GetState()
 	path := filepath.Join(f.project, "removed.txt")
@@ -36,7 +36,7 @@ func TestDeselectRemovedFile(t *testing.T) {
 }
 
 func TestMissingHistoryImageReturnsNotFound(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	transport := nativeTransport(t, f, "sse")
 	state := nativeCommand(t, transport, &v1.Command{Operation: &v1.Command_SelectSession{SelectSession: &v1.SelectSession{Create: true}}}).GetState()
 	response := nativeRequest(t, transport, "GET", fmt.Sprintf("/v1/sessions/%s/images/999/0", state.GetSession().GetId()), "")

@@ -1,14 +1,14 @@
 // Purpose: Keep server discovery and JSON import separate from live connections.
 // Pattern: Transport picker and registry results sharing one explicit selection.
 // Usage: MCPSettings passes a selected definition to the editable form.
-// Related: webui/src/pages/workspace/model/mcp.ts, webui/src/pages/workspace/ui/settings/mcp-settings.tsx.
+// Related: webui/src/pages/workspace/model/settings/mcp.ts, webui/src/pages/workspace/ui/settings/mcp-settings.tsx.
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/Layout';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useState } from 'react';
-import { blank, type Server, serverList } from '@/pages/workspace/model/mcp';
+import { blank, type Server, serverList } from '@/pages/workspace/model/settings/mcp';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { useLocale } from '@/shared/i18n';
 

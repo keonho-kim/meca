@@ -1,0 +1,26 @@
+# Purpose: Prepare the pinned local toolchains for functional and security checks.
+# Pattern: Shared setup without release inputs or credentials.
+# Usage: Run from a checked-out native runner.
+# Related: .github/workflows/platforms.yml, scripts/test/check.sh.
+name: Prepare host
+description: Install Go, Bun and the host-specific runtime bundle
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache-dependency-path: |
+          go.sum
+          devtools/go.sum
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: webui/package.json
+    - name: Build runtime inputs for the current host
+      shell: bash
+      run: |
+        go version
+        bun --version
+        go -C devtools run ./cmd/tsbundle
+        bun run --cwd webui deps
+        bun run --cwd webui build

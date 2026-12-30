@@ -1,7 +1,7 @@
 // Purpose: Compose commands, steering and immutable follow-ups with bounded image input.
 // Pattern: Input controller over shared native actions.
 // Usage: The workspace keeps this composer available in chat, files and skill views.
-// Related: webui/src/pages/workspace/ui/composer/composer-actions.tsx, webui/src/pages/workspace/model/execution.ts, webui/src/pages/workspace/model/file-references.ts.
+// Related: webui/src/pages/workspace/ui/composer/composer-actions.tsx, webui/src/pages/workspace/model/composer/execution.ts, webui/src/pages/workspace/model/files/file-references.ts.
 
 import {
   ChatComposer,
@@ -23,10 +23,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useComposerActions } from '@/pages/workspace/model/composer/use-composer-actions';
+import { useComposerImages } from '@/pages/workspace/model/composer/use-composer-images';
+import { useInputEdit } from '@/pages/workspace/model/composer/use-input-edit';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { useComposerActions } from '@/pages/workspace/model/use-composer-actions';
-import { useComposerImages } from '@/pages/workspace/model/use-composer-images';
-import { useInputEdit } from '@/pages/workspace/model/use-input-edit';
 import { chatWidth } from '@/pages/workspace/ui/chat/layout';
 import { AttachmentMenu } from '@/pages/workspace/ui/composer/attachment-menu';
 import { ComposerQueueAction } from '@/pages/workspace/ui/composer/composer-actions';

@@ -40,9 +40,9 @@ func Restore(body, refsBody []byte, fields map[string]bool, load func(string) (j
 	patches := &restoreNode{}
 	for key, id := range refs {
 		id, quote := Reference(id)
-		var path []string
-		if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) == 0 {
-			return nil, faults.Errorf(diagcatalog.ContentInvalidStoredPayloadPath)
+		path, err := ReferencePath(key)
+		if err != nil {
+			return nil, err
 		}
 		if fields != nil && !fields[path[0]] {
 			continue

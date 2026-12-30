@@ -1,7 +1,7 @@
 // Purpose: Check that picking a mode before the first message keeps the mobile draft.
 // Pattern: UI flow through the narrow navigation drawer and attached menu.
 // Usage: Playwright composer checks.
-// Related: webui/src/pages/workspace/model/use-composer-session.ts.
+// Related: webui/src/pages/workspace/model/composer/use-composer-session.ts.
 import { expect } from '@playwright/test';
 import { connectBrowser, input, test } from '#e2e/fixture';
 

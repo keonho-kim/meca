@@ -22,16 +22,14 @@ func (a *app) selectFile(path string) {
 	}
 	selections := maps.Clone(a.files.browser.Selected)
 	executor, settings, store, id, ctx := a.opts.Files, policy.System, a.opts.Store, a.opts.Session.ID, a.ctx
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		ref, err := executor.Reference(ctx, settings, path)
 		selected := !selections[ref.Path]
 		if err == nil {
 			err = store.SelectFile(ctx, id, ref.Path, selected)
 		}
 		a.post(ctx, notice{FileSelection: &fileSelectionResult{path: ref.Path, selected: selected, err: err}})
-	}()
+	})
 }
 
 func (a *app) receiveFileSelection(result *fileSelectionResult) {

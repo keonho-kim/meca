@@ -55,14 +55,10 @@ func TestMemoryMessageSelectsAndRechecksRepeatedSpeech(t *testing.T) {
 	store := testStore(t)
 	ctx, id := t.Context(), store.session.ID
 	text := `{"note":"` + strings.Repeat(`한글\n\"quoted\"`, 1<<16) + `"}`
-	for _, m := range []modelapi.Message{
+	seedMessages(t, store, []modelapi.Message{
 		{Role: "assistant", Incomplete: true, Content: text, Reasoning: strings.Repeat("private", 6000)},
 		{Role: "user", Content: text},
-	} {
-		if err := store.AppendMessage(ctx, id, m); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	// Make only the smaller, unselected reasoning payload unreadable.
 	if _, err := store.db.ExecContext(ctx, "UPDATE payloads SET body=x'00' WHERE raw_bytes<?", content.BlockThreshold); err != nil {
 		t.Fatal(err)

@@ -25,6 +25,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/diagnostic"
 	"github.com/keonho-kim/meca/internal/provider/setup"
 	"github.com/keonho-kim/meca/internal/runtime/workspace"
@@ -32,7 +33,7 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/browser"
 )
 
-func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
+func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home string, vault *credentials.Vault, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
 	text := mode.Prompt
 	if !mode.Export && !mode.Diagnose {
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
@@ -76,7 +77,6 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 	if selected.Model == "" {
 		return faults.Errorf(diagcatalog.MecaSelectAModelWithModelBeforeUsing)
 	}
-	vault := &credentials.Vault{State: state}
 	prepared, err := setup.Prepare(ctx, selected.Connection, "", selected.Model, conversation.ModelDefaults(cfg), selected, vault)
 	if err != nil {
 		return err
@@ -100,11 +100,12 @@ func runHeadless(ctx context.Context, mode startup.Mode, cfg config.Config, home
 			}
 			err = errors.Join(err, json.NewEncoder(os.Stdout).Encode(report))
 		} else if err == nil {
-			_, err = fmt.Fprintln(os.Stdout, "Model diagnostic passed")
+			_, err = fmt.Fprintln(os.Stdout, locale.Resolve(ctx, cfg.Language).Text("Model connection diagnostics passed"))
 		}
 		return err
 	}
-	project := workspace.New(mode.Project, home, state, vault, web, nil)
+	project := workspace.New(mode.Project, home, vault.State, vault, web, nil)
+	project.EnableDesktop = true
 	project.MCP.NonInteractive = true
 	defer func() { err = errors.Join(err, project.Close()) }()
 	executor, err := project.Tools(nil)

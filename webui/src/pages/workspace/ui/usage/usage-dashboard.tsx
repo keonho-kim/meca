@@ -15,7 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { measurementFormatters } from '@/pages/workspace/ui/chat/format-statistics';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { providerColor, UsageTrends } from '@/pages/workspace/ui/usage/usage-trends';

@@ -15,9 +15,7 @@ func (a *app) loadDetailLayout(request viewport.LayoutRequest) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.chat.details = detailRead{cancel: cancel, layout: &request}
 	result := detailResult{revision: a.chat.historyRevision}
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		result.memory = processmemory.NewPayloadLease()
 		result.err = result.memory.Resize(4*max(terminalDetailReadBytes, request.SourceBytes()) + terminalDetailDisplayBytes)
@@ -29,5 +27,5 @@ func (a *app) loadDetailLayout(request viewport.LayoutRequest) {
 		if a.post(a.ctx, notice{Detail: &result}) != nil {
 			result.close()
 		}
-	}()
+	})
 }

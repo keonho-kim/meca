@@ -1,7 +1,7 @@
 // Purpose: Distinguish coordination from ordinary file, browser, shell and app work.
 // Pattern: Bounded labels for distinct committed outcomes, independent of script text.
 // Usage: The command ledger counts host outcomes, excluding redundant script wrappers.
-// Related: internal/tools/codemode/actions.go, webui/src/pages/workspace/model/command-runs.ts.
+// Related: internal/tools/codemode/actions.go, webui/src/pages/workspace/model/timeline/command-runs.ts.
 package viewport
 
 import (
@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 type commandKind uint8

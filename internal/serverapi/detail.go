@@ -46,16 +46,9 @@ func (a *API) readDetail(ctx context.Context, r *v1.DetailRequest) (*v1.DetailPa
 	if !utf8.Valid(data[:end]) || (end == 0 && len(data) > 0) {
 		return nil, faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerPageInvalid)
 	}
-	kind := detailContentType(r.GetView())
-	if r.GetField() != "" {
+	kind := "application/json; charset=utf-8"
+	if view := r.GetView(); r.GetField() != "" || view == v1.DetailRequest_TEXT || view == v1.DetailRequest_THINKING {
 		kind = "text/plain; charset=utf-8"
 	}
 	return &v1.DetailPage{Text: string(data[:end]), Offset: r.GetOffset(), NextOffset: r.GetOffset() + int64(end), TotalBytes: total, ContentType: kind, Revision: revision}, nil
-}
-
-func detailContentType(view v1.DetailRequest_View) string {
-	if view == v1.DetailRequest_TEXT || view == v1.DetailRequest_THINKING {
-		return "text/plain; charset=utf-8"
-	}
-	return "application/json; charset=utf-8"
 }

@@ -65,7 +65,7 @@ func TestKeymapRolesBusyInputAndCommands(t *testing.T) {
 	a.page = "files"
 	a.files.browser.Input = true
 	labels := keymapLabels(t, a)
-	if labels["Enter"] != "방향 수정 확인" || labels["Tab"] != "예약 확인" || labels["Shift+Enter"] != "줄바꿈" {
+	if labels["Enter"] != "방향 수정 확인" || labels["Tab"] != "대기열 추가 확인" || labels["Shift+Enter"] != "줄바꿈" {
 		t.Fatal(labels)
 	}
 	a.page = "chat"
@@ -74,7 +74,7 @@ func TestKeymapRolesBusyInputAndCommands(t *testing.T) {
 	if labels["Tab"] != "삽입" {
 		t.Fatal(labels)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if a.compose.editor.String() != "!model" || len(a.compose.queued.Messages) != 0 || a.page != "chat" {
 		t.Fatal("command Tab did not match keymap")
 	}
@@ -95,7 +95,7 @@ func TestKeymapRolesNoMatchesAndBusyClose(t *testing.T) {
 	if labels := keymapLabels(t, a); labels["Esc"] != "닫기" || labels[":q"] != "" {
 		t.Fatal(labels)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "chat" || !a.work.state.active() {
 		t.Fatal("return hint did not match action")
 	}

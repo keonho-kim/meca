@@ -2,11 +2,12 @@
 // Pattern: Controlled list with independent scroll ownership and no row wrapper.
 // Usage: Queue and skill views provide stable item IDs and render their own actions.
 // Related: webui/src/pages/workspace/ui/focused-range.ts, webui/src/shared/ui/virtual-window/index.tsx.
+
 import { VStack } from '@astryxdesign/core/Layout';
 import { List } from '@astryxdesign/core/List';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { type ReactNode, useCallback, useMemo, useRef } from 'react';
-import { useFocusedRange } from '@/pages/workspace/ui/focused-range';
+import { type ReactNode, useMemo, useRef } from 'react';
+import { useFocusedOptions } from '@/pages/workspace/ui/focused-range';
 import { VirtualWindow } from '@/shared/ui/virtual-window';
 
 type RowProps = {
@@ -31,16 +32,15 @@ export function FocusedList<T extends { id?: string }>({
   const scroller = useRef<HTMLDivElement>(null);
   const keys = useMemo(() => items.map((item, index) => item.id ?? index), [items]);
   const retained = useMemo(() => (pinned ? [pinned] : []), [pinned]);
-  const { rangeExtractor, setFocused } = useFocusedRange(keys, retained);
-  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys]);
-  const virtual = useVirtualizer({
-    count: items.length,
+  const { options, setFocused } = useFocusedOptions({
+    keys,
+    pinned: retained,
     getScrollElement: () => scroller.current,
-    estimateSize: () => estimate,
+    estimate,
     overscan: 2,
-    getItemKey,
-    rangeExtractor,
   });
+  const virtual = useVirtualizer(options);
+
   const total = virtual.getTotalSize();
   return (
     <VStack

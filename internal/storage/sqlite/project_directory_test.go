@@ -34,10 +34,7 @@ func TestProjectDirectoryIgnoresUnrelatedRootFiles(t *testing.T) {
 
 func TestProjectDirectoryIsolation(t *testing.T) {
 	ctx := context.Background()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	projects := []string{filepath.Join(t.TempDir(), "same"), filepath.Join(t.TempDir(), "same")}
 	paths := []string{}
 	for _, project := range projects {
@@ -99,10 +96,7 @@ func TestProjectDirectoryIsolation(t *testing.T) {
 
 func TestProjectDirectoryRejectsMisplacedDatabase(t *testing.T) {
 	ctx := context.Background()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	first, err := catalog.Create(ctx, t.TempDir(), "first")
 	if err != nil {
 		t.Fatal(err)

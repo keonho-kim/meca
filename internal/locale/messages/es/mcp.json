@@ -1,0 +1,23 @@
+{
+  "MCP servers": {"other": "Servidores MCP"},
+  "Add MCP server": {"other": "Añadir servidor MCP"},
+  "Search registry": {"other": "Buscar en el registro"},
+  "Search": {"other": "Buscar"},
+  "Configuration": {"other": "Configuración"},
+  "Enable": {"other": "Activar"},
+  "Disable": {"other": "Desactivar"},
+  "Test connection": {"other": "Probar conexión"},
+  "Reconnect": {"other": "Reconectar"},
+  "Disconnect": {"other": "Desconectar"},
+  "Name": {"other": "Nombre"},
+  "Scope": {"other": "Ámbito"},
+  "Project": {"other": "Proyecto"},
+  "Global": {"other": "Global"},
+  "Arguments": {"other": "Argumentos"},
+  "Import JSON": {"other": "Importar JSON"},
+  "Secret": {"other": "Secreto"},
+  "Parameters": {"other": "Parámetros"},
+  "Clear credential": {"other": "Borrar credenciales"},
+  "Save only trusted servers. Enabled servers can run tools automatically and receive task data.": {"other": "Guarda solo servidores de confianza. Los servidores activos pueden ejecutar herramientas automáticamente y recibir datos de tareas."},
+  "Remove": {"other": "Eliminar"}
+}

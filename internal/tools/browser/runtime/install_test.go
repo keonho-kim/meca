@@ -1,7 +1,7 @@
 // Purpose: Verify lazy runtime publication, integrity failures, shared locking and cancellation.
 // Pattern: Deterministic local HTTP and filesystem contract tests.
 // Usage: go test -race ./internal/tools/browser/runtime.
-// Related: internal/tools/browser/runtime/install.go, internal/tools/browser/runtime/download.go.
+// Related: internal/tools/browser/runtime/install.go, internal/nativeruntime/download.go.
 package runtime
 
 import (
@@ -25,7 +25,7 @@ func TestConcurrentInstallAndTamper(t *testing.T) {
 	body := []byte("native fixture executable")
 	digest := sha256.Sum256(body)
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.Write(body) }))
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.Write(body) }))
 	defer server.Close()
 	a := asset{name: "pinned-helper", url: server.URL, digest: hex.EncodeToString(digest[:]), executable: "agent-browser"}
 	parent := t.TempDir()
@@ -73,7 +73,7 @@ func TestConcurrentInstallAndTamper(t *testing.T) {
 func TestFailedDownloadNeverPublishes(t *testing.T) {
 	for _, status := range []int{200, 404, 503} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status); w.Write([]byte("wrong digest")) }))
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status); w.Write([]byte("wrong digest")) }))
 			defer server.Close()
 			parent := t.TempDir()
 			_, err := install(t.Context(), server.Client(), parent, asset{name: "helper", url: server.URL, digest: "unmatched", executable: "agent-browser"})
@@ -89,7 +89,7 @@ func TestFailedDownloadNeverPublishes(t *testing.T) {
 }
 func TestCancellationRemovesStage(t *testing.T) {
 	entered := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { close(entered); <-r.Context().Done() }))
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { close(entered); <-r.Context().Done() }))
 	defer server.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

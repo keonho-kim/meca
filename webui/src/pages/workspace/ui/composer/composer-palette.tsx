@@ -1,7 +1,7 @@
 // Purpose: Keep quick commands and skill insertion alongside keyboard-accessible drill-in navigation.
 // Pattern: Dialog-local navigation stack with one active cancellable discovery query.
 // Usage: Composer opens this palette for the current workspace and draft.
-// Related: webui/src/pages/workspace/model/palette.ts, webui/src/pages/workspace/ui/composer/palette-preview.tsx.
+// Related: webui/src/pages/workspace/model/composer/palette.ts, webui/src/pages/workspace/ui/composer/palette-preview.tsx.
 import { Button } from '@astryxdesign/core/Button';
 import { CommandPalette, CommandPaletteInput } from '@astryxdesign/core/CommandPalette';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
@@ -15,7 +15,7 @@ import {
   type Page,
   readSection,
   type Section,
-} from '@/pages/workspace/model/palette';
+} from '@/pages/workspace/model/composer/palette';
 import { PalettePreview } from '@/pages/workspace/ui/composer/palette-preview';
 import {
   renderSuggestion,

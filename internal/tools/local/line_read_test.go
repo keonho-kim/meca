@@ -5,7 +5,6 @@
 package local
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -20,14 +19,7 @@ func TestLineReadAndEditReportsPositions(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := observedEdit(t, executor, "a", 2, 2, "new\nextra\n")
-	op, err := executor.Prepare(context.Background(), policy.Directory, call)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := op.Execute(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := executeCall(t, executor, policy.Directory, call)
 	var output struct {
 		Lines []struct{ OldStartLine, OldEndLine, NewStartLine, NewEndLine int }
 	}
@@ -48,13 +40,7 @@ func TestExactEditPreservesCRLF(t *testing.T) {
 		t.Fatal(err)
 	}
 	edit := observedEdit(t, executor, "a", 2, 2, "new\n")
-	op, err := executor.Prepare(context.Background(), policy.Directory, edit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := op.Execute(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	executeCall(t, executor, policy.Directory, edit)
 	body, err := os.ReadFile(filepath.Join(root, "a"))
 	if err != nil || string(body) != "first\r\nnew\r\nlast" {
 		t.Fatalf("line ending lost: %q %v", body, err)

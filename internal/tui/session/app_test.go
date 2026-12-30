@@ -26,7 +26,7 @@ func TestAtInputRemainsLiteral(t *testing.T) {
 func TestKeyInputPreservesGraphemeStrings(t *testing.T) {
 	a := screenFixture(t)
 	value := "한글 a\u0301 👨‍👩‍👧‍👦"
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, value, 0))
+	a.runes(value)
 	if a.compose.editor.String() != value {
 		t.Fatalf("key event lost Unicode text: %q", a.compose.editor.String())
 	}
@@ -87,7 +87,7 @@ func TestInputSurvivesResizeAndModelMenu(t *testing.T) {
 		t.Fatal("OFF is visible")
 	}
 	a.openModel()
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.compose.editor.String() != "draft" {
 		t.Fatal("menu cleared draft")
 	}
@@ -113,7 +113,7 @@ func TestCancellingConnectionSelectionPreservesCurrentModel(t *testing.T) {
 	a.connection.selection.Model = "current-model"
 	candidate := modelconn.Selection{Connection: modelconn.Connection{ID: "candidate"}}
 	a.receive(notice{Done: true, Selection: &candidate, Models: []string{"new-model"}})
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.connection.selection.Model != "current-model" {
 		t.Fatal("connection menu cleared the current model")
 	}

@@ -3,14 +3,13 @@
 // Usage: Run the thinking presentation spec against the embedded UI.
 // Related: webui/src/pages/workspace/ui/chat/thinking.tsx, cmd/meca/ui_provider_test.go.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, send, test } from '#e2e/fixture';
+import { openChat, send, test } from '#e2e/fixture';
 
 // The final line may start a table while streaming. It is literal text once the answer begins.
 const thinkingTail = /ORDER_REASONING_END \[TODO\]\s*\| first \| second \|/;
 
 test('tool reasoning can be reopened and survives reload @smoke', async ({ page, server }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   await send(page, 'TOOL_CYCLE_FIXTURE THINKING_ORDER_FIXTURE');
   const initial = page.locator('[data-testid="live-output"] [data-testid="thinking"]');
   await expect(initial).toContainText('Stable initial tool reasoning');
@@ -55,8 +54,7 @@ test('manually collapsed reasoning stays complete after reopening and reconnecti
   page,
   server,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
+  await openChat(page, server);
   await send(page, 'THINKING_FIXTURE HOLD_FIXTURE');
   const current = page.locator('[data-testid="live-output"] [data-testid="response-content"]');
   await expect(current.locator('[data-testid="thinking"] .astryx-markdown')).toContainText(

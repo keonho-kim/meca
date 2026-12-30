@@ -1,7 +1,7 @@
 // Purpose: Select native folders only for loopback browser connections, with an explicit modal fallback.
 // Pattern: Cancellable desktop HTTP boundary without automatic request replay.
 // Usage: The sidebar owns each request; remote clients always keep the folder browser.
-// Related: internal/serverapi/ui_folder.go, webui/src/pages/workspace/model/workspace-picker.ts.
+// Related: internal/serverapi/ui_folder.go, webui/src/pages/workspace/model/navigation/workspace-picker.ts.
 import { nativeRequest, readNativeJSON } from '@/shared/api';
 import { failure } from '@/shared/lib/errors';
 

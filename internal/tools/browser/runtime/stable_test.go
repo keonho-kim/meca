@@ -34,7 +34,7 @@ func TestChromeRedirectCannotChangeSource(t *testing.T) {
 	origin, _ := url.Parse("https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/linux-arm64/chrome-linux-arm64.zip")
 	for _, target := range []string{"https://evil.example/archive.zip", "http://storage.googleapis.com/archive.zip", origin.String() + "?alternate=1", "https://storage.googleapis.com/another-bucket/archive.zip"} {
 		redirected, _ := url.Parse(target)
-		if err := runtimeRedirect(&http.Request{URL: redirected}, []*http.Request{{URL: origin}}); err == nil {
+		if err := downloadClient.CheckRedirect(&http.Request{URL: redirected}, []*http.Request{{URL: origin}}); err == nil {
 			t.Fatal("redirect escaped official archive", target)
 		}
 	}

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gdamore/tcell/v3"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
@@ -29,7 +28,7 @@ func receiveLayoutResult(t *testing.T, a *app) {
 
 func TestDetailLayoutKeepsInputResponsive(t *testing.T) {
 	for _, reasoning := range []bool{false, true} {
-		a := fixture(t)
+		a := screenFixture(t)
 		a.events = make(chan notice)
 		a.work.state = workerAgent
 		text := strings.Repeat("한글 👩‍💻 output with `code`.\n\n", 1024) + "LATEST_RESULT"
@@ -44,7 +43,7 @@ func TestDetailLayoutKeepsInputResponsive(t *testing.T) {
 		if a.chat.details.layout == nil || !strings.Contains(strings.Join(screenRows(a, 24), "\n"), "불러오는 중") {
 			t.Fatal("cold original blocked the frame instead of requesting preparation")
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "draft", 0))
+		a.runes("draft")
 		a.render()
 		if a.compose.editor.String() != "draft" || a.chat.details.abandoned {
 			t.Fatal("preparation blocked input or replaced unchanged work")
@@ -65,7 +64,7 @@ func TestDetailLayoutKeepsInputResponsive(t *testing.T) {
 }
 
 func TestDetailLayoutReopenRejectsAbandonedSource(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	a.events = make(chan notice)
 	a.chat.output.Collapsed = false
 	text := strings.Repeat("original output\n", 4096)
@@ -87,7 +86,7 @@ func TestDetailLayoutReopenRejectsAbandonedSource(t *testing.T) {
 }
 
 func TestDetailLayoutResizeAndViewSwitchCancel(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	a.events = make(chan notice)
 	a.chat.output.Collapsed = false
 	a.chat.output.AppendBlock(viewport.Block{Summary: "summary", Details: strings.Repeat("한글 👩‍💻\twords\n", 4096) + "LATEST_RESULT"})
@@ -116,7 +115,7 @@ func TestDetailLayoutResizeAndViewSwitchCancel(t *testing.T) {
 }
 
 func TestDetailLayoutHiddenViewportCancels(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	a.events = make(chan notice)
 	a.chat.output.Collapsed = false
 	a.chat.output.AppendBlock(viewport.Block{Summary: "summary", Details: strings.Repeat("original output\n", 4096)})

@@ -1,7 +1,7 @@
 // Purpose: Read tool arguments inside a collapsed, width-aligned request disclosure.
 // Pattern: Astryx Collapsible with an owned bounded scroll viewport and lazy detail reads.
 // Usage: An expanded ToolEntry mounts this; closing either disclosure releases the request body.
-// Related: webui/src/pages/workspace/ui/chat/tool-call.tsx, webui/src/pages/workspace/model/detail-pages.ts.
+// Related: webui/src/pages/workspace/ui/chat/tool-call.tsx, webui/src/pages/workspace/model/timeline/detail-pages.ts.
 
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -11,7 +11,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import type { Target } from '@/pages/workspace/model/store';
-import { toolArguments } from '@/pages/workspace/model/tool-content';
+import { toolArguments } from '@/pages/workspace/model/timeline/tool-content';
 import { DetailContent } from '@/pages/workspace/ui/chat/detail-content';
 import { ToolValue } from '@/pages/workspace/ui/chat/tool-value';
 import type { EventJson } from '@/shared/api';

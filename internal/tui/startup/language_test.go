@@ -1,7 +1,7 @@
 // Purpose: Verify the saved language controls the conversation picker independently of the host locale.
 // Pattern: Virtual terminal startup tests.
 // Usage: go test ./internal/tui/startup -run TestLanguage.
-// Related: internal/tui/startup/resume.go, internal/tui/locale/preference.go.
+// Related: internal/tui/startup/resume.go, internal/locale/preference.go.
 package startup
 
 import (

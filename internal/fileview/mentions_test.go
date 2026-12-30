@@ -17,11 +17,7 @@ import (
 
 func TestMentionsFollowNestedChangesAndCurrentVisibility(t *testing.T) {
 	dir := t.TempDir()
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := openTestRoot(t, dir)
 	if err := root.Mkdir("src", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +59,7 @@ func TestMentionsFollowNestedChangesAndCurrentVisibility(t *testing.T) {
 
 func TestCancelledMentionDoesNotBlockNextLookup(t *testing.T) {
 	dir := t.TempDir()
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := openTestRoot(t, dir)
 	if err := root.WriteFile("note", nil, 0600); err != nil {
 		t.Fatal(err)
 	}

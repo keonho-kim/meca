@@ -34,7 +34,7 @@ type Session struct {
 	recent                                   documentView
 	pending                                  string
 	engine                                   *Engine
-	gate                                     chan struct{}
+	gate                                     surface.Gate
 	mu                                       sync.Mutex
 	address                                  string
 	state, base, work, sockets, config, name string
@@ -54,7 +54,7 @@ func New(state, base string, redact func(string) string, version func() int, eng
 	if engine != nil {
 		access = engine.client
 	}
-	return &Session{engine: engine, gate: make(chan struct{}, 1), state: state, base: base, redact: redact, version: version, prepare: runtime.OpenInstalled,
+	return &Session{engine: engine, gate: surface.NewGate(), state: state, base: base, redact: redact, version: version, prepare: runtime.OpenInstalled,
 		documents: webfetch.NewDocuments(access, base, redact, version)}
 }
 
@@ -71,15 +71,16 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 	if err := r.Validate(); err != nil {
 		return out, err
 	}
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	case <-ctx.Done():
-		return out, ctx.Err()
-	}
-	if err := ctx.Err(); err != nil {
+	if err := s.gate.Enter(ctx); err != nil {
 		return out, err
 	}
+	defer func() {
+		view := s.view
+		s.gate.Leave()
+		if err == nil && r.Action != "" && r.Cursor == "" {
+			view.Advance()
+		}
+	}()
 	defer func() {
 		if s.work != "" && !s.stopped {
 			s.engine.used(s)
@@ -141,7 +142,7 @@ func (s *Session) Run(ctx context.Context, r Request, expectedURL string) (out P
 		}
 	}
 	if s.view == nil && s.observer.Registry != nil {
-		s.view = s.observer.Attach(ctx, "browser", s.captureView)
+		s.view = s.observer.Attach(ctx, "browser", s.gate.Preview(s.captureView))
 	}
 	if r.Path != "" {
 		r.URL, err = s.previewURL(r.Project, r.Path)
@@ -200,7 +201,7 @@ func (s *Session) url(ctx context.Context) (string, error) {
 }
 
 func (s *Session) Close(ctx context.Context) error {
-	return surface.Shutdown(ctx, s.gate, func(ctx context.Context) error {
+	return s.gate.Shutdown(ctx, func(ctx context.Context) error {
 		var documentsErr error
 		if s.documents != nil {
 			documentsErr = s.documents.Close()
@@ -228,7 +229,9 @@ func (s *Session) closeLocked(ctx context.Context) error {
 			receipt.Close()
 		}
 		s.helperStarted = false
-		s.detach()
+		s.view.Detach()
+		s.view = nil
+		s.pointer = surface.Frame{}
 		s.stopped = true
 		s.results = nil
 		s.snapshot = snapshotBaseline{}

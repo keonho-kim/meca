@@ -18,11 +18,11 @@ func TestPendingToolDetailsAreFormattedOnlyWhenExpanded(t *testing.T) {
 	if len(a.chat.toolActivity.pending) != 1 || a.chat.toolActivity.pending[0].details != "" {
 		t.Fatal("collapsed tool retained a formatted detail body")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	if !strings.Contains(activityTranscript(a), "LAZY_TAIL") {
 		t.Fatal("expansion did not format the original")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlO, "", 0))
+	a.press(tcell.KeyCtrlO)
 	activityTranscript(a)
 	if a.chat.toolActivity.pending[0].details != "" {
 		t.Fatal("collapse retained formatted details")

@@ -27,7 +27,7 @@ func TestCurrentAttemptHeader(t *testing.T) {
 		call.Observe(nil, record.ModelActivity{FirstOutput: time.Now()})
 		time.Sleep(time.Second)
 		a.render()
-		if line := screenLine(a.screen, 0, 80); !strings.Contains(line, "사용량 대기") {
+		if line := screenLine(a.screen, 0, 80); !strings.Contains(line, "사용량 확인 중") {
 			t.Fatal(line)
 		}
 		call.Finish(0)

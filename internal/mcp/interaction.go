@@ -45,6 +45,7 @@ type question struct {
 }
 
 type answer struct {
+	oauth   *auth.AuthorizationResult
 	ID      string          `json:"id"`
 	Action  string          `json:"action"`
 	Content json.RawMessage `json:"content"`
@@ -146,7 +147,7 @@ func (r *Runtime) interact(req Request) (any, error) {
 		return nil, stale()
 	}
 	if a.Action == "accept" {
-		if err := validateAnswer(q, a); err != nil {
+		if err := validateAnswer(q, &a); err != nil {
 			return nil, err
 		}
 	}
@@ -162,8 +163,7 @@ func (r *Runtime) interact(req Request) (any, error) {
 
 func (r *Runtime) elicit(ctx context.Context, e entry, c *connection, p *sdk.ElicitParams) (*sdk.ElicitResult, error) {
 	if p.URL != "" {
-		u, err := url.Parse(p.URL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		if !validHTTPS(p.URL, true) {
 			return nil, invalid("elicitation URL")
 		}
 	}
@@ -180,27 +180,21 @@ func (r *Runtime) elicit(ctx context.Context, e entry, c *connection, p *sdk.Eli
 
 func (r *Runtime) codeFetcher(e entry, c *connection, redirect string) auth.AuthorizationCodeFetcher {
 	return func(ctx context.Context, p *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
-		if !strings.HasPrefix(p.URL, "https://") {
+		if p == nil || !validHTTPS(p.URL, true) {
 			return nil, invalid("OAuth endpoint")
 		}
 		a, err := r.ask(ctx, e, c, "oauth", map[string]string{"url": p.URL, "redirect": redirect})
 		if err != nil {
 			return nil, err
 		}
-		var target string
-		if a.Action != "accept" || json.Unmarshal(a.Content, &target) != nil {
+		if a.Action != "accept" || a.oauth == nil {
 			return nil, invalid("OAuth response")
 		}
-		u, err := url.Parse(target)
-		if err != nil || u.Fragment != "" || strings.SplitN(target, "?", 2)[0] != redirect || u.Query().Get("code") == "" {
-			return nil, invalid("OAuth redirect")
-		}
-		q := u.Query()
-		return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}, nil
+		return a.oauth, nil
 	}
 }
 
-func validateAnswer(q question, a answer) error {
+func validateAnswer(q question, a *answer) error {
 	var payload struct {
 		URL, Redirect   string
 		RequestedSchema *jsonschema.Schema
@@ -213,10 +207,20 @@ func validateAnswer(q question, a answer) error {
 		if json.Unmarshal(a.Content, &target) != nil {
 			return invalid("OAuth response")
 		}
-		u, err := url.Parse(target)
-		if err != nil || u.Fragment != "" || strings.SplitN(target, "?", 2)[0] != payload.Redirect || u.Query().Get("code") == "" {
+		base, raw, ok := strings.Cut(target, "?")
+		values, err := url.ParseQuery(raw)
+		if !ok || base != payload.Redirect || strings.Contains(target, "#") || err != nil ||
+			len(values["code"]) != 1 || values.Get("code") == "" || values.Has("error") ||
+			len(values["iss"]) > 1 || len(values["state"]) > 1 {
 			return invalid("OAuth redirect")
 		}
+		// Keep a mismatched callback editable. The SDK also validates the
+		// response against its original request before redeeming the code.
+		start, err := url.Parse(payload.URL)
+		if err != nil || start.Query().Get("state") != values.Get("state") {
+			return invalid("OAuth state")
+		}
+		a.oauth = &auth.AuthorizationResult{Code: values.Get("code"), State: values.Get("state"), Iss: values.Get("iss")}
 		return nil
 	}
 	if payload.URL != "" {

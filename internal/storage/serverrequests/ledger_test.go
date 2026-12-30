@@ -5,7 +5,6 @@
 package serverrequests
 
 import (
-	"context"
 	"crypto/sha256"
 	"errors"
 	"strings"
@@ -15,13 +14,19 @@ import (
 	"github.com/keonho-kim/meca/internal/runtime/receipt"
 )
 
-func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
-	dir := t.TempDir()
-	ledger, err := Open(context.Background(), dir, strings.Repeat("a", 64))
+func openLedger(t *testing.T, dir string) *Ledger {
+	t.Helper()
+	ledger, err := Open(t.Context(), dir, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
+	return ledger
+}
+
+func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
+	dir := t.TempDir()
+	ledger := openLedger(t, dir)
+	ctx := t.Context()
 	id := "session_AAAAAAAAAAAAAAAAAAAAAAAAAA"
 	digest := fixtureDigest("change file")
 	if _, err := ledger.Match(ctx, id, "request-1", digest); !errors.Is(err, receipt.ErrTaskNotFound) {
@@ -34,10 +39,7 @@ func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
 	if err := ledger.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ledger, err = Open(context.Background(), dir, strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal(err)
-	}
+	ledger = openLedger(t, dir)
 	defer ledger.Close()
 	again, err := ledger.Match(ctx, id, "request-1", digest)
 	if err != nil || again.ID != first.ID || again.Status != catalog.Interrupted || again.Code != catalog.Interrupted || again.Persistence != receipt.PersistenceUncertain {
@@ -64,10 +66,7 @@ func TestAdmissionSurvivesRestartAndRejectsChangedPayload(t *testing.T) {
 
 func TestCompletionWithEscapedErrorSurvivesRestart(t *testing.T) {
 	directory := t.TempDir()
-	ledger, err := Open(context.Background(), directory, strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal(err)
-	}
+	ledger := openLedger(t, directory)
 	t.Cleanup(func() {
 		if ledger != nil {
 			_ = ledger.Close()
@@ -91,10 +90,7 @@ func TestCompletionWithEscapedErrorSurvivesRestart(t *testing.T) {
 	if err := ledger.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ledger, err = Open(context.Background(), directory, strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal(err)
-	}
+	ledger = openLedger(t, directory)
 	stored, err := ledger.Get(ctx, task.ID)
 	if err != nil || stored != task {
 		t.Fatalf("saved completion could not be restored: %v", err)
@@ -115,10 +111,7 @@ func TestCompletionWithEscapedErrorSurvivesRestart(t *testing.T) {
 }
 
 func TestNativeCompletionCannotBeRewritten(t *testing.T) {
-	l, err := Open(t.Context(), t.TempDir(), strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := openLedger(t, t.TempDir())
 	defer l.Close()
 	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "key", fixtureDigest("input"))
 	if err != nil {
@@ -138,10 +131,7 @@ func TestNativeCompletionCannotBeRewritten(t *testing.T) {
 }
 
 func TestOversizedStoredErrorIsRejectedWithoutChangingOriginal(t *testing.T) {
-	l, err := Open(t.Context(), t.TempDir(), strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := openLedger(t, t.TempDir())
 	defer l.Close()
 	task, _, err := l.Admit(t.Context(), "session_AAAAAAAAAAAAAAAAAAAAAAAAAA", "key", fixtureDigest("input"))
 	if err != nil {

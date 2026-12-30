@@ -15,7 +15,8 @@ import (
 )
 
 func TestCodeFallbackBatch(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	for name, text := range map[string]string{
 		"a": strings.Repeat("a", 10<<10) + "original" + strings.Repeat("a", 10<<10),
 		"b": "small finding",
@@ -25,12 +26,8 @@ func TestCodeFallbackBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g := &generator{replies: []string{codeCall(`for (const path of ["a","b","a","c"]) await tools.io({action:"read",path});`), "done"}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
-		t.Fatal(err)
-	}
-	body := latestCodeOutput(g.requests[1])
+	const readFiles = `for (const path of ["a","b","a","c"]) await tools.io({action:"read",path});`
+	body := r.codeResult(t, "inspect", readFiles)
 	var result struct {
 		Fallback struct{ Outputs []codeObservation }
 	}
@@ -42,14 +39,18 @@ func TestCodeFallbackBatch(t *testing.T) {
 		!strings.Contains(body, "original") || outputs[0].Saved == "" || outputs[2].Saved == "" {
 		t.Fatalf("lost a finding or its recovery expression in %d bytes: %.160s", len(body), body)
 	}
+	// Under pressure, preserve the small finding between two recoverable originals.
+	r.script.budget = &model.InputBudget{Window: 32768, InputTokens: 24576, OutputTokens: 4096}
+	reduced := r.codeResult(t, "inspect in limited context", readFiles)
+	r.script.budget = nil
+	if len(reduced) >= len(body) || !strings.Contains(reduced, "small finding") {
+		t.Fatal("small result was lost or large originals repeated", len(body), len(reduced))
+	}
 	if err := os.Remove(filepath.Join(root, "a")); err != nil {
 		t.Fatal(err)
 	}
-	g.replies = append(g.replies, codeCall(`const {value}=`+outputs[0].Saved+`; return value.text!.slice(10240,10248);`), "done")
-	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(latestCodeOutput(g.requests[3]), `"result":"original"`) {
+	recovered := r.codeResult(t, "recover", `const {value}=`+outputs[0].Saved+`; return value.text!.slice(10240,10248);`)
+	if !strings.Contains(recovered, `"result":"original"`) {
 		t.Fatal("missing original")
 	}
 }
@@ -71,7 +72,8 @@ func savedResults(req model.Request) []string {
 }
 
 func TestConsumedLogsRemainRecoverable(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	log := strings.Repeat("line-", 160)
 	if err := os.WriteFile(filepath.Join(root, "log"), []byte(log), 0600); err != nil {
 		t.Fatal(err)
@@ -120,7 +122,8 @@ func TestConsumedLogsRemainRecoverable(t *testing.T) {
 }
 
 func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	line := strings.Repeat("조각", 300)
 	if err := os.WriteFile(filepath.Join(root, "chapter"), []byte(line+"\n"+line+"\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -158,7 +161,7 @@ func TestFreshReadReusesOnlyTheSameVisibleRange(t *testing.T) {
 }
 
 func TestRecalledResultsStayTogetherForComparison(t *testing.T) {
-	r, _, _, _ := historyRunner(t)
+	r := historyRunner(t)
 	g := &generator{replies: []string{
 		codeCall(`return "before".repeat(800)+"x".repeat(600)`),
 		codeCall(`return "after".repeat(800)+"x".repeat(600)`),
@@ -200,7 +203,8 @@ func TestRecalledResultsStayTogetherForComparison(t *testing.T) {
 }
 
 func TestRegroupedReadsUseVisibleSelections(t *testing.T) {
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	for _, path := range []string{"a", "b", "c"} {
 		text := strings.Repeat(path, 1200) + "\n"
 		if err := os.WriteFile(filepath.Join(root, path), []byte(text+text), 0600); err != nil {

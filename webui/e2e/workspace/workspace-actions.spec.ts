@@ -6,7 +6,17 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, readReply, rpc, send, skillTest, test } from '#e2e/fixture';
+import {
+  connectBrowser,
+  create,
+  input,
+  openSettings,
+  readReply,
+  rpc,
+  send,
+  skillTest,
+  test,
+} from '#e2e/fixture';
 
 test.beforeEach(async ({ page, server: fixture }) => {
   await connectBrowser(page, fixture);
@@ -56,7 +66,7 @@ skillTest(
     await page
       .locator('[data-testid="skill-entry"]')
       .filter({ hasText: 'architecture' })
-      .getByRole('button', { name: /입력에 스킬 넣기/ })
+      .getByRole('button', { name: /입력창에 스킬 삽입/ })
       .click();
     await expect(input(page)).toHaveText(/\$meca:architecture/);
     await send(page, '!model');
@@ -73,8 +83,8 @@ skillTest(
 test('registered workspaces display authenticated images', async ({ server: fixture, page }) => {
   const added = join(fixture.home, 'gamma');
   await mkdir(added, { recursive: true });
-  await page.getByRole('button', { name: '워크스페이스 추가', exact: true }).click();
-  let modal = page.getByRole('dialog', { name: '워크스페이스 추가', exact: true });
+  await page.getByRole('button', { name: '작업 공간 추가', exact: true }).click();
+  let modal = page.getByRole('dialog', { name: '작업 공간 추가', exact: true });
   await modal.getByRole('textbox', { name: '경로', exact: true }).fill(added);
   await modal.getByRole('textbox', { name: '경로', exact: true }).press('Enter');
   await expect(modal.getByText(/\/gamma$/).first()).toBeVisible();
@@ -105,10 +115,9 @@ test('mobile settings discover, diagnose and save the global model before openin
   await expect(page).toHaveURL(/\/w\/[^/]+$/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: '열기', exact: true }).click();
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
+  const dialog = await openSettings(page);
   await expect(dialog.getByRole('combobox', { name: '설정 항목', exact: true })).toBeVisible();
-  await dialog.getByRole('textbox', { name: /^Base URL/ }).fill(`${fixture.provider}/`);
+  await dialog.getByRole('textbox', { name: /^기본 URL/ }).fill(`${fixture.provider}/`);
   const catalog = page.waitForResponse(
     (response) =>
       response.url().endsWith('/v1/command') && !!response.request().postDataJSON()?.discoverModels

@@ -6,6 +6,7 @@ package desktop
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os/exec"
@@ -13,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
@@ -26,10 +26,12 @@ func (e *environment) invoke(ctx context.Context, cmd *exec.Cmd, op string, out 
 	limit := 128 << 10
 	if op == "snapshot" || op == "list-windows" {
 		limit = 4 << 20
+	} else if op == "screenshot" && e.guest != nil {
+		limit += base64.StdEncoding.EncodedLen(surface.FrameLimit)
 	}
 	memory := processmemory.NewPayloadLease()
 	defer memory.Close()
-	if op != "session" && op != "sandbox" {
+	if op != "session" {
 		if err := memory.Resize(limit * 3); err != nil {
 			return err
 		}
@@ -84,7 +86,8 @@ func (s *Session) call(ctx context.Context, out any, args ...string) error {
 var interactionReady atomic.Bool
 
 func (s *Session) interact(ctx context.Context, r Request) (err error) {
-	if !s.validRef(r.Target) {
+	point, ok := s.positions[r.Target]
+	if !ok {
 		return fault.Errorf(diag.DesktopTarget)
 	}
 	if runtime.GOOS == "windows" && !interactionReady.Load() {
@@ -108,13 +111,14 @@ func (s *Session) interact(ctx context.Context, r Request) (err error) {
 	// check current window ownership before dispatching an effect.
 	if s.mode == "host" || s.mode == "project" {
 		if _, err := s.selectWindow(ctx, s.window.ID); err != nil {
+			s.positions = nil
 			return err
 		}
 	}
-	s.point = s.positions[r.Target]
+	s.point = point
 	switch r.Action {
 	case "fill":
-		if s.env.guest != "" {
+		if s.env.guest != nil {
 			return s.call(ctx, nil, "set-value", r.Target, "--", r.Value)
 		}
 		// Keep user input out of the process list, including leading hyphens.
@@ -127,10 +131,4 @@ func (s *Session) interact(ctx context.Context, r Request) (err error) {
 		return s.call(ctx, nil, r.Action, r.Target)
 	}
 	return fault.Errorf(diag.DesktopTarget)
-}
-
-func (s *Session) finish() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	return s.env.invoke(ctx, s.env.command(ctx, "session", "end", s.id), "session", nil)
 }

@@ -30,13 +30,7 @@ func TestPeriodicRotationPublicationFailuresPreserveValue(t *testing.T) {
 	for _, stage := range []string{"save", "readback", "sql"} {
 		t.Run(stage, func(t *testing.T) {
 			s, keys, _ := credentialFixture(t)
-			if err := s.Put(t.Context(), "provider", "scope", "unchanged-secret"); err != nil {
-				t.Fatal(err)
-			}
-			now := time.Unix(1_800_000_000, 0)
-			if err := s.RotateDue(t.Context(), now, time.Hour); err != nil {
-				t.Fatal(err)
-			}
+			now := startRotation(t, s, "unchanged-secret")
 			old, sealed := currentCipher(t, s, "provider")
 			switch stage {
 			case "save":
@@ -64,13 +58,7 @@ func TestPeriodicRotationPublicationFailuresPreserveValue(t *testing.T) {
 
 func TestPeriodicRotationNewVersionAndBackwardsClock(t *testing.T) {
 	s, _, _ := credentialFixture(t)
-	if err := s.Put(t.Context(), "provider", "scope", "old-secret"); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Unix(1_800_000_000, 0)
-	if err := s.RotateDue(t.Context(), now, time.Hour); err != nil {
-		t.Fatal(err)
-	}
+	now := startRotation(t, s, "old-secret")
 	if err := s.Put(t.Context(), "provider", "scope", "new-secret"); err != nil {
 		t.Fatal(err)
 	}
@@ -92,13 +80,7 @@ func TestPeriodicRotationNewVersionAndBackwardsClock(t *testing.T) {
 func TestPeriodicRotationRejectsMalformedOrLinkedSchedule(t *testing.T) {
 	for _, linked := range []bool{false, true} {
 		s, keys, directory := credentialFixture(t)
-		if err := s.Put(t.Context(), "provider", "scope", "secret"); err != nil {
-			t.Fatal(err)
-		}
-		now := time.Unix(1_800_000_000, 0)
-		if err := s.RotateDue(t.Context(), now, time.Hour); err != nil {
-			t.Fatal(err)
-		}
+		now := startRotation(t, s, "secret")
 		old, sealed := currentCipher(t, s, "provider")
 		name := filepath.Join(directory, rotationDirectory, rotationName("provider"))
 		if err := os.Remove(name); err != nil {

@@ -1,7 +1,7 @@
 // Purpose: Change the global interface language from a compact work-area toolbar menu.
 // Pattern: Astryx action menu with one owned settings write.
 // Usage: WorkspaceToolbar and !language open this same control.
-// Related: webui/src/pages/workspace/model/commands.ts, webui/src/entities/server-session/model/session.ts.
+// Related: webui/src/pages/workspace/model/composer/commands.ts, webui/src/entities/server-session/model/session.ts.
 
 import { DropdownMenu, DropdownMenuItem } from '@astryxdesign/core/DropdownMenu';
 import { Icon } from '@astryxdesign/core/Icon';

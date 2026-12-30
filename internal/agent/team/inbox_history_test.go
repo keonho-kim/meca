@@ -10,7 +10,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/media"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 )
 
 func TestPublicHistoryInboxDrainsPartialWindowThroughLatestUser(t *testing.T) {
@@ -35,15 +35,7 @@ func TestPublicHistoryInboxDrainsPartialWindowThroughLatestUser(t *testing.T) {
 
 func TestInboxBudgetsImagesAcrossPublicPages(t *testing.T) {
 	dir := t.TempDir()
-	catalog, err := sqlite.OpenSessions(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := catalog.Create(t.Context(), dir, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := sqlitetest.NewStore(t, dir, dir)
 	r := &Room{ctx: t.Context(), options: Options{Store: store}}
 	for i := range 6 {
 		data := make([]byte, 4<<20)

@@ -31,3 +31,14 @@ func (s *State) EmitFailedUsage(err error, emit func(modelapi.Event) error) erro
 	}
 	return err
 }
+
+// ValidCounters checks individual reports before arithmetic or merging.
+// A missing counter in a delta leaves the last value unchanged.
+func ValidCounters(values ...*int64) bool {
+	for _, v := range values {
+		if v != nil && (*v < 0 || *v > modelapi.MaxCallTokens) {
+			return false
+		}
+	}
+	return true
+}

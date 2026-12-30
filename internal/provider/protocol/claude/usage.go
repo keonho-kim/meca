@@ -36,7 +36,7 @@ func (d *Decoder) setUsage(value *usage, state *native.State) error {
 		if pair.next == nil {
 			continue
 		}
-		if *pair.next < 0 || *pair.next > modelapi.MaxCallTokens {
+		if !native.ValidCounters(pair.next) {
 			return faults.Errorf(diagcatalog.ClaudeInvalidClaudeTokenUsage)
 		}
 		*pair.saved = pair.next

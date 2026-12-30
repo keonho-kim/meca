@@ -57,6 +57,7 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 	// a pending job must not block the dispatcher before it has a command ID.
 	// MCP takes its lease at execution. A remote catalog can change between
 	// two preparations and a wave must never wait on its own unsent calls.
+	var release func()
 	if spec.Effect == policy.Change && remote == nil {
 		acquire := workspacegate.Acquire
 		if executor.scoped && (toolapi.FileMutation(spec.Name) || spec.Name == "create_directory") {
@@ -65,15 +66,13 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			}
 			acquire = workspacegate.AcquireFile
 		}
-		release, err := acquire(ctx)
+		release, err = acquire(ctx)
 		if err != nil {
 			return nil, err
 		}
 		defer func() {
 			if resultErr != nil {
 				release()
-			} else {
-				result = &workspaceExecution{Execution: result, release: release}
 			}
 		}()
 	}
@@ -82,10 +81,10 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 			return nil, faults.Errorf(diagcatalog.LocalToolArgumentsContainAProtectedCredential)
 		}
 	}
-	initialize := func(op *operation) {
-		op.executor, op.scope, op.spec, op.input, op.callID = executor, scope, spec, input, call.ID
-		op.executionID, op.batchID = call.ExecutionID, call.BatchID
-		op.parentExecutionID = call.ParentExecutionID
+	initialize := func(action localAction) {
+		op := action.base()
+		op.action, op.release = action, release
+		op.executor, op.scope, op.spec, op.input = executor, scope, spec, input
 		op.preparation = toolapi.Preparation{Name: spec.Label}
 	}
 	if spec.Effect == policy.Change && executor.ActiveCommand() != "" {
@@ -93,28 +92,28 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 	}
 	switch spec.Name {
 	case "mcp":
-		initialize(&remote.operation)
+		initialize(remote)
 		return remote, nil
 	case toolapi.WebFetch:
 		op := &webFetchOperation{}
-		initialize(&op.operation)
+		initialize(op)
 		if err := op.prepare(); err != nil {
 			return nil, err
 		}
 		return op, nil
 	case "search_skills", "load_skill", "read_skill_file":
 		op := &skillOperation{}
-		initialize(&op.operation)
+		initialize(op)
 		return op, nil
 	case toolapi.Desktop:
-		if executor.desktop == nil || scope != policy.System {
+		if scope != policy.System || executor.desktopSession() == nil {
 			return nil, faults.Errorf(diagcatalog.DesktopUnavailable)
 		}
 		op := &desktopOperation{}
-		initialize(&op.operation)
+		initialize(op)
 		op.preparation.Target = input.Action
 		if input.Action == "launch" {
-			op.path, err = op.executable()
+			op.path, err = op.executable(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -122,36 +121,36 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		return op, nil
 	case "browser_action", "browser_inspect":
 		op := &browserOperation{}
-		initialize(&op.operation)
+		initialize(op)
 		if err := op.prepareBrowser(); err != nil {
 			return nil, err
 		}
 		return op, nil
 	case "search_project":
 		op := &projectSearch{}
-		initialize(&op.operation)
+		initialize(op)
 		op.preparation.Target = input.Path
 		return op, nil
 	case "read_file", "list_directory":
 		op := &inspection{}
-		initialize(&op.operation)
+		initialize(op)
 		op.preparation.Target = input.Path
 		return op, nil
 	case "execute_command":
 		op := &commandOperation{admit: admit}
-		initialize(&op.operation)
+		initialize(op)
 		if err := op.prepareCommand(ctx, call); err != nil {
 			return nil, err
 		}
 		return op, nil
 	case "list_command_runs", "wait_command", "keep_command", "cancel_command":
 		op := &commandControlOperation{}
-		initialize(&op.operation)
+		initialize(op)
 		op.preparation.Target = input.CommandID
 		return op, nil
 	case "create_directory":
 		op := &directoryOperation{}
-		initialize(&op.operation)
+		initialize(op)
 		if err := op.prepareDirectories(); err != nil {
 			return nil, err
 		}
@@ -161,18 +160,19 @@ func (executor *Executor) prepare(ctx context.Context, scope policy.Scope, call 
 		if err != nil {
 			return nil, err
 		}
-		bind := func(base *operation) {
-			initialize(base)
+		bind := func(action localAction) {
+			initialize(action)
+			base := action.base()
 			base.preparation.Target = source.absolute
 			base.preparation.Paths = []string{source.absolute}
 		}
 		if spec.Name == "view_image" {
 			op := &imageOperation{source: source}
-			bind(&op.operation)
+			bind(op)
 			return op, nil
 		}
-		op := &fileOperation{source: source}
-		bind(&op.operation)
+		op := &fileOperation{source: source, executionID: call.ExecutionID}
+		bind(op)
 		if err := op.prepareChange(); err != nil {
 			return nil, err
 		}

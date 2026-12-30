@@ -21,7 +21,7 @@ func TestSteeringKeepsLocalCommands(t *testing.T) {
 	a.work.state = workerAgent
 	a.compose.steering = make(chan requestinput.Request, 1)
 	a.compose.editor.Set("Use the alternate approach")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	select {
 	case text := <-a.compose.steering:
 		if text.Text != "Use the alternate approach" {
@@ -34,7 +34,7 @@ func TestSteeringKeepsLocalCommands(t *testing.T) {
 		t.Fatal("queued draft was lost")
 	}
 	a.compose.editor.Set("!dir")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "files" && !a.files.directoryLoading {
 		t.Fatal("local command was swallowed by steering")
 	}

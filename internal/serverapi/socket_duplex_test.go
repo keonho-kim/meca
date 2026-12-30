@@ -6,13 +6,14 @@ package serverapi
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/coder/websocket"
-	"github.com/keonho-kim/meca/internal/agent/model"
-	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
+	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
 type socketPeer struct {
@@ -68,21 +69,14 @@ func (p *socketPeer) command(command *v1.Command) *v1.Reply {
 }
 
 func TestSocketDuplexControlAndUnwatch(t *testing.T) {
-	f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
+	f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
 		if err := emit(model.Event{Delta: "live answer", Streaming: true}); err != nil {
 			return err
 		}
 		<-ctx.Done()
 		return ctx.Err()
 	}))
-	w := tlsWire(t, "socket", f.api)
-	ctx := deadline(t)
-	conn, _, err := websocket.Dial(ctx, strings.Replace(w.url, "https:", "wss:", 1)+"/v1/socket", &websocket.DialOptions{HTTPClient: w.http})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.CloseNow()
-	conn.SetReadLimit(8 << 20)
+	ctx, conn := f.openSocket(t)
 	p := &socketPeer{t: t, ctx: ctx, conn: conn}
 	p.send(&v1.SocketFrame{Body: &v1.SocketFrame_Authenticate{Authenticate: testToken}})
 	p.receive(func(n *v1.Notification) bool { return n.GetReply().GetId() == "authenticate" })

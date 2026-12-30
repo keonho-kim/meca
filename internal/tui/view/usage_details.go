@@ -5,8 +5,6 @@
 package view
 
 import (
-	"fmt"
-
 	"github.com/gdamore/tcell/v3"
 	"github.com/rivo/uniseg"
 
@@ -64,7 +62,7 @@ func (c panelCanvas) usageDetails(report *model.UsageReport, y, offset int, hit,
 		if n == 0 {
 			return
 		}
-		value := fmt.Sprintf("×%d", n)
+		value := l.Format("×%d", n)
 		if cost > 0 {
 			value += "  ·  " + amount(cost)
 		}
@@ -84,7 +82,7 @@ func (c panelCanvas) usageDetails(report *model.UsageReport, y, offset int, hit,
 	offset = min(max(offset, 0), max(0, len(rows)-page))
 	c.put(0, y, c.width-10, l.Text("Usage details"), tcell.StyleDefault.Bold(true))
 	if len(rows) > page {
-		c.right(c.width, y, fmt.Sprintf("%d–%d / %d", offset+1, offset+page, len(rows)), panelColor(1))
+		c.right(c.width, y, l.Format("%d–%d / %d", offset+1, offset+page, len(rows)), panelColor(1))
 	}
 	for i, row := range rows[offset:min(len(rows), offset+page)] {
 		line := y + 1 + i

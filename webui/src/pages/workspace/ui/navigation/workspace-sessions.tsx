@@ -10,7 +10,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { sessionPages } from '@/pages/workspace/api/session-list';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { workspaceTasks } from '@/pages/workspace/model/task-state';
+import { workspaceTasks } from '@/pages/workspace/model/stream/task-state';
 import { SessionList } from '@/pages/workspace/ui/navigation/session-list';
 import { queries, type SessionJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';

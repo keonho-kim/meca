@@ -63,6 +63,26 @@ func TestHostSecurityAndReservedResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer call.Release()
+	// Only the registered host should see its private call. Watch a real
+	// HTTP stream before completing the existing reserved-response scenario.
+	wire := tlsWire(t, "sse", f.api)
+	ctx, cancel := context.WithCancel(deadline(t))
+	defer cancel()
+	path := "/v1/host/events?connection_id=" + connection.Id
+	if unexpected, err := wire.stream(ctx, path, "invalid"); err == nil {
+		_ = unexpected.close()
+		t.Fatal("malformed cursor admitted")
+	}
+	stream, err := wire.stream(ctx, path, "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.close()
+	var pending v1.HostEvent
+	if err := stream.read(&pending); err != nil || pending.CallId != call.ID || pending.ConnectionId != connection.Id || pending.Kind != "model.prepare" {
+		t.Fatal("private call delivery", err)
+	}
+	cancel()
 	for i := 0; i < cap(transport.requests); i++ {
 		transport.requests <- struct{}{}
 	}

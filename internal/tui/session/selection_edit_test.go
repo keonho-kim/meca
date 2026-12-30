@@ -25,7 +25,7 @@ func TestInputSelectionDeletesWholeGrapheme(t *testing.T) {
 	a.render()
 	y := a.inputRegion.y
 	drag(a, 4, y, 3, y)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if a.compose.editor.String() != "AB a\u0301Z" || a.compose.editor.Cursor != 1 || a.textSelection.Active() {
 		t.Fatalf("selection deletion: %q", a.compose.editor.String())
 	}
@@ -42,7 +42,7 @@ func TestInputSelectionPreservesSoftWrapsAndSpaces(t *testing.T) {
 	if got := a.textSelection.Text(); got != want {
 		t.Fatalf("copy %q, want %q", got, want)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if a.compose.editor.String() != "" {
 		t.Fatal("wrapped selection was not deleted")
 	}
@@ -56,7 +56,7 @@ func TestInputSelectionCopyThenTypingClearsSelection(t *testing.T) {
 	a.render()
 	y := a.inputRegion.y
 	drag(a, 2, y, 6, y)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlC, "", 0))
+	a.press(tcell.KeyCtrlC)
 	if screen.copied != "draft" {
 		t.Fatalf("copied %q", screen.copied)
 	}
@@ -65,7 +65,7 @@ func TestInputSelectionCopyThenTypingClearsSelection(t *testing.T) {
 	if !strings.Contains(screenLine(a.screen, 1, 80), "new response") {
 		t.Fatal("selection froze unrelated screen content")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	a.runes("x")
 	a.render()
 	if a.textSelection.Active() || a.compose.editor.String() != "draft textx" {
 		t.Fatal("typing retained selection")
@@ -84,7 +84,7 @@ func TestTranscriptSelectionCopiesSoftWrapsWithoutEditingDraft(t *testing.T) {
 	if got := a.textSelection.Text(); got != want {
 		t.Fatalf("copy %q, want %q", got, want)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if a.compose.editor.String() != "keep draft" || a.chat.output.Blocks[0].Text != want {
 		t.Fatal("transcript selection changed text")
 	}
@@ -101,7 +101,7 @@ func TestFieldSelectionDeletesSelectedEndpoint(t *testing.T) {
 	if a.textSelection.Text() != "local" {
 		t.Fatal("field selection copied its label or padding")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if a.connection.modelForm.Endpoint.String() != "host" {
 		t.Fatal(a.connection.modelForm.Endpoint.String())
 	}
@@ -114,7 +114,7 @@ func TestInputSelectionRejectsUnpaintedRevision(t *testing.T) {
 	y := a.inputRegion.y
 	a.compose.editor.Set("new unsent draft")
 	drag(a, 2, y, 5, y)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if a.compose.editor.String() != "new unsent draft" {
 		t.Fatal("stale screen selection edited newer input")
 	}
@@ -130,7 +130,7 @@ func TestTranscriptSelectionKeepsItsVisibleRows(t *testing.T) {
 	if !strings.Contains(screenLine(a.screen, 1, 80), "keep this source") {
 		t.Fatal("stream moved selected transcript")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.render()
 	if strings.Contains(screenLine(a.screen, 1, 80), "keep this source") {
 		t.Fatal("selection dismissal did not resume projection")

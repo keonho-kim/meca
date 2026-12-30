@@ -9,24 +9,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keonho-kim/meca/internal/agent/team/source"
-
 	"github.com/keonho-kim/meca/internal/agent/channel"
 	"github.com/keonho-kim/meca/internal/agent/compact"
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/agent/team/source"
 )
 
-type contextJournalFixture struct {
-	journal
-	cursor int64
-}
-
 func TestSanitizedPeerContextDetachesFromItsOriginalSharedBytes(t *testing.T) {
-	j := &contextJournalFixture{}
-	r := fixture(&generator{replies: []string{"done"}}, &executor{}, &j.journal)
-	r.Journal = j
+	j := &journal{}
+	r := fixture(&generator{replies: []string{"done"}}, &executor{}, j)
+
 	r.Redact = func(text string) string { return strings.ReplaceAll(text, "provider-secret", "[redacted]") }
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if j.cursor == 0 {
@@ -48,22 +43,12 @@ func TestSanitizedPeerContextDetachesFromItsOriginalSharedBytes(t *testing.T) {
 	t.Fatal("peer observation was not committed")
 }
 
-func (j *contextJournalFixture) CommitContext(ctx context.Context, id string, entries []runrecord.Entry, cursor int64) error {
-	if len(entries) > 0 {
-		if err := j.Commit(ctx, id, entries); err != nil {
-			return err
-		}
-	}
-	j.cursor = cursor
-	return nil
-}
-
 func TestCooperativeContextDefersToolForNewUserInstruction(t *testing.T) {
 	g := &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "obsolete.txt", "content": "old"}), "Understood the new instruction"}}
-	j := &contextJournalFixture{}
+	j := &journal{}
 	tools := &executor{}
-	r := fixture(g, tools, &j.journal)
-	r.Journal = j
+	r := fixture(g, tools, j)
+
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if len(g.requests) == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 1, UserSequence: 1, Objective: "Do not create the file", Messages: []modelapi.Message{{Role: "user", Content: "Do not create the file"}}}, nil
@@ -83,25 +68,11 @@ func TestCooperativeContextDefersToolForNewUserInstruction(t *testing.T) {
 	}
 }
 
-type contextActivity struct {
-	activityRepository
-	cursor int64
-}
-
-func (j *contextActivity) CommitContext(ctx context.Context, id string, entries []runrecord.Entry, cursor int64) error {
-	if len(entries) > 0 {
-		if err := j.Commit(ctx, id, entries); err != nil {
-			return err
-		}
-	}
-	j.cursor = cursor
-	return nil
-}
 func TestCooperativeContextArrivingDuringCompactionReachesFirstCall(t *testing.T) {
-	j := &contextActivity{}
+	j := &activityRepository{}
 	j.messages = []modelapi.Message{{Role: "user", Content: "Earlier requirement"}}
-	r := fixture(&generator{}, &executor{}, &j.journal)
-	r.Journal = j
+	r := fixture(&generator{}, &executor{}, j)
+
 	r.Memory = &compact.Controller{ContextWindow: 256 << 10, Repository: j, Session: r.Session, Model: r.Model, Prompt: prompt.Defaults().Compaction, Settings: compact.Defaults(), Redact: r.Redact}
 	pending := false
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
@@ -110,7 +81,7 @@ func TestCooperativeContextArrivingDuringCompactionReachesFirstCall(t *testing.T
 		}
 		return ContextBatch{}, nil
 	}
-	r.Generator = boundaryModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		if len(request.Tools) == 0 {
 			pending = true
 			return emit(modelapi.Event{Delta: "- Previous changes retained.", Done: true})
@@ -134,9 +105,9 @@ func TestCooperativeContextArrivingDuringCompactionReachesFirstCall(t *testing.T
 
 func TestContextCursorWithoutNewMessagesDoesNotRequestAnotherInference(t *testing.T) {
 	g := &generator{replies: []string{"Finished the requested change"}}
-	j := &contextJournalFixture{}
-	r := fixture(g, &executor{}, &j.journal)
-	r.Journal = j
+	j := &journal{}
+	r := fixture(g, &executor{}, j)
+
 	r.PollContext = func(context.Context, string) (ContextBatch, error) {
 		if len(g.requests) == 1 && j.cursor == 0 {
 			return ContextBatch{Cursor: 7}, nil

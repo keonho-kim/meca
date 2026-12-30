@@ -11,8 +11,8 @@ import (
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 )
 
 func TestCostHeaderSnapshotsAndProviderSwitch(t *testing.T) {

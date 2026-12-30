@@ -5,14 +5,12 @@
 package session
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -41,28 +39,8 @@ func TestModelHintsConnection(t *testing.T) {
 				fmt.Fprint(w, `{"data":[{"id":"alpha","name":"Hidden Visionless"},{"id":"new-model","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0.00000025","completion":"0.000002"}}]}`)
 			}))
 			defer server.Close()
-			a := fixture(t)
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			a.ctx = ctx
-			defer func() { cancel(); a.shutdown() }()
-			a.openModel()
-			f := a.connection.modelForm
-			for i, p := range connection.Providers() {
-				if p.Kind == connection.OpenRouter {
-					f.Provider = i
-				}
-			}
-			f.Endpoint.Set(server.URL)
-			f.Row = modelsettings.Name
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
-			for a.work.state.active() {
-				select {
-				case n := <-a.events:
-					a.receive(n)
-				case <-a.ctx.Done():
-					t.Fatal(a.ctx.Err())
-				}
-			}
+			a, f := openCatalog(t, server.URL)
+			finishModelChange(t, a)
 			if a.page != "model" || !f.Editing || posts.Load() != 0 {
 				t.Fatal("catalog changed screens or generated a response")
 			}
@@ -70,11 +48,11 @@ func TestModelHintsConnection(t *testing.T) {
 				if len(f.Hints) != 1 || f.Hints[0] != "new-model" {
 					t.Fatal("unexpected initial recommendations", f.Hints)
 				}
-				a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "visionLESS hidden", 0))
+				a.runes("visionLESS hidden")
 				if len(f.Hints) != 1 || f.Hints[0] != "alpha" {
 					t.Fatal("did not find a model outside recommendations", f.Hints)
 				}
-				a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+				a.press(tcell.KeyCtrlU)
 				if len(f.Hints) != 1 || f.Hints[0] != "new-model" {
 					t.Fatal("clearing search did not restore recommendations", f.Hints)
 				}
@@ -87,19 +65,19 @@ func TestModelHintsConnection(t *testing.T) {
 			if mode == "candidate" {
 				query = "NEW"
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, query, 0))
+			a.runes(query)
 			if mode == "candidate" {
 				a.render()
 				if !strings.Contains(modelScreen(a), "$0.25 / $2") {
 					t.Fatal("missing catalog prices")
 				}
-				a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+				a.press(tcell.KeyEnter)
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+			a.press(tcell.KeyEnter)
 			if !f.Confirm || a.connection.selection.Model != "" {
 				t.Fatal("confirmation was bypassed")
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+			a.runes("y")
 			drainTask(t, a)
 			if a.connection.selection.Model != expected || a.connection.client == nil || a.page != "chat" || posts.Load() != 0 {
 				t.Fatalf("selection=%+v status=%s", a.connection.selection, a.status)
@@ -118,35 +96,21 @@ func TestModelHintsRefreshOnReentry(t *testing.T) {
 		fmt.Fprintf(w, `{"data":[{"id":"model-%d","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},"supported_parameters":["tools"]}]}`, calls.Add(1))
 	}))
 	defer server.Close()
-	a := fixture(t)
-	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
-	defer cancel()
-	a.ctx = ctx
-	a.openModel()
-	f := a.connection.modelForm
-	for i, p := range connection.Providers() {
-		if p.Kind == connection.OpenRouter {
-			f.Provider = i
-		}
-	}
-	f.Endpoint.Set(server.URL)
-	f.Row = modelsettings.Name
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a, f := openCatalog(t, server.URL)
 	drainTask(t, a)
 	if calls.Load() != 1 || len(f.Hints) != 1 || f.Hints[0] != "model-1" {
 		t.Fatalf("initial catalog: calls=%d hints=%v", calls.Load(), f.Hints)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "model", 0))
+	a.runes("model")
 	if calls.Load() != 1 || a.work.state.active() {
 		t.Fatal("typing fetched the catalog again")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyEscape, tcell.KeyRight)
 	drainTask(t, a)
 	if calls.Load() != 2 || f.Name.String() != "model" || len(f.Hints) != 1 || f.Hints[0] != "model-2" {
 		t.Fatalf("refreshed catalog: calls=%d input=%q hints=%v", calls.Load(), f.Name.String(), f.Hints)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if f.Name.String() != "model-2" || f.Editing || a.connection.selection.Model != "" || a.connection.client != nil {
 		t.Fatal("refreshed selection did not remain an unsaved draft")
 	}
@@ -163,31 +127,23 @@ func TestModelHintsEnterSavesHighlightedOpenAIModel(t *testing.T) {
 	}))
 	defer server.Close()
 	a := fixture(t)
-	defer a.shutdown()
-	a.openModel()
-	f := a.connection.modelForm
-	for i, p := range connection.Providers() {
-		if p.Kind == connection.OpenAI {
-			f.Provider = i
-		}
-	}
+	f := openProvider(t, a, connection.OpenAI)
 	f.Endpoint.Set(server.URL)
 	editModelValue(a, modelsettings.Credential, "fixture-key")
 	f.Row = modelsettings.Name
-	press := func(k tcell.Key) { a.keyEvent(tcell.NewEventKey(k, "", 0)) }
+
 	f.Editing = true
 	f.Models = []string{"gpt-6.1-sol", id}
 	typeInput(a, "gpt-6.1")
-	press(tcell.KeyDown)
-	press(tcell.KeyEnter)
+	a.press(tcell.KeyDown, tcell.KeyEnter)
 	if f.Confirm || f.ModelID() != id {
 		t.Fatal("selection should only fill the field")
 	}
-	press(tcell.KeyEnter)
+	a.press(tcell.KeyEnter)
 	if !f.Confirm || f.ModelID() != id {
 		t.Fatal("review kept the query", f.ModelID())
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.runes("y")
 	finishModelChange(t, a)
 	if a.footerModel() != id || a.opts.Config.Model == nil || a.opts.Config.Model.Name != id {
 		t.Fatal("wrong active or saved model", a.footerModel(), a.status)
@@ -195,12 +151,12 @@ func TestModelHintsEnterSavesHighlightedOpenAIModel(t *testing.T) {
 	a.openModel()
 	f = a.connection.modelForm
 	f.Row = modelsettings.Effort
-	press(tcell.KeyLeft)
+	a.press(tcell.KeyLeft)
 	if f.Effort != "max" || f.Thinking == nil || !*f.Thinking {
 		t.Fatal("choosing a Terra effort did not enable reasoning")
 	}
 	f.Row = modelsettings.Thinking
-	press(tcell.KeyRight)
+	a.press(tcell.KeyRight)
 	if f.Thinking == nil || *f.Thinking || f.Effort != "" {
 		t.Fatal("turning off Terra reasoning retained the previous effort")
 	}

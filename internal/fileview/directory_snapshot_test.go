@@ -21,11 +21,7 @@ func TestDirectorySnapshotRevisionAndCurrentVisibility(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	root := openTestRoot(t, base)
 	denied := false
 	reader := NewGuarded(base, nil, func(_ policy.Scope, path string) (Target, error) {
 		if denied && filepath.Base(path) == "one" {

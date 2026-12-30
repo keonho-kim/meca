@@ -16,10 +16,6 @@ import (
 
 const journalPrepareBytes = 4 << 20
 
-type payloadLookup interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
 type preparedRecord struct {
 	source              runrecord.Entry
 	streamText          bool
@@ -136,5 +132,5 @@ func (value *preparedRecord) write(ctx context.Context, store *Store, tx *sql.Tx
 	if value.source.Message != nil {
 		return store.writeMessage(ctx, tx, session, value, now, receipt)
 	}
-	return store.writeEvent(ctx, tx, session, value, now, receipt)
+	return store.writeEvent(ctx, tx, value, now, receipt)
 }

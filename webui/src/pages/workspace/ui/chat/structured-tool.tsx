@@ -1,15 +1,15 @@
 // Purpose: Keep oversized tool objects readable through independently paged fields.
 // Pattern: Lazy semantic disclosure over the native detail projection.
 // Usage: DetailContent uses this only when a complete object exceeds its byte page.
-// Related: internal/serverapi/detail/fields.go, webui/src/pages/workspace/model/detail-pages.ts.
+// Related: internal/serverapi/detail/fields.go, webui/src/pages/workspace/model/timeline/detail-pages.ts.
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { VStack } from '@astryxdesign/core/Layout';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Text } from '@astryxdesign/core/Text';
 import { type ReactNode, useMemo, useState } from 'react';
-import { useDetailPage } from '@/pages/workspace/model/detail-pages';
 import type { Target } from '@/pages/workspace/model/store';
-import { toolFieldName } from '@/pages/workspace/model/tool-content';
+import { useDetailPage } from '@/pages/workspace/model/timeline/detail-pages';
+import { toolFieldName } from '@/pages/workspace/model/timeline/tool-content';
 import { DetailContent } from '@/pages/workspace/ui/chat/detail-content';
 import type { DetailRequestJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';

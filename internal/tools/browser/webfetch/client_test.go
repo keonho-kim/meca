@@ -74,7 +74,12 @@ func TestPrivateFetch(t *testing.T) {
 				t.Error("ambient request state reached the document server")
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			io.WriteString(w, `<title>내부 문서</title><nav>menu-only</nav><main><h1>Guide</h1><p>Read <a href="/docs">the manual</a> and the <a href="#example">example</a>.</p><table><tr><th>Name</th><th>Count</th></tr><tr><td>Files</td><td>7</td></tr></table><ul><li>First item</li></ul><pre><code class="language-go">fmt.Println("hello")</code></pre><script>untrusted script</script><img src="http://public.example.invalid/pixel"></main>`)
+			io.WriteString(w, `<title>내부 문서</title><nav>menu-only</nav><main><h1>Guide</h1>
+<p>Use <strong>safe</strong> <em>links</em>. <del>obsolete</del></p>
+<form><textarea>hidden-form</textarea></form><span aria-hidden="true">private-label</span>
+<ol start="3"><li><p>Ordered step</p><ul><li>Child step</li></ul></li></ol>
+<p><a href="javascript:void(0)">label</a> <a href="https://user:password@example.org/">credentials</a></p>
+<pre><code class="language-txt"><span>inline</span><br>second</code></pre><p>Read <a href="/docs">the manual</a> and the <a href="#example">example</a>.</p><table><tr><th>Name</th><th>Count</th></tr><tr><td>Files</td><td>7</td></tr><tr><td>Code</td><td><code>a|b</code></td></tr></table><ul><li>First item</li></ul><pre><code class="language-go">fmt.Println("hello")</code></pre><script>untrusted script</script><img src="http://public.example.invalid/pixel"></main>`)
 		}
 	}))
 	defer server.Close()
@@ -99,13 +104,15 @@ func TestPrivateFetch(t *testing.T) {
 	if !page.Untrusted || page.Title != "내부 문서" || page.URL != server.URL+"/article" || page.NextCursor != "" {
 		t.Fatalf("first page = %+v", page)
 	}
-	for _, want := range []string{"# Guide", "[the manual](" + server.URL + "/docs)", "| Name | Count |", "| Files | 7 |", "- First item", "```go\nfmt.Println"} {
+	for _, want := range []string{"# Guide", "safe", "obsolete", "Ordered step", "Child step", "inline\nsecond", "a\\|b", "label", "[the manual](" + server.URL + "/docs)", "| Name | Count |", "| Files | 7 |", "- First item", "```go\nfmt.Println"} {
 		if !strings.Contains(page.Text, want) {
 			t.Errorf("missing %q in %s", want, page.Text)
 		}
 	}
-	if strings.Contains(page.Text, "menu-only") || strings.Contains(page.Text, "untrusted script") || strings.Contains(page.Text, "private-query") {
-		t.Fatal("non-content or a redirect query appeared in the extracted document")
+	for _, private := range []string{"menu-only", "untrusted script", "private-query", "hidden-form", "private-label", "javascript:", "user:password"} {
+		if strings.Contains(page.Text, private) {
+			t.Fatal("hidden content, credentials or active link reached the extracted document")
+		}
 	}
 	if _, err := session.Read(userURLContext(t.Context(), server.URL+"/escape"), mustPrepare(t, session, Input{URL: server.URL + "/escape"}), staticHTML); err == nil {
 		t.Fatal("permitted a redirect outside the allowed origins")

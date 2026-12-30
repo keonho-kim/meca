@@ -1,12 +1,12 @@
 // Purpose: Announce active compaction and tool preparation without moving the chat.
 // Pattern: Narrow subscription over the active task.
 // Usage: The message window positions this non-modal status outside the scroller.
-// Related: webui/src/pages/workspace/model/task-phase.ts, webui/src/app/styles/content.css.
+// Related: webui/src/pages/workspace/model/stream/task-phase.ts, webui/src/app/styles/content.css.
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { currentPhase } from '@/pages/workspace/model/task-phase';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { currentPhase } from '@/pages/workspace/model/stream/task-phase';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { useLocale } from '@/shared/i18n';
 
 export function WorkIndicator({ target }: { target: Target }) {

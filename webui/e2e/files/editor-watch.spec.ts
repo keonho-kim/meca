@@ -1,7 +1,7 @@
 // Purpose: Revalidate the open editor without confusing sibling writes or acknowledged saves with conflicts.
 // Pattern: Real browser and isolated filesystem observer regression.
 // Usage: Run through the Playwright browser suite.
-// Related: webui/src/pages/workspace/model/file-events.ts, webui/src/pages/workspace/model/file-document.ts.
+// Related: webui/src/pages/workspace/model/files/file-events.ts, webui/src/pages/workspace/model/files/file-document.ts.
 
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -11,12 +11,7 @@ import (
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
-func (t *Transport) taskControl(w http.ResponseWriter, r *http.Request) {
-	api, release := t.requestAPI(w, r)
-	if api == nil {
-		return
-	}
-	defer release()
+func (t *Transport) taskControl(w http.ResponseWriter, r *http.Request, api *API) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/tasks/"), "/")
 	if len(parts) == 0 || parts[0] == "" || len(parts[0]) > 128 {
 		http.NotFound(w, r)

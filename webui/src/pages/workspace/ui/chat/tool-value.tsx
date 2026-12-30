@@ -1,7 +1,7 @@
 // Purpose: Present parsed tool fields with readable labels and bounded code rather than transport JSON.
 // Pattern: Astryx content composition.
 // Usage: Inline tool results and nested requests share the same value hierarchy.
-// Related: webui/src/pages/workspace/model/tool-content.ts, webui/src/shared/ui/code-preview/index.tsx.
+// Related: webui/src/pages/workspace/model/timeline/tool-content.ts, webui/src/shared/ui/code-preview/index.tsx.
 
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
@@ -13,7 +13,7 @@ import {
   toolFieldName,
   toolFields,
   valueText,
-} from '@/pages/workspace/model/tool-content';
+} from '@/pages/workspace/model/timeline/tool-content';
 import { useLocale } from '@/shared/i18n';
 import { CodePreview } from '@/shared/ui/code-preview';
 

@@ -20,8 +20,9 @@ import (
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/policy"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 	"github.com/keonho-kim/meca/internal/tools/codemode"
+	"github.com/keonho-kim/meca/internal/tools/local"
 	"github.com/keonho-kim/meca/internal/tools/team/workspace"
 )
 
@@ -42,22 +43,14 @@ func (l admissionLocal) PrepareAdmitted(ctx context.Context, scope policy.Scope,
 }
 
 // Keep both members alive while the test drives one member through the public executor.
-func admissionPair(t *testing.T, opts room.Options, command string) (*Executor, string) {
+func admissionPair(t *testing.T, opts room.Options, command string) (*Executor, *room.Peer) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := sqlitetest.NewStore(t, t.TempDir(), root)
 	ctx, cancel := context.WithCancel(t.Context())
-	store, err := catalog.Create(ctx, root, root)
-	if err != nil {
-		cancel()
-		t.Fatal(err)
-	}
 	peers := make(chan *room.Peer, 2)
 	done := make(chan error, 1)
 	opts.Store, opts.ProjectRoot = store, root
@@ -76,7 +69,6 @@ func admissionPair(t *testing.T, opts room.Options, command string) (*Executor, 
 		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
 			t.Error(err)
 		}
-		store.Close()
 	})
 	p, other := <-peers, <-peers
 	if p == nil || other == nil {
@@ -89,7 +81,7 @@ func admissionPair(t *testing.T, opts room.Options, command string) (*Executor, 
 	if _, err := p.SetWork("Create api.py", []string{filepath.Join(root, "api.py")}, "", 0); err != nil {
 		t.Fatal(err)
 	}
-	return &Executor{Peer: p, Local: admissionLocal{command: command}, Workspace: workspace.New(), Project: root}, other.ID
+	return &Executor{Peer: p, Local: admissionLocal{command: command}, Workspace: workspace.New(), Project: root}, other
 }
 
 func TestOwnActiveCommandReturnsControlFeedbackBeforeWorkspaceWait(t *testing.T) {
@@ -130,7 +122,7 @@ func TestOwnActiveCommandReturnsControlFeedbackBeforeWorkspaceWait(t *testing.T)
 			t.Fatal(call.name, "reported a possible mutation", result)
 		}
 	}
-	result, err := try("wait", `{"member":"`+other+`"}`)
+	result, err := try("wait", `{"member":"`+other.ID+`"}`)
 	if err != nil || result.Failed || result.Await != nil {
 		t.Fatal("waiting peer lost control of an active command", err)
 	}
@@ -186,5 +178,39 @@ func TestSteeringInterruptsWorkspacePreparationBeforeConflictingCommandEnds(t *t
 	var failure *fault.Failure
 	if _, err := e.Prepare(t.Context(), policy.System, call); !errors.As(err, &failure) || failure.Code != diag.InstructionChanged {
 		t.Fatal("waiting operation ignored new instructions", err)
+	}
+}
+
+func TestPeerReadDistinguishesPendingAndMissingFiles(t *testing.T) {
+	owner, peer := admissionPair(t, room.Options{Emit: func(record.Event) error { return nil }}, "")
+	native, err := local.NewExecutor(owner.Project, t.TempDir(), t.TempDir(), func(v string) string { return v }, local.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer native.Close()
+	reader := &Executor{Peer: peer, Local: native, Workspace: owner.Workspace, Project: owner.Project}
+	if _, err := peer.PollContext(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	peer.BeginDecision()
+	read := func(path string) string {
+		t.Helper()
+		args, _ := json.Marshal(map[string]string{"path": path})
+		op, err := reader.Prepare(t.Context(), policy.Directory, tool.Call{ID: path, Name: "read_file", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tool.Release(op)
+		result, err := op.Execute(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(result.Content)
+	}
+	if got := read("api.py"); !strings.Contains(got, `"status":"pending"`) || !strings.Contains(got, owner.Peer.ID) {
+		t.Fatal("missing work owner", got)
+	}
+	if got := read("other.py"); !strings.Contains(got, `"status":"missing"`) || strings.Contains(got, owner.Peer.ID) {
+		t.Fatal("unrelated path marked pending", got)
 	}
 }

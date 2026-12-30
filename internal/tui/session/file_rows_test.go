@@ -40,13 +40,12 @@ func TestFileFindCyclesWithoutEditingDraft(t *testing.T) {
 	if a.files.matchesCurrent() {
 		t.Fatal("uppercase matched lowercase name")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+	a.press(tcell.KeyCtrlU)
 	typeInput(a, "go")
 	if p, _ := a.files.browser.Target(); p != "alpha.go" {
 		t.Fatal(p)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyDown, tcell.KeyEscape)
 	if p, _ := a.files.browser.Target(); p != "beta.go" || a.page != "files" || a.files.find != "" || a.compose.editor.String() != "Keep this draft" {
 		t.Fatal(p)
 	}

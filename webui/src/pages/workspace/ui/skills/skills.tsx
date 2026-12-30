@@ -17,7 +17,7 @@ import { Toolbar } from '@astryxdesign/core/Toolbar';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Plus } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
-import { skillPath } from '@/pages/workspace/model/skill-path';
+import { skillPath } from '@/pages/workspace/model/composer/skill-path';
 import type { Target } from '@/pages/workspace/model/store';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
 import { SkillList, useSkillCatalog } from '@/pages/workspace/ui/skills/skill-list';

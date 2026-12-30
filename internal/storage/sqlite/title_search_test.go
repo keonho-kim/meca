@@ -31,28 +31,9 @@ func TestTitleSearch(t *testing.T) {
 
 func savedConversation(t *testing.T, messages ...model.Message) (*Sessions, session.Session) {
 	t.Helper()
-	ctx := t.Context()
-	catalog, err := OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	project := t.TempDir()
-	store, err := catalog.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	current := store.Session()
-	for _, message := range messages {
-		if err := store.AppendMessage(ctx, current.ID, message); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return catalog, current
+	catalog, store := testSession(t)
+	seedMessages(t, store, messages)
+	return catalog, store.Session()
 }
 
 func TestBranchEarlierAnswer(t *testing.T) {

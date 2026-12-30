@@ -1,17 +1,17 @@
 // Purpose: Merge saved and streaming rows for active requests without changing their display positions.
 // Pattern: Fine-grained live presentation subscriber.
 // Usage: Chat mounts this for its selected conversation.
-// Related: webui/src/pages/workspace/model/stream-projection.ts, webui/src/pages/workspace/model/inspection.ts, webui/src/pages/workspace/model/live-timeline.ts.
+// Related: webui/src/pages/workspace/model/stream/stream-projection.ts, webui/src/pages/workspace/model/timeline/inspection.ts, webui/src/pages/workspace/model/timeline/live-timeline.ts.
 
 import { VStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { draftPositions } from '@/pages/workspace/model/draft-positions';
-import { historyMessage, orderedRows } from '@/pages/workspace/model/history-rows';
-import type { InspectionActions } from '@/pages/workspace/model/inspection';
-import { liveTimeline } from '@/pages/workspace/model/live-timeline';
-import { useChatPresentationBlocked } from '@/pages/workspace/model/presentation';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { draftPositions } from '@/pages/workspace/model/stream/draft-positions';
+import { historyMessage, orderedRows } from '@/pages/workspace/model/timeline/history-rows';
+import type { InspectionActions } from '@/pages/workspace/model/timeline/inspection';
+import { liveTimeline } from '@/pages/workspace/model/timeline/live-timeline';
+import { useChatPresentationBlocked } from '@/pages/workspace/model/timeline/presentation';
 import { HistoryRow } from '@/pages/workspace/ui/chat/history-row';
 import type { HistoryItemJson } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';

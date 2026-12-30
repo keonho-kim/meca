@@ -23,16 +23,14 @@ func (a *app) startModelCommit(n notice) {
 	a.startElapsed()
 	a.page = "chat"
 	opts := a.opts
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		defer cancel()
 		n = commitPreparedModel(ctx, opts, n)
 		n.Done = true
 		if a.post(a.ctx, n) != nil && n.Client != nil {
 			n.Client.Close()
 		}
-	}()
+	})
 }
 
 func commitPreparedModel(ctx context.Context, opts Options, n notice) notice {

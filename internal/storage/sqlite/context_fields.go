@@ -48,8 +48,8 @@ func (s *Store) contextFields(ctx context.Context, body []byte, refs map[string]
 		if !strings.HasPrefix(key, `["calls","`) {
 			continue
 		}
-		var path []string
-		if err := json.Unmarshal([]byte(key), &path); err != nil || len(path) != 3 || path[0] != "calls" || path[2] != "arguments" {
+		path, err := content.ReferencePath(key)
+		if err != nil || len(path) != 3 || path[0] != "calls" || path[2] != "arguments" {
 			return m, false, nil
 		}
 		i, err := strconv.Atoi(path[1])

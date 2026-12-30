@@ -106,7 +106,7 @@ func (s *Session) selectWindow(ctx context.Context, id string) (window, error) {
 }
 
 func (s *Session) claim(w window) (bool, error) {
-	if s.lease != nil || s.env.guest != "" || s.mode == "xvfb" || s.mode == "win32" {
+	if s.lease != nil || s.env.guest != nil || s.mode == "xvfb" || s.mode == "win32" {
 		return true, nil
 	}
 	// Recheck the locked file so an opener racing the previous release
@@ -125,9 +125,9 @@ func (s *Session) claim(w window) (bool, error) {
 	}
 	locked, err := f.Stat()
 	current, statErr := os.Lstat(path)
-	if err != nil || statErr != nil || !os.SameFile(locked, current) {
+	if err != nil || statErr != nil || !locked.Mode().IsRegular() || !os.SameFile(locked, current) {
 		_ = f.Close()
-		return false, err
+		return false, fault.Errorf(diag.DesktopWindow)
 	}
 	s.lease = f
 	return true, nil
@@ -159,8 +159,9 @@ type node struct {
 	Children          []node
 }
 
-func (s *Session) validRef(ref string) bool { _, ok := s.positions[ref]; return ok }
 func (s *Session) snapshot(ctx context.Context, target string) (string, string, bool, error) {
+	// A failed refresh also invalidates references from the previous tree.
+	s.positions = nil
 	w, err := s.selectWindow(ctx, target)
 	if err != nil {
 		return "", "", false, err
@@ -182,13 +183,18 @@ func (s *Session) snapshot(ctx context.Context, target string) (string, string, 
 		snap.Window.Instance != "" && w.Instance != "" && snap.Window.Instance != w.Instance {
 		return "", "", false, fault.Errorf(diag.DesktopWindow)
 	}
-	s.positions = make(map[string]bounds)
+	positions := make(map[string]bounds)
 	var text strings.Builder
+	var ambiguous bool
 	var visit func(node, int)
 	visit = func(n node, depth int) {
 		text.WriteString(strings.Repeat(" ", min(depth, 16)))
 		if strings.HasPrefix(n.Ref, "@") {
-			s.positions[n.Ref] = n.Bounds
+			if _, exists := positions[n.Ref]; exists {
+				ambiguous = true
+				return
+			}
+			positions[n.Ref] = n.Bounds
 			text.WriteString(n.Ref)
 			text.WriteByte(' ')
 		}
@@ -210,6 +216,10 @@ func (s *Session) snapshot(ctx context.Context, target string) (string, string, 
 		}
 	}
 	visit(snap.Tree, 0)
+	if ambiguous {
+		return "", "", false, fault.Errorf(diag.DesktopTarget)
+	}
+	s.positions = positions
 	if !snap.Complete {
 		text.WriteString("[partial snapshot]\n")
 	}
@@ -222,7 +232,7 @@ func (s *Session) bindWindow(ctx context.Context, w window) {
 	}
 	s.window = w
 	s.positions = nil
-	if s.view == nil && s.env.guest == "" {
-		s.view = s.observer.Attach(ctx, "desktop", s.captureView)
+	if s.view == nil && s.observer.Registry != nil {
+		s.view = s.observer.Attach(ctx, "desktop", s.gate.Preview(s.captureView))
 	}
 }

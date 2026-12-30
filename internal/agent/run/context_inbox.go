@@ -38,6 +38,11 @@ func (s *execution) admitContext(ctx context.Context, answer string) (bool, erro
 	if batch.UserSequence < 0 || batch.Objective != "" && batch.UserSequence == 0 {
 		return false, faults.Errorf(diagcatalog.RunUserContextRequiresItsCommittedPublicSequence)
 	}
+	if batch.UserSequence > s.userSequence {
+		if err := s.sealDraft(ctx); err != nil {
+			return false, err
+		}
+	}
 	if batch.Cursor == 0 {
 		s.observeUserSequence(batch.UserSequence)
 		return batch.Reconsider, nil

@@ -12,11 +12,16 @@ import { useEffect, useState } from 'react';
 import { reportError } from '@/entities/server-session';
 import { savePreferences } from '@/pages/workspace/api/execution-state';
 import { stateOptions } from '@/pages/workspace/api/queries';
-import { type ExecutionMode, executionMode, modeSettings } from '@/pages/workspace/model/commands';
+import {
+  type ExecutionMode,
+  executionMode,
+  modeSettings,
+} from '@/pages/workspace/model/composer/commands';
+import type { PrepareSession } from '@/pages/workspace/model/composer/use-composer-session';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
-import type { PrepareSession } from '@/pages/workspace/model/use-composer-session';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { PanelHeading } from '@/pages/workspace/ui/panel-heading';
+import { MonitorPreference } from '@/pages/workspace/ui/settings/monitor-preference';
 import { SettingsActions } from '@/pages/workspace/ui/settings/settings-actions';
 import { SwarmConcurrency } from '@/pages/workspace/ui/settings/swarm-concurrency';
 import { useLocale } from '@/shared/i18n';
@@ -114,6 +119,7 @@ export function ExecutionSettings({
           onEditing={setEditing}
         />
       )}
+      {active && <MonitorPreference />}
       {active && (
         <SettingsActions
           busy={busy}

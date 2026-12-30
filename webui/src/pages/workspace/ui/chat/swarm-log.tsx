@@ -1,7 +1,7 @@
 // Purpose: Keep one activity per assignment within a dedicated scroll viewport.
 // Pattern: Follow the latest active row until the reader scrolls away or inspects an assignment.
 // Usage: SwarmBoard owns the selected detail. The log scrolls only itself.
-// Related: webui/src/pages/workspace/model/swarm.ts, webui/src/pages/workspace/ui/chat/swarm-board.tsx.
+// Related: webui/src/pages/workspace/model/stream/swarm.ts, webui/src/pages/workspace/ui/chat/swarm-board.tsx.
 import { Icon } from '@astryxdesign/core/Icon';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { List, ListItem } from '@astryxdesign/core/List';
@@ -12,7 +12,13 @@ import { Text } from '@astryxdesign/core/Text';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Radio } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
-import { type Entry, type Job, phases, states, taskNumber } from '@/pages/workspace/model/swarm';
+import {
+  type Entry,
+  type Job,
+  phases,
+  states,
+  taskNumber,
+} from '@/pages/workspace/model/stream/swarm';
 import { type CopyKey, useLocale } from '@/shared/i18n';
 
 export function stateLabel(row: Job, t: (key: CopyKey) => string) {

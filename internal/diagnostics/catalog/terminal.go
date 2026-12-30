@@ -1,7 +1,7 @@
 // Purpose: Declare failures in embedded terminal language resources.
 // Pattern: Declarative diagnostic catalog.
 // Usage: Terminal catalog initialization reports invalid embedded data through these messages.
-// Related: internal/tui/locale/catalog.go, internal/diagnostics/fault/error.go.
+// Related: internal/locale/catalog.go, internal/diagnostics/fault/error.go.
 package catalog
 
 const (

@@ -26,6 +26,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/policy"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 	"github.com/keonho-kim/meca/internal/tools/browser"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
@@ -51,7 +52,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 
 	ctx := t.Context()
 	project, home := t.TempDir(), t.TempDir()
-	db := persistedJournal(t, project)
+	db := sqlitetest.NewStore(t, t.TempDir(), project)
 	id := db.Session().ID
 	if err := db.AppendMessage(ctx, id, modelapi.Message{Role: "user", Content: "Previous topic to compact."}); err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestWebFetchCompactionPreservesPendingPage(t *testing.T) {
 	defer tools.Close()
 	step, compactions := 0, 0
 	pending := ""
-	script := boundaryModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	script := modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		step++
 		var result string
 		var live []toolapi.ObservationCursor

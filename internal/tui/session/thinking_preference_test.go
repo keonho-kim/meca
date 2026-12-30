@@ -29,7 +29,7 @@ func TestThinkingPreferenceRestoresBothChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, enabled := range []bool{true, false} {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+		a.press(tcell.KeyCtrlG)
 		a.receiveThinkingSave(<-a.thinkingSave.done)
 		saved, err := config.Load(a.opts.State)
 		if err != nil || saved.UI.AutoCollapseThinking != enabled {
@@ -70,12 +70,12 @@ func TestThinkingPreferenceCoalescesAndFinishesOnExit(t *testing.T) {
 			writes = append(writes, current.UI.AutoCollapseThinking)
 			return current, nil
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+		a.press(tcell.KeyCtrlG)
 		<-entered
 		for range 3 {
 			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "g", tcell.ModRCtrl))
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "draft", 0))
+		a.runes("draft")
 		if a.compose.editor.String() != "draft" || a.work.state != workerAgent || a.chat.output.AutoCollapseThinking {
 			t.Fatal("saving blocked input, changed task ownership or lost the latest choice")
 		}
@@ -101,12 +101,12 @@ func TestThinkingPreferenceFailureKeepsViewAndReportsError(t *testing.T) {
 	a.opts.UpdateConfig = func(context.Context, func(*config.Config)) (config.Config, error) {
 		return config.Config{}, failure
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+	a.press(tcell.KeyCtrlG)
 	a.receiveThinkingSave(<-a.thinkingSave.done)
 	if !a.chat.output.AutoCollapseThinking || !strings.Contains(a.stopNotice, "추론 접기 설정 저장 실패") || !strings.Contains(a.stopNotice, failure.Error()) {
 		t.Fatal("save failure hid its effect or discarded the current view preference")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "draft", 0))
+	a.runes("draft")
 	if keymapLabels(t, a)["Ctrl+G"] != "추론 접기: 켜짐 · 미저장" {
 		t.Fatal("editing cleared the unsaved preference status")
 	}
@@ -115,7 +115,7 @@ func TestThinkingPreferenceFailureKeepsViewAndReportsError(t *testing.T) {
 		apply(&next)
 		return next, nil
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlG, "", 0))
+	a.press(tcell.KeyCtrlG)
 	a.receiveThinkingSave(<-a.thinkingSave.done)
 	if keymapLabels(t, a)["Ctrl+G"] != "추론 접기: 꺼짐" || a.stopNotice != "추론 접기: 꺼짐" {
 		t.Fatal("successful persistence did not settle the preference status")

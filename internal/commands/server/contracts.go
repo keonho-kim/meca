@@ -175,30 +175,6 @@ type Batch struct {
 	Events   []Event
 }
 
-func (s *Service) requireConversation() error {
-	if s.closed || s.ctx.Err() != nil {
-		return faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerIsShuttingDown)
-	}
-	if s.conversations.conversation == nil {
-		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.ServerOpenASessionFirst)
-	}
-	return nil
-}
-func (s *Service) requireAvailable() error {
-	if s.closed || s.ctx.Err() != nil {
-		return faults.New(diagcatalog.Unavailable, diagcatalog.ServerServerIsShuttingDown)
-	}
-	if s.completionErr != nil {
-		return faults.New(diagcatalog.CompletionNotSaved, diagcatalog.CompletionUncertain)
-	}
-	if s.executionErr != nil {
-		return faults.New(diagcatalog.Internal, diagcatalog.UnexpectedFailure)
-	}
-	if s.changing {
-		return faults.New(diagcatalog.Conflict, diagcatalog.ServerSessionConfigurationIsChanging)
-	}
-	return nil
-}
 func checkText(value string, max int) error {
 	if len(value) == 0 || len(value) > max {
 		return faults.New(diagcatalog.InvalidArgument, diagcatalog.ServerTextMustContainToBytes, max)

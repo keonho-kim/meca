@@ -2,7 +2,7 @@
 
 // Purpose: Serve real embedded UI and project runtimes against a credential-free local model fixture.
 // Pattern: Test-owned browser integration server.
-// Usage: Playwright starts one instance per test and stops it with SIGTERM.
+// Usage: Playwright starts one instance per test and owns its input pipe.
 // Related: cmd/meca/ui_provider_test.go, webui/e2e/browser-server.ts.
 package main
 
@@ -13,15 +13,14 @@ import (
 	"image/png"
 	"log/slog"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/commands/startup"
 	"github.com/keonho-kim/meca/internal/config"
+	"github.com/keonho-kim/meca/internal/config/credentials"
 
 	"github.com/keonho-kim/meca/internal/diagnostics"
 	"github.com/keonho-kim/meca/internal/provider/connection"
@@ -86,8 +85,15 @@ func TestUIBrowserFixture(t *testing.T) {
 	if os.Getenv("MECA_UI_ARCHIVE") == "1" {
 		archiveID = uiArchive(t, sessions, projectA)
 	}
-	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
+	// Closing the parent's pipe requests a graceful exit on every OS. On
+	// Windows SIGTERM would terminate the process before Go could clean up.
+	go func() {
+		var b [1]byte
+		_, _ = os.Stdin.Read(b[:])
+		stop()
+	}()
 	log := &uiFixtureLog{ready: make(chan string, 1)}
 	sink, err := diagnostics.New(diagnostics.Options{Writer: log, Level: slog.LevelDebug, Redact: func(s string) string { return s }, Interrupt: func() error { return nil }})
 	if err != nil {
@@ -103,7 +109,7 @@ func TestUIBrowserFixture(t *testing.T) {
 	var serverErr error
 	go func() {
 		defer close(done)
-		serverErr = runServer(ctx, mode, cfg, home, state, sessions, nil)
+		serverErr = runServer(ctx, mode, cfg, home, &credentials.Vault{State: state}, sessions, nil)
 	}()
 	defer func() {
 		stop()

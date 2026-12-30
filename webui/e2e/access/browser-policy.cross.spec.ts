@@ -1,10 +1,10 @@
 // Purpose: Check UI document policies and preserve local drafts across authentication expiry.
 // Pattern: Browser security and lifetime contracts without collecting report content.
 // Usage: Run through the Playwright browser suite.
-// Related: internal/webui/headers.go, webui/src/pages/workspace/model/file-document.ts.
+// Related: internal/webui/headers.go, webui/src/pages/workspace/model/files/file-document.ts.
 import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, test } from '#e2e/fixture';
+import { connectBrowser, input, openChat, openSettings, test } from '#e2e/fixture';
 
 test('document policies retain clipboard support and render without Trusted Types violations', async ({
   server: fixture,
@@ -39,15 +39,14 @@ test('authentication expiry closes sensitive settings and preserves composer and
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await input(page).fill('Unsent local draft');
   await page.getByRole('tab', { name: '파일', exact: true }).click();
   await page.getByRole('button', { name: 'sample.go', exact: true }).click();
   const editor = page.locator('[data-editor-mode] textarea');
   await expect(editor).toBeVisible();
   await editor.fill('package unsaved_draft\n');
-  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await openSettings(page);
   await expect(page.getByRole('dialog')).toBeVisible();
   const logout = await page.request.post(`${fixture.url}/v1/ui/logout`, {
     headers: { Origin: fixture.url, 'X-Meca-UI': '1' },

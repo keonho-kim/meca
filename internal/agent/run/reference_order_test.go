@@ -13,7 +13,7 @@ import (
 )
 
 func TestParallelReferenceOrder(t *testing.T) {
-	r, _, _, _ := historyRunner(t)
+	r := historyRunner(t)
 	r.Tools = &pipelineTools{Executor: r.Tools.(*local.Executor), release: make(chan struct{})}
 	g := &generator{replies: []string{codeCall(`
   const calls=[

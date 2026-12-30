@@ -1,0 +1,14 @@
+{
+  "Session": {"other": "セッション"},
+  "Runtime": {"other": "実行環境"},
+  "Reserved": {"other": "確保済みメモリ"},
+  "Memory": {"other": "メモリ"},
+  "Performance": {"other": "パフォーマンス"},
+  "One agent": {"other": "1 人でひとつの作業に集中"},
+  "Equal peers": {"other": "対等な仲間とひとつの課題を解決"},
+  "Parallel assignments": {"other": "独立した作業を並行して進行"},
+  "Selected": {"other": "選択済み"},
+  "Empty folder": {"other": "空のフォルダー"},
+  "Jump to name": {"other": "名前で検索"},
+  "Pending direction": {"other": "送信中"}
+}

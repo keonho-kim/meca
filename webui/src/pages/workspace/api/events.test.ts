@@ -5,9 +5,10 @@
 import { expect, test } from 'bun:test';
 import { settleStream, streamClock, TestSocket } from '#test/event-stream';
 import { observerFixture } from '#test/observer';
-import { waitSelections } from '@/pages/workspace/model/reference-queue';
+import { taskEvent } from '#test/stream';
+import { awaitSubmission } from '@/pages/workspace/model/composer/submission';
+import { waitSelections } from '@/pages/workspace/model/files/reference-queue';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
-import { awaitSubmission } from '@/pages/workspace/model/submission';
 import { queries } from '@/shared/api';
 
 test('an idle observer remains open without application updates', async () => {
@@ -34,10 +35,7 @@ test('an idle observer remains open without application updates', async () => {
 test('reconnecting reconciles a queued predecessor already made terminal by an interrupted snapshot', async () => {
   const fixture = observerFixture('queued');
   const { target } = fixture;
-  let started!: () => void;
-  const ready = new Promise<void>((resolve) => {
-    started = resolve;
-  });
+  const { promise: ready, resolve: started } = Promise.withResolvers<void>();
   const starts: string[] = [];
 
   try {
@@ -101,23 +99,19 @@ test('an authoritative snapshot replaces pending deltas and releases its cached 
             : { state: { cursor: 'epoch:1', workspaceId: 'w' } }
         )
     );
-    const emit = (name: string, data: object) =>
-      source.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }));
     const identity = {
-      workspaceId: 'w',
-      sessionId: 's',
-      taskId: 't',
+      ...taskEvent,
       agent: 'main',
       generation: '1',
     };
-    emit('event', {
+    source.receive({
       event: {
         ...identity,
         kind: 'assistant_delta',
         message: { role: 'assistant', text: 'first' },
       },
     });
-    emit('snapshot', {
+    source.receive({
       snapshot: {
         cursor: 'epoch:2',
         workspaceId: 'w',
@@ -132,14 +126,14 @@ test('an authoritative snapshot replaces pending deltas and releases its cached 
         activity: [],
       },
     });
-    emit('event', {
+    source.receive({
       event: {
         ...identity,
         kind: 'assistant_delta',
         message: { role: 'assistant', text: ' second' },
       },
     });
-    emit('event', {
+    source.receive({
       event: {
         ...identity,
         kind: 'progress',

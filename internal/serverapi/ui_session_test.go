@@ -14,7 +14,7 @@ import (
 )
 
 func TestUIBrowserSessionStatus(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	transport := nativeTransport(t, f, "sse")
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
@@ -43,8 +43,8 @@ func TestUIBrowserSessionStatus(t *testing.T) {
 }
 
 func TestUIBrowserCookiesSeparateServerPorts(t *testing.T) {
-	f := newFixture(t, nil, 1)
-	transport, err := newTransport(t.Context(), f.api, "sse", testToken, []string{"localhost:8787", "localhost:8788"}, nil)
+	f := newFixture(t, nil)
+	transport, err := newTransport(t.Context(), f.api, "sse", testToken, []string{"localhost:8787", "localhost:8788"}, []string{"https://viewer.example"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +52,43 @@ func TestUIBrowserCookiesSeparateServerPorts(t *testing.T) {
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)
 	}
+	transport.handler.(*http.ServeMux).HandleFunc("GET /v1/test-session", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	first, second := loginUI(t, transport, "localhost:8787"), loginUI(t, transport, "localhost:8788")
 	if first.Name == second.Name {
 		t.Fatal("different server ports overwrite the same browser cookie")
+	}
+	// An allowed CORS client supplies its own credential. Only the issuing
+	// browser origin can reuse a cookie for commands and private reads.
+	for _, tc := range []struct {
+		name, host, origin, auth string
+		duplicate                bool
+		want                     int
+	}{
+		{"issued", "localhost:8787", "", "", false, 200},
+		{"other listener", "localhost:8788", "", "", false, 401},
+		{"explicit rejected credential", "localhost:8787", "", "Bearer invalid", false, 401},
+		{"ambiguous cookie", "localhost:8787", "", "", true, 401},
+		{"external cookie", "localhost:8787", "https://viewer.example", "", false, 401},
+		{"external bearer", "localhost:8787", "https://viewer.example", "Bearer " + testToken, false, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/v1/test-session", nil)
+			if tc.origin != "" {
+				r.Header.Set("Origin", tc.origin)
+			}
+			if tc.auth != "" {
+				r.Header.Set("Authorization", tc.auth)
+			}
+			r.AddCookie(&http.Cookie{Name: browserCookieName(r), Value: first.Value})
+			if tc.duplicate {
+				r.AddCookie(first)
+			}
+			w := httptest.NewRecorder()
+			transport.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("status %d, want %d", w.Code, tc.want)
+			}
+		})
 	}
 }
 

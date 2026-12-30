@@ -1,7 +1,7 @@
 // Purpose: Verify development search through the CLI and the agent's default command policy.
 // Pattern: CLI and native-tool integration test with isolated installed state.
 // Usage: go test ./cmd/meca -run TestDevelopExecutable.
-// Related: cmd/meca/main.go, internal/commands/develop/search.go, internal/tools/local/command_operation.go.
+// Related: cmd/meca/main.go, internal/commands/develop/search.go, internal/tools/local/command.go.
 package main
 
 import (

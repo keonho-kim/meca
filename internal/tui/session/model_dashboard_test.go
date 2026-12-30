@@ -10,8 +10,8 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
@@ -38,7 +38,7 @@ func TestModelDashboardShowsSettingsAndReachesDiagnostics(t *testing.T) {
 	f := a.connection.modelForm
 	f.Row = modelsettings.Destination
 	for _, row := range []int{modelsettings.Information, modelsettings.Diagnostic} {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+		a.press(tcell.KeyDown)
 		if f.Row != row {
 			t.Fatalf("Down reached row %d, want %d", f.Row, row)
 		}
@@ -66,7 +66,7 @@ func TestModelDashboardProviderChoices(t *testing.T) {
 		}
 		a.screen.SetSize(32, 10)
 		f.Credential.Set("private-key")
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+		a.press(tcell.KeyRight)
 		next := (start + i + 1) % len(providers)
 		if f.Provider != next || !strings.Contains(modelScreen(a), providers[next].Label) {
 			t.Fatalf("Right did not reveal the choice after %s", selected.Label)
@@ -75,7 +75,7 @@ func TestModelDashboardProviderChoices(t *testing.T) {
 			t.Fatalf("switching to %s did not reset the endpoint and credential", providers[next].Label)
 		}
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
+	a.press(tcell.KeyLeft)
 	if f.Provider != (start+len(providers)-1)%len(providers) || !strings.Contains(modelScreen(a), providers[f.Provider].Label) {
 		t.Fatal("Left did not reveal the previous choice")
 	}
@@ -87,16 +87,16 @@ func TestModelDashboardEnterAsksBeforeSaving(t *testing.T) {
 	a.openModel()
 	f := a.connection.modelForm
 	f.Name.Set("draft-model")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if !f.Confirm || a.work.state.active() {
 		t.Fatal("Enter did not wait for confirmation")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "model" || f.Confirm || f.Name.String() != "draft-model" {
 		t.Fatal("Esc did not return to settings")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "N", 0))
+	a.press(tcell.KeyEnter)
+	a.runes("N")
 	if a.page != "chat" || a.connection.selection.Model != "" {
 		t.Fatal("n did not discard and return to chat")
 	}
@@ -110,11 +110,11 @@ func TestModelDashboardKeymapMatchesFocusedRow(t *testing.T) {
 	if labels := keymapLabels(t, a); labels["→"] != "입력" || labels["←"] != "" {
 		t.Fatal(labels)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	if !f.Editing {
 		t.Fatal("right did not enter the text field")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
+	a.press(tcell.KeyDown)
 	if f.Row != modelsettings.Credential || f.Editing {
 		t.Fatal("down did not move to the next setting")
 	}
@@ -122,7 +122,7 @@ func TestModelDashboardKeymapMatchesFocusedRow(t *testing.T) {
 	if labels := keymapLabels(t, a); labels["→"] != "" {
 		t.Fatal("unknown capabilities advertised an executable toggle")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if labels := keymapLabels(t, a); labels["Y"] == "" || labels["Shift+N"] == "" || labels["Esc"] != "설정 계속" {
 		t.Fatal(labels)
 	}

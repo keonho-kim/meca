@@ -15,7 +15,17 @@ export default async function prepare() {
   try {
     await promisify(execFile)(
       'go',
-      ['test', '-c', '-tags=godbus_no_tcp', '-o', binary, './cmd/meca'],
+      [
+        'test',
+        '-c',
+        '-tags=godbus_no_tcp',
+        ...(process.env.MECA_TEST_COVERAGE
+          ? ['-covermode=atomic', '-coverpkg=./cmd/...,./internal/...']
+          : []),
+        '-o',
+        binary,
+        './cmd/meca',
+      ],
       { cwd: fileURLToPath(new URL('../../', import.meta.url)), timeout: 180000 }
     );
     process.env.MECA_UI_TEST_BINARY = binary;

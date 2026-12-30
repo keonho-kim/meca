@@ -135,7 +135,9 @@ func (a *app) receive(n notice) {
 		return
 	}
 	if n.FileWatch != nil {
-		a.receiveFileWatch(n.FileWatch)
+		if err := a.files.reads.AcceptWatch(a.ctx, a, n.FileWatch, a.page == "files" && !a.exit, a.files.filePreview != nil); err != nil {
+			a.status = a.language.Format("Live file updates unavailable: %s", a.opts.Vault.Redact(err.Error()))
+		}
 		return
 	}
 	if n.Stream != nil {

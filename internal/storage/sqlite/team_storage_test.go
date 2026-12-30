@@ -6,7 +6,6 @@ package sqlite
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,10 +18,7 @@ import (
 func teamStorage(t *testing.T) (*Store, *Store) {
 	t.Helper()
 	ctx := context.Background()
-	catalog, err := OpenSessions(filepath.Join(t.TempDir(), "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := testCatalog(t)
 	project := t.TempDir()
 	root, err := catalog.Create(ctx, project, project)
 	if err != nil {

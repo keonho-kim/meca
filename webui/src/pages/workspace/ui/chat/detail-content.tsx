@@ -1,13 +1,13 @@
 // Purpose: Render a bounded detail page inline with native loading, failure and pagination controls.
 // Pattern: Astryx view over the shared detail-query owner.
 // Usage: Tool results, nested requests and truncated saved narratives keep the same byte-page contract.
-// Related: webui/src/pages/workspace/model/detail-pages.ts, webui/src/pages/workspace/ui/chat/tool-value.tsx.
+// Related: webui/src/pages/workspace/model/timeline/detail-pages.ts, webui/src/pages/workspace/ui/chat/tool-value.tsx.
 import { Button } from '@astryxdesign/core/Button';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Text } from '@astryxdesign/core/Text';
-import { useDetailPage } from '@/pages/workspace/model/detail-pages';
 import type { Target } from '@/pages/workspace/model/store';
+import { useDetailPage } from '@/pages/workspace/model/timeline/detail-pages';
 import { StructuredTool } from '@/pages/workspace/ui/chat/structured-tool';
 import { ToolValue } from '@/pages/workspace/ui/chat/tool-value';
 import type { DetailRequestJson } from '@/shared/api';

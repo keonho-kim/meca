@@ -33,7 +33,7 @@ func TestDirectoryCancellationDiscardsLateResult(t *testing.T) {
 	a := fixture(t)
 	a.openFiles(".")
 	revision := a.files.directoryRevision
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.files.directoryLoading {
 		t.Fatal("Escape did not cancel directory request")
 	}
@@ -51,7 +51,7 @@ func TestDirectorySelectionRoundTrip(t *testing.T) {
 	a.openFiles(".")
 	finishBrowserIO(t, a)
 	for _, want := range []bool{true, false} {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " ", 0))
+		a.runes(" ")
 		finishBrowserIO(t, a)
 		if a.files.browser.Selected["folder/"] != want {
 			t.Fatal("folder selection did not toggle")

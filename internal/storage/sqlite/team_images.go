@@ -74,11 +74,3 @@ func (s *Store) verifiedRoomImages(ctx context.Context, id string, size int, bod
 	}
 	return values[0].Images, nil
 }
-
-func (s *Store) roomImages(ctx context.Context, id string, size int, body []byte) (json.RawMessage, error) {
-	images, err := s.verifiedRoomImages(ctx, id, size, body)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(images)
-}

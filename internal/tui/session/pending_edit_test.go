@@ -13,7 +13,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -54,10 +54,10 @@ func TestPendingEditSavePreservesPosition(t *testing.T) {
 			a.compose.editor.Set("unsent draft")
 			pendingArrow(a, tcell.KeyLeft)
 			pendingArrow(a, tcell.KeyLeft)
-			a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "edited second", 0))
+			a.press(tcell.KeyCtrlU)
+			a.runes("edited second")
 			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModShift))
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "line", 0))
+			a.runes("line")
 			if a.compose.queued.Messages[1].Text != "second" {
 				t.Fatal("typing changed the queued original before saving")
 			}
@@ -83,7 +83,7 @@ func TestPendingEditCancelAndDelete(t *testing.T) {
 		a.compose.queued.Messages = queuedRequests("first", "second")
 		a.compose.editor.Set("unsent draft")
 		pendingArrow(a, tcell.KeyLeft)
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " changed", 0))
+		a.runes(" changed")
 		a.keyEvent(event)
 		want := []string{"first"}
 		if event.Key() == tcell.KeyEscape {
@@ -93,7 +93,7 @@ func TestPendingEditCancelAndDelete(t *testing.T) {
 			t.Fatal("editing cancellation or reservation deletion stopped the running agent or lost the draft")
 		}
 		if event.Key() == tcell.KeyEscape {
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+			a.press(tcell.KeyEscape)
 			if ctx.Err() != context.Canceled || !a.work.state.stopping() {
 				t.Fatal("Esc did not stop the agent after leaving queue editing")
 			}
@@ -106,13 +106,12 @@ func TestPendingEditRequiresSaveBeforeNavigation(t *testing.T) {
 	a.compose.queued.Messages = queuedRequests("first", "second")
 	a.work.state = workerAgent
 	pendingArrow(a, tcell.KeyLeft)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " changed", 0))
+	a.runes(" changed")
 	pendingArrow(a, tcell.KeyLeft)
 	if a.compose.queued.Edit.Index != 1 || a.compose.editor.String() != "second changed" || a.stopNotice == "" {
 		t.Fatal("navigation lost unsaved changes")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyCtrlU, tcell.KeyEnter)
 	if a.compose.queued.Edit == nil || a.compose.queued.Messages[1].Text != "second" || a.stopNotice == "" {
 		t.Fatal("empty edit deleted a reservation implicitly")
 	}
@@ -125,23 +124,23 @@ func TestPendingEditPasteAndCommandsStayLiteral(t *testing.T) {
 	a.compose.editor.Set("!model")
 	a.refreshHints()
 	pendingArrow(a, tcell.KeyLeft)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+	a.press(tcell.KeyCtrlU)
 	a.pasteBoundary(true)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "!quit", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "body", 0))
+	a.runes("!quit")
+	a.press(tcell.KeyEnter)
+	a.runes("body")
 	a.pasteBoundary(false)
 	if a.compose.commandOpen || a.exit || a.compose.queued.Edit == nil || a.compose.editor.String() != "!quit\nbody" {
 		t.Fatal("paste invoked a command or left queued editing")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.exit || a.compose.queued.Messages[0].Text != "!quit\nbody" || a.compose.editor.String() != "!model" || !a.compose.commandOpen {
 		t.Fatal("saving interpreted queued text as a local command or lost the normal input")
 	}
 	pendingArrow(a, tcell.KeyLeft)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "!new", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyCtrlU)
+	a.runes("!new")
+	a.press(tcell.KeyEnter)
 	if a.exit || a.newSession || a.compose.queued.Messages[0].Text != "!new" {
 		t.Fatal("queued editing executed a new-session command")
 	}
@@ -177,7 +176,7 @@ func TestPendingEditKeymapAndNotice(t *testing.T) {
 				}
 			}
 		}
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRune, " changed", 0))
+		a.runes(" changed")
 		if keymapLabels(t, a)["Shift+↑/↓/←/→"] != "" {
 			t.Fatal("dirty editing advertised navigation before save or cancellation")
 		}

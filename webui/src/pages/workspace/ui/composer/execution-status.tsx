@@ -12,9 +12,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Network, UserRound, UsersRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { stateOptions } from '@/pages/workspace/api/queries';
-import { executionMode } from '@/pages/workspace/model/commands';
+import { executionMode } from '@/pages/workspace/model/composer/commands';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
-import { activeTask } from '@/pages/workspace/model/task-state';
+import { activeTask } from '@/pages/workspace/model/stream/task-state';
 import { duration, measurementFormatters } from '@/pages/workspace/ui/chat/format-statistics';
 import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
@@ -22,9 +22,8 @@ import { useLocale } from '@/shared/i18n';
 export function ExecutionStatus({ target }: { target: Target }) {
   const t = useLocale();
   const compact = useMediaQuery('(max-width: 540px), (max-height: 490px)');
-  const { throughput, tokenSummary, contextSummary, memory } = measurementFormatters(
-    useAstryxLocale()
-  );
+  const { throughput, tokenSummary, contextSummary, memory, transferSize, cacheRate } =
+    measurementFormatters(useAstryxLocale());
   const task = useWorkspaceStore((s) => activeTask(target, s.tasks));
   const latest = useWorkspaceStore((s) => s.statistics);
   const { data } = useQuery({
@@ -82,10 +81,7 @@ export function ExecutionStatus({ target }: { target: Target }) {
   const modeIcon = { single: UserRound, team: UsersRound, swarm: Network }[executionMode(data)];
   const metrics = [
     elapsed && `${t('elapsed')} ${elapsed}`,
-    !compact &&
-      task &&
-      bytes > 0 &&
-      (bytes < 1024 ? `↓ ${bytes} B` : `↓ ${(bytes / 1024).toFixed(1)} KiB`),
+    !compact && task && bytes > 0 && `↓ ${transferSize(bytes)}`,
     target.session && contextSummary(stats),
     target.session && !compact && `Σ ${inTokens}`,
     target.session && !compact && outTokens,
@@ -93,7 +89,7 @@ export function ExecutionStatus({ target }: { target: Target }) {
     !compact &&
       totals?.measuredInput === totals?.input &&
       Number(totals?.input) > 0 &&
-      `${t('cacheHitRate')} ${((100 * Number(totals?.cacheRead ?? 0)) / Number(totals?.input)).toFixed(1)}%`,
+      `${t('cacheHitRate')} ${cacheRate(Number(totals?.cacheRead ?? 0), Number(totals?.input))}`,
     (!compact || !task) && rateLabel,
   ];
   return (

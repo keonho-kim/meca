@@ -13,7 +13,21 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/server"
 	"github.com/keonho-kim/meca/internal/storage/history"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
+
+func presentationFields(t *testing.T, message proto.Message) (string, map[string]json.RawMessage) {
+	t.Helper()
+	body, err := protojson.Marshal(message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		t.Fatal(err)
+	}
+	return string(body), fields
+}
 
 func TestPresentationBodiesAreExclusive(t *testing.T) {
 	for _, tc := range []struct{ kind, body string }{
@@ -29,14 +43,7 @@ func TestPresentationBodiesAreExclusive(t *testing.T) {
 				Kind: tc.kind, Agent: "Hana", Text: "NARRATIVE", Thinking: "REASONING",
 				Team: &record.TeamNote{Work: &record.TeamWork{Revision: 1, Paths: []string{"api/"}}},
 			}})
-			body, err := protojson.Marshal(wire)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var value map[string]json.RawMessage
-			if err := json.Unmarshal(body, &value); err != nil {
-				t.Fatal(err)
-			}
+			body, value := presentationFields(t, wire)
 			if value["text"] != nil || value["thinking"] != nil || value["team"] != nil {
 				t.Fatalf("unclassified narrative escaped: %s", body)
 			}
@@ -52,7 +59,7 @@ func TestPresentationBodiesAreExclusive(t *testing.T) {
 			if (tc.body == "" && count != 0) || (tc.body != "" && count != 1) {
 				t.Fatalf("missing or mixed content: %s", body)
 			}
-			if tc.body != "message" && tc.body != "work" && (strings.Contains(string(body), "NARRATIVE") || strings.Contains(string(body), "REASONING")) {
+			if tc.body != "message" && tc.body != "work" && (strings.Contains(body, "NARRATIVE") || strings.Contains(body, "REASONING")) {
 				t.Fatalf("free text reached control or notice: %s", body)
 			}
 		})
@@ -64,14 +71,7 @@ func TestPresentationHistoryHasOneEntry(t *testing.T) {
 		Kind: "team_work", Agent: "Hana", Text: "My contribution",
 		Team: &record.TeamNote{Work: &record.TeamWork{Revision: 2}},
 	}})
-	body, err := protojson.Marshal(item)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var value map[string]json.RawMessage
-	if err := json.Unmarshal(body, &value); err != nil {
-		t.Fatal(err)
-	}
+	body, value := presentationFields(t, item)
 	if value["kind"] != nil || value["text"] != nil || value["role"] != nil {
 		t.Fatalf("parallel history models: %s", body)
 	}

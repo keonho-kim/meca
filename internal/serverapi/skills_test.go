@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	v1 "github.com/keonho-kim/meca/internal/serverapi/gen/mecav1"
 )
 
@@ -32,7 +33,7 @@ func serverSkill(t *testing.T, project string) {
 func TestSkillReadContractsAcrossTransports(t *testing.T) {
 	for _, kind := range []string{"sse", "socket", "grpc", "grpc-web", "connect"} {
 		t.Run(kind, func(t *testing.T) {
-			f := newFixture(t, generateFunc(func(_ context.Context, r model.Request, emit func(model.Event) error) error {
+			f := newFixture(t, modeltest.Generator(func(_ context.Context, r model.Request, emit func(model.Event) error) error {
 				text := ""
 				for _, m := range r.Messages {
 					text += m.Content

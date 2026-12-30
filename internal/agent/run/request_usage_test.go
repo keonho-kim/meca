@@ -68,7 +68,12 @@ func TestRequestAccounting(t *testing.T) {
 			runner.Generator = attemptScript{events: tc.events, err: tc.err}
 			runner.Memory = &compact.Controller{Repository: store, Session: "s"}
 			s := execution{statistics: accounting.New(time.Now()), runner: runner, limits: DefaultLimits(), emit: emit}
-			err := s.generate(context.Background(), modelapi.Request{Messages: []modelapi.Message{{Role: "user", Content: "request"}}}, map[bool]inference.Role{true: inference.Agent, false: inference.Compaction}[tc.account], nil, func(modelapi.Event) error { return nil })
+			role := inference.Compaction
+			if tc.account {
+				role = inference.Agent
+			}
+			decision := decisionRequest{request: modelapi.Request{Messages: []modelapi.Message{{Role: "user", Content: "request"}}}}
+			err := s.generate(context.Background(), &decision, role, func(modelapi.Event) error { return nil })
 			if tc.err != nil && !errors.Is(err, tc.err) || tc.err == nil && err != nil {
 				t.Fatal(err)
 			}

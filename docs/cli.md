@@ -110,13 +110,20 @@ For Linux and macOS use the downloaded executable.
 ./meca install
 ./meca install --ext browser
 ./meca install --ext desktop
+./meca install --ext browser desktop
 ```
+
+In an interactive terminal, bare `meca install` shows the optional tools before writing the installation. Move with **↑/↓**, toggle each choice with **Space**, then press **Enter** to install. An empty selection installs the base application. **Esc** or **Ctrl+C** cancels. Existing extensions are retained when left unchecked.
+
+Use one `--ext` followed by one or more names to skip the picker. Names may appear in any order. Each name can occur only once. Redirected input or output, CI, migrations and the API-only binary skip the picker. They install only the requested components.
+
+On Apple Silicon, `meca install --ext macos-vm` adds the experimental VM provider and Agent Desktop. To install all three components, use `meca install --ext browser desktop macos-vm`. The VM option is off by default. Run `meca setup macos-vm` to [create the template, approve the guest and enable future tasks](desktop-tools.md#macos-guest-setup). With redirected input or output this command only shows status.
 
 Run one command as the account that will use MECA. Installation puts `meca` in `~/.local/bin` and returns to the caller. If that directory is missing from PATH, MECA uses `SHELL` to register it in the startup files for zsh, bash, sh or dash.
 
 Open a new terminal to pick up the updated PATH. In a script or the current terminal, use `"$HOME/.local/bin/meca" --help` immediately. In a minimal environment, set `SHELL` to the path of a supported shell or include `$HOME/.local/bin` in PATH before installing.
 
-You can combine the two extensions. The optional `--ext desktop` installs the [native app automation helper](desktop-tools.md). The optional `--ext browser` prepares [browser tools](codemode.md#browser-tools). If setup fails, check `meca --help` before retrying. The base installation may already be available.
+The optional `desktop` extension installs [native app automation](desktop-tools.md) for the desktop app, directly bound local WebUI and noninteractive `meca -p` requests. Interactive terminal sessions keep it disabled. The `browser` extension prepares [browser tools](codemode.md#browser-tools) and tests a blank page. If one extension fails, independent selections can still finish. The VM installer waits for Agent Desktop to succeed. Retry just the failed tool. Check **Extensions** in the terminal’s `!config` panel or use **Settings → Extensions** in the desktop app.
 
 Installation checks the compiler and workerd under `~/.meca/runtime/`. See [runtime recovery](configuration.md#troubleshooting) if either fails to start.
 

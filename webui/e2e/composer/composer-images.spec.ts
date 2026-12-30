@@ -66,7 +66,7 @@ test('typing reuses previews and switching drafts releases inactive preview URLs
   await attach(page, 2);
   await expect.poll(() => usage(page)).toEqual({ live: 2, created: 2 });
   await page
-    .getByRole('combobox', { name: '작업 입력', exact: true })
+    .getByRole('combobox', { name: '요청 입력', exact: true })
     .fill('Keep the image previews stable');
   expect(await usage(page)).toEqual({ live: 2, created: 2 });
   await createInGroup(page);

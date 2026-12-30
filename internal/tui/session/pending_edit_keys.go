@@ -66,6 +66,7 @@ func (a *app) pendingDeleteKey(e *tcell.EventKey) bool {
 		return false
 	}
 	a.clearSelection()
-	a.deletePendingEdit()
+	a.compose.queued.DeleteSelected()
+	a.closePendingEdit()
 	return true
 }

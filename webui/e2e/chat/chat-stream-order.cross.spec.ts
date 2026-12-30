@@ -1,14 +1,15 @@
 // Purpose: Verify stream-follow controls, chronological recovery and automatic tool effects in the browser.
 // Pattern: Controlled native fixture and explicit snapshot rendering contracts.
 // Usage: Run through the Playwright browser suite.
-// Related: cmd/meca/ui_burst_provider_test.go, webui/src/pages/workspace/model/live-timeline.ts.
+// Related: cmd/meca/ui_burst_provider_test.go, webui/src/pages/workspace/model/timeline/live-timeline.ts.
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import {
   connectBrowser,
-  create,
+  input,
+  openChat,
   required,
   rpc,
   send,
@@ -22,8 +23,7 @@ test('the jump button returns from earlier history to the latest streamed output
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await send(page, 'SCROLL_BURST_FIXTURE');
   await expect(page.locator('[data-testid="live-output"]')).toContainText('Burst ready.');
   const { scroller, gap, jump: button, scrollUpFromEnd } = transcriptViewport(page);
@@ -45,12 +45,29 @@ test('the jump button returns from earlier history to the latest streamed output
   await expect(button).not.toHaveAttribute('inert');
 });
 
+test('steering interrupts a held response and keeps its draft in order after reload', async ({
+  server: fixture,
+  page,
+}) => {
+  await openChat(page, fixture);
+  await send(page, 'HOLD_FIXTURE first');
+  await expect(page.getByTestId('live-output')).toContainText('Fixture');
+  await input(page).fill('Use the new direction');
+  await input(page).press('Enter');
+  const history = page.getByTestId('history-rows');
+  const order =
+    /HOLD_FIXTURE first.*Fixture.*중단됨.*Use the new direction.*Completed: Use the new direction/s;
+  await expect(history).toContainText(order);
+  await page.reload();
+  await expect(history).toContainText(order);
+  await expect(history.getByText('Use the new direction', { exact: true })).toHaveCount(1);
+});
+
 test('snapshot tool and skill entries stay between their neighboring generations', async ({
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await send(page, 'HOLD_FIXTURE ordered recovery');
   await expect(page.getByRole('button', { name: '작업 중지', exact: true })).toBeVisible();
   let persisted = false;
@@ -150,8 +167,7 @@ test('one submitted task writes the file without user interaction', async ({
   page,
   server: fixture,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   let starts = 0;
   page.on('request', (request) => {
     if (request.url().endsWith('/v1/command') && request.postDataJSON()?.start) starts++;

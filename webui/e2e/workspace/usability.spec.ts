@@ -5,7 +5,14 @@
 
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { type BrowserFixture, connectBrowser, createInGroup, skillTest, test } from '#e2e/fixture';
+import {
+  type BrowserFixture,
+  connectBrowser,
+  createInGroup,
+  openSettings,
+  skillTest,
+  test,
+} from '#e2e/fixture';
 
 async function login(page: Page, fixture: BrowserFixture, entireLine = false) {
   await page.goto(`${fixture.url}/ui/`);
@@ -14,7 +21,7 @@ async function login(page: Page, fixture: BrowserFixture, entireLine = false) {
     .getByRole('textbox', { name: /^서버 토큰/ })
     .fill(entireLine ? `Server token: ${token}` : token);
   await page.getByRole('button', { name: '연결', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: '워크스페이스', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '작업 공간', exact: true })).toBeVisible();
 }
 
 test('an anonymous first visit does not call protected APIs and the printed token line authenticates', {
@@ -27,7 +34,7 @@ test('an anonymous first visit does not call protected APIs and the printed toke
   await login(page, fixture, true);
   expect(rejected).toEqual([]);
   await page.reload();
-  await expect(page.getByRole('navigation', { name: '워크스페이스', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '작업 공간', exact: true })).toBeVisible();
   expect(rejected).toEqual([]);
 });
 
@@ -40,7 +47,7 @@ skillTest(
     const settings = page.getByRole('button', { name: '설정', exact: true });
     await collapse.press('Enter');
     await page
-      .getByRole('navigation', { name: '워크스페이스', exact: true })
+      .getByRole('navigation', { name: '작업 공간', exact: true })
       .getByRole('button', { name: '사이드바 펼치기', exact: true })
       .press('Space');
     await expect(collapse).toBeVisible();
@@ -57,14 +64,14 @@ skillTest(
     await page.getByRole('menuitem', { name: '스킬 목록 보기', exact: true }).click();
     const skills = page.getByRole('dialog', { name: '스킬', exact: true });
     await expect(skills).toBeVisible();
-    await skills.getByRole('button', { name: /create-skill.*입력에 스킬 넣기/ }).click();
+    await skills.getByRole('button', { name: /create-skill.*입력창에 스킬 삽입/ }).click();
     await expect(skills).toBeHidden();
     await expect(page.getByRole('tab', { name: '대화', exact: true })).toHaveAttribute(
       'aria-selected',
       'true'
     );
-    await expect(page.getByRole('combobox', { name: '작업 입력', exact: true })).toContainText('$');
-    await expect(page.getByRole('combobox', { name: '작업 입력', exact: true })).toBeFocused();
+    await expect(page.getByRole('combobox', { name: '요청 입력', exact: true })).toContainText('$');
+    await expect(page.getByRole('combobox', { name: '요청 입력', exact: true })).toBeFocused();
     const choosing = page.waitForEvent('filechooser');
     await composer.getByRole('button', { name: '첨부, 스킬 및 모드', exact: true }).click();
     await page.getByRole('menuitem', { name: '이미지 첨부', exact: true }).click();
@@ -79,8 +86,8 @@ test('workspace folder creation and explicit selection open the chosen workspace
 }) => {
   const name = `workspace-${crypto.randomUUID()}`;
   await connectBrowser(page, fixture);
-  await page.getByRole('button', { name: '워크스페이스 추가', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '워크스페이스 추가', exact: true });
+  await page.getByRole('button', { name: '작업 공간 추가', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '작업 공간 추가', exact: true });
   await dialog.getByRole('textbox', { name: '경로', exact: true }).fill(fixture.home);
   await dialog.getByRole('textbox', { name: '경로', exact: true }).press('Enter');
   await dialog.getByRole('button', { name: '새 폴더', exact: true }).click();
@@ -92,7 +99,7 @@ test('workspace folder creation and explicit selection open the chosen workspace
   await expect(
     page.locator('[data-testid="workspace-name"]').filter({ hasText: name })
   ).toBeVisible();
-  await page.getByRole('button', { name: '워크스페이스 추가', exact: true }).click();
+  await page.getByRole('button', { name: '작업 공간 추가', exact: true }).click();
   await dialog.getByRole('textbox', { name: '경로', exact: true }).fill(fixture.home);
   await dialog.getByRole('textbox', { name: '경로', exact: true }).press('Enter');
   await dialog.getByRole('button', { name: 'beta', exact: true }).dblclick();
@@ -112,9 +119,8 @@ test('global model candidates follow the server address before a conversation is
       : 'catalog-second';
     await route.fulfill({ json: { models: { items: [{ id }] } } });
   });
-  await page.getByRole('button', { name: '설정', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '설정', exact: true });
-  const address = dialog.getByRole('textbox', { name: /^Base URL/ });
+  const dialog = await openSettings(page);
+  const address = dialog.getByRole('textbox', { name: /^기본 URL/ });
   const model = dialog.getByRole('combobox', { name: /^모델 ID/ });
   await expect(address).toBeVisible();
   await address.fill('http://127.0.0.1:10001');

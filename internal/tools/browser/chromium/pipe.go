@@ -42,12 +42,6 @@ type pipe struct {
 	nextID     int
 }
 
-func newPipe(ctx context.Context, input, output *os.File) *pipe {
-	p := &pipe{ctx: ctx, input: input, output: output, messages: make(chan incoming), readerDone: make(chan struct{})}
-	go p.read()
-	return p
-}
-
 func (p *pipe) read() {
 	defer close(p.readerDone)
 	defer close(p.messages)

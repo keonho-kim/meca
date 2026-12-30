@@ -42,14 +42,12 @@ func (a *app) readImages(read func(context.Context) ([]media.Image, error), capt
 	}
 	a.imagePasteBusy = true
 	epoch := a.compose.imageEpoch
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 		defer cancel()
 		image, err := read(ctx)
 		_ = a.post(a.ctx, notice{ImagePaste: &imagePasteNotice{Images: image, Caption: caption, Fallback: fallback, Epoch: epoch, Err: err}})
-	}()
+	})
 }
 
 func (a *app) receiveImagePaste(n *imagePasteNotice) {

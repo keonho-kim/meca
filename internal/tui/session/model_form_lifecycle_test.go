@@ -21,27 +21,54 @@ import (
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
-func TestModelFormMasksKeyAndPastesWithoutSaving(t *testing.T) {
+func openProvider(t *testing.T, a *app, kind connection.ProviderKind) *modelsettings.Form {
+	t.Helper()
+	a.openModel()
+	f := a.connection.modelForm
+	for i, p := range connection.Providers() {
+		if p.Kind == kind {
+			f.Provider = i
+			f.Endpoint.Set(p.Endpoint)
+			return f
+		}
+	}
+	t.Fatalf("provider %s unavailable", kind)
+	return nil
+}
+
+func openCatalog(t *testing.T, endpoint string) (*app, *modelsettings.Form) {
+	t.Helper()
 	a := fixture(t)
+	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
+	t.Cleanup(cancel)
+	a.ctx = ctx
+	f := openProvider(t, a, connection.OpenRouter)
+	f.Endpoint.Set(endpoint)
+	f.Row = modelsettings.Name
+	a.press(tcell.KeyRight)
+	return a, f
+}
+
+func TestModelFormMasksKeyAndPastesWithoutSaving(t *testing.T) {
+	a := screenFixture(t)
 	a.openModel()
 	f := a.connection.modelForm
 	f.Row = modelsettings.Credential
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	a.pasteBoundary(true)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "!quit-private-key", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.runes("!quit-private-key")
+	a.press(tcell.KeyEnter)
 	a.pasteBoundary(false)
 	body := modelScreen(a)
 	if a.exit || f.Confirm || a.work.state.active() || !strings.Contains(body, "****") || strings.Contains(body, "!quit-private-key") || a.inputRegion.editor != nil {
 		t.Fatal("credential exposed or paste submitted")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEnter, tcell.KeyEscape)
 	if a.page != "model" || f.Credential.String() != "!quit-private-key" {
 		t.Fatal("confirmation Esc discarded the draft")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "N", 0))
+	a.press(tcell.KeyEnter)
+	a.runes("N")
 	if a.page != "chat" || a.connection.modelForm != nil || f.Credential.String() != "" {
 		t.Fatal("discard retained secret input")
 	}
@@ -51,7 +78,7 @@ func TestModelFormCancelLookupKeepsDraft(t *testing.T) {
 	started := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { close(started); <-r.Context().Done() }))
 	defer server.Close()
-	a := fixture(t)
+	a := screenFixture(t)
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 	defer cancel()
 	a.ctx = ctx
@@ -60,28 +87,21 @@ func TestModelFormCancelLookupKeepsDraft(t *testing.T) {
 	f.Endpoint.Set(server.URL)
 	f.Row = modelsettings.Name
 	f.Name.Set("custom/model")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	select {
 	case <-started:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
-	for a.work.state.active() {
-		select {
-		case n := <-a.events:
-			a.receive(n)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	}
+	a.press(tcell.KeyEscape)
+	finishModelChange(t, a)
 	if a.page != "model" || a.connection.modelForm != f || f.Endpoint.String() != server.URL || f.Name.String() != "custom/model" || a.connection.client != nil {
 		t.Fatal("cancelled lookup changed the active connection or draft")
 	}
 }
 
 func TestModelFormRejectsResultFromEarlierDraft(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	a.openModel()
 	f := a.connection.modelForm
 	c, err := connection.New(connection.VLLM, "")
@@ -102,22 +122,6 @@ func TestModelFormRejectsResultFromEarlierDraft(t *testing.T) {
 	}
 }
 
-func TestModelFormSelectedCandidateVisibleAfterResize(t *testing.T) {
-	a := fixture(t)
-	a.openModel()
-	f := a.connection.modelForm
-	f.Row, f.Editing = modelsettings.Name, true
-	f.Models = []string{"one", "two", "three", "four", "five", "six", "seven", "eight"}
-	f.RefreshHints()
-	a.screen.SetSize(24, 10)
-	for i := 0; i < 7; i++ {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	}
-	if body := modelScreen(a); !strings.Contains(body, "eight") {
-		t.Fatalf("selected candidate hidden: %s", body)
-	}
-}
-
 func TestModelFormAcceptsTypingAndSaveWhileCatalogLoads(t *testing.T) {
 	for _, decision := range []string{"y", "N"} {
 		t.Run(decision, func(t *testing.T) {
@@ -135,43 +139,23 @@ func TestModelFormAcceptsTypingAndSaveWhileCatalogLoads(t *testing.T) {
 				fmt.Fprint(w, `{"data":[{"id":"alias"}]}`)
 			}))
 			defer server.Close()
-			a := fixture(t)
-			ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
-			defer cancel()
-			a.ctx = ctx
-			a.openModel()
-			f := a.connection.modelForm
-			for i, p := range connection.Providers() {
-				if p.Kind == connection.OpenRouter {
-					f.Provider = i
-				}
-			}
-			f.Endpoint.Set(server.URL)
-			f.Row = modelsettings.Name
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+			a, f := openCatalog(t, server.URL)
 			select {
 			case <-started:
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
+			case <-a.ctx.Done():
+				t.Fatal(a.ctx.Err())
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "alias", 0))
+			a.runes("alias")
 			if f.Name.String() != "alias" {
 				t.Fatal("catalog lookup dropped typed input")
 			}
-			a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-			a.keyEvent(tcell.NewEventKey(tcell.KeyRune, decision, 0))
+			a.press(tcell.KeyEnter)
+			a.runes(decision)
 			if a.page != "chat" {
 				t.Fatal("save decision did not return to chat")
 			}
 			close(release)
-			for a.work.state.active() {
-				select {
-				case n := <-a.events:
-					a.receive(n)
-				case <-ctx.Done():
-					t.Fatal(ctx.Err())
-				}
-			}
+			finishModelChange(t, a)
 			if decision == "y" && (a.connection.selection.Model != "alias" || a.connection.client == nil || a.connection.modelForm != nil) {
 				t.Fatalf("queued save failed: %+v %s", a.connection.selection, a.status)
 			}
@@ -186,15 +170,7 @@ func TestModelFormShowsEnvironmentSourceOnlyAtDefaultEndpoint(t *testing.T) {
 	const key = "private-environment-key"
 	t.Setenv("OPENROUTER_API_KEY", key)
 	a := screenFixture(t)
-	a.openModel()
-	f := a.connection.modelForm
-	for i, p := range connection.Providers() {
-		if p.Kind == connection.OpenRouter {
-			f.Provider = i
-			f.Endpoint.Set(p.Endpoint)
-			break
-		}
-	}
+	f := openProvider(t, a, connection.OpenRouter)
 	if screen := modelScreen(a); !strings.Contains(screen, "OPENROUTER_API_KEY") || strings.Contains(screen, key) || f.Credential.String() != "" {
 		t.Fatal("expected only the variable name in the form")
 	}

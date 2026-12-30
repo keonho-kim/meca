@@ -18,14 +18,16 @@ import (
 	"github.com/keonho-kim/meca/internal/agent/work"
 	"github.com/keonho-kim/meca/internal/policy"
 	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 )
 
 type parentReplies struct {
 	inputs []string
 	want   int
+	stall  bool
 }
 
-func (g *parentReplies) Generate(_ context.Context, req model.Request, emit func(model.Event) error) error {
+func (g *parentReplies) Generate(ctx context.Context, req model.Request, emit func(model.Event) error) error {
 	var text strings.Builder
 	for _, msg := range req.Messages {
 		if msg.Role == "user" {
@@ -36,21 +38,19 @@ func (g *parentReplies) Generate(_ context.Context, req model.Request, emit func
 	if n := len(g.inputs); n > g.want || n == g.want && !strings.Contains(text.String(), "final result") {
 		return errors.New("parent called again before receiving the settlement")
 	}
+	if g.stall && len(g.inputs) == 1 {
+		if err := emit(model.Event{Delta: "partial reply", Streaming: true}); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	return emit(model.Event{Delta: "parent reply", Done: true})
 }
 
 func parentInbox(t *testing.T, ctx context.Context) (*sqlite.Store, *channel.Client, *channel.Client) {
 	t.Helper()
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	project := t.TempDir()
-	store, err := sessions.Create(ctx, project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
+	store := sqlitetest.NewStore(t, t.TempDir(), t.TempDir())
 	client := channel.Client{Store: store, Group: &channel.Group{}, Actor: channel.Actor{Space: "Swarm"}}
 	parent, err := client.Join(ctx, store.Session().ID, "Ren")
 	if err != nil {
@@ -69,6 +69,7 @@ func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
 		{wake: "settlement"},
 		{"decision", []string{"Which API version?", "earlier result"}},
 		{"steering", []string{"revised requirement"}},
+		{"stream", []string{"partial reply", "revised requirement"}},
 	} {
 		t.Run(tc.wake, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -89,11 +90,11 @@ func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
 			}
 			ready := make(chan struct{}, 1)
 			c.base.Board, c.base.SteeringReady = parent, ready
-			g := &parentReplies{want: 2}
+			g := &parentReplies{want: 2, stall: tc.wake == "stream"}
 			if len(tc.early) != 0 {
 				g.want++
 			}
-			r := run.Runner{Board: parent, Delegation: c, Generator: g, Tools: c, Journal: store, Session: parent.Session,
+			r := run.Runner{Board: parent, Delegation: c, SteeringReady: ready, Generator: g, Tools: c, Journal: store, Session: parent.Session,
 				Model: "test", Scope: policy.System, Redact: func(text string) string { return text }}
 			var steering []string
 			r.PollSteering = func() []string {
@@ -108,6 +109,10 @@ func TestSwarmParentReceivesReportsDuringReply(t *testing.T) {
 						_, err := child.Send(ctx, "note", []string{"parent"}, "Which API version?")
 						return err
 					}
+				}
+				if e.Kind == "stream" && e.Text == "partial reply" {
+					steering = []string{"revised requirement"}
+					ready <- struct{}{}
 				}
 				if e.Kind == "progress" {
 					if len(g.inputs) == g.want-1 {

@@ -72,26 +72,14 @@ func equalLines(a, b []Line) bool {
 	return slices.EqualFunc(a, b, func(a, b Line) bool { return reflect.DeepEqual(a, b) })
 }
 
-func TestStreamFenceMatchesFullRendering(t *testing.T) {
-	for _, source := range []string{
+func TestStreamBlockBoundaries(t *testing.T) {
+	for _, text := range []string{
 		"```go\r\nx := 1\r\n\r\n```\r\n\r\nafter",
 		"```go\nx := 1\n\nvalue\n```\n\nafter",
 		"before\n\nparagraph\n\n~~~lang\na\n\n\n끝 😀\n~~~\n\n# heading",
 		"```\n\n\n",
 		"````lang\n```\nnot closed\n  ````\n\nafter",
 		"```\nref ]: literal\n~~~\n```\n\n[a][b]\n\n[b]: https://example.com",
-	} {
-		var stream Stream
-		for i := 0; i <= len(source); i++ {
-			if got, want := stream.Render(source[:i], 80), Render(source[:i], 80); !equalLines(got, want) {
-				t.Fatalf("prefix %q:\ngot %#v\nwant %#v", source[:i], got, want)
-			}
-		}
-	}
-}
-
-func TestStreamListMatchesWholeDocument(t *testing.T) {
-	for _, text := range []string{
 		strings.Repeat("- **item** and `code`\n", 10) + "\n- loose\n\n  continuation\n\nend\n",
 		strings.Repeat("1. numbered\n", 10) + "2. last\n\n# heading\n\nend",
 		"# first\n\nparagraph\n\n" + strings.Repeat("- item\n  - nested\n  - child\n", 8) + "\n- next\n",

@@ -20,6 +20,8 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diag "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
+	"github.com/keonho-kim/meca/internal/streamio"
 )
 
 type Binary struct {
@@ -28,6 +30,15 @@ type Binary struct {
 	Notices            map[string][]byte
 	mu                 sync.Mutex
 	verified           identity
+}
+
+// ResolveUser selects the current user's installation for on-demand workers.
+func (b *Binary) ResolveUser(ctx context.Context) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return b.Resolve(ctx, home)
 }
 
 func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
@@ -64,8 +75,15 @@ func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
 	defer lock.Close()
 	info, err := root.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
-		if err = b.install(ctx, root, name); err != nil {
+		staged, err := b.install(ctx, root, name)
+		if err != nil {
 			return "", err
+		}
+		// The directory rename changes the path, not the verified file.
+		staged.path = path
+		if current, err := identify(path); err == nil && current == staged {
+			b.verified = current
+			return path, nil
 		}
 	} else if err != nil {
 		return "", err
@@ -80,34 +98,42 @@ func (b *Binary) Resolve(ctx context.Context, home string) (string, error) {
 	return path, nil
 }
 
-func (b *Binary) install(ctx context.Context, root *os.Root, name string) error {
+func (b *Binary) install(ctx context.Context, root *os.Root, name string) (identity, error) {
 	temp := ".install-" + rand.Text()
 	if err := root.Mkdir(temp, 0700); err != nil {
-		return err
+		return identity{}, err
 	}
 	defer root.RemoveAll(temp)
 	for file, data := range b.Notices {
 		if err := root.WriteFile(temp+"/"+file, data, 0600); err != nil {
-			return err
+			return identity{}, err
 		}
 	}
 	reader, err := gzip.NewReader(bytes.NewReader(b.Compressed))
 	if err != nil {
-		return err
+		return identity{}, err
 	}
 	defer reader.Close()
 	out, err := root.OpenFile(temp+"/"+b.File+Suffix, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
 	if err != nil {
-		return err
+		return identity{}, err
 	}
-	_, err = io.Copy(out, reader)
+	_, err = io.Copy(out, streamio.Reader{Context: ctx, Source: reader})
 	if err = errors.Join(err, out.Close()); err != nil {
-		return err
+		return identity{}, err
 	}
 	if err = ctx.Err(); err != nil {
-		return err
+		return identity{}, err
 	}
-	return root.Rename(temp, name)
+	relative := filepath.Join(temp, b.File+Suffix)
+	staged, err := verifyFile(filepath.Join(root.Name(), relative), b.Digest, root, relative)
+	if err != nil {
+		return identity{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return identity{}, err
+	}
+	return staged, root.Rename(temp, name)
 }
 
 // Verification retains only the file identity of one pinned executable.
@@ -138,16 +164,22 @@ func verifyFile(path, digest string, root *os.Root, relative string) (identity, 
 	if err != nil {
 		return identity{}, err
 	}
-	var file *os.File
-	if root != nil {
-		file, err = root.Open(relative)
-	} else {
-		file, err = os.Open(path)
+	if root == nil {
+		relative = path
 	}
+	file, err := filemeta.OpenLeaf(root, relative, os.O_RDONLY, 0)
 	if err != nil {
 		return identity{}, err
 	}
 	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return identity{}, err
+	}
+	named, err := os.Lstat(path)
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(opened, named) {
+		return identity{}, fault.New(diag.RuntimeIntegrityFailed, diag.RuntimeIntegrity)
+	}
 	h := sha256.New()
 	if _, err = io.Copy(h, file); err != nil {
 		return identity{}, err

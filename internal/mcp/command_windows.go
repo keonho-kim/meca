@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"os/exec"
 	"sync"
 	"time"
@@ -20,11 +19,7 @@ import (
 type windowsCommand struct{ cmd *exec.Cmd }
 
 func commandTransport(cmd *exec.Cmd) sdk.Transport {
-	for _, key := range []string{"USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PATHEXT", "SystemRoot", "ComSpec", "ProgramFiles"} {
-		if value, ok := os.LookupEnv(key); ok {
-			cmd.Env = append(cmd.Env, key+"="+value)
-		}
-	}
+	cmd.Env = platform.Inherit(cmd.Env, "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PATHEXT", "SystemRoot", "ComSpec", "ProgramFiles")
 	return windowsCommand{cmd}
 }
 

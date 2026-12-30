@@ -131,23 +131,12 @@ func (e *Encoder) encodeCloud(kind connection.ProviderKind, base string, request
 			}
 		}
 	}
-	if len(previous) > len(e.cloud) {
-		clear(previous[len(e.cloud):])
-	}
-	e.shrinkCloud()
+	e.cloud = retainPrefix(previous, e.cloud)
 	body := sequence.finish()
 	if native.prefix != nil {
 		body.bind = claudeContinuation(native.prefix.Value())
 	}
 	return native.endpoint, body, nil
-}
-
-func (e *Encoder) shrinkCloud() {
-	if len(e.cloud) == 0 {
-		e.cloud = nil
-	} else if cap(e.cloud) > max(16, 2*len(e.cloud)) {
-		e.cloud = append([]cloudEntry(nil), e.cloud...)
-	}
 }
 
 func (entry cloudEntry) matches(message Message) bool {

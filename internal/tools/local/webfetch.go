@@ -27,10 +27,7 @@ func (op *webFetchOperation) prepare() error {
 	return nil
 }
 
-func (op *webFetchOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return toolapi.Result{}, err
-	}
+func (op *webFetchOperation) execute(ctx context.Context) (toolapi.Result, error) {
 	page, err := op.executor.browser.ReadDocument(ctx, op.request)
 	if err != nil {
 		return toolapi.Result{}, err

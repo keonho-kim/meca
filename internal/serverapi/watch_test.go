@@ -13,7 +13,7 @@ import (
 )
 
 func TestWatchCancellationStopsRetainedBatch(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	state, err := f.app.Select(deadline(t), "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestWatchCancellationStopsRetainedBatch(t *testing.T) {
 }
 
 func TestWatchCancellationPrecedesSnapshot(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	ctx, cancel := context.WithCancel(deadline(t))
 	cancel()
 	sent := 0

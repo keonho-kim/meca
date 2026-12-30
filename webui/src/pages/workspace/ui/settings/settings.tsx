@@ -3,15 +3,15 @@
 // Usage: The sidebar gear and composer commands open the same Settings component.
 // Related: webui/src/pages/workspace/ui/settings/model-form.tsx, webui/src/pages/workspace/ui/settings/execution-settings.tsx.
 
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { HStack, Layout, LayoutContent, LayoutPanel, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useComposerSession } from '@/pages/workspace/model/composer/use-composer-session';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import type { WorkspaceState } from '@/pages/workspace/model/types';
-import { useComposerSession } from '@/pages/workspace/model/use-composer-session';
+import { DiscardDialog } from '@/pages/workspace/ui/discard-dialog';
 import { ExecutionSettings } from '@/pages/workspace/ui/settings/execution-settings';
 import { GeneralSettings } from '@/pages/workspace/ui/settings/general-settings';
 import { ModelForm } from '@/pages/workspace/ui/settings/model-form';
@@ -19,6 +19,9 @@ import { SettingsFooter } from '@/pages/workspace/ui/settings/settings-actions';
 import { SettingsNavigation } from '@/pages/workspace/ui/settings/settings-navigation';
 import { useLocale } from '@/shared/i18n';
 
+const Extensions = lazy(() =>
+  import('@/pages/workspace/ui/settings/extensions').then((m) => ({ default: m.Extensions }))
+);
 const MCPSettings = lazy(() => import('@/pages/workspace/ui/settings/mcp-settings'));
 export default function Settings({
   settings,
@@ -112,6 +115,11 @@ export default function Settings({
                   onSaved={onSaved}
                 />
                 {tab === 'general' && <GeneralSettings />}
+                {tab === 'extensions' && (
+                  <Suspense fallback={<Text>{t('loading')}</Text>}>
+                    <Extensions />
+                  </Suspense>
+                )}
                 {showMCP && (
                   <Suspense fallback={tab === 'mcp' ? <Text>{t('loading')}</Text> : null}>
                     <MCPSettings
@@ -135,15 +143,11 @@ export default function Settings({
         </SettingsFooter>
       </Dialog>
       {discard && (
-        <AlertDialog
-          isOpen={discard}
-          onOpenChange={setDiscard}
-          title={t('dirty')}
-          description={t(executionDirty || mcpDirty ? 'error_draft_changed' : 'unsavedModel')}
-          cancelLabel={t('keepEditing')}
-          actionLabel={t('discard')}
-          isActionLoading={busy || modelBusy}
-          onAction={() => {
+        <DiscardDialog
+          description={executionDirty || mcpDirty ? 'error_draft_changed' : 'unsavedModel'}
+          busy={busy || modelBusy}
+          onCancel={() => setDiscard(false)}
+          onDiscard={() => {
             if (!busy && !modelBusy) useWorkspaceStore.getState().set({ settings: null });
           }}
         />

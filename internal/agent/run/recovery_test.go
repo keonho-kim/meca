@@ -102,7 +102,7 @@ func TestLongRunningStreamCompletes(t *testing.T) {
 func TestRecoveryMalformedToolReplyRecordsFailure(t *testing.T) {
 	r := fixture(&generator{}, &executor{}, &journal{})
 	calls := 0
-	r.Generator = statisticsModel(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, _ modelapi.Request, emit func(modelapi.Event) error) error {
 		calls++
 		if calls == 1 {
 			return &modelapi.ToolCallError{Detail: "invalid generated arguments"}
@@ -178,7 +178,7 @@ func TestRecoveryCorrectsToolCallsAcrossDecisions(t *testing.T) {
 	const text = "Checking the next file."
 	cause := &modelapi.ToolCallError{Detail: "invalid generated arguments"}
 	requests, notices := 0, 0
-	r.Generator = statisticsModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		requests++
 		if requests == 5 {
 			return emit(modelapi.Event{Delta: "Both files checked.", Done: true})
@@ -219,7 +219,7 @@ func TestRecoveryStopsAfterOneMalformedToolCorrection(t *testing.T) {
 	const draft = "Preparing the tool call."
 	cause := &modelapi.ToolCallError{Detail: "invalid generated arguments"}
 	var requests, notices int
-	r.Generator = statisticsModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		requests++
 		if requests == 2 && !strings.Contains(fmt.Sprint(request.Messages), cause.Error()) {
 			t.Error("correction request omitted validation feedback")

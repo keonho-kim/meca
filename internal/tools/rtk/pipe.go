@@ -47,11 +47,7 @@ func pipe(ctx context.Context, text string) string {
 			return ""
 		}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	path, err := binary.Resolve(ctx, home)
+	path, err := binary.ResolveUser(ctx)
 	if err != nil {
 		return ""
 	}

@@ -25,15 +25,13 @@ func (a *app) loadOlderHistory() {
 	a.chat.historyLoading = true
 	ctx, store, id, cursor, redact, language := a.ctx, a.opts.Store, a.opts.Session.ID, a.chat.historyCursor, a.opts.Vault.Redact, a.language
 	revision := a.chat.historyRevision
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		records, next, err := terminalHistory(ctx, store, id, cursor, 100)
 		page := historyPage{revision: revision, cursor: next, err: err}
 		formatter := transcript.Formatter{Language: language, Redact: redact}
 		page.blocks = formatter.History(records)
 		a.post(ctx, notice{History: &page})
-	}()
+	})
 }
 
 func (a *app) receiveHistory(page *historyPage) {

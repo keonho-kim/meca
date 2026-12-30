@@ -1,8 +1,8 @@
 // Purpose: Present an open document's editing, preview and discard controls.
 // Pattern: Astryx document view over independent I/O and paging owners.
 // Usage: Files mounts one document; its editor retains text and undo across display modes.
-// Related: webui/src/pages/workspace/model/file-document.ts, webui/src/pages/workspace/ui/files/file-preview.tsx.
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+// Related: webui/src/pages/workspace/model/files/file-document.ts, webui/src/pages/workspace/ui/files/file-preview.tsx.
+
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -13,9 +13,10 @@ import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { reportError } from '@/entities/server-session';
-import { useDocument } from '@/pages/workspace/model/file-document';
-import { useFilePreview } from '@/pages/workspace/model/file-preview';
+import { useDocument } from '@/pages/workspace/model/files/file-document';
+import { useFilePreview } from '@/pages/workspace/model/files/file-preview';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
+import { DiscardDialog } from '@/pages/workspace/ui/discard-dialog';
 import { FileHeader } from '@/pages/workspace/ui/files/file-header';
 import { FilePages, FilePreview } from '@/pages/workspace/ui/files/file-preview';
 import { useLocale } from '@/shared/i18n';
@@ -186,14 +187,9 @@ export function FileDocument({
         footer={readonly ? <FilePages state={preview} /> : undefined}
       />
       {discard && (
-        <AlertDialog
-          isOpen={discard}
-          onOpenChange={setDiscard}
-          title={t('dirty')}
-          description={t('unsavedFile')}
-          cancelLabel={t('keepEditing')}
-          actionLabel={t('discard')}
-          onAction={() => {
+        <DiscardDialog
+          onCancel={() => setDiscard(false)}
+          onDiscard={() => {
             setDiscard(false);
             void read();
           }}

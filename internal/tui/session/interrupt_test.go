@@ -12,7 +12,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 func TestEscapeStopsTaskWithoutExiting(t *testing.T) {
@@ -23,7 +23,7 @@ func TestEscapeStopsTaskWithoutExiting(t *testing.T) {
 	a.work.cancel = cancel
 	a.compose.editor.Set("다음 지시")
 	a.receive(notice{Event: &runrecord.Event{Kind: "stream", Text: "부분 응답"}})
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.exit || ctx.Err() != context.Canceled || !a.work.state.active() || a.compose.editor.String() != "다음 지시" {
 		t.Fatal("Esc lost state or failed to cancel")
 	}

@@ -205,9 +205,12 @@ func (d *codeDispatcher) record(completion codeCompletion) (bool, error) {
 func (d *codeDispatcher) skipPending(reason skipReason, detail string) error {
 	pending := d.pending
 	d.pending = nil // An uncertain journal write must not be retried by cleanup.
-	calls := codeCalls(pending)
-	if len(calls) == 0 {
+	if len(pending) == 0 {
 		return nil
+	}
+	calls := make([]validatedCall, len(pending))
+	for i, task := range pending {
+		calls[i] = task.call
 	}
 	if err := d.execution.skipCalls(d.ctx, calls, reason, detail); err != nil {
 		return err
@@ -215,12 +218,4 @@ func (d *codeDispatcher) skipPending(reason skipReason, detail string) error {
 	d.feedback = append(d.feedback, pending...)
 	clear(pending)
 	return nil
-}
-
-func codeCalls(tasks []*codeTask) []validatedCall {
-	calls := make([]validatedCall, len(tasks))
-	for i, task := range tasks {
-		calls[i] = task.call
-	}
-	return calls
 }

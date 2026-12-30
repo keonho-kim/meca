@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/keonho-kim/meca/internal/processmemory"
 	browserruntime "github.com/keonho-kim/meca/internal/tools/browser/runtime"
@@ -115,4 +117,37 @@ func TestFailedShutdownCanRetry(t *testing.T) {
 	if released != 1 || s.work != "" || s.sockets != "" {
 		t.Fatal("cleanup did not finish")
 	}
+}
+
+func TestIdleCleanupSkipsBusyPeer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		engine := NewEngine()
+		defer engine.Close()
+		start := func() (*Session, string) {
+			dir := t.TempDir()
+			s := New("", dir, func(v string) string { return v }, nil, engine)
+			s.work = dir
+			engine.used(s)
+			return s, dir
+		}
+		busy, busyDir := start()
+		_, idleDir := start()
+		if err := busy.gate.Enter(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(interactiveIdle + pressureInterval)
+		synctest.Wait()
+		_, busyErr := os.Stat(busyDir)
+		_, idleErr := os.Stat(idleDir)
+		busy.gate.Leave()
+		if busyErr != nil || !os.IsNotExist(idleErr) {
+			t.Fatal("wrong browser lifetime", busyErr, idleErr)
+		}
+		if err := engine.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(busyDir); !os.IsNotExist(err) {
+			t.Fatal("browser data survived shutdown", err)
+		}
+	})
 }

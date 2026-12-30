@@ -5,8 +5,6 @@
 package session
 
 import (
-	"fmt"
-
 	"github.com/keonho-kim/meca/internal/processmemory"
 	"github.com/keonho-kim/meca/internal/provider/connection"
 	"github.com/keonho-kim/meca/internal/tui/view"
@@ -20,7 +18,7 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 		if n == nil {
 			return "—"
 		}
-		return fmt.Sprintf("%.1f", *n)
+		return a.language.Format("%.1f", *n)
 	}
 	speed := "TPS"
 	v := stats.TPS
@@ -30,13 +28,9 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 	}
 	ttft := "—"
 	if stats.FirstOutputMillis != nil {
-		ttft = fmt.Sprintf("%d ms", *stats.FirstOutputMillis)
+		ttft = a.language.Format("%d ms", *stats.FirstOutputMillis)
 	}
 	used, limit := processmemory.Reservations()
-	browser := "—"
-	if info.browser {
-		browser = "✓ " + t("Swarm ready")
-	}
 	sel := a.connection.selection
 	model := sel.Model
 	if model == "" {
@@ -71,18 +65,19 @@ func (a *app) sessionRows(info *configDetails) []view.Metric {
 		{Label: "ID", Value: a.opts.Session.ID},
 		{Label: t("model"), Value: model},
 		{Label: t("Mode"), Value: a.team.mode.String()},
+		{Label: t("Extensions")},
+		{Label: info.browser.Label, Value: view.ExtensionLabel(a.language, info.browser.State)},
+		{Label: "MCP", Value: info.servers},
 		{Label: t("Performance")},
 		{Label: "CTX", Value: context, Ratio: ratio},
 		{Label: speed, Value: rate(v) + "  ·  TTFT " + ttft},
 		{Label: t("Throughput"), Value: rate(stats.ThroughputTPS) + " tok/s"},
 		{Label: t("Session TPS"), Value: rate(tokens.SessionTPS())},
-		{Label: t("Model queue"), Value: fmt.Sprintf("%d ms  ·  %s %d ms", stats.ModelWaitMillis, t("Request prep"), stats.PreparationMillis)},
-		{Label: t("Active calls"), Value: fmt.Sprintf("%d  ·  %s %d", stats.ActiveCalls, t("Pending usage"), stats.PendingUsage)},
+		{Label: t("Model queue"), Value: a.language.Format("%d ms  ·  %s %d ms", stats.ModelWaitMillis, t("Request prep"), stats.PreparationMillis)},
+		{Label: t("Active calls"), Value: a.language.Format("%d  ·  %s %d", stats.ActiveCalls, t("Pending usage"), stats.PendingUsage)},
 		{Label: t("Runtime")},
 		{Label: t("Memory"), Value: memory},
-		{Label: t("Reserved"), Value: fmt.Sprintf("%d / %d MiB", used>>20, limit>>20), Ratio: float64(used) / float64(max(1, limit))},
+		{Label: t("Reserved"), Value: a.language.Format("%d / %d MiB", used>>20, limit>>20), Ratio: float64(used) / float64(max(1, limit))},
 		{Label: "SQLite", Value: info.storage},
-		{Label: "Browser", Value: browser},
-		{Label: "MCP", Value: info.servers},
 	}
 }

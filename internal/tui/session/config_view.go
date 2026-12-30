@@ -6,14 +6,13 @@ package session
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/keonho-kim/meca/internal/agent/work"
+	"github.com/keonho-kim/meca/internal/commands/extensions"
 	"github.com/keonho-kim/meca/internal/config"
-	"github.com/keonho-kim/meca/internal/tools/browser/runtime"
 	"github.com/keonho-kim/meca/internal/tui/view"
 )
 
@@ -25,15 +24,15 @@ func (a *app) showConfig() {
 	storage := "—"
 	if store, ok := a.opts.Store.(interface{ StorageBytes() (int64, int64, error) }); ok {
 		if size, capacity, err := store.StorageBytes(); err == nil {
-			storage = fmt.Sprintf("%.1f / %d MiB", float64(size)/(1<<20), capacity>>20)
+			storage = a.language.Format("%.1f / %d MiB", float64(size)/(1<<20), capacity>>20)
 		}
 	}
-	a.configPanel = &configPanel{details: &configDetails{language: -1, storage: storage, servers: servers, browser: runtime.Available(a.opts.State)}}
+	a.configPanel = &configPanel{details: &configDetails{language: -1, storage: storage, servers: servers, browser: extensions.BrowserStatus(a.opts.State)}}
 }
 
 type configDetails struct {
 	storage, servers    string
-	browser             bool
+	browser             extensions.Item
 	offset, page, total int
 	language            int // -1 while the picker is collapsed
 }
@@ -181,14 +180,12 @@ func (a *app) configKey(key tcell.Key) {
 		}
 		panel.saving, panel.failed = true, false
 		value, update := panel.value, a.opts.UpdateConfig
-		a.workers.Add(1)
-		go func() {
-			defer a.workers.Done()
+		a.workers.Go(func() {
 			ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
 			defer cancel()
 			_, err := update(ctx, func(cfg *config.Config) { cfg.SwarmConcurrency = value })
 			_ = a.post(a.ctx, notice{ConfigSave: &configSaveResult{value: value, err: err}})
-		}()
+		})
 	}
 }
 

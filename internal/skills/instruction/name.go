@@ -10,10 +10,15 @@ func ValidName(name string) bool {
 	if len(name) == 0 || len(name) > 64 || strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-") || strings.Contains(name, "--") {
 		return false
 	}
-	for _, c := range name {
+	return nameEnd(name, 0) == len(name)
+}
+
+func nameEnd(text string, start int) int {
+	for i := start; i < len(text); i++ {
+		c := text[i]
 		if c != '-' && (c < 'a' || c > 'z') && (c < '0' || c > '9') {
-			return false
+			return i
 		}
 	}
-	return true
+	return len(text)
 }

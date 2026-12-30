@@ -34,6 +34,7 @@ type execution struct {
 	beforeCompaction    *modelapi.ContextMeasurement
 	order               *presentation.Sequence
 	presentation        string
+	draft               replyDraft
 	replyMemory         *processmemory.ReplyLease
 	runner              Runner
 	limits              Limits

@@ -14,14 +14,15 @@ import (
 
 type fileOperation struct {
 	operation
+	executionID string
 	source      target
 	original    version
 	replacement []byte
 	editSpans   []toolapi.LineChange
 }
 
-func (op *fileOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	if err := op.claimMutation(ctx); err != nil {
+func (op *fileOperation) execute(ctx context.Context) (toolapi.Result, error) {
+	if err := op.mutable(); err != nil {
 		return toolapi.Result{}, err
 	}
 	if op.preparation.Unchanged {

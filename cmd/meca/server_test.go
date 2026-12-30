@@ -94,32 +94,8 @@ func TestServerExecutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := protojson.Marshal(&v1.Command{Operation: &v1.Command_SelectSession{SelectSession: &v1.SelectSession{Create: true}}})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/command", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
 	client := &http.Client{Timeout: 5 * time.Second}
 	defer client.CloseIdleConnections()
-	res, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := io.ReadAll(res.Body)
-	_ = res.Body.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var reply v1.Reply
-	if err := protojson.Unmarshal(data, &reply); err != nil {
-		t.Fatal(err)
-	}
-	if res.StatusCode != 200 || reply.GetState().GetSession().GetProjectRoot() == "" {
-		t.Fatalf("status=%s reply=%s", res.Status, data)
-	}
-	session := reply.GetState().Session.Id
 	control := func(command *v1.Command) *v1.Reply {
 		t.Helper()
 		body, err := protojson.Marshal(command)
@@ -150,6 +126,11 @@ func TestServerExecutable(t *testing.T) {
 		}
 		return &reply
 	}
+	selected := control(&v1.Command{Operation: &v1.Command_SelectSession{SelectSession: &v1.SelectSession{Create: true}}}).GetState().GetSession()
+	if selected.GetProjectRoot() == "" || selected.GetId() == "" {
+		t.Fatal("session was not opened")
+	}
+	session := selected.Id
 	control(&v1.Command{Operation: &v1.Command_SetModel{SetModel: &v1.ModelRequest{SessionId: session, Provider: "openrouter", Endpoint: provider.URL, Model: "unknown-serving-alias", Remember: true}}})
 	language := "ko"
 	control(&v1.Command{Operation: &v1.Command_SetSettings{SetSettings: &v1.SettingsRequest{SessionId: session, Language: &language}}})

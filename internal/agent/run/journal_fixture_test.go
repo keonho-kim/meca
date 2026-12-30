@@ -1,6 +1,6 @@
 // Purpose: Preserve ordered original records and atomic groups in scripted runtime tests.
-// Pattern: In-memory and SQLite journal fixtures with test-owned lifetimes.
-// Usage: Runtime tests share this journal and its atomic message/event groups.
+// Pattern: In-memory journal with atomic groups and a cooperative context cursor.
+// Usage: Runtime tests inject this journal through fixture. For persisted records use historyRunner.
 // Related: internal/agent/run/run_test.go, internal/agent/run/outcome_commit_test.go.
 package run
 
@@ -8,14 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"testing"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
 )
 
 type journal struct {
+	cursor   int64
 	failKind string
 	messages []modelapi.Message
 	events   []runrecord.Event
@@ -71,21 +70,12 @@ func (j *journal) Commit(ctx context.Context, session string, records []runrecor
 	return nil
 }
 
-// persistedJournal exercises the same committed records used by history, recovery and compaction.
-func persistedJournal(t *testing.T, project string) *sqlite.Store {
-	t.Helper()
-	sessions, err := sqlite.OpenSessions(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sessions.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Error(err)
+func (j *journal) CommitContext(ctx context.Context, id string, entries []runrecord.Entry, cursor int64) error {
+	if len(entries) > 0 {
+		if err := j.Commit(ctx, id, entries); err != nil {
+			return err
 		}
-	})
-	return db
+	}
+	j.cursor = cursor
+	return nil
 }

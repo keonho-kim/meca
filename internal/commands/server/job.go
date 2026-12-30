@@ -106,7 +106,7 @@ func (s *Service) beginSessionRead(ctx context.Context, id string) (*Conversatio
 		s.mu.Unlock()
 		return c, ctx, done, err
 	}
-	ctx, done := s.trackLocked(ctx)
+	ctx, done := trackLocked(ctx, s.ctx, &s.workers)
 	read := s.options.Read
 	s.mu.Unlock()
 	if read == nil {

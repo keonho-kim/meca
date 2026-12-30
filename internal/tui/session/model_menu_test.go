@@ -11,43 +11,45 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/vt"
 
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/tui/locale"
 	modelsettings "github.com/keonho-kim/meca/internal/tui/settings/model"
 )
 
-func TestEndpointClearRemovesSuffixAndRejectsEmpty(t *testing.T) {
+func editEndpoint(t *testing.T) (*app, *modelsettings.Form) {
+	t.Helper()
 	a := screenFixture(t)
 	a.openModel()
 	f := a.connection.modelForm
 	f.Row, f.Editing = modelsettings.Endpoint, true
 	f.Endpoint.Set("http://localhost:8000/v1")
+	return a, f
+}
+
+func TestEndpointClearRemovesSuffixAndRejectsEmpty(t *testing.T) {
+	a, f := editEndpoint(t)
 	for i := 0; i < 3; i++ {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
+		a.press(tcell.KeyLeft)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+	a.press(tcell.KeyCtrlU)
 	if f.Endpoint.String() != "" {
 		t.Fatal("endpoint suffix survived clearing")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyEnter)
+	a.runes("y")
 	if a.page != "model" || a.status == "" {
 		t.Fatal("empty endpoint was accepted")
 	}
 	f.Editing = true
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "http://127.0.0.1:9000", 0))
+	a.runes("http://127.0.0.1:9000")
 	if f.Endpoint.String() != "http://127.0.0.1:9000" {
 		t.Fatal(f.Endpoint.String())
 	}
 }
 
 func TestEndpointCursorTracksEditingAndHorizontalScroll(t *testing.T) {
-	a := screenFixture(t)
-	a.openModel()
-	f := a.connection.modelForm
-	f.Row, f.Editing = modelsettings.Endpoint, true
-	f.Endpoint.Set("http://localhost:8000/v1")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
+	a, f := editEndpoint(t)
+	a.press(tcell.KeyLeft)
 	a.render()
 	tty, ok := a.screen.Tty()
 	if !ok {
@@ -95,7 +97,7 @@ func TestModelThinkingUsesKnownDefaultAndStagesChanges(t *testing.T) {
 			t.Fatal(line)
 		}
 		f.Row = modelsettings.Thinking
-		a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+		a.press(tcell.KeyRight)
 		if f.Thinking == nil || a.connection.selection.Thinking != nil {
 			t.Fatal("draft did not remain staged")
 		}

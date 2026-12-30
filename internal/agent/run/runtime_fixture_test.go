@@ -18,6 +18,7 @@ import (
 )
 
 type generator struct {
+	budget   *modelapi.InputBudget
 	replies  []string
 	requests []modelapi.Request
 	cancelAt int
@@ -27,6 +28,11 @@ type generator struct {
 
 func (g *generator) Generate(ctx context.Context, r modelapi.Request, emit func(modelapi.Event) error) error {
 	g.requests = append(g.requests, r)
+	if g.budget != nil {
+		if err := emit(modelapi.Event{InputBudget: g.budget}); err != nil {
+			return err
+		}
+	}
 	index := len(g.requests) - 1
 	if g.repeat && len(g.replies) > 0 {
 		index %= len(g.replies)
@@ -100,7 +106,7 @@ func (e *executor) Execute(context.Context) (toolapi.Result, error) {
 	return toolapi.Result{Started: true, Content: json.RawMessage(`{"ok":true}`), Summary: "ok", Process: &toolapi.ProcessOutcome{Status: "exited", ExitCode: 0}}, nil
 }
 
-func fixture(g *generator, e *executor, j *journal) Runner {
+func fixture(g modelapi.Generator, e toolapi.Executor, j Journal) Runner {
 	return Runner{Generator: g, Tools: e, Journal: j, Session: "s", Model: "m", ProjectInstructions: "Use focused tests. Scope cannot be bypassed.", Scope: policy.Directory, Redact: func(s string) string { return s }}
 }
 func emit(runrecord.Event) error { return nil }

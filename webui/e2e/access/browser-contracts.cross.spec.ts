@@ -6,8 +6,8 @@ import { expect } from '@playwright/test';
 import {
   authenticateBrowser,
   connectBrowser,
-  create,
   historyPage,
+  openChat,
   test,
   transcriptViewport,
 } from '#e2e/fixture';
@@ -17,10 +17,7 @@ test('a delayed login module keeps loading feedback and then accepts authenticat
   server,
 }) => {
   let requested = false;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   await page.route('**/ui/assets/connect-page-*.js', async (route) => {
     requested = true;
     await gate;
@@ -129,16 +126,8 @@ test('a missing lazy module can recover with an independent reload action', asyn
   await page.route('**/ui/assets/workspace-*.js', (route) =>
     route.fulfill({ status: 404, body: 'missing module' })
   );
-  // Authenticate without waiting for the deliberately unavailable workspace.
-  const { readFile } = await import('node:fs/promises');
-  const response = await page.request.post(`${fixture.url}/v1/ui/login`, {
-    headers: {
-      'X-Meca-UI': '1',
-      Origin: fixture.url,
-      Authorization: `Bearer ${(await readFile(fixture.tokenFile, 'utf8')).trim()}`,
-    },
-  });
-  expect(response.ok()).toBe(true);
+  // This scenario deliberately prevents the workspace from loading.
+  await authenticateBrowser(page, fixture);
   await page.goto(`${fixture.url}/ui/`);
   const reload = page.getByRole('button', { name: /화면 다시 불러오기|Reload application/ });
   await expect(reload).toBeVisible();
@@ -173,8 +162,7 @@ test('focused tool rows stay mounted while distant history is visible', async ({
       });
     return route.continue();
   });
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   const { scroller, gap, scrollUpFromEnd } = transcriptViewport(page);
   await expect(page.getByTestId('tool-entry').first()).toBeVisible();
   // The first mounted row changes while the transcript settles. Move to a

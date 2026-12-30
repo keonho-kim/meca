@@ -203,3 +203,49 @@ func waitTerminalText(t *testing.T, ctx context.Context, output <-chan string, t
 		}
 	}
 }
+
+func TestInstallReturnsToTerminal(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("interactive user required")
+	}
+	binary := testExecutable(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	home := t.TempDir()
+	shell := filepath.Join(home, "sh")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	master, terminal, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	defer terminal.Close()
+	if err := pty.Setsize(master, &pty.Winsize{Rows: 18, Cols: 80}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, binary, "install")
+	cmd.Env = append(os.Environ(), "HOME="+home, "SHELL="+shell, "PATH=/usr/bin:/bin", "CI=false", "TERM=xterm-256color", "LANG=en_US.UTF-8", "MECA_CREDENTIAL_KEYRING=0")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	output, readerDone := terminalOutput(ctx, master)
+	defer func() { cancel(); terminal.Close(); master.Close(); <-readerDone }()
+	waitTerminalText(t, ctx, output, "Desktop")
+	// Move the cursor, toggle the same tool twice, then install only the base.
+	if _, err := io.WriteString(master, "\x1b[B "); err != nil {
+		t.Fatal(err)
+	}
+	waitTerminalText(t, ctx, output, "×")
+	if _, err := io.WriteString(master, " \r"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("terminal install (exit 42 indicates shell execution): %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".profile")); err != nil {
+		t.Fatal(err)
+	}
+}

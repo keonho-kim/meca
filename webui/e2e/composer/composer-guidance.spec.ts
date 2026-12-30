@@ -3,14 +3,13 @@
 // Usage: Run through the Playwright browser suite.
 // Related: webui/src/pages/workspace/ui/composer/send-hint.tsx, webui/e2e/fixture.ts.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, input, test } from '#e2e/fixture';
+import { input, openChat, test } from '#e2e/fixture';
 
 test('the send tooltip separates send, steer and queue with native key badges', async ({
   server: fixture,
   page,
 }) => {
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await input(page).fill('Shortcut guidance');
   const send = page
     .locator('[data-testid="composer"]')
@@ -18,9 +17,9 @@ test('the send tooltip separates send, steer and queue with native key badges', 
   await expect(send).toBeEnabled();
   await page.keyboard.press('Tab');
   await send.focus();
-  const tooltip = page.getByRole('tooltip').filter({ hasText: '후속 예약' });
+  const tooltip = page.getByRole('tooltip').filter({ hasText: '대기열에 추가' });
   await expect(tooltip).toBeVisible();
-  for (const action of ['전송', '방향 수정', '후속 예약']) {
+  for (const action of ['전송', '방향 수정', '대기열에 추가']) {
     await expect(tooltip).toContainText(action);
   }
   await expect(tooltip.getByRole('img', { name: /^(커맨드|컨트롤) \+ 엔터$/ })).toBeVisible();

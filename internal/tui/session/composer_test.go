@@ -31,22 +31,22 @@ func TestFixedComposerAndStopNotice(t *testing.T) {
 	_, cancel := context.WithCancel(a.ctx)
 	defer cancel()
 	a.work.state, a.work.cancel = workerAgent, cancel
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.receive(notice{Done: true, Err: context.Canceled})
 	a.render()
 	if !strings.Contains(screenLine(a.screen, a.inputRegion.y-1, 80), "중지했습니다") {
 		t.Fatal("stop notice not above input")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+	a.press(tcell.KeyCtrlU)
 	typeInput(a, "!model")
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	a.render()
 	for y := 0; y < 24; y++ {
 		if strings.Contains(screenLine(a.screen, y, 80), "중지했습니다") {
 			t.Fatal("stop notice followed menu")
 		}
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.render()
 	if strings.Contains(screenLine(a.screen, a.inputRegion.y-1, 80), "중지했습니다") {
 		t.Fatal("stop notice reappeared")
@@ -72,14 +72,13 @@ func TestClearFocusedFieldAndEditDraft(t *testing.T) {
 	a.page = "mcp"
 	a.mcp.edit("서버")
 	clearAtMiddle := func() {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyLeft, "", 0))
-		a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlU, "", 0))
+		a.press(tcell.KeyLeft, tcell.KeyCtrlU)
 	}
 	clearAtMiddle()
 	if a.mcp.editor.String() != "" || a.compose.editor.String() != "초안" {
 		t.Fatal("Ctrl+U should clear only the focused setting")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	a.page = "chat"
 	clearAtMiddle()
 	if got := a.compose.editor.String(); got != "안" {

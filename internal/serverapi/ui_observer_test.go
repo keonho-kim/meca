@@ -22,7 +22,7 @@ import (
 )
 
 func TestUIObserverSharesSocketAndRevokesWithCookie(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	transport := nativeTransport(t, f, "sse")
 	if err := transport.enableUI(http.NotFoundHandler()); err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"github.com/keonho-kim/meca/internal/platform"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,26 +20,17 @@ type environment struct {
 	env               []string
 	pid               int
 	cleanup           []func() error
-	guest, share      string
+	state, share      string
+	guest             func(context.Context, ...string) *exec.Cmd
 	desktopName       string
 }
 
-func inherited(keys ...string) []string {
-	var env []string
-	for _, key := range keys {
-		if v, ok := os.LookupEnv(key); ok {
-			env = append(env, key+"="+v)
-		}
-	}
-	return env
-}
-
 func (e *environment) init(ctx context.Context) error {
-	e.env = inherited("PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT")
+	e.env = platform.Inherit(nil, "PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT")
 	if e.mode == "xvfb" {
 		e.env = append(e.env, "HOME="+e.dir, "TMPDIR="+e.dir, "XDG_RUNTIME_DIR="+e.dir, "GDK_BACKEND=x11", "QT_QPA_PLATFORM=xcb")
 	} else {
-		e.env = append(e.env, inherited("HOME", "USER", "LOGNAME", "TMP", "TEMP", "TMPDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE")...)
+		e.env = platform.Inherit(e.env, "HOME", "USER", "LOGNAME", "TMP", "TEMP", "TMPDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE")
 	}
 	if e.mode == "host" || (e.mode == "project" && runtime.GOOS != "linux") {
 		return nil
@@ -50,10 +42,10 @@ func (e *environment) launch(ctx context.Context, path string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if e.guest != "" {
+	if e.guest != nil {
 		return e.stageGuestApp(ctx, path)
 	}
-	path, err := appPath(ctx, path)
+	path, err := ExecutablePath(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -87,17 +79,14 @@ func (e *environment) close() error {
 }
 
 func (e *environment) command(ctx context.Context, args ...string) *exec.Cmd {
-	if e.guest != "" {
-		args = append([]string{"sandbox", "exec", e.guest, "--"}, args...)
+	if e.guest != nil {
+		return e.guest(ctx, args...)
 	}
 	cmd := exec.CommandContext(ctx, e.helper, args...)
 	cmd.Dir = e.dir
-	cmd.Env = e.env
-	if e.guest == "" {
-		cmd.Env = append(e.env, "AGENT_DESKTOP_HOME="+filepath.Join(e.dir, "state"))
-		if e.mode == "xvfb" {
-			cmd.Env = append(cmd.Env, "AGENT_DESKTOP_SANDBOX_GUEST=1")
-		}
+	cmd.Env = append(e.env, "AGENT_DESKTOP_HOME="+filepath.Join(e.dir, "state"))
+	if e.mode == "xvfb" {
+		cmd.Env = append(cmd.Env, "AGENT_DESKTOP_SANDBOX_GUEST=1")
 	}
 	cmd.WaitDelay = 2 * time.Second
 	return cmd

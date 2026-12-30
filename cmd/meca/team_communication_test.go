@@ -102,14 +102,7 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
 	configuration, state, catalog := runtimeFixture(t, home, false)
 	store, scope, service := testCollaboration(t, t.Context(), home, state, catalog, project)
-	var names []string
-	for range 2 {
-		member, err := store.CreateTeamAgent(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		names = append(names, member.ID)
-	}
+	names := seedPair(t, store)
 	model := &communicatingTeamModel{steps: map[string]int{}, names: names, bDiscussed: make(chan struct{})}
 	unclaimedRejected := false
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

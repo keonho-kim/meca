@@ -1,0 +1,19 @@
+{
+  "File": {"other": "文件"},
+  "Show MECA": {"other": "显示 MECA"},
+  "New Window": {"other": "新建窗口"},
+  "Monitoring Room": {"other": "监控室"},
+  "Open in Browser": {"other": "在浏览器中打开"},
+  "Enable Notifications": {"other": "开启通知"},
+  "Mute Notifications": {"other": "关闭通知"},
+  "Open Workspace": {"other": "打开工作区"},
+  "Quit": {"other": "退出"},
+  "Quit MECA": {"other": "退出 MECA"},
+  "Quit MECA?": {"other": "要退出 MECA 吗？"},
+  "Keep Running": {"other": "继续运行"},
+  "quitWarning": {"other": "退出会中断正在运行的任务。请保持 MECA 打开，直到任务完成。"},
+  "browserOpenFailed": {"other": "无法打开浏览器。"},
+  "notificationsUnavailable": {"other": "无法发送通知。请在系统设置中检查 MECA 的通知权限。"},
+  "Task completed.": {"other": "任务已完成。"},
+  "A task needs attention.": {"other": "有任务需要您处理。"}
+}

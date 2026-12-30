@@ -24,7 +24,7 @@ func TestFocusPreviewOwnsKeysWhileComposerRemainsOpen(t *testing.T) {
 	if !a.files.filePreview.Raw || a.compose.editor.String() != "preserved request" {
 		t.Fatal("preview shortcut changed the composer")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.files.filePreview != nil || a.page != "files" || !a.files.browser.Input {
 		t.Fatal("closing preview discarded the underlying composer")
 	}

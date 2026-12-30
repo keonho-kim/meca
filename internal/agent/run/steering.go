@@ -12,6 +12,14 @@ import (
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
 )
 
+// A direct consumer stages input until its partial answer is durable. Team
+// peers receive a broadcast and read the same instruction from the room.
+type decisionInput struct {
+	ready       <-chan struct{}
+	messages    []string
+	interrupted bool
+}
+
 func (s *execution) admitInstructions(ctx context.Context) (bool, error) {
 	changed, err := s.admitContext(ctx, "")
 	if err != nil {
@@ -19,13 +27,6 @@ func (s *execution) admitInstructions(ctx context.Context) (bool, error) {
 	}
 	steered, err := s.steer(ctx)
 	return changed || steered, err
-}
-
-func (s *execution) checkInstructions(ctx context.Context, revision uint64) error {
-	if _, err := s.admitContext(ctx, ""); err != nil {
-		return err
-	}
-	return s.checkSteering(ctx, revision)
 }
 
 // instructionGuard checks cooperative execution without receiving conversation
@@ -54,6 +55,12 @@ func (s *execution) steer(ctx context.Context) (bool, error) {
 }
 
 func (s *execution) applyInstructions(ctx context.Context, messages []string) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	if err := s.sealDraft(ctx); err != nil {
+		return err
+	}
 	for _, text := range messages {
 		position := s.order.Next()
 		if err := s.save(ctx, modelapi.Message{Presentation: position, Role: "user", Content: text}); err != nil {

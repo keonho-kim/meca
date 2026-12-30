@@ -75,11 +75,7 @@ func bindOutputs(ctx context.Context, scripts []string) ([]shellOutput, error) {
 	defer cleanup()
 	cmd.Dir = filepath.Dir(cmd.Path)
 	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "POWERSHELL_TELEMETRY_OPTOUT=1", "POWERSHELL_UPDATECHECK=Off"}
-	for _, key := range []string{"USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "windir", "SystemDrive"} {
-		if v, ok := os.LookupEnv(key); ok {
-			cmd.Env = append(cmd.Env, key+"="+v)
-		}
-	}
+	cmd.Env = platform.Inherit(cmd.Env, "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "windir", "SystemDrive")
 	var request bytes.Buffer
 	enc := json.NewEncoder(&request)
 	enc.SetEscapeHTML(false)

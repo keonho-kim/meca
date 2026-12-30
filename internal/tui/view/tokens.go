@@ -5,12 +5,11 @@
 package view
 
 import (
-	"fmt"
-
 	"github.com/gdamore/tcell/v3"
 	"github.com/rivo/uniseg"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 type counter struct {
@@ -67,7 +66,7 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 		if c.Source == "estimate" {
 			prefix += "≈"
 		}
-		percent := fmt.Sprintf("%.1f%%", 100*float64(c.Input)/float64(c.Window))
+		percent := l.Percent(float64(c.Input) / float64(c.Window))
 		window = metric(prefix+percent, 0)
 	}
 	speed := metric(a.speedLabel(), 0)
@@ -85,8 +84,8 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 		memory = counter{}
 	}
 	if counterWidth(window, input, output, cost, speed) > available && !a.Compressing {
-		smallIn := metric("Σ↑"+compactTokens(usage.Input), 1)
-		smallOut := metric("↓"+compactTokens(usage.Output), 2)
+		smallIn := metric("Σ↑"+compactTokens(l, usage.Input), 1)
+		smallOut := metric("↓"+compactTokens(l, usage.Output), 2)
 		if counterWidth(window, smallIn, smallOut, cost, speed) <= available || counterWidth(window, input, output, speed) > available {
 			input, output = smallIn, smallOut
 		}
@@ -126,12 +125,12 @@ func Header(screen tcell.Screen, title string, usage modelapi.TokenUsage, width 
 	}
 }
 
-func compactTokens(n int64) string {
+func compactTokens(l locale.Language, n int64) string {
 	if n >= 1_000_000 {
-		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+		return l.Format("%.1fM", float64(n)/1_000_000)
 	}
 	if n >= 10_000 {
-		return fmt.Sprintf("%.1fK", float64(n)/1000)
+		return l.Format("%.1fK", float64(n)/1000)
 	}
-	return fmt.Sprint(n)
+	return l.Format("%d", n)
 }

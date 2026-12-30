@@ -18,7 +18,8 @@ import (
 
 // AfterAnswer requests another decision only for input the author has not reviewed.
 func (p *Peer) AfterAnswer(ctx context.Context, text string) (again bool, resultErr error) {
-	p.releaseOverview()
+	p.receivedView, p.decisionView = decisionSnapshot{}, decisionSnapshot{}
+	p.releaseContext()
 	r := p.room
 	if err := r.admitUser(); err != nil {
 		return false, err

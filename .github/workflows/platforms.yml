@@ -1,0 +1,119 @@
+# Purpose: Validate the native Windows and Linux builds without publishing binaries.
+# Pattern: Independent native jobs with the same product and security checks.
+# Usage: Dispatch for a candidate revision or push the verification branch.
+# Related: .github/workflows/windows.yml, scripts/test/coverage_report.py.
+name: Platform verification
+
+on:
+  push:
+    branches: [feat/platform-verification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  product:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-host
+      - name: Functional tests and coverage
+        env:
+          MECA_TEST_WINDOWS_DESKTOP: ${{ runner.os == 'Windows' && '1' || '' }}
+        run: python scripts/test/coverage_report.py
+      - name: Check server-only build
+        if: ${{ !cancelled() }}
+        run: go test -short -tags=godbus_no_tcp,server ./...
+      - name: Validate concurrent resource ownership
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: sh scripts/test/check.sh race
+      - name: Audit product and development tool dependencies
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          GOFLAGS=-tags=godbus_no_tcp go tool -modfile=devtools/go.mod govulncheck ./...
+          go -C devtools tool govulncheck ./...
+          cd webui && bun audit
+      - name: Analyze product sources
+        if: ${{ !cancelled() }}
+        env:
+          GOFLAGS: -tags=godbus_no_tcp
+        shell: bash
+        run: |
+          go vet ./...
+          go tool -modfile=devtools/go.mod staticcheck ./...
+          go -C devtools run ./cmd/diagnosticscheck -C=.. ./...
+          sh scripts/test/check.sh deadcode
+
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-host
+      - name: Check the WebUI and its host
+        run: bun run --cwd webui test:built
+      - name: Install Playwright engines
+        if: ${{ !cancelled() }}
+        run: bun run --cwd webui playwright install --with-deps chromium firefox webkit
+      - name: Exercise embedded UI in three engines
+        if: ${{ !cancelled() }}
+        run: bun run --cwd webui test:e2e --workers=3
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-host
+      - name: Prepare desktop runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus-daemon at-spi2-core openbox python3-gi gir1.2-gtk-3.0
+      - name: Check two independent desktop sessions
+        env:
+          MECA_TEST_DESKTOP: install
+        run: go test -v -count=1 -run '^TestIndependentDisplays$' ./internal/tools/desktop
+      - name: Check browser and WebFetch
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/native-browser
+      - name: Verify isolated clipboard and install recovery
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test/integration.py linux
+      - name: Build and audit the native desktop
+        if: ${{ !cancelled() }}
+        env:
+          GOFLAGS: -tags=godbus_no_tcp,desktop,production
+        run: |
+          go build -o "$RUNNER_TEMP/meca-desktop" ./cmd/meca
+          go test -short ./internal/desktop/... ./internal/serverapi ./internal/commands/startup
+          go tool -modfile=devtools/go.mod govulncheck ./...

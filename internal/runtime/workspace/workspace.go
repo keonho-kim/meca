@@ -27,14 +27,15 @@ import (
 // Workspace owns MCP connections and borrows process services. Executable
 // sessions and delegated workers each own the executor they receive.
 type Workspace struct {
-	Views          surface.Observer
-	DisableDesktop bool
-	Home, State    string
-	Vault          *credentials.Vault
-	MCP            *mcp.Runtime
-	project        string
-	web            *browser.Engine
-	host           *host.Registry
+	Views surface.Observer
+	// Only the local API and explicit headless CLI opt into native control.
+	EnableDesktop bool
+	Home, State   string
+	Vault         *credentials.Vault
+	MCP           *mcp.Runtime
+	project       string
+	web           *browser.Engine
+	host          *host.Registry
 }
 
 func New(project, home, state string, vault *credentials.Vault, web *browser.Engine, registry *host.Registry) *Workspace {
@@ -48,7 +49,7 @@ func (w *Workspace) Tools(shared *skills.Reader) (*local.Executor, error) {
 }
 
 func (w *Workspace) executor(project string, options local.Options) (*local.Executor, error) {
-	options.Views, options.DisableDesktop = w.Views, w.DisableDesktop
+	options.Views, options.EnableDesktop = w.Views, w.EnableDesktop
 	options.MCP, options.Browser = w.MCP, w.web
 	options.RedactRange = w.Vault.RedactRange
 	options.RedactionVersion = w.Vault.RedactionVersion

@@ -18,10 +18,7 @@ func (e *Executor) Skills() *skills.Reader { return e.skills }
 
 type skillOperation struct{ operation }
 
-func (op *skillOperation) Execute(ctx context.Context) (toolapi.Result, error) {
-	if err := op.claim(ctx); err != nil {
-		return toolapi.Result{}, err
-	}
+func (op *skillOperation) execute(ctx context.Context) (toolapi.Result, error) {
 	input := op.input
 	if op.scope == policy.Directory && (op.spec.Name == "load_skill" && input.Path != "" || strings.HasPrefix(input.SkillID, "path:")) {
 		ctx = skills.WithReadRoot(ctx, op.executor.projectRoot)

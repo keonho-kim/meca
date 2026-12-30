@@ -7,18 +7,18 @@ package httpclient
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
 	"github.com/keonho-kim/meca/internal/provider/connection"
 )
 
 func TestTextTokensAuthenticatedComparison(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := serveProvider(t, connection.LMStudio, "sk-lm-abcdefgh:"+strings.Repeat("x", 20), func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/llm" {
 			t.Error("tokenizer changed origin or path", r.URL.Path)
 		}
@@ -73,13 +73,7 @@ func TestTextTokensAuthenticatedComparison(t *testing.T) {
 				return
 			}
 		}
-	}))
-	defer server.Close()
-	client, err := NewClient(connection.Connection{Kind: connection.LMStudio, Endpoint: server.URL}, "sk-lm-abcdefgh:"+strings.Repeat("x", 20))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	})
 	before, after, err := client.CompareTextTokens(t.Context(), "selected", "long source", "shorter")
 	if err != nil || before != 10 || after != 6 {
 		t.Fatal(before, after, err)
@@ -89,7 +83,7 @@ func TestTextTokensAuthenticatedComparison(t *testing.T) {
 func TestTextTokensRejectsInvalidReplies(t *testing.T) {
 	for _, failure := range []string{"auth", "identity", "missing", "negative", "oversized"} {
 		t.Run(failure, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			client := serveProvider(t, connection.LMStudio, "", func(w http.ResponseWriter, r *http.Request) {
 				socket, err := websocket.Accept(w, r, nil)
 				if err != nil {
 					return
@@ -120,13 +114,7 @@ func TestTextTokensRejectsInvalidReplies(t *testing.T) {
 					result = nil
 				}
 				wsjson.Write(ctx, socket, map[string]any{"type": "rpcResult", "callId": id, "result": result})
-			}))
-			defer server.Close()
-			client, err := NewClient(connection.Connection{Kind: connection.LMStudio, Endpoint: server.URL}, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer client.Close()
+			})
 			before, after, err := client.CompareTextTokens(t.Context(), "selected", "source", "candidate")
 			if err == nil || before != 0 || after != 0 {
 				t.Fatal("invalid result adopted", before, after, err)
@@ -139,7 +127,7 @@ func TestTextTokensCancellationClosesSocket(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	joined := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := serveProvider(t, connection.LMStudio, "", func(w http.ResponseWriter, r *http.Request) {
 		defer close(joined)
 		socket, err := websocket.Accept(w, r, nil)
 		if err != nil {
@@ -162,13 +150,7 @@ func TestTextTokensCancellationClosesSocket(t *testing.T) {
 		if wsjson.Read(owned, socket, &packet) == nil {
 			t.Error("cancelled client left socket open")
 		}
-	}))
-	defer server.Close()
-	client, err := NewClient(connection.Connection{Kind: connection.LMStudio, Endpoint: server.URL}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	})
 	if _, _, err := client.CompareTextTokens(ctx, "selected", "source", "candidate"); err == nil {
 		t.Fatal("cancellation ignored")
 	}

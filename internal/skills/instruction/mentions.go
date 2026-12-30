@@ -70,18 +70,12 @@ func Mentions(text string) []string {
 			if c != '$' || !boundary {
 				continue
 			}
-			end := i + 1
-			for end < len(line) && (line[end] >= 'a' && line[end] <= 'z' || line[end] >= '0' && line[end] <= '9' || line[end] == '-') {
-				end++
-			}
+			end := nameEnd(line, i+1)
 			name := line[i+1 : end]
 			qualified := false
 			if end < len(line) && line[end] == ':' && (name == "project" || name == "meca" || name == "shared") {
 				start := end + 1
-				end = start
-				for end < len(line) && (line[end] >= 'a' && line[end] <= 'z' || line[end] >= '0' && line[end] <= '9' || line[end] == '-') {
-					end++
-				}
+				end = nameEnd(line, start)
 				if ValidName(line[start:end]) {
 					name, qualified = name+":"+line[start:end], true
 				} else {

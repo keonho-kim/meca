@@ -20,7 +20,7 @@ type Error struct {
 
 func New(code string, message catalog.Message, args ...any) *Error {
 	if len(args) == 0 {
-		return &Error{code: code, message: errors.New(string(message)), public: string(message)}
+		return &Error{code: code, public: string(message)}
 	}
 	var publicArgs []any
 	for i, arg := range args {
@@ -42,7 +42,21 @@ func New(code string, message catalog.Message, args ...any) *Error {
 func Errorf(message catalog.Message, args ...any) error {
 	return New(catalog.MessageCode(message), message, args...)
 }
-func (e *Error) Error() string     { return e.message.Error() }
+func (e *Error) Error() string {
+	if e.message == nil {
+		return e.public
+	}
+	return e.message.Error()
+}
+
+// Display translates only a registered literal. Formatted causes, external
+// strings and parameters never become translation keys.
+func Display(err error, translate func(string) string) string {
+	if e, ok := err.(*Error); ok && e.message == nil && translate != nil {
+		return translate(e.public)
+	}
+	return err.Error()
+}
 func (e *Error) ErrorCode() string { return e.code }
 func (e *Error) Unwrap() error {
 	if _, ok := e.message.(interface{ Unwrap() error }); ok {
@@ -55,6 +69,11 @@ func (e *Error) Unwrap() error {
 }
 
 func PublicMessage(err error, redact func(string) string) string {
+	return Present(err, redact, nil)
+}
+
+// Present keeps the same redaction and classification rules at localized exits.
+func Present(err error, redact, translate func(string) string) string {
 	if err == nil {
 		return ""
 	}
@@ -64,7 +83,14 @@ func PublicMessage(err error, redact func(string) string) string {
 	code := Code(err)
 	var known *Error
 	if !errors.As(err, &known) || catalog.Priority(code) >= 100 {
-		return catalog.Text(catalog.PublicMessage(code))
+		text := catalog.Text(catalog.PublicMessage(code))
+		if translate != nil {
+			return translate(text)
+		}
+		return text
+	}
+	if known.message == nil && translate != nil {
+		return redact(translate(known.public))
 	}
 	return redact(known.public)
 }

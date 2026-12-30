@@ -29,12 +29,12 @@ func TestEffortSelectionPersistsOnlyAfterConfirmation(t *testing.T) {
 	a.openModel()
 	f := a.connection.modelForm
 	f.Row, f.Global = modelsettings.Effort, false
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	if f.Effort != "medium" || a.connection.selection.Effort() != "low" {
 		t.Fatal("effort escaped the draft")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	a.press(tcell.KeyEnter)
+	a.runes("y")
 	finishModelChange(t, a)
 	if a.page != "chat" || a.work.state.active() || a.connection.selection.Effort() != "medium" || *a.connection.selection.Thinking {
 		t.Fatalf("saved=%+v status=%s", a.connection.selection, a.status)
@@ -46,7 +46,7 @@ func TestEffortSelectionPersistsOnlyAfterConfirmation(t *testing.T) {
 }
 
 func TestEffortUnavailableCannotChange(t *testing.T) {
-	a := fixture(t)
+	a := screenFixture(t)
 	conn, err := connection.New(connection.VLLM, "")
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestEffortUnavailableCannotChange(t *testing.T) {
 	a.connection.selection = connection.Selection{Connection: conn, Model: "alias", Details: &connection.ModelInfo{ID: "alias", Reasoning: &connection.Reasoning{On: true, Off: true}}}
 	a.openModel()
 	a.connection.modelForm.Row = modelsettings.Effort
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRight, "", 0))
+	a.press(tcell.KeyRight)
 	if a.page != "model" || a.connection.modelForm.Effort != "" || a.status == "" {
 		t.Fatal("undeclared effort accepted")
 	}

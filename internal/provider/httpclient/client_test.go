@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	modelconn "github.com/keonho-kim/meca/internal/provider/connection"
@@ -21,13 +22,23 @@ import (
 
 func mockClient(t *testing.T, kind modelconn.ProviderKind, handler http.HandlerFunc) *Client {
 	t.Helper()
+	return serveProvider(t, kind, "test-secret", handler)
+}
+
+func serveProvider(t *testing.T, kind modelconn.ProviderKind, key string, handler http.HandlerFunc) *Client {
+	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	connection, err := modelconn.New(kind, server.URL)
+	return providerClient(t, kind, server.URL, key)
+}
+
+func providerClient(t *testing.T, kind modelconn.ProviderKind, endpoint, key string) *Client {
+	t.Helper()
+	connection, err := modelconn.New(kind, endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := NewClient(connection, "test-secret")
+	client, err := NewClient(connection, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,15 +48,7 @@ func mockClient(t *testing.T, kind modelconn.ProviderKind, handler http.HandlerF
 
 func bufferedClient(t *testing.T, kind modelconn.ProviderKind, handler http.HandlerFunc) *Client {
 	t.Helper()
-	connection, err := modelconn.New(kind, "http://127.0.0.1:1234")
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := NewClient(connection, "test-secret")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
+	client := providerClient(t, kind, "http://127.0.0.1:1234", "test-secret")
 	client.transport.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Body != nil {
 			defer r.Body.Close()
@@ -151,26 +154,39 @@ func TestOllamaStreamAndSequentialCapabilityProbe(t *testing.T) {
 }
 
 func TestGenerateStopsOnConsumerErrorAndRejectsTruncatedStreams(t *testing.T) {
-	client := mockClient(t, modelconn.OpenRouter, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"hello"}}]}`)
-		fmt.Fprintln(w)
+	synctest.Test(t, func(t *testing.T) {
+		var sent int
+		client := bufferedClient(t, modelconn.OpenRouter, func(w http.ResponseWriter, r *http.Request) {
+			sent++
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"hello"}}]}`)
+			fmt.Fprintln(w)
+		})
+		request := modelapi.Request{ModelID: "model", MaxOutput: 128, Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}
+		stop := errors.New("consumer stopped")
+		err := client.Generate(t.Context(), request, func(modelapi.Event) error { return stop })
+		if !errors.Is(err, stop) || sent != 0 {
+			t.Fatalf("rejected request measurement started HTTP: sent=%d err=%v", sent, err)
+		}
+		err = client.Generate(t.Context(), request, func(e modelapi.Event) error {
+			if e.Delta != "" {
+				return stop
+			}
+			return nil
+		})
+		if !errors.Is(err, stop) || sent != 1 {
+			t.Fatalf("consumer stop retried: sent=%d err=%v", sent, err)
+		}
+		err = client.Generate(context.Background(), request, func(modelapi.Event) error { return nil })
+		if err == nil {
+			t.Fatal("truncated response reported success")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := client.Generate(ctx, request, func(modelapi.Event) error { return nil }); !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancellation = %v", err)
+		}
 	})
-	request := modelapi.Request{ModelID: "model", MaxOutput: 128, Messages: []modelapi.Message{{Role: "user", Content: "hello"}}}
-	stop := errors.New("consumer stopped")
-	err := client.Generate(context.Background(), request, func(modelapi.Event) error { return stop })
-	if !errors.Is(err, stop) {
-		t.Fatalf("consumer error = %v", err)
-	}
-	err = client.Generate(context.Background(), request, func(modelapi.Event) error { return nil })
-	if err == nil {
-		t.Fatal("truncated response reported success")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := client.Generate(ctx, request, func(modelapi.Event) error { return nil }); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancellation = %v", err)
-	}
 }
 
 func TestProviderErrorsDoNotExposeAuthentication(t *testing.T) {

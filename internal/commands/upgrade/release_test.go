@@ -94,8 +94,8 @@ func TestArchiveChecksum(t *testing.T) {
 
 func TestReleaseRedirectDropsCredential(t *testing.T) {
 	destination := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Header.Get("Authorization") != "" {
-			t.Error("GitHub credential leaked to the asset host")
+		if request.Header.Get("Authorization") != "" || request.Referer() != "" {
+			t.Error("GitHub credentials or origin URL reached the asset host")
 		}
 		_, _ = writer.Write([]byte("asset"))
 	}))

@@ -1,13 +1,13 @@
 // Purpose: Present the original MCP JSON without decoding or mounting large strings.
 // Pattern: Local page cursor over the current result.
 // Usage: MCPSettings mounts this reader for a completed inspection.
-// Related: webui/src/pages/workspace/model/mcp.ts, webui/src/pages/workspace/ui/settings/mcp-settings.tsx.
+// Related: webui/src/pages/workspace/model/settings/mcp.ts, webui/src/pages/workspace/ui/settings/mcp-settings.tsx.
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { useState } from 'react';
-import { resultPage } from '@/pages/workspace/model/mcp';
+import { resultPage } from '@/pages/workspace/model/settings/mcp';
 import { useLocale } from '@/shared/i18n';
 
 export function MCPOutput({ raw }: { raw: string }) {

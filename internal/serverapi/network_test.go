@@ -39,7 +39,7 @@ func TestNetworkRejectsRemoteCleartext(t *testing.T) {
 func TestListenerTLSAndLoopbackHTTP2(t *testing.T) {
 	for _, encrypted := range []bool{false, true} {
 		t.Run(map[bool]string{false: "h2c", true: "tls"}[encrypted], func(t *testing.T) {
-			f := newFixture(t, generateFunc(idleGenerator))
+			f := newFixture(t, idleGenerator)
 			ctx, cancel := context.WithCancel(deadline(t))
 			defer cancel()
 			directory := t.TempDir()

@@ -1,7 +1,7 @@
 // Purpose: Preview one skill reference or MCP identifier before inserting a draft reference.
 // Pattern: Paged, read-only dialog.
 // Usage: ComposerPalette keeps the originating list mounted in its query cache.
-// Related: webui/src/pages/workspace/model/palette.ts, webui/src/pages/workspace/ui/composer/composer-palette.tsx.
+// Related: webui/src/pages/workspace/model/composer/palette.ts, webui/src/pages/workspace/ui/composer/composer-palette.tsx.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -10,8 +10,8 @@ import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { Text } from '@astryxdesign/core/Text';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
-import type { Destination } from '@/pages/workspace/model/palette';
-import { skillPath } from '@/pages/workspace/model/skill-path';
+import type { Destination } from '@/pages/workspace/model/composer/palette';
+import { skillPath } from '@/pages/workspace/model/composer/skill-path';
 import { call } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 

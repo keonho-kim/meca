@@ -5,14 +5,10 @@
 package session
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	requestinput "github.com/keonho-kim/meca/internal/commands/input"
@@ -20,25 +16,11 @@ import (
 
 func TestGreetingNeedsOneCall(t *testing.T) {
 	a := fixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	a.ctx = ctx
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveChat(t, a, "test-model", func(w http.ResponseWriter, _ *http.Request, _ []modelapi.Message) {
 		calls.Add(1)
-		var request struct{ Messages []modelapi.Message }
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
-			return
-		}
-		reply := "Hello! How can I help?"
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": reply}, "finish_reason": "stop"}}}); err != nil {
-			t.Error(err)
-		}
-	}))
-	t.Cleanup(server.Close)
-	connectFixture(t, a, server.URL, "test-model")
-	t.Cleanup(func() { cancel(); a.workers.Wait() })
+		answerChat(t, w, "Hello! How can I help?")
+	})
 	a.startRequest(requestinput.Capture("Hello", a.selectedPaths()))
 	drainTask(t, a)
 	var output strings.Builder

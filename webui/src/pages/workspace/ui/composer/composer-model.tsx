@@ -6,7 +6,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Text } from '@astryxdesign/core/Text';
 import { ChevronDown, Cpu } from 'lucide-react';
-import { settings } from '@/pages/workspace/model/commands';
+import { settings } from '@/pages/workspace/model/composer/commands';
 import type { Target } from '@/pages/workspace/model/store';
 import { useLocale } from '@/shared/i18n';
 

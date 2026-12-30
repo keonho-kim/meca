@@ -19,7 +19,8 @@ func TestBatchFailureHasOneEventPerCall(t *testing.T) {
 		batchCall("missing", "patch_file", map[string]any{"path": "missing", "diff": "@@\n-before\n+after"}),
 		batchCall("other", "write_file", map[string]any{"path": "other", "content": "new"}),
 	}
-	r, _, _, j, _ := realBatchRunner(t, calls)
+	r := batchRunner(t, calls)
+	j := r.log
 	if _, err := r.Run(context.Background(), "inspect files", emit); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestBatchFailureHasOneEventPerCall(t *testing.T) {
 func TestAppliedEffectSurvivesResultDeliveryFailure(t *testing.T) {
 	for _, interrupt := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(context.Background())
-		r, _, _, _, _ := realBatchRunner(t, nil)
+		r := batchRunner(t, nil)
 		r.Generator = &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "a", "content": "written"})}}
 		sentinel := errors.New("display failed")
 		result, err := r.Run(ctx, "write a", func(e runrecord.Event) error {

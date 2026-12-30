@@ -155,11 +155,7 @@ func TestTeamSessionsExecuteAndRestoreWithPrivateDatabases(t *testing.T) {
 	}
 	var original []string
 	const expandedTeamSize = 9
-	for range 2 {
-		if _, err := store.CreateTeamAgent(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	seedPair(t, store)
 	dir := filepath.Join(project, ".agents", "skills", "review")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)

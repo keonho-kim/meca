@@ -1,12 +1,12 @@
 // Purpose: Render the active model or project in the fixed footer.
 // Pattern: Presentation renderer.
 // Usage: The session renderer supplies current values without sharing mutable task state.
-// Related: internal/tui/session/render.go, internal/tui/locale/messages/en/menus.json, internal/tui/view/cells.go.
+// Related: internal/tui/session/render.go, internal/locale/messages/en/menus.json, internal/tui/view/cells.go.
 package view
 
 import (
 	"github.com/gdamore/tcell/v3"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 )
 
 type Status struct {

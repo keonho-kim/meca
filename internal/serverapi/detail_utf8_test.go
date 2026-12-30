@@ -17,7 +17,7 @@ import (
 )
 
 func TestDetailTextPagesPreserveUTF8AndByteOffsets(t *testing.T) {
-	f := newFixture(t, generateFunc(idleGenerator))
+	f := newFixture(t, idleGenerator)
 	state, err := f.app.Select(t.Context(), "", true)
 	if err != nil {
 		t.Fatal(err)

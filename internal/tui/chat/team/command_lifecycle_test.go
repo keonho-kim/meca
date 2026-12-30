@@ -13,21 +13,27 @@ import (
 	"github.com/keonho-kim/meca/internal/tui/viewport"
 )
 
+func runningBuild(collapsed bool) (*State, *viewport.View) {
+	var state State
+	output := viewport.View{Follow: true, Collapsed: collapsed}
+	f := formatter()
+	call := &toolapi.Call{ID: "start", Name: "execute_command", Arguments: []byte(`{"command":"slow-build"}`)}
+	state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Hana", Call: call}, f, &output)
+	state.Apply(runrecord.Event{Kind: "tool_succeeded", Agent: "Hana", Call: call,
+		Operation: &toolapi.Operation{Process: &toolapi.ProcessOutcome{CommandID: "cmd_owned", Command: "slow-build", Status: "running"}},
+	}, f, &output)
+	return &state, &output
+}
+
 func TestCommandControlUpdatesOwnedCardAndReleasesTracking(t *testing.T) {
 	for _, control := range []string{"wait_command", "cancel_command"} {
 		for _, collapsed := range []bool{true, false} {
 			t.Run(control+map[bool]string{true: "/collapsed", false: "/expanded"}[collapsed], func(t *testing.T) {
-				var state State
-				output := viewport.View{Follow: true, Collapsed: collapsed}
+				state, output := runningBuild(collapsed)
 				f := formatter()
-				call := &toolapi.Call{ID: "start", Name: "execute_command", Arguments: []byte(`{"command":"slow-build"}`)}
-				state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Hana", Call: call}, f, &output)
-				state.Apply(runrecord.Event{Kind: "tool_succeeded", Agent: "Hana", Call: call,
-					Operation: &toolapi.Operation{Process: &toolapi.ProcessOutcome{CommandID: "cmd_owned", Command: "slow-build", Status: "running"}},
-				}, f, &output)
 				owned := state.tools[commandKey("Hana", "cmd_owned")].messageDisplay
 				controlCall := &toolapi.Call{ID: "control", Name: control, Arguments: []byte(`{"command_id":"cmd_owned"}`)}
-				state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Hana", Call: controlCall}, f, &output)
+				state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Hana", Call: controlCall}, f, output)
 				status, label := "exited", "Command succeeded"
 				if control == "cancel_command" {
 					status, label = "interrupted", "Command interrupted"
@@ -35,8 +41,8 @@ func TestCommandControlUpdatesOwnedCardAndReleasesTracking(t *testing.T) {
 				state.Apply(runrecord.Event{Kind: "tool_succeeded", Agent: "Hana", Call: controlCall,
 					Operation: &toolapi.Operation{Process: &toolapi.ProcessOutcome{CommandID: "cmd_owned", Command: "slow-build", Status: status}},
 					Output:    []byte(`{"Stdout":"final output","ExitCode":0,"Status":"` + status + `"}`),
-				}, f, &output)
-				state.Commands("Hana", nil, f, &output)
+				}, f, output)
+				state.Commands("Hana", nil, f, output)
 				var shown strings.Builder
 				for _, block := range output.Blocks {
 					shown.WriteString(block.Text)
@@ -115,5 +121,35 @@ func TestCommandControlKeepsNewestSourceAndOtherPeers(t *testing.T) {
 	}, f, &output)
 	if output.Blocks[1].Text != before.Text || output.Blocks[1].DetailRef != ref {
 		t.Fatal("delayed active result overwrote the observed terminal status or source")
+	}
+}
+
+func TestToolTransitionCommandControlKeepsExistingCard(t *testing.T) {
+	for _, control := range []string{"wait_command", "cancel_command"} {
+		t.Run(control, func(t *testing.T) {
+			state, output := runningBuild(true)
+			f := formatter()
+			before := output.Next
+			controlCall := &toolapi.Call{ID: "control", Name: control, Arguments: []byte(`{"command_id":"cmd_owned"}`)}
+			state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Hana", Call: controlCall}, f, output)
+			if output.Next != before {
+				t.Fatal("command control appended a card that disappears on completion")
+			}
+			state.Apply(runrecord.Event{Kind: "tool_failed", Agent: "Hana", Call: controlCall, Text: "control failed"}, f, output)
+			if output.Next == before || !strings.Contains(output.Blocks[len(output.Blocks)-1].Text, "control failed") {
+				t.Fatal("control failure without a process outcome was lost")
+			}
+		})
+	}
+}
+
+func TestToolTransitionCommandControlDoesNotBorrowAnotherPeerCard(t *testing.T) {
+	state, output := runningBuild(true)
+	f := formatter()
+	before := output.Next
+	control := &toolapi.Call{ID: "control", Name: "wait_command", Arguments: []byte(`{"command_id":"cmd_owned"}`)}
+	state.Apply(runrecord.Event{Kind: "tool_started", Agent: "Ren", Call: control}, f, output)
+	if output.Next != before+2 || !strings.Contains(output.Blocks[len(output.Blocks)-2].Text, "Ren") || !strings.Contains(output.Blocks[1].Text, "slow-build") {
+		t.Fatal("unmatched control hid its sender or changed another peer's command")
 	}
 }

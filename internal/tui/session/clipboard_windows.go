@@ -40,9 +40,7 @@ func (a *app) startTextPaste(read func(context.Context, int) (string, error)) {
 	}
 	a.textPasteBusy = true
 	result := &textPaste{editor: editor, revision: editor.Revision(), cursor: editor.Cursor, epoch: a.compose.imageEpoch, page: a.page}
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
 		defer cancel()
 		text, err := read(ctx, input.MaxBytes)
@@ -58,5 +56,5 @@ func (a *app) startTextPaste(read func(context.Context, int) (string, error)) {
 		}
 		result.text, result.err = text, err
 		_ = a.post(a.ctx, notice{TextPaste: result})
-	}()
+	})
 }

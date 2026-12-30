@@ -48,7 +48,7 @@ func TestImagePasteDraftQueueAndRestore(t *testing.T) {
 	if len(a.compose.images) != 1 || len(a.compose.queued.Messages) != 0 {
 		t.Fatal("interruption lost attachment")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace2, "", 0))
+	a.press(tcell.KeyBackspace2)
 	if len(a.compose.images) != 0 {
 		t.Fatal("image remove retained bytes")
 	}
@@ -94,12 +94,11 @@ func TestImageTokensStayOutOfEditableText(t *testing.T) {
 	if a.compose.editor.String() != "한글 caption" {
 		t.Fatal("image token entered request text")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyBackspace)
 	if len(a.compose.images) != 2 || a.compose.editor.String() != "한글 captio" {
 		t.Fatal("backspace within the caption did not edit the caption")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyHome, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", 0))
+	a.press(tcell.KeyHome, tcell.KeyBackspace)
 	if len(a.compose.images) != 1 || a.compose.editor.String() != "한글 captio" {
 		t.Fatal("backspace at the start of the caption did not remove the last image")
 	}
@@ -107,7 +106,7 @@ func TestImageTokensStayOutOfEditableText(t *testing.T) {
 	if got := screenLine(a.screen, a.inputRegion.y, 80); strings.Contains(got, "[IMAGE:2]") || !strings.Contains(got, "[IMAGE:1]") {
 		t.Fatal(got)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnd, "", 0))
+	a.press(tcell.KeyEnd)
 	a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace, "", tcell.ModAlt))
 	a.render()
 	if got := screenLine(a.screen, a.inputRegion.y, 80); strings.Contains(got, "IMAGE") {
@@ -235,7 +234,7 @@ func TestTerminalImagePathsAndText(t *testing.T) {
 	a.clearDraftImages()
 	a.compose.editor.Set("")
 	a.pasteBoundary(true)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyCtrlV, "", 0))
+	a.press(tcell.KeyCtrlV)
 	a.pasteBoundary(false)
 	if a.imagePasteBusy {
 		t.Fatal("filtered control keys triggered clipboard fallback")

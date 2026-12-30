@@ -11,7 +11,7 @@ import (
 
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/fileview"
-	"github.com/keonho-kim/meca/internal/tui/locale"
+	"github.com/keonho-kim/meca/internal/locale"
 	"github.com/keonho-kim/meca/internal/tui/preview"
 )
 
@@ -43,18 +43,18 @@ func TestFileScreenEscClosesForegroundBeforeActiveTask(t *testing.T) {
 	a.work.state = workerAgent
 	cancelled := false
 	a.work.cancel = func() { cancelled = true }
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.files.filePreview != nil || a.page != "files" || !a.files.browser.Input || cancelled {
 		t.Fatal("Esc did not close only the file preview")
 	}
 	if label := keymapLabels(t, a)["Esc"]; label != "닫기" {
 		t.Fatalf("input Escape hint=%q", label)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "chat" || cancelled || a.compose.editor.String() != "keep draft" || !a.files.browser.Selected["README.md"] {
 		t.Fatal("closing file browser cancelled active work or lost the draft")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if !cancelled {
 		t.Fatal("chat Escape no longer stops the active task")
 	}
@@ -65,7 +65,7 @@ func TestFileScreenEscCancelsLookupAndCloses(t *testing.T) {
 	a.page, a.files.directoryLoading = "files", true
 	cancelled := false
 	a.files.reads.Directory.Begin(0, func() { cancelled = true })
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if !cancelled || a.files.directoryLoading || a.page != "chat" {
 		t.Fatal("Esc did not cancel lookup and return to chat in one step")
 	}

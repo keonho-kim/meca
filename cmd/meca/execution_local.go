@@ -30,12 +30,12 @@ import (
 
 func runClipboardWorker(args []string) (bool, int) { return clipboard.RunWorker(args) }
 
-func runMode(ctx context.Context, mode startup.Mode, configuration config.Config, home, state string, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
+func runMode(ctx context.Context, mode startup.Mode, configuration config.Config, home string, vault *credentials.Vault, sessions *sqlite.Sessions, web *browser.Engine) (err error) {
 	if mode.Print {
-		return runHeadless(ctx, mode, configuration, home, state, sessions, web)
+		return runHeadless(ctx, mode, configuration, home, vault, sessions, web)
 	}
 	if mode.Server {
-		return runServer(ctx, mode, configuration, home, state, sessions, web)
+		return runServer(ctx, mode, configuration, home, vault, sessions, web)
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return faults.Errorf(diagcatalog.MecaNoninteractiveOutputRequired)
@@ -56,7 +56,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 	if err != nil || !selected {
 		return err
 	}
-	project := workspace.New(store.Session().ProjectRoot, home, state, &credentials.Vault{State: state}, web, nil)
+	project := workspace.New(store.Session().ProjectRoot, home, vault.State, vault, web, nil)
 	defer func() { err = errors.Join(err, project.Close()) }()
 	for {
 		session := store.Session()
@@ -68,7 +68,7 @@ func runMode(ctx context.Context, mode startup.Mode, configuration config.Config
 			return nil
 		}
 		mode.Execution = nil
-		configuration, err = config.Load(state)
+		configuration, err = config.Load(vault.State)
 		if err != nil {
 			return err
 		}

@@ -96,9 +96,7 @@ func (a *app) loadSkillPage(cursor string) {
 	}
 	ctx, job := a.beginSkillJob()
 	a.status, a.choices = a.language.Text("Reading skills"), nil
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		page, err := reader.List(ctx, cursor, 32)
 		// Another traversal can outlive the bounded snapshot cache. Restart
 		// once from current metadata instead of leaving an unusable menu.
@@ -106,7 +104,7 @@ func (a *app) loadSkillPage(cursor string) {
 			page, err = reader.List(ctx, "", 32)
 		}
 		_ = a.post(a.ctx, notice{Skills: &skillNotice{page: &page, err: err, job: job}})
-	}()
+	})
 }
 
 func (a *app) chooseSkill() {
@@ -137,16 +135,14 @@ func (a *app) chooseSkill() {
 	id := a.skills.page.Items[a.choice].ID
 	width, _ := a.screen.Size()
 	ctx, job := a.beginSkillJob()
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	a.workers.Go(func() {
 		doc, err := reader.Load(ctx, instruction.Selector{ID: id}, true)
 		var lines *view.Preview
 		if err == nil {
 			lines, err = view.BuildPreview(ctx, doc.Body, max(12, width), false)
 		}
 		_ = a.post(a.ctx, notice{Skills: &skillNotice{document: &doc, preview: lines, err: err, width: width, job: job}})
-	}()
+	})
 }
 
 func (a *app) receiveSkills(n *skillNotice) {

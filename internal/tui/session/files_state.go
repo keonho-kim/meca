@@ -5,6 +5,7 @@
 package session
 
 import (
+	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/fileview"
 	"github.com/keonho-kim/meca/internal/tui/browser"
 	"github.com/keonho-kim/meca/internal/tui/browser/controller"
@@ -102,13 +103,13 @@ func (f *fileBrowserState) completeSelection(result *fileSelectionResult) (strin
 	return "", false
 }
 
-func (f *fileBrowserState) applyPreview(revision int, result *fileview.Preview, failure error, redact func(string) string) {
+func (f *fileBrowserState) applyPreview(revision int, result *fileview.Preview, failure error, redact, translate func(string) string) {
 	if f.filePreview == nil || revision != f.previewRevision {
 		return
 	}
 	f.filePreview.Loading = false
 	if failure != nil {
-		f.filePreview.Error = redact(failure.Error())
+		f.filePreview.Error = redact(fault.Display(failure, translate))
 		return
 	}
 	if result != nil {

@@ -151,12 +151,12 @@ func (d *Decoder) usage(value *usageMetadata, state *native.State) error {
 	if value == nil {
 		return nil
 	}
-	if value.Thoughts < 0 || value.Thoughts > modelapi.MaxCallTokens {
+	if !native.ValidCounters(&value.Thoughts) {
 		return faults.Errorf(diagcatalog.GeminiInvalidGeminiThoughtUsage)
 	}
 	// These are non-optional protobuf scalars: an omitted counter is exactly zero.
 	// A missing usageMetadata object still means usage was not reported.
-	if value.Output < 0 || value.Output > modelapi.MaxCallTokens {
+	if !native.ValidCounters(&value.Output) {
 		return faults.Errorf(diagcatalog.GeminiInvalidGeminiOutputUsage)
 	}
 	state.Usage = &modelapi.TokenUsage{Input: value.Input, Output: value.Output + value.Thoughts}

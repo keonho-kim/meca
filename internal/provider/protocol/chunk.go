@@ -55,7 +55,7 @@ func (state *streamState) consume(content []byte, single bool, emit func(modelap
 		frame, err = chat.Decode(content, single)
 	}
 	input, output := frame.Input, frame.Output
-	if input != nil && (*input < 0 || *input > modelapi.MaxCallTokens) || output != nil && (*output < 0 || *output > modelapi.MaxCallTokens) {
+	if !native.ValidCounters(input, output) {
 		return faults.Errorf(diagcatalog.ProtocolInvalidProviderTokenUsage)
 	}
 	// Some chat servers send prompt counts once and completion counts

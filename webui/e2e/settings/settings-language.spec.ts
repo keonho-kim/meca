@@ -3,15 +3,14 @@
 // Usage: Chromium checks language changes received while the model dialog remains open.
 // Related: webui/src/pages/workspace/ui/settings/model-form.tsx, webui/src/entities/server-session/model/session.ts.
 import { expect } from '@playwright/test';
-import { connectBrowser, create, rpc, test } from '#e2e/fixture';
+import { openChat, openSettings, rpc, test } from '#e2e/fixture';
 
 test('model diagnostic feedback follows a language change without reopening the form', async ({
   page,
   server,
 }) => {
-  await connectBrowser(page, server);
-  await create(page);
-  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await openChat(page, server);
+  await openSettings(page);
   const form = page.getByRole('dialog');
   await form.getByRole('button', { name: '연결 진단', exact: true }).click();
   await expect(form).toContainText('응답과 추론 진단을 완료했습니다.');

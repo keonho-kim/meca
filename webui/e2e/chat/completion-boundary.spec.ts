@@ -4,7 +4,7 @@
 // Related: webui/src/pages/workspace/ui/chat/completion-row.tsx, cmd/meca/ui_browser_test.go.
 
 import { expect } from '@playwright/test';
-import { connectBrowser, create, createInGroup, historyPage, test } from '#e2e/fixture';
+import { connectBrowser, createInGroup, historyPage, openChat, test } from '#e2e/fixture';
 
 test('completion rows preserve status without detail actions through later updates', async ({
   server: fixture,
@@ -105,8 +105,7 @@ test('mixed completion and authored text are rejected at the browser receive bou
       });
     else await route.continue();
   });
-  await connectBrowser(page, fixture);
-  await create(page);
+  await openChat(page, fixture);
   await expect(
     page.locator('[data-testid="chat-content"]').getByRole('button', { name: /다시 확인/ })
   ).toBeVisible();

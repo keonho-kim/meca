@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
+	"github.com/keonho-kim/meca/internal/agent/modeltest"
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/redaction"
@@ -23,31 +24,15 @@ import (
 	"github.com/keonho-kim/meca/internal/tools/codemode"
 )
 
-func recoveryRunner(t *testing.T) (Runner, string) {
-	t.Helper()
-	r, _, project, _, _ := realBatchRunner(t, nil)
-	db := persistedJournal(t, project)
-	r.Journal, r.Session, r.ProjectRoot = db, db.Session().ID, project
-	return r, project
-}
-
-func latestCodeOutput(request modelapi.Request) string {
-	for i := len(request.Messages) - 1; i >= 0; i-- {
-		if m := request.Messages[i]; m.Role == "tool" && m.ToolName == "codemode" {
-			return m.Content
-		}
-	}
-	return ""
-}
-
 func TestCodeUndefinedResultDeliversOutputsWithoutRepeatingEffects(t *testing.T) {
-	r, project := recoveryRunner(t)
+	r := historyRunner(t)
+	project := r.ProjectRoot
 	const observed = "RECOVERED_OUTPUT"
 	if err := os.WriteFile(filepath.Join(project, "source.txt"), []byte(observed+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	step, commands, writes := 0, 0, 0
-	r.Generator = boundaryModel(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
+	r.Generator = modeltest.Generator(func(_ context.Context, request modelapi.Request, emit func(modelapi.Event) error) error {
 		step++
 		var code string
 		switch step {
@@ -144,8 +129,9 @@ func (j uncertainResultCommit) Commit(ctx context.Context, session string, recor
 }
 
 func TestCodeUncertainCommitStopsBeforeFallbackDelivery(t *testing.T) {
-	r, project := recoveryRunner(t)
-	db := r.Journal.(*sqlite.Store)
+	r := historyRunner(t)
+	project := r.ProjectRoot
+	db := r.store
 	r.Journal = uncertainResultCommit{db}
 	g := &generator{replies: []string{codeCall(`await tools.command({action:"run",command:"printf 'once\\n' >> counter.txt"});`)}}
 	r.Generator = g
@@ -249,7 +235,7 @@ func TestCodeFallbackDeliversALargeCompleteResultToTheModel(t *testing.T) {
 }
 
 func TestCommittedOutputFallback(t *testing.T) {
-	r, _ := recoveryRunner(t)
+	r := historyRunner(t)
 	g := &generator{replies: []string{codeCall(`await tools.app({action:"inspect_fixture",args:{path:"a"}});`), "Done"}}
 	raw, _ := json.Marshal(map[string]string{"text": "stored result " + strings.Repeat("x", 1<<20)})
 	e := &executor{outcomes: []toolapi.Result{{Content: raw}}}
@@ -263,7 +249,8 @@ func TestCommittedOutputFallback(t *testing.T) {
 }
 
 func TestReadReplacedByCommittedWrite(t *testing.T) {
-	r, project := recoveryRunner(t)
+	r := historyRunner(t)
+	project := r.ProjectRoot
 	r.NewChunkMask = new(redaction.Registry).NewChunkMask
 	if err := os.WriteFile(filepath.Join(project, "a.txt"), []byte("ORIGINAL SNAPSHOT"), 0600); err != nil {
 		t.Fatal(err)

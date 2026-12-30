@@ -21,7 +21,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config"
 	"github.com/keonho-kim/meca/internal/config/credentials"
 	"github.com/keonho-kim/meca/internal/provider/connection"
-	"github.com/keonho-kim/meca/internal/storage/sqlite"
+	"github.com/keonho-kim/meca/internal/storage/sqlite/sqlitetest"
 	"github.com/keonho-kim/meca/internal/tools/local"
 )
 
@@ -45,19 +45,7 @@ func runOperation(t *testing.T, project, name string, args map[string]string, js
 	t.Helper()
 	home := t.TempDir()
 	dir := filepath.Join(home, ".meca")
-	sessions, err := sqlite.OpenSessions(filepath.Join(dir, "sessions"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := sessions.Create(t.Context(), project, project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	store := sqlitetest.NewStore(t, filepath.Join(dir, "sessions"), project)
 	tools, err := local.NewExecutor(project, home, dir, func(s string) string { return s }, local.Options{})
 	if err != nil {
 		t.Fatal(err)

@@ -44,7 +44,7 @@ const (
 	BrowserInvalidViewport   Message = "viewport must be 320–2560 by 240–1600"
 	BrowserUnknownAction     Message = "unknown browser action"
 	BrowserUnexpectedURL     Message = "url is only accepted by open"
-	BrowserInvalidRedirect   Message = "invalid download redirect"
+
 	BrowserInvalidExecutable Message = "MECA_BROWSER_EXECUTABLE must name an executable absolute path"
 	BrowserWrongTool         Message = "wrong browser tool"
 	BrowserInvalidResponse   Message = "helper returned no complete JSON response"
@@ -64,9 +64,7 @@ const BrowserMemoryObservation Message = "cannot check browser memory admission:
 const BrowserStableMetadata Message = "invalid Chrome Stable release metadata"
 const BrowserStableVerification Message = "Chrome executable did not report the selected Stable version"
 
-const BrowserInstallPreparing Message = "MECA 브라우저 도구를 준비하고 실행을 확인합니다."
 const BrowserRuntimeMissing Message = "browser dependencies are missing. Run meca install --ext browser"
-const BrowserInstallReady Message = "브라우저 준비 완료 (페이지 열기·관찰·종료 확인)\n도우미: %s\n브라우저: %s"
 const BrowserProbeFailed Message = "browser runtime check failed: %s"
 const BrowserProbePage Message = "browser check did not reach its blank page"
 const BrowserLibraryMissing Message = "browser runtime requires the Linux shared library %s; install the distribution package providing this library and run meca install --ext browser again"

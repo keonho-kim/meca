@@ -5,6 +5,7 @@
 import { expect, test } from 'bun:test';
 import { settleStream, streamClock } from '#test/event-stream';
 import { observerFixture } from '#test/observer';
+import { taskEvent } from '#test/stream';
 import { useWorkspaceStore } from '@/pages/workspace/model/store';
 import { queries } from '@/shared/api';
 
@@ -16,21 +17,15 @@ test('closing an observer discards pending bodies and releases the batch timer',
     await settleStream();
     const cacheTimers = clock.pending.size;
     const emit = (text: string) =>
-      source.dispatchEvent(
-        new MessageEvent('event', {
-          data: JSON.stringify({
-            event: {
-              workspaceId: 'w',
-              sessionId: 's',
-              taskId: 't',
-              agent: 'main',
-              generation: '1',
-              kind: 'assistant_delta',
-              message: { role: 'assistant', text },
-            },
-          }),
-        })
-      );
+      source.receive({
+        event: {
+          ...taskEvent,
+          agent: 'main',
+          generation: '1',
+          kind: 'assistant_delta',
+          message: { role: 'assistant', text },
+        },
+      });
     emit('한글🙂');
     expect(useWorkspaceStore.getState().drafts['t/main']).toBeUndefined();
     await clock.advance(32);

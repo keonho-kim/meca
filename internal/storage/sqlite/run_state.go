@@ -6,7 +6,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"encoding/hex"
 
 	json "github.com/goccy/go-json"
@@ -52,12 +51,6 @@ func (p *journalEncoder) prepareRunState(event runrecord.Event) (*preparedState,
 		return nil, err
 	}
 	return &preparedState{storedValue: value, run: event.Checkpoint.ID}, nil
-}
-
-func (s *Store) writeRunState(ctx context.Context, tx *sql.Tx, session string, value *preparedState) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO run_states(run_id,body,codec,digest,raw_bytes) VALUES(?,?,?,?,?)\nON CONFLICT(run_id) DO UPDATE SET sequence=excluded.sequence,body=excluded.body,codec=excluded.codec,digest=excluded.digest,raw_bytes=excluded.raw_bytes",
-		value.run, value.body, value.codec, value.id, value.size)
-	return err
 }
 
 func (s *Store) runState(ctx context.Context, session, id string) (runrecord.Event, error) {

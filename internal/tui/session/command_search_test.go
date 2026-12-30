@@ -30,17 +30,17 @@ func TestCommandSearchFiltersAsYouType(t *testing.T) {
 	if !strings.Contains(line, "!model") {
 		t.Fatalf("candidate row=%q", line)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if a.page != "model" || a.compose.editor.String() != "" {
 		t.Fatal("search selection did not execute canonical command")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	typeInput(a, "!unknown")
 	if len(a.compose.commandHints) != 0 {
 		t.Fatal("unmatched search returned commands")
 	}
 	for range "unknown" {
-		a.keyEvent(tcell.NewEventKey(tcell.KeyBackspace2, "", 0))
+		a.press(tcell.KeyBackspace2)
 	}
 	if a.compose.editor.String() != "!" || !slices.Equal(a.compose.commandHints, initial) {
 		t.Fatal("deletion did not restore candidates")

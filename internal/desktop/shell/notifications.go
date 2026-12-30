@@ -79,7 +79,7 @@ func (s *Shell) notifications(enable, interactive bool) {
 		if a.wake == nil {
 			a.wake = make(chan struct{}, 1)
 			a.done = make(chan struct{})
-			go a.run(service)
+			go s.deliverNotifications(service)
 		}
 		if interactive {
 			s.prefs.setNotifications(true)
@@ -87,11 +87,12 @@ func (s *Shell) notifications(enable, interactive bool) {
 	}
 	a.mu.Unlock()
 	if !allowed && interactive {
-		s.app.Dialog.Warning().SetMessage("Notifications are unavailable. Check system settings and application permissions.").Show()
+		s.app.Dialog.Warning().SetMessage(s.text("notificationsUnavailable")).Show()
 	}
 }
 
-func (a *alerts) run(service *notifications.NotificationService) {
+func (s *Shell) deliverNotifications(service *notifications.NotificationService) {
+	a := &s.alerts
 	defer close(a.done)
 	for range a.wake {
 		a.mu.Lock()
@@ -105,7 +106,7 @@ func (a *alerts) run(service *notifications.NotificationService) {
 		if failed {
 			body = "A task needs attention."
 		}
-		_ = service.SendNotification(notifications.NotificationOptions{ID: "meca-task", Title: "MECA", Body: body})
+		_ = service.SendNotification(notifications.NotificationOptions{ID: "meca-task", Title: "MECA", Body: s.text(body)})
 	}
 }
 

@@ -32,10 +32,7 @@ test('result and request details load independently on keyboard activation', asy
   page,
 }) => {
   const stdout = 'unbroken_output_'.repeat(450);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   const views: string[] = [];
   await page.route('**/v1/command', async (route) => {
     const command = route.request().postDataJSON();

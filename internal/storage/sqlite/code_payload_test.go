@@ -6,9 +6,11 @@ package sqlite
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math/rand"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
 	"github.com/keonho-kim/meca/internal/storage/content"
+	"github.com/keonho-kim/meca/internal/storage/history"
 )
 
 func digestBytes(body []byte) []byte {
@@ -25,14 +28,18 @@ func digestBytes(body []byte) []byte {
 	return digest[:]
 }
 
+func recordToolOutput(t *testing.T, s *Store, name string, body []byte) {
+	t.Helper()
+	call := &toolapi.Call{ID: name, Name: name, Arguments: json.RawMessage(`{}`)}
+	if err := s.RecordEvent(t.Context(), s.Session().ID, runrecord.Event{Kind: "tool_succeeded", CallID: name, Call: call, Output: body}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCodeResultRechecksOriginalBeforeCommit(t *testing.T) {
 	store := testStore(t)
 	original, _ := json.Marshal(map[string]string{"text": strings.Repeat("shared", 10000)})
-	call := toolapi.Call{ID: "read", Name: "execute_command", Arguments: json.RawMessage(`{}`)}
-	event := runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: &call, Output: original}
-	if err := store.RecordEvent(t.Context(), store.Session().ID, event); err != nil {
-		t.Fatal(err)
-	}
+	recordToolOutput(t, store, "execute_command", original)
 	message := modelapi.Message{Role: "tool", ToolName: "codemode", ToolCallID: "code", Content: `{"status":"completed","result":` + string(original) + `,"tool_calls":1}`}
 	prepared, err := store.prepareJournal(t.Context(), []runrecord.Entry{{Message: &message}}, testStage(t))
 	if err != nil {
@@ -58,11 +65,7 @@ func TestCodeResultSharesNativeOriginal(t *testing.T) {
 			input := make([]byte, 64<<10)
 			rand.New(rand.NewSource(1)).Read(input)
 			original, _ := json.Marshal(map[string]string{"body": base64.StdEncoding.EncodeToString(input)})
-			call := toolapi.Call{ID: "inner", Name: "execute_command", Arguments: json.RawMessage(`{}`)}
-			event := runrecord.Event{Kind: "tool_succeeded", CallID: call.ID, Call: &call, Output: original}
-			if err := store.RecordEvent(t.Context(), store.Session().ID, event); err != nil {
-				t.Fatal(err)
-			}
+			recordToolOutput(t, store, "execute_command", original)
 			value := original
 			if repeated {
 				value, _ = json.Marshal([]json.RawMessage{original, original})
@@ -74,7 +77,7 @@ func TestCodeResultSharesNativeOriginal(t *testing.T) {
 			}{"completed", value, 1})
 			parent := toolapi.Call{ID: "code", Name: "codemode", Arguments: json.RawMessage(`{}`)}
 			message := modelapi.Message{Role: "tool", ToolName: parent.Name, ToolCallID: parent.ID, Content: string(body)}
-			event = runrecord.Event{Kind: "tool_succeeded", CallID: parent.ID, Call: &parent, Output: body}
+			event := runrecord.Event{Kind: "tool_succeeded", CallID: parent.ID, Call: &parent, Output: body}
 			if err := store.Commit(t.Context(), store.Session().ID, []runrecord.Entry{{Message: &message}, {Event: &event}}); err != nil {
 				t.Fatal(err)
 			}
@@ -108,5 +111,49 @@ func TestCodeResultSharesNativeOriginal(t *testing.T) {
 				t.Fatal("corrupted shared original was accepted")
 			}
 		})
+	}
+}
+
+func TestComposedHistory(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	leaf, _ := json.Marshal(map[string]string{"text": strings.Repeat("line\n", content.Threshold/4)})
+	large, _ := json.Marshal(map[string]string{"stdout": strings.Repeat("한글 작업 결과\n", 90000)})
+	recordToolOutput(t, s, "read_file", leaf)
+	recordToolOutput(t, s, "execute_command", large)
+	combined := []byte(`{"result":[` + string(leaf) + "," + string(large) + "," + string(leaf) + `],"count":3}`)
+	recordToolOutput(t, s, "codemode", combined)
+	events, _, err := s.Timeline(ctx, s.session.ID, 0, 10)
+	if err != nil || len(events) != 3 || !bytes.Equal(events[2].Event.Output, combined) {
+		t.Fatal("timeline lost the composed result", err)
+	}
+	ref := history.OriginalSource{HistorySequence: events[2].Sequence, Field: history.OriginalOutput}
+	denied := errors.New("no memory")
+	if _, _, err := s.OpenOriginal(ctx, ref, func(int) error { return denied }); !errors.Is(err, denied) {
+		t.Fatal("read without admission", err)
+	}
+	original, ok, err := s.OpenOriginal(ctx, ref, nil)
+	if err != nil || !ok || !original.JSON {
+		t.Fatal("missing streamed original", err)
+	}
+	defer original.Close()
+	var restored bytes.Buffer
+	if err := original.Stream(ctx, func(data []byte) error { _, err := restored.Write(data); return err }); err != nil || !bytes.Equal(restored.Bytes(), combined) {
+		t.Fatal("stream lost data", err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := original.Stream(canceled, func([]byte) error { return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	change, err := s.db.ExecContext(ctx, "UPDATE payloads SET body=zeroblob(length(body)) WHERE raw_bytes=?", len(leaf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := change.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("expected one shared leaf, found %d: %v", n, err)
+	}
+	if err := original.Stream(ctx, func([]byte) error { return nil }); err == nil {
+		t.Fatal("damaged shared output was trusted")
 	}
 }

@@ -17,7 +17,14 @@ import (
 
 func TestTemperatureProviderRequestsAndRetries(t *testing.T) {
 	for _, provider := range connection.Providers() {
-		for _, value := range []float64{0, 0.2, 0.4, 0.7} {
+		// Zero must survive omitempty. A fractional value catches rounding.
+		// Providers which forbid overrides only need the omission case.
+		omit := provider.Kind == connection.OpenAI || provider.Kind == connection.Claude
+		values := []float64{0.7}
+		if !omit {
+			values = append(values, 0)
+		}
+		for _, value := range values {
 			t.Run(fmt.Sprintf("%s/%g", provider.Kind, value), func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					var calls int
@@ -44,7 +51,7 @@ func TestTemperatureProviderRequestsAndRetries(t *testing.T) {
 						if provider.Kind == connection.Gemini {
 							got = body.Generation.Temperature
 						}
-						if provider.Kind == connection.OpenAI || provider.Kind == connection.Claude {
+						if omit {
 							if got != nil {
 								t.Error("unsupported sampling override sent to first-party API")
 							}

@@ -1,7 +1,7 @@
 // Purpose: Measure encoded text and preserve Unicode boundaries in bounded display windows.
 // Pattern: Pure text-boundary calculations without encoded copies.
 // Usage: Composer budgets input bytes; stream projection retains a valid text suffix.
-// Related: webui/src/pages/workspace/model/input-usage.ts, webui/src/pages/workspace/model/stream-projection.ts.
+// Related: webui/src/pages/workspace/model/composer/input-usage.ts, webui/src/pages/workspace/model/stream/stream-projection.ts.
 export function utf8Bytes(text: string) {
   let size = 0;
   for (let i = 0; i < text.length; i++) {

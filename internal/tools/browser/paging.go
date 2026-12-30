@@ -14,12 +14,10 @@ import (
 
 // Cursors returns only live continuation metadata for the current mask revision.
 func (s *Session) Cursors(ctx context.Context) ([]toolapi.ObservationCursor, error) {
-	select {
-	case s.gate <- struct{}{}:
-		defer func() { <-s.gate }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if err := s.gate.Enter(ctx); err != nil {
+		return nil, err
 	}
+	defer s.gate.Leave()
 	var cursors []toolapi.ObservationCursor
 	mask := s.maskVersion()
 	for i := len(s.results) - 1; i >= 0; i-- {

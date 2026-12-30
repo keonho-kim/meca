@@ -17,7 +17,15 @@ import (
 	resultfmt "github.com/keonho-kim/meca/internal/tools/result"
 )
 
-func (op *directoryOperation) createDirectories(ctx context.Context) (toolapi.Result, error) {
+type directoryOperation struct {
+	operation
+	directories []directoryTarget
+}
+
+func (op *directoryOperation) execute(ctx context.Context) (toolapi.Result, error) {
+	if err := op.mutable(); err != nil {
+		return toolapi.Result{}, err
+	}
 	current, err := op.executor.directoryTargets(op.scope, op.input.Path)
 	if err != nil {
 		return toolapi.Result{}, err

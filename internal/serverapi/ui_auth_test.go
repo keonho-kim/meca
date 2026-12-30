@@ -14,7 +14,7 @@ import (
 )
 
 func TestUIAuthenticationAndStaticRouting(t *testing.T) {
-	f := newFixture(t, nil, 1)
+	f := newFixture(t, nil)
 	transport := nativeTransport(t, f, "sse")
 	transport.enableUI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=123")

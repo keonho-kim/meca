@@ -24,7 +24,7 @@ func (s *execution) sample(job model.Sample) {
 		req.MaxOutput = min(req.MaxOutput, settings.Agent.MaxOutputTokens)
 	}
 	var text strings.Builder
-	err := s.generate(ctx, req, inference.Agent, nil, func(e model.Event) error {
+	err := s.generate(ctx, &decisionRequest{request: req}, inference.Agent, func(e model.Event) error {
 		if e.Retry != nil || e.ReplaceOutput {
 			text.Reset()
 		}

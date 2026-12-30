@@ -29,7 +29,7 @@ func TestTransportStreamingEffectsAndReconnect(t *testing.T) {
 			ctx := deadline(t)
 			release := make(chan struct{})
 			var calls atomic.Int32
-			f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
+			f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, emit func(model.Event) error) error {
 				if calls.Add(1) > 1 {
 					return emit(model.Event{Delta: "complete", Done: true})
 				}
@@ -148,7 +148,7 @@ func TestTransportCancel(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			ctx := deadline(t)
 			started := make(chan struct{})
-			f := newFixture(t, generateFunc(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
+			f := newFixture(t, modeltest.Generator(func(ctx context.Context, _ model.Request, _ func(model.Event) error) error {
 				close(started)
 				<-ctx.Done()
 				return ctx.Err()
@@ -162,7 +162,7 @@ func TestTransportCancel(t *testing.T) {
 				t.Fatal(ctx.Err())
 			}
 			call(t, ctx, w, &v1.Command{Operation: &v1.Command_Cancel{Cancel: &v1.TaskRequest{TaskId: task.Id}}})
-			finished := waitFinished(t, ctx, f.app, "")
+			finished := waitNativeTask(t, ctx, f.app, task.Id, "")
 			if finished.Status != "interrupted" {
 				t.Fatal(finished)
 			}

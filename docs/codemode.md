@@ -512,7 +512,7 @@ return { status, error: value.isError, content: value.text ?? value.content };
 
 ## Browser tools
 
-Stop running MECA processes and run `meca install --ext browser` as the execution account. The installer checks Chrome or Chromium and can provision a managed browser. Set `MECA_BROWSER_EXECUTABLE` to an absolute path to select an installed executable.
+In the desktop app open **Settings → Extensions**, or stop running MECA processes and run `meca install --ext browser` as the execution account. The installer checks Chrome or Chromium and can provision a managed browser. Set `MECA_BROWSER_EXECUTABLE` to an absolute path to select an installed executable.
 
 - Use `tools.web({action:"fetch", url})` for text, Markdown and JavaScript-rendered HTML. Iterate the text or resume with `tools.web({action:"fetch", cursor: value.nextCursor})` without the URL. Extraction runs locally. The first and subsequent pages use the available input space and the document safety limit. Private or local addresses must match the URL supplied by the user. HTML rendering restricts resource requests to validated same-origin reads.
 - Use `tools.web({action:"snapshot"})` to inspect controls. The same interface accepts navigation, input, text, errors, screenshot and close actions. Screenshots require image support. The first page and continuations use the remaining input budget. Iterate the text or resume with `tools.web({action:"more", cursor: value.nextCursor})`.

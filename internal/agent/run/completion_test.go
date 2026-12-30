@@ -6,11 +6,15 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	runrecord "github.com/keonho-kim/meca/internal/agent/record"
 	toolapi "github.com/keonho-kim/meca/internal/agent/tool"
+	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/policy"
 )
 
 func TestReportPreservesEntireFinalAnswer(t *testing.T) {
@@ -36,13 +40,17 @@ func TestReportPreservesEntireFinalAnswer(t *testing.T) {
 }
 
 func TestReportRetainsFailedCommandFacts(t *testing.T) {
-	report := "변경 완료. 실제 확인: test 실패. 미검증: 정상 동작."
-	g := &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "a", "content": "new"}), nativeCall("execute_command", map[string]any{"command": "test-a"}), report}}
-	e := &executor{outcomes: []toolapi.Result{{Content: []byte(`{"changed":true}`)}, {Failed: true, Content: []byte(`{"stderr":"assertion failed","exit_code":7}`), Process: &toolapi.ProcessOutcome{Status: "exited", ExitCode: 7}}}}
+	report := "변경 완료. test-a 실패, test-b 통과."
+	g := &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "a", "content": "new"}), nativeCall("execute_command", map[string]any{"command": "test-a"}), nativeCall("execute_command", map[string]any{"command": "test-b"}), report}}
+	e := &executor{outcomes: []toolapi.Result{{Content: []byte(`{"changed":true}`)}, {Failed: true, Content: []byte(`{"stderr":"assertion failed","exit_code":7}`), Process: &toolapi.ProcessOutcome{Status: "exited", ExitCode: 7}}, {Content: []byte(`{"exit_code":0}`), Process: &toolapi.ProcessOutcome{Status: "exited"}}}}
 	j := &journal{}
 	result, err := fixture(g, e, j).Run(context.Background(), "edit and test", emit)
-	if err != nil || result.Text != report || len(g.requests) != 3 || result.Status != runrecord.Answered || !result.HadToolFailure {
+	if err != nil || result.Text != report || len(g.requests) != 4 || result.Status != runrecord.Answered || !result.HadToolFailure {
 		t.Fatalf("%+v %v", result, err)
+	}
+	body, err := json.Marshal(g.requests[len(g.requests)-1].Messages)
+	if err != nil || !strings.Contains(string(body), "test-a") || !strings.Contains(string(body), "assertion failed") {
+		t.Fatal("later success lost the failed command", err)
 	}
 	found := false
 	for _, event := range j.events {
@@ -65,5 +73,20 @@ func TestRepeatedCommandIsADeliberateNewExecution(t *testing.T) {
 	result, err := fixture(g, e, &journal{}).Run(context.Background(), "Wait for the service", emit)
 	if err != nil || result.Status != runrecord.Answered || e.executed != 2 || len(g.requests) != 3 || result.Text != "Service is ready." {
 		t.Fatalf("result=%+v executed=%d requests=%d err=%v", result, e.executed, len(g.requests), err)
+	}
+}
+
+func TestStaleGuardAllowsFreshPreparationOfSameEdit(t *testing.T) {
+	g := &generator{replies: []string{nativeCall("write_file", map[string]any{"path": "a", "content": "new"}), nativeCall("write_file", map[string]any{"path": "a", "content": "new"}), nativeCall("execute_command", map[string]any{"command": "verify-a"}), "Verified"}}
+	e := &executor{outcomes: []toolapi.Result{
+		{Failed: true, Failure: &faults.Failure{Code: diagcatalog.StaleTarget, Detail: "file changed before execution", Next: "Inspect latest version and prepare again."}},
+		{Content: []byte(`{"changed":true}`)},
+		{Content: []byte(`{"ExitCode":0}`), Process: &toolapi.ProcessOutcome{Status: "exited", ExitCode: 0}},
+	}}
+	r := fixture(g, e, &journal{})
+	r.Scope = policy.System
+	result, err := r.Run(context.Background(), "update a", emit)
+	if err != nil || result.Status != runrecord.Answered || e.executed != 3 {
+		t.Fatalf("safe reprepare blocked: %+v executions=%d err=%v", result, e.executed, err)
 	}
 }

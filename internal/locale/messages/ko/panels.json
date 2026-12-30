@@ -1,0 +1,14 @@
+{
+  "Session": {"other": "세션"},
+  "Runtime": {"other": "실행 환경"},
+  "Reserved": {"other": "예약 메모리"},
+  "Memory": {"other": "메모리"},
+  "Performance": {"other": "성능"},
+  "One agent": {"other": "한 명의 에이전트가 작업을 수행합니다"},
+  "Equal peers": {"other": "동등한 팀원들이 한 문제를 함께 해결합니다"},
+  "Parallel assignments": {"other": "독립적인 작업을 나눠 동시에 처리합니다"},
+  "Selected": {"other": "선택됨"},
+  "Empty folder": {"other": "빈 폴더"},
+  "Jump to name": {"other": "이름 찾기"},
+  "Pending direction": {"other": "지시 전달 중"}
+}

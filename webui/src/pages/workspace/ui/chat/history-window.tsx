@@ -1,14 +1,14 @@
 // Purpose: Freeze covered history rendering while preserving focused virtual rows and measured gaps.
 // Pattern: Memoized presentation window over the chat-owned virtualizer.
 // Usage: Chat continues history acknowledgement and control processing while this view is covered.
-// Related: webui/src/pages/workspace/ui/chat/chat.tsx, webui/src/pages/workspace/model/presentation.ts.
+// Related: webui/src/pages/workspace/ui/chat/chat.tsx, webui/src/pages/workspace/model/timeline/presentation.ts.
 
 import { VStack } from '@astryxdesign/core/Layout';
 import type { VirtualItem } from '@tanstack/react-virtual';
 import { memo } from 'react';
-import type { HistoryJump, HistoryRowValue } from '@/pages/workspace/model/history-rows';
-import type { InspectionActions } from '@/pages/workspace/model/inspection';
 import type { Target } from '@/pages/workspace/model/store';
+import type { HistoryJump, HistoryRowValue } from '@/pages/workspace/model/timeline/history-rows';
+import type { InspectionActions } from '@/pages/workspace/model/timeline/inspection';
 import { CompletionRow } from '@/pages/workspace/ui/chat/completion-row';
 import { HistoryRow } from '@/pages/workspace/ui/chat/history-row';
 import { VirtualWindow } from '@/shared/ui/virtual-window';

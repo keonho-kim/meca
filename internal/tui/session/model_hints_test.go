@@ -18,16 +18,15 @@ func TestModelHintsFilterSelectAndClose(t *testing.T) {
 	f := a.connection.modelForm
 	f.Row, f.Editing = modelsettings.Name, true
 	f.Models = []string{"Qwen3.8-27B", "Qwen-3.8-180B", "Gemma-4-31B"}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "3.8", 0))
+	a.runes("3.8")
 	if len(f.Hints) != 2 {
 		t.Fatal(f.Hints)
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyDown, "", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyDown, tcell.KeyEnter)
 	if f.Name.String() != "Qwen-3.8-180B" || f.Editing || a.work.state.active() || a.connection.selection.Model != "" {
 		t.Fatal("Enter did not only fill the model field")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.press(tcell.KeyEnter)
 	if !f.Confirm || a.work.state.active() {
 		t.Fatal("Enter should ask to save rather than connect")
 	}
@@ -40,13 +39,13 @@ func TestModelHintsPasteDoesNotSave(t *testing.T) {
 	f.Row, f.Editing = modelsettings.Name, true
 	f.Models = []string{"one", "two"}
 	a.pasteBoundary(true)
-	a.keyEvent(tcell.NewEventKey(tcell.KeyRune, "custom/model", 0))
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	a.runes("custom/model")
+	a.press(tcell.KeyEnter)
 	a.pasteBoundary(false)
 	if a.work.state.active() || f.Confirm || f.Name.String() != "custom/model" || len(f.Hints) != 0 {
 		t.Fatal("paste submitted settings")
 	}
-	a.keyEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	a.press(tcell.KeyEscape)
 	if a.page != "model" || f.Editing || f.Name.String() != "custom/model" {
 		t.Fatal("Esc lost draft model")
 	}
@@ -59,7 +58,7 @@ func TestModelTabMovesWithoutApplyingCandidate(t *testing.T) {
 	f.Row, f.Editing = modelsettings.Name, true
 	f.Models = []string{"first", "second"}
 	f.RefreshHints()
-	a.keyEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	a.press(tcell.KeyTab)
 	if f.Row == modelsettings.Name || f.Confirm || f.Name.String() != "" {
 		t.Fatal("Tab accepted a model or entered save confirmation")
 	}

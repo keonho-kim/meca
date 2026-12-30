@@ -7,6 +7,8 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -19,6 +21,21 @@ type profile struct {
 	Auth, ClientID, Secret, Issuer, Redirect, MetadataURL string
 	IdPIssuer, IdPClientID, IdPSecret                     string
 	Scopes                                                []string
+}
+
+func validHTTPS(address string, allowQuery bool) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil &&
+		!strings.ContainsAny(address, "#\\") && (allowQuery || !strings.Contains(address, "?"))
+}
+
+func validCallback(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.User != nil || strings.ContainsAny(address, "?#\\") {
+		return false
+	}
+	port, err := strconv.ParseUint(u.Port(), 10, 16)
+	return err == nil && port != 0
 }
 
 func credentialsFor(id, secret, issuer string) *oauthex.ClientCredentials {
@@ -41,7 +58,7 @@ func (r *Runtime) authorization(e entry, c *connection, secret string) (auth.OAu
 			}
 		}
 	}
-	if p.ClientID != "" && !strings.HasPrefix(p.Issuer, "https://") {
+	if (p.ClientID != "" || p.Issuer != "" || p.Auth == "enterprise") && !validHTTPS(p.Issuer, false) {
 		return nil, invalid("issuer")
 	}
 	creds := credentialsFor(p.ClientID, p.Secret, p.Issuer)
@@ -51,7 +68,7 @@ func (r *Runtime) authorization(e entry, c *connection, secret string) (auth.OAu
 	if p.Redirect == "" {
 		p.Redirect = "http://127.0.0.1:49152/callback"
 	}
-	if !strings.HasPrefix(p.Redirect, "http://127.0.0.1:") || strings.ContainsAny(p.Redirect, "@?#") {
+	if !validCallback(p.Redirect) {
 		return nil, invalid("loopback redirect")
 	}
 	fetch := r.codeFetcher(e, c, p.Redirect)
@@ -59,6 +76,9 @@ func (r *Runtime) authorization(e entry, c *connection, secret string) (auth.OAu
 	case "oauth":
 		config := &auth.AuthorizationCodeHandlerConfig{RedirectURL: p.Redirect, AuthorizationCodeFetcher: fetch}
 		if p.MetadataURL != "" {
+			if !validHTTPS(p.MetadataURL, false) {
+				return nil, invalid("client metadata URL")
+			}
 			config.ClientIDMetadataDocumentConfig = &auth.ClientIDMetadataDocumentConfig{URL: p.MetadataURL}
 		}
 		if p.ClientID != "" {
@@ -69,7 +89,7 @@ func (r *Runtime) authorization(e entry, c *connection, secret string) (auth.OAu
 		}
 		return auth.NewAuthorizationCodeHandler(config)
 	case "enterprise":
-		if !strings.HasPrefix(p.IdPIssuer, "https://") {
+		if !validHTTPS(p.IdPIssuer, false) {
 			return nil, invalid("IdP issuer")
 		}
 		idp := credentialsFor(p.IdPClientID, p.IdPSecret, p.IdPIssuer)

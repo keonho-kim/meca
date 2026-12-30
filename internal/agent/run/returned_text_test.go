@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/agent/tool"
-	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 func receiptPaths() string {
@@ -30,21 +29,20 @@ type returnedPreview struct {
 	Saved     string `json:"saved_output"`
 }
 
+func mcpText(text string) mcpTools {
+	raw, _ := json.Marshal(map[string]any{"content": []any{map[string]string{"type": "text", "text": text}}})
+	return mcpTools{&executor{outcomes: []tool.Result{{Content: raw}}}}
+}
+
 func TestReturnedTextMixedResult(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	r, _, _, _ := historyRunner(t)
+	r := historyRunner(t)
 	paths := receiptPaths()
-	raw, _ := json.Marshal(map[string]any{"content": []any{map[string]string{"type": "text", "text": paths}}})
-	tools := mcpTools{&executor{outcomes: []tool.Result{{Content: raw}}}}
+	tools := mcpText(paths)
 	r.Tools = tools
-	g := &generator{replies: []string{codeCall(`
+	body := r.codeResult(t, "inspect", `
 const {value} = await tools.mcp({action:"tools/call",server:"sample",params:{name:"manifest"}})
 const [{text}] = value.content as {text:string}[]
-return [{source:value, count:text.trim().split("\n").length, revised:text.replace("00044","updated")}]`), "done"}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
-		t.Fatal(err)
-	}
+return [{source:value, count:text.trim().split("\n").length, revised:text.replace("00044","updated")}]`)
 	var out struct {
 		Result []struct {
 			Source struct {
@@ -54,7 +52,6 @@ return [{source:value, count:text.trim().split("\n").length, revised:text.replac
 			Revised string
 		}
 	}
-	body := latestCodeOutput(g.requests[1])
 	if err := json.Unmarshal([]byte(body), &out); err != nil || len(out.Result) != 1 || len(out.Result[0].Source.Content) != 1 {
 		t.Fatalf("missing nested result: %v %.180s", err, body)
 	}
@@ -66,48 +63,36 @@ return [{source:value, count:text.trim().split("\n").length, revised:text.replac
 	if row.Count != 120 || row.Revised != strings.Replace(paths, "00044", "updated", 1) {
 		t.Fatal("script lost source data or its transformed result was shortened")
 	}
-	g.replies = append(g.replies, codeCall("return ("+p.Saved+").value.text?.split(\"\\n\")[22]"), "done")
-	if _, err := r.Run(t.Context(), "recover", emit); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(latestCodeOutput(g.requests[3]), "order-00044.pdf") || tools.executed != 1 {
+	recovered := r.codeResult(t, "recover", "return ("+p.Saved+").value.text?.split(\"\\n\")[22]")
+	if !strings.Contains(recovered, "order-00044.pdf") || tools.executed != 1 {
 		t.Fatal("History lost or repeated the MCP result")
 	}
 }
 
 func TestReturnedTextFile(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	if err := os.WriteFile(filepath.Join(root, "manifest"), []byte(receiptPaths()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`const {value}=await tools.io({action:"read",path:"manifest"}); return value.text`), "done"}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
-		t.Fatal(err)
-	}
+	body := r.codeResult(t, "inspect", `const {value}=await tools.io({action:"read",path:"manifest"}); return value.text`)
 	var out struct{ Result returnedPreview }
-	body := latestCodeOutput(g.requests[1])
 	if json.Unmarshal([]byte(body), &out) != nil || !out.Result.Truncated || out.Result.Preview == "" || out.Result.Saved == "" {
 		t.Fatalf("missing direct file preview: %.180s", body)
 	}
 }
 
 func TestReturnedTextCommandStreams(t *testing.T) {
-	testfs.Home(t, t.TempDir())
-	r, root, _, _ := historyRunner(t)
+	r := historyRunner(t)
+	root := r.ProjectRoot
 	paths := receiptPaths()
 	if err := os.WriteFile(filepath.Join(root, "paths"), []byte(paths), 0600); err != nil {
 		t.Fatal(err)
 	}
-	g := &generator{replies: []string{codeCall(`
+	body := r.codeResult(t, "inspect", `
  const {value}=await tools.command({action:"run",command:"cat paths; cat paths >&2; echo warning >&2"})
  return {output:[value.stdout,value.stdout],warning:value.stderr,exit:value.exitCode}
- `), "done"}}
-	r.Generator = g
-	if _, err := r.Run(t.Context(), "inspect", emit); err != nil {
-		t.Fatal(err)
-	}
+ `)
 	var out struct {
 		Result struct {
 			Output  []returnedPreview
@@ -115,7 +100,6 @@ func TestReturnedTextCommandStreams(t *testing.T) {
 			Exit    int
 		}
 	}
-	body := latestCodeOutput(g.requests[1])
 	if err := json.Unmarshal([]byte(body), &out); err != nil {
 		t.Fatal(err)
 	}
@@ -126,10 +110,9 @@ func TestReturnedTextCommandStreams(t *testing.T) {
 }
 
 func TestHistoryUsesOriginalsAndSelectiveDisplay(t *testing.T) {
-	r, _, _, _ := historyRunner(t)
+	r := historyRunner(t)
 	paths := receiptPaths()
-	raw, _ := json.Marshal(map[string]any{"content": []any{map[string]string{"type": "text", "text": paths}}})
-	tools := mcpTools{&executor{outcomes: []tool.Result{{Content: raw}}}}
+	tools := mcpText(paths)
 	r.Tools = tools
 	g := &generator{replies: []string{codeCall(`return (await tools.mcp({action:"tools/call",server:"sample",params:{name:"list"}})).value.text`), "done"}}
 	r.Generator = g

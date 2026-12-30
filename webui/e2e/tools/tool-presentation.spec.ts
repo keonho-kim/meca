@@ -1,7 +1,7 @@
 // Purpose: Verify one row per real command and distinct reasoning, response and completion surfaces.
 // Pattern: Browser-to-engine presentation regression.
 // Usage: Run through the Playwright browser suite.
-// Related: cmd/meca/ui_tool_provider_test.go, webui/src/pages/workspace/model/live-timeline.ts.
+// Related: cmd/meca/ui_tool_provider_test.go, webui/src/pages/workspace/model/timeline/live-timeline.ts.
 
 import { expect } from '@playwright/test';
 import { connectBrowser, createInGroup, send, test } from '#e2e/fixture';

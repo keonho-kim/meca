@@ -18,10 +18,11 @@ import (
 	"github.com/keonho-kim/meca/internal/policy"
 )
 
-func TestCancellationPreservesActualEffect(t *testing.T) {
+func canvasHost(t *testing.T, definition tool.Definition) *Executor {
+	t.Helper()
 	r := host.New()
-	defer r.Close()
-	c, err := r.Register(host.Registration{Protocol: host.Protocol, App: "app", Version: "v1", Tools: []tool.Definition{{Name: "canvas", Description: "Save canvas", Effect: policy.Change}}})
+	t.Cleanup(r.Close)
+	_, err := r.Register(host.Registration{Protocol: host.Protocol, App: "app", Version: "v1", Tools: []tool.Definition{definition}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,104 +30,85 @@ func TestCancellationPreservesActualEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	serve, stop := context.WithCancel(t.Context())
-	defer stop()
-	done := make(chan struct{})
-	var effects atomic.Int32
-	go func() {
-		defer close(done)
-		var cursor uint64
-		for {
-			events, err := r.Events(serve, c.ID, cursor)
-			if err != nil {
-				return
-			}
-			for _, event := range events {
-				cursor = event.Cursor
-				var value any
-				switch event.Kind {
-				case "tool.prepare":
-					var p PrepareRequest
-					_ = host.Decode(event.Payload, &p)
-					value = Prepared{Ref: event.Call, Binding: p.Binding, Revision: "r1", Preparation: tool.Preparation{Target: "canvas:one"}}
-				case "tool.execute":
-					var p ExecuteRequest
-					_ = host.Decode(event.Payload, &p)
-					effects.Add(1)
-					cancel()
-					value = Executed{Ref: p.Prepared.Ref, Binding: p.Prepared.Binding, Result: hosttest.EncodeResult(tool.Result{Started: true, Failed: true, Content: json.RawMessage(`{"saved":true,"partial":true}`), Versions: map[string]string{"canvas:one": "r2"}})}
-				default:
-					continue
-				}
-				body, _ := json.Marshal(value)
-				_ = r.Submit(host.Response{Connection: c.ID, Call: event.Call, Sequence: 1, Kind: "done", Payload: body})
-			}
-		}
-	}()
-	op, err := e.Prepare(ctx, policy.System, tool.Call{ID: "p", ExecutionID: "e", Name: "canvas", Arguments: json.RawMessage(`{}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if effects.Load() != 0 {
-		t.Fatal("prepare performed effects or lost its frozen target")
-	}
-	result, err := op.Execute(ctx)
-	if err != nil || !result.Started || !result.Failed || result.Versions["canvas:one"] != "r2" || effects.Load() != 1 {
-		t.Fatal(result, err, effects.Load())
-	}
-	if _, err := op.Execute(t.Context()); err == nil {
-		t.Fatal("effect replayed")
-	}
-	stop()
-	<-done
+	return e
 }
 
-func TestStaleRevisionRetainsNoEffect(t *testing.T) {
-	r := host.New()
-	defer r.Close()
-	c, _ := r.Register(host.Registration{Protocol: host.Protocol, App: "app", Version: "v1", Tools: []tool.Definition{{Name: "canvas", Description: "Save", Effect: policy.Change}}})
-	e, _ := New(r, host.Context{App: "app", ToolVersion: "v1", Revision: "r1"})
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		var cursor uint64
-		for {
-			events, err := r.Events(ctx, c.ID, cursor)
-			if err != nil {
-				return
-			}
-			for _, event := range events {
-				cursor = event.Cursor
-				var value any
+func TestExternalEffectSettlement(t *testing.T) {
+	for _, outcome := range []string{"cancel after change", "stale target"} {
+		t.Run(outcome, func(t *testing.T) {
+			e := canvasHost(t, tool.Definition{Name: "canvas", Description: "Save canvas", Effect: policy.Change})
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var effects atomic.Int32
+			hosttest.Serve(t, e.Host, e.Connection, func(event host.Envelope, reply hosttest.Reply) {
 				switch event.Kind {
 				case "tool.prepare":
 					var p PrepareRequest
-					_ = host.Decode(event.Payload, &p)
-					value = Prepared{Ref: event.Call, Binding: p.Binding, Revision: "r1", Preparation: tool.Preparation{Target: "canvas:one"}}
+					if err := host.Decode(event.Payload, &p); err != nil {
+						t.Error(err)
+					}
+					reply("done", Prepared{Ref: event.Call, Binding: p.Binding, Revision: "r1", Preparation: tool.Preparation{Target: "canvas:one"}})
 				case "tool.execute":
 					var p ExecuteRequest
-					_ = host.Decode(event.Payload, &p)
-					value = Executed{Ref: p.Prepared.Ref, Binding: p.Prepared.Binding, Result: hosttest.EncodeResult(tool.Result{Failed: true, Failure: &fault.Failure{Code: diag.StaleTarget, Detail: diag.Text(diag.HostConflict)}, Content: json.RawMessage(`{}`)})}
-				default:
-					continue
+					if err := host.Decode(event.Payload, &p); err != nil {
+						t.Error(err)
+					}
+					effects.Add(1)
+					result := tool.Result{Failed: true, Failure: &fault.Failure{Code: diag.StaleTarget, Detail: diag.Text(diag.HostConflict)}, Content: json.RawMessage(`{}`)}
+					if outcome == "cancel after change" {
+						cancel()
+						result = tool.Result{Started: true, Failed: true, Content: json.RawMessage(`{"saved":true,"partial":true}`), Versions: map[string]string{"canvas:one": "r2"}}
+					}
+					reply("done", Executed{Ref: p.Prepared.Ref, Binding: p.Prepared.Binding, Result: hosttest.EncodeResult(result)})
 				}
-				body, _ := json.Marshal(value)
-				_ = r.Submit(host.Response{Connection: c.ID, Call: event.Call, Sequence: 1, Kind: "done", Payload: body})
+			})
+			op, err := e.Prepare(ctx, policy.System, tool.Call{ID: "p", ExecutionID: "e", Name: "canvas", Arguments: json.RawMessage("{}")})
+			if err != nil || effects.Load() != 0 {
+				t.Fatal("prepare", err, effects.Load())
 			}
-		}
-	}()
-	op, err := e.Prepare(ctx, policy.System, tool.Call{ID: "p", Name: "canvas", Arguments: json.RawMessage(`{}`)})
-	if err != nil {
-		t.Fatal(err)
+			result, err := op.Execute(ctx)
+			if err != nil || !result.Failed || effects.Load() != 1 {
+				t.Fatal(result, err, effects.Load())
+			}
+			if outcome == "cancel after change" {
+				if !result.Started || result.Versions["canvas:one"] != "r2" {
+					t.Fatal(result)
+				}
+			} else if result.Started || result.Failure == nil || result.Failure.Code != diag.StaleTarget {
+				t.Fatal(result)
+			}
+			if _, err := op.Execute(t.Context()); err == nil || effects.Load() != 1 {
+				t.Fatal("effect replayed")
+			}
+		})
 	}
-	result, err := op.Execute(ctx)
-	if err != nil || result.Started || !result.Failed || result.Failure.Code != diag.StaleTarget {
-		t.Fatal(result, err)
+}
+
+func TestRejectedPreparationReleasesToolTicket(t *testing.T) {
+	for _, payload := range []string{
+		`{"Ref":"ticket","Binding":"wrong","Revision":"v1","Preparation":{"Target":"canvas:one"}}`,
+		`{"Ref":"ticket","Unexpected":true}`,
+	} {
+		t.Run(payload, func(t *testing.T) {
+			e := canvasHost(t, tool.Definition{Name: "canvas", Description: "Save canvas", Effect: policy.Change})
+			hosttest.RejectedPreparation(t, e.Host, e.Connection, payload, func() error {
+				_, err := e.Prepare(t.Context(), policy.System, tool.Call{ID: "call", Name: "canvas", Arguments: json.RawMessage(`{}`)})
+				return err
+			})
+		})
 	}
-	stop()
-	<-done
+}
+
+func TestDefinitionsDoNotExposeValidationSchema(t *testing.T) {
+	e := canvasHost(t, tool.Definition{
+		Name: "canvas", Description: "Read canvas", Parameters: []tool.Parameter{{Name: "items", Kind: tool.ObjectList, Max: 64, Fields: []tool.Parameter{{Name: "name", Kind: tool.Text, MaxBytes: 32, Values: []string{"one"}}}}},
+	})
+	first := e.Definitions()
+	first[0].Name = "changed"
+	first[0].Parameters[0].Name = "changed"
+	first[0].Parameters[0].Fields[0].Values[0] = "changed"
+	next := e.Definitions()
+	if next[0].Name != "canvas" || next[0].Parameters[0].Name != "items" || next[0].Parameters[0].Fields[0].Values[0] != "one" || !e.Owns("canvas") {
+		t.Fatal("model-facing definitions changed private execution contracts", next)
+	}
 }

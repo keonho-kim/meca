@@ -141,7 +141,7 @@ func (r *Room) parseWorkDomain(ctx context.Context, value source.WorkDomain) (so
 }
 
 // BeginDecision captures the last conversation actually admitted to this model call.
-func (p *Peer) BeginDecision() {
+func (p *Peer) BeginDecision() (<-chan struct{}, bool) {
 	r := p.room
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -159,6 +159,12 @@ func (p *Peer) BeginDecision() {
 		p.releaseContext()
 	}
 	r.pruneChangesLocked()
+	// Subscribe under the same lock as the snapshot. Only a newer user
+	// instruction supersedes an answer, never ordinary teammate activity.
+	if r.options.SteeringReady == nil {
+		return nil, true
+	}
+	return r.userChangesLocked(), p.DecisionUserSequence >= r.latestUser
 }
 
 // Retain changes until all active peers have reviewed them.

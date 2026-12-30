@@ -107,7 +107,8 @@ func TestBoundedTextContinuation(t *testing.T) {
 }
 
 func TestNewInstructionSupersedesPreparedContinuation(t *testing.T) {
-	r := fixture(&generator{}, &executor{}, &journal{})
+	j := &journal{}
+	r := fixture(&generator{}, &executor{}, j)
 	pending := false
 	r.PollSteering = func() []string {
 		if !pending {
@@ -137,6 +138,9 @@ func TestNewInstructionSupersedesPreparedContinuation(t *testing.T) {
 		}}, nil
 	}}
 	result, err := r.Run(t.Context(), "Original request", emit)
+	if len(j.messages) < 3 || !j.messages[1].Incomplete || j.messages[1].Content != "Stale draft" || j.messages[2].Content != "Use the updated request" {
+		t.Error("steering between attempts lost or reordered the previous draft")
+	}
 	if err != nil || result.Text != "Updated answer" || sends != 2 || preparations != 3 {
 		t.Fatalf("reply=%q error=%v sends=%d preparations=%d", result.Text, err, sends, preparations)
 	}
