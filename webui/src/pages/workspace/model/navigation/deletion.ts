@@ -8,6 +8,26 @@ import { clearPendingTarget } from '@/pages/workspace/model/composer/submission'
 import { cancelReferenceTarget } from '@/pages/workspace/model/files/reference-queue';
 import { type Target, targetKey, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { queries } from '@/shared/api';
+
+function ownedRead(key: readonly unknown[], target: Target) {
+  return (
+    ['history', 'state', 'original', 'thumbnail', 'session-usage'].includes(String(key[0])) &&
+    key[1] === target.workspace &&
+    key[2] === target.session
+  );
+}
+
+// Finish finite reads of this session before requesting its exclusive
+// deletion lease. A live stream or another workspace must never block it.
+export async function finishConversationReads(target: Target) {
+  const pending = queries.getQueryCache().findAll({
+    fetchStatus: 'fetching',
+    predicate: ({ queryKey: key }) =>
+      ownedRead(key, target) || (key[0] === 'sessions' && key[1] === target.workspace),
+  });
+  await Promise.allSettled(pending.flatMap((query) => query.promise ?? []));
+}
+
 export function forgetConversation(target: Target) {
   cancelReferenceTarget(target);
   clearPendingTarget(target);
@@ -34,12 +54,5 @@ export function forgetConversation(target: Target) {
       )
     ),
   });
-  queries.removeQueries({
-    predicate: (query) =>
-      ['history', 'state', 'original', 'thumbnail', 'session-usage'].includes(
-        String(query.queryKey[0])
-      ) &&
-      query.queryKey[1] === target.workspace &&
-      query.queryKey[2] === target.session,
-  });
+  queries.removeQueries({ predicate: (query) => ownedRead(query.queryKey, target) });
 }

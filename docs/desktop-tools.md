@@ -19,7 +19,7 @@ The interactive terminal (TUI) never offers Agent Desktop, including in Team and
 
 ## Choose an environment
 
-A queued launch rechecks the project path and selected executable, including the executable inside a macOS app bundle. If a build replaces the file while the action waits, launch the new build explicitly. A failed snapshot or a changed window owner invalidates previous controls. Request a fresh snapshot before interacting again.
+If the new window is still being identified, MECA briefly refreshes the window list without repeating the launch. A queued launch rechecks the project path and selected executable, including the executable inside a macOS app bundle. If a build replaces the file while the action waits, launch the new build explicitly. A failed snapshot or a changed window owner invalidates previous controls. Request a fresh snapshot before interacting again.
 
 | Host | Default | Optional environment |
 |---|---|---|

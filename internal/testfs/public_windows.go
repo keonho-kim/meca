@@ -5,7 +5,7 @@
 package testfs
 
 import (
-	"path/filepath"
+	"os"
 
 	"github.com/keonho-kim/meca/internal/filemeta"
 	"golang.org/x/sys/windows"
@@ -21,27 +21,14 @@ func Expose(path string, _ bool) error {
 
 func PrivateFile(path string) error { return filemeta.Protect(path, false) }
 
-// Windows permits deletion through either the file or its parent. Control
-// both for this disposable fixture while retaining owner access to its ACL.
-func SetRemovable(path string, enabled bool) error {
-	dir := filepath.Dir(path)
-	if enabled {
-		if err := filemeta.Protect(dir, true); err != nil {
-			return err
-		}
-		return PrivateFile(path)
-	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+// An open handle without delete sharing prevents removal on Windows,
+// including on volumes that do not enforce NTFS access control lists.
+func BlockRemoval(path string) (func() error, error) {
+	file, err := os.Open(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	// Explicitly deny DELETE and FILE_DELETE_CHILD even when the CI
-	// account has additional rights through its group memberships.
-	sddl := "D:P(D;;0x00010040;;;WD)(A;;FA;;;" + user.User.Sid.String() + ")"
-	if err := permissions(dir, sddl); err != nil {
-		return err
-	}
-	return permissions(path, sddl)
+	return file.Close, nil
 }
 
 func permissions(path, descriptor string) error {

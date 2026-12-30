@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
 	"github.com/keonho-kim/meca/internal/filemeta"
 )
+
+// Windows may reuse the same directory change time for rapid updates,
+// including when callers restore the modification time.
+const directoryStampSufficient = runtime.GOOS != "windows"
 
 type DirectoryPage struct {
 	Entries  []Entry
@@ -60,7 +65,7 @@ func (c *directorySnapshots) load(ctx context.Context, target Target, expected s
 		if err != nil {
 			return nil, "", err
 		}
-		if expected != "" && expected != revision {
+		if directoryStampSufficient && expected != "" && expected != revision {
 			return nil, "", fault.New(diag.Conflict, diag.ServerReadRevision)
 		}
 		c.mu.Lock()
@@ -104,10 +109,16 @@ func (c *directorySnapshots) load(ctx context.Context, target Target, expected s
 				err = fault.New(diag.Conflict, diag.ServerReadRevision)
 			}
 		}
+		if err == nil && !directoryStampSufficient {
+			revision = listingRevision(revision, entries)
+			if expected != "" && expected != revision {
+				err = fault.New(diag.Conflict, diag.ServerReadRevision)
+			}
+		}
 		c.mu.Lock()
 		delete(c.pending, target.Absolute)
 		close(done)
-		if err == nil {
+		if err == nil && directoryStampSufficient {
 			c.retain(target.Absolute, revision, entries, time.Now())
 		}
 		c.mu.Unlock()
@@ -148,4 +159,19 @@ func directoryIdentity(info os.FileInfo, stamp int64) string {
 		return fmt.Sprintf("%d/%d/%d", dev, ino, stamp)
 	}
 	return info.Name()
+}
+
+// Hash the same sorted snapshot that supplies the page. Names cannot
+// contain NUL, so a one-byte type tag delimits each name unambiguously.
+func listingRevision(metadata string, entries []Entry) string {
+	h := sha256.New()
+	h.Write([]byte(metadata))
+	for _, entry := range entries {
+		if entry.Directory {
+			h.Write([]byte{'/'})
+		}
+		h.Write([]byte(entry.Name))
+		h.Write([]byte{0})
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
 }

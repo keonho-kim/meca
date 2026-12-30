@@ -106,10 +106,15 @@ test('deleting an idle conversation removes its saved content and browser naviga
     .filter({ has: page.locator('[aria-current="page"]') })
     .getByRole('button', { name: '대화 삭제', exact: true })
     .click();
+  const result = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/v1/command') && !!response.request().postDataJSON()?.deleteSession
+  );
   await page
     .getByRole('dialog', { name: '대화 삭제', exact: true })
     .getByRole('button', { name: '대화 삭제', exact: true })
     .click();
+  expect((await result).status()).toBe(200);
   await expect(page).not.toHaveURL(/\/c\/session_/);
   await page.goBack();
   await expect(

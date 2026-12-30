@@ -16,7 +16,10 @@ import { Folder, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { reportError } from '@/entities/server-session';
 import { changed } from '@/pages/workspace/api/queries';
-import { forgetConversation } from '@/pages/workspace/model/navigation/deletion';
+import {
+  finishConversationReads,
+  forgetConversation,
+} from '@/pages/workspace/model/navigation/deletion';
 import { type Target, useWorkspaceStore } from '@/pages/workspace/model/store';
 import { workspaceTasks } from '@/pages/workspace/model/stream/task-state';
 import { WorkspaceSessions } from '@/pages/workspace/ui/navigation/workspace-sessions';
@@ -50,21 +53,20 @@ export function WorkspaceGroup({
   }, [id, target.workspace]);
   const active = Math.max(workspace.activeTasks ?? 0, running.length);
   const remove = async () => {
-    if (!deleting) return;
-    if (
-      useWorkspaceStore.getState().fileDirty &&
-      target.workspace === id &&
-      target.session === deleting.id
-    ) {
-      setError(failure('draft_changed'));
-      return;
-    }
+    if (!deleting || busy) return;
     setBusy(true);
     try {
+      const removed = { workspace: id, session: deleting.id ?? '' };
+      await finishConversationReads(removed);
+      const { selection, fileDirty } = useWorkspaceStore.getState();
+      if (fileDirty && selection.workspace === id && selection.session === deleting.id)
+        throw failure('draft_changed');
       await call(id, { deleteSession: { sessionId: deleting.id } });
-      forgetConversation({ workspace: id, session: deleting.id ?? '' });
-      changed({ workspace: id, session: deleting.id ?? '' });
-      if (target.session === deleting.id) navigate({ workspace: id, session: '' });
+      const current = useWorkspaceStore.getState().selection;
+      forgetConversation(removed);
+      changed(removed);
+      if (current.workspace === id && current.session === deleting.id)
+        navigate({ workspace: id, session: '' });
       setDeleting(null);
     } catch (error) {
       setError(captureError(error));

@@ -144,3 +144,7 @@ func Pin(path string) (os.FileInfo, int64, error) {
 	stamp, err := HandleChangeStamp(f, info)
 	return info, stamp, errors.Join(err, f.Close())
 }
+
+func InUse(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
+}

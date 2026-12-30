@@ -14,6 +14,7 @@ import (
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	diagcatalog "github.com/keonho-kim/meca/internal/diagnostics/catalog"
 	faults "github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 )
 
 func Uninstall(ctx context.Context, home string) (err error) {
@@ -113,7 +114,7 @@ func uninstallError(home string, err error) error {
 		return faults.New(diagcatalog.PermissionDenied, diagcatalog.InstallRemovalAccessDenied, path, err)
 	case errors.Is(err, syscall.EROFS):
 		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.InstallRemovalReadOnly, path, err)
-	case errors.Is(err, syscall.EBUSY):
+	case filemeta.InUse(err):
 		return faults.New(diagcatalog.FailedPrecondition, diagcatalog.InstallRemovalBusy, path, err)
 	default:
 		return faults.New(faults.Code(err), diagcatalog.InstallRemovalPathFailed, path, err)

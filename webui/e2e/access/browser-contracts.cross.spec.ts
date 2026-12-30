@@ -163,23 +163,15 @@ test('focused tool rows stay mounted while distant history is visible', async ({
     return route.continue();
   });
   await openChat(page, fixture);
-  const { scroller, gap, scrollUpFromEnd } = transcriptViewport(page);
-  await expect(page.getByTestId('tool-entry').first()).toBeVisible();
-  // A wheel gesture exits follow mode. Its distance varies by engine, so
-  // select the exact start before testing focus retention across the jump.
-  await scrollUpFromEnd(800);
-  await scroller.evaluate((node) => {
-    node.scrollTop = 0;
-  });
-  const retained = page.getByTestId('tool-entry').filter({ hasText: /focus_tool_0$/ });
+  const { scroller, scrollUpFromEnd } = transcriptViewport(page);
+  // Focus a stable row in the initial tail, then move the viewport away.
+  // No gesture has to settle on a specific row to establish the focus.
+  const retained = page.getByTestId('tool-entry').filter({ hasText: /focus_tool_63$/ });
   const trigger = retained.getByRole('button');
   await expect(trigger).toBeInViewport();
   await trigger.focus();
   await expect(trigger).toBeFocused();
-  await scroller.evaluate((node) => {
-    node.scrollTop = node.scrollHeight;
-  });
-  await expect.poll(gap).toBeLessThan(2);
+  await scrollUpFromEnd(await scroller.evaluate((node) => node.scrollHeight));
   await expect(retained).toHaveCount(1);
   await expect(retained).not.toBeInViewport();
   await expect(trigger).toBeFocused();

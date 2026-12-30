@@ -134,7 +134,16 @@ func TestBundledSearchInShell(t *testing.T) {
 	}
 	defer toolapi.Release(op)
 	result, err := op.Execute(t.Context())
-	if err != nil || result.Process == nil || result.Process.ExitCode != 0 {
+	if err == nil && result.Process != nil && toolapi.CommandActive(result.Process.Status) {
+		id := result.Process.CommandID
+		done, err := e.commands.Done(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		result = commandTool(t, e, "wait_command", map[string]any{"command_id": id, "wait_seconds": 0})
+	}
+	if err != nil || result.Process == nil || result.Process.Status != "exited" || result.Process.ExitCode != 0 {
 		t.Fatal(err, string(result.Content))
 	}
 	var out struct{ Stdout string }

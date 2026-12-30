@@ -85,3 +85,5 @@ func Pin(path string) (os.FileInfo, int64, error) {
 	}
 	return info, ChangedAt(info), nil
 }
+
+func InUse(err error) bool { return errors.Is(err, syscall.EBUSY) }

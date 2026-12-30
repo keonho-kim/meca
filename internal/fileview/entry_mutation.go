@@ -159,7 +159,12 @@ func (e *Reader) checkMutationDirectory(ctx context.Context, scope policy.Scope,
 		return err
 	}
 	if revision != "" {
-		tag, err := MetadataRevision(current.Root, current.Relative, actual)
+		var tag string
+		if directoryStampSufficient {
+			tag, err = MetadataRevision(current.Root, current.Relative, actual)
+		} else {
+			_, tag, err = e.directories.load(ctx, current, "")
+		}
 		if err != nil {
 			return err
 		}

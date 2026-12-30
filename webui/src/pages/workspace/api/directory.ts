@@ -30,9 +30,20 @@ export function directoryOptions(workspace: string, path: string) {
 }
 
 type Listing = InfiniteData<Awaited<ReturnType<typeof readPage>>, Cursor>;
-export function folderPage(workspace: string, path: string, cursor: Cursor, signal: AbortSignal) {
+export async function folderPage(
+  workspace: string,
+  path: string,
+  cursor: Cursor,
+  signal: AbortSignal
+) {
   const { queryKey } = directoryOptions(workspace, path);
   const listing = queries.getQueryCache().find<Listing>({ queryKey, exact: true });
+  if (listing?.isActive() && listing.state.fetchStatus === 'fetching' && listing.promise) {
+    // A watcher can revalidate the listing while the tree is opening.
+    // Join that read and check its revision before requesting another page.
+    await listing.promise;
+    signal.throwIfAborted();
+  }
   if (
     listing?.isActive() &&
     !listing.isStale() &&

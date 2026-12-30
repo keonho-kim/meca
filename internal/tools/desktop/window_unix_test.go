@@ -44,6 +44,11 @@ if [ "$1" = session ]; then echo '{"ok":true}'; exit; fi
 case "$3" in
  list-windows|snapshot)
   if ! test -s application/pid; then echo '{"ok":true,"data":[]}'; exit; fi
+  if [ "$3" = list-windows ] && [ -f pending ]; then
+    mv pending seen
+    echo '{"ok":false,"error":{"code":"ACTION_NOT_SUPPORTED","details":{"kind":"native_window_unproven"}}}'
+    exit 1
+  fi
   sed "s/APP_PID/$(cat application/pid)/g" "$3";;
  set-value) test "$5" = --stdin; cat > input; echo '{"ok":true}';;
  screenshot) cp sample.png "$4"; echo '{"ok":true}';;
@@ -54,6 +59,7 @@ esac
 	const win = `{"id":"view","pid":APP_PID,"process_instance":"one","app_name":"demo","title":"test token","bounds":{"width":20,"height":20}}`
 	const list = `{"ok":true,"data":[` + win + `,{"id":"hidden","pid":APP_PID,"minimized":true},{"id":"other","pid":2147483647}]}`
 	const snap = `{"ok":true,"data":{"window":` + win + `,"tree":{"role":"Window","children":[{"role":"Text","ref_id":"@field","name":"account","value":"token","bounds":{"width":10,"height":10}}]},"complete":true}}`
+	save("pending", "")
 	save("list-windows", list)
 	save("snapshot", snap)
 	var img bytes.Buffer
@@ -87,6 +93,10 @@ esac
 	}
 	if v := run(Request{Action: "snapshot"}); v.Window != "view" || !strings.Contains(v.Text, "@field") || strings.Contains(v.Text, "token") {
 		t.Fatal("unexpected tree")
+	}
+	save("pending", "")
+	if _, err := s.Run(t.Context(), Request{Action: "windows"}); err == nil {
+		t.Fatal("an explicit listing masked an unconfirmed window")
 	}
 	run(Request{Action: "fill", Target: "@field", Value: "-input\n한글"})
 	if data, err := os.ReadFile(filepath.Join(dir, "input")); err != nil || string(data) != "-input\n한글" {

@@ -38,6 +38,9 @@ type mentionIndex struct {
 // never discard a newer traversal's pages, even if it raced with Stop.
 func (m *mentionIndex) release() {
 	defer m.gate.Release(1)
+	if len(m.pages) == 0 {
+		return
+	}
 	if m.idle != nil {
 		m.idle.Stop()
 	}
@@ -68,9 +71,12 @@ func (m *mentionIndex) directory(ctx context.Context, root *os.Root, dir string,
 	if err != nil || !info.IsDir() {
 		return err
 	}
-	stamp, err := filemeta.ChangeStamp(root, dir, info)
-	if err != nil {
-		return err
+	var stamp int64
+	if directoryStampSufficient {
+		stamp, err = filemeta.ChangeStamp(root, dir, info)
+		if err != nil {
+			return err
+		}
 	}
 	old, ok := m.pages[dir]
 	if ok && old.stamp == stamp && unchanged(info, old.info) {
@@ -96,7 +102,7 @@ func (m *mentionIndex) directory(ctx context.Context, root *os.Root, dir string,
 	defer file.Close()
 	var names strings.Builder
 	overhead := 512 + len(dir) // Include metadata, key and map overhead in the budget.
-	retain := m.bytes+overhead <= nameBudget
+	retain := directoryStampSufficient && m.bytes+overhead <= nameBudget
 	for {
 		batch, readErr := file.ReadDir(256)
 		for _, d := range batch {

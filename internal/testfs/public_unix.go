@@ -20,10 +20,10 @@ func Expose(path string, directory bool) error {
 
 func PrivateFile(path string) error { return os.Chmod(path, 0600) }
 
-func SetRemovable(path string, enabled bool) error {
-	mode := os.FileMode(0500)
-	if enabled {
-		mode = 0700
+func BlockRemoval(path string) (func() error, error) {
+	dir := filepath.Dir(path)
+	if err := os.Chmod(dir, 0500); err != nil {
+		return nil, err
 	}
-	return os.Chmod(filepath.Dir(path), mode)
+	return func() error { return os.Chmod(dir, 0700) }, nil
 }

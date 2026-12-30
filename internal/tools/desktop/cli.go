@@ -49,7 +49,10 @@ func (e *environment) invoke(ctx context.Context, cmd *exec.Cmd, op string, out 
 	var envelope struct {
 		OK    bool
 		Data  any
-		Error struct{ Code string }
+		Error struct {
+			Code    string
+			Details struct{ Kind string }
+		}
 	}
 	if out == nil {
 		out = &struct{}{}
@@ -69,7 +72,13 @@ func (e *environment) invoke(ctx context.Context, cmd *exec.Cmd, op string, out 
 		if code == "" || len(code) > 48 || strings.Trim(code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") != "" {
 			code = "failed"
 		}
-		return fault.Errorf(diag.DesktopFailure, op, code)
+		failure := fault.Errorf(diag.DesktopFailure, op, code)
+		// The accessibility tree can report a frame before the native
+		// window manager can prove its identity. No target is usable yet.
+		if op == "list-windows" && code == "ACTION_NOT_SUPPORTED" && envelope.Error.Details.Kind == "native_window_unproven" {
+			return fault.Transient(failure)
+		}
+		return failure
 	}
 
 	return nil

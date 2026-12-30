@@ -9,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
 	"github.com/keonho-kim/meca/internal/config/statefs"
 	"github.com/keonho-kim/meca/internal/diagnostics/fault"
+	"github.com/keonho-kim/meca/internal/filemeta"
 	"github.com/keonho-kim/meca/internal/testfs"
 )
 
@@ -99,21 +101,23 @@ func TestUninstallPermissionRecovery(t *testing.T) {
 	if err := os.WriteFile(file, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	restore, err := testfs.BlockRemoval(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceValue(restore)
 	t.Cleanup(func() {
-		if err := testfs.SetRemovable(file, true); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := release(); err != nil {
 			t.Error(err)
 		}
 	})
-	if err := testfs.SetRemovable(file, false); err != nil {
-		t.Fatal(err)
-	}
-	err := Uninstall(t.Context(), o.Home)
-	if !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("expected removal permission failure: %v", err)
+	err = Uninstall(t.Context(), o.Home)
+	if !errors.Is(err, os.ErrPermission) && !filemeta.InUse(err) {
+		t.Fatalf("expected blocked removal: %v", err)
 	}
 	message := fault.PublicMessage(err, func(value string) string { return value })
-	if !strings.Contains(message, ".meca") || !strings.Contains(message, "permission") {
-		t.Errorf("permission failure lacks its path or repair guidance: %s", message)
+	if !strings.Contains(message, ".meca") || !strings.Contains(message, "meca uninstall") {
+		t.Errorf("removal failure lacks its path or repair guidance: %s", message)
 	}
 	if body, err := os.ReadFile(file); err != nil || string(body) != "fixture" {
 		t.Fatalf("blocked state changed: %q %v", body, err)
@@ -127,7 +131,7 @@ func TestUninstallPermissionRecovery(t *testing.T) {
 	if _, err := Install(t.Context(), o); err == nil {
 		t.Fatal("reinstall accepted incomplete removal")
 	}
-	if err := testfs.SetRemovable(file, true); err != nil {
+	if err := release(); err != nil {
 		t.Fatal(err)
 	}
 	if err := Uninstall(t.Context(), o.Home); err != nil {

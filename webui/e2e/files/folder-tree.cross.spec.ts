@@ -13,11 +13,13 @@ test('folder tree opens one branch and navigates without a file mutation', async
 }) => {
   await mkdir(join(server.projectA, '00-breadcrumb/one/two'), { recursive: true });
   const { promise: registered, resolve: release } = Promise.withResolvers<void>();
-  const reads: string[] = [];
+  const reads: { workspace?: string; path?: string; tree: boolean }[] = [];
+  let opening = false;
   await page.route('**/v1/command', async (route) => {
     const command = route.request().postDataJSON();
     if (command.listWorkspaces) await registered;
-    if (command.directory) reads.push(command.workspaceId ?? '');
+    if (command.directory && command.directory.query === undefined)
+      reads.push({ workspace: command.workspaceId, path: command.directory.path, tree: opening });
     await route.continue();
   });
   try {
@@ -27,12 +29,13 @@ test('folder tree opens one branch and navigates without a file mutation', async
     release();
   }
   await expect(page.getByRole('button', { name: '00-breadcrumb', exact: true })).toBeVisible();
+  opening = true;
   await page.getByRole('button', { name: '폴더 트리', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '폴더 트리' });
   const tree = dialog.getByRole('tree');
   const branch = tree.getByRole('treeitem', { name: '00-breadcrumb', exact: true });
   await expect(branch).toBeVisible();
-  expect(reads).toEqual([expect.stringMatching(/./)]);
+  expect(reads).toEqual([{ workspace: expect.stringMatching(/./), path: '.', tree: false }]);
   await branch.click();
   const child = tree.getByRole('treeitem', { name: 'one', exact: true });
   await expect(child).toBeVisible();

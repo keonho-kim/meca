@@ -71,7 +71,7 @@ The [platform workflow](../.github/workflows/platforms.yml) runs on pushes to `f
 
 - Windows AMD64 and Linux AMD64/ARM64 run the functional Go profile, the server build, concurrency checks, static analysis and dependency audits. The Go counters cover the host build and CLI subprocesses. The native desktop, browser and Playwright jobs report their own results separately.
 - Windows runs the [native installation checks](../scripts/test/windows.ps1), two Windows desktops and the managed Chromium pipe. Linux exercises two independent Xvfb sessions, clipboard transfers, mounted storage and recovery after access is restored. Both test the desktop build and its dependencies.
-- The AMD64 hosts run the full WebUI suite in Chromium, Firefox and WebKit. Browser fixtures close through a parent-owned pipe so the server can drain requests on each OS. All model responses come from test fixtures.
+- All three hosts run the full WebUI suite in Chromium, Firefox and WebKit. Browser fixtures close through a parent-owned pipe so the server can drain requests on each OS. All model responses come from test fixtures.
 
 POSIX installer scripts and executable upgrade handoffs run on their supported hosts. Windows tests verify that the source-only command cannot install a distribution. Archive validation, signature checks and credential selection still run there with local fixtures.
 

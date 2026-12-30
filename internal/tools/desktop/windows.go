@@ -65,10 +65,11 @@ func (s *Session) list(ctx context.Context, wait bool) ([]Item, error) {
 	until := time.Now().Add(2 * time.Second)
 	for delay := 25 * time.Millisecond; ; delay = min(250*time.Millisecond, delay*2) {
 		windows, err := s.windows(ctx)
-		if err != nil {
+		ready := !wait || time.Now().After(until)
+		if err != nil && (ready || !fault.IsTransient(err)) {
 			return nil, err
 		}
-		if len(windows) > 0 || !wait || time.Now().After(until) {
+		if len(windows) > 0 || ready {
 			if s.env.pid != 0 && s.window.ID == "" && len(windows) == 1 {
 				s.bindWindow(ctx, windows[0])
 			}
