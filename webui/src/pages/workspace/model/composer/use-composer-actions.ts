@@ -4,7 +4,7 @@
 // Related: webui/src/pages/workspace/model/composer/use-composer-session.ts, webui/src/pages/workspace/model/composer/execution.ts.
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { reportError } from '@/entities/server-session';
+import { reportError, useServerSession } from '@/entities/server-session';
 import { savePreferences } from '@/pages/workspace/api/execution-state';
 import {
   capabilitiesOptions,
@@ -30,7 +30,7 @@ import {
   useWorkspaceStore,
 } from '@/pages/workspace/model/store';
 import { activeTask } from '@/pages/workspace/model/stream/task-state';
-import { cancelTask } from '@/shared/api';
+import { cancelTask, queries } from '@/shared/api';
 import { failure } from '@/shared/lib/errors';
 
 export function useComposerActions(target: Target, onCreated: (next: Target) => void) {
@@ -78,15 +78,29 @@ export function useComposerActions(target: Target, onCreated: (next: Target) => 
         }
         return;
       }
-      if (useWorkspaceStore.getState().fileDirty) throw failure('draft_changed');
-      if (!model) {
+      // A newly navigated conversation can accept input before its first
+      // snapshot arrives. Join the existing queries instead of treating an
+      // unresolved model as an empty configuration.
+      const [snapshot, limits] = await Promise.all([
+        target.session
+          ? queries.ensureQueryData(stateOptions(target))
+          : queries.ensureQueryData(defaultModelOptions),
+        queries.ensureQueryData(capabilitiesOptions),
+        waitSelections(target),
+      ]);
+      const current = useWorkspaceStore.getState();
+      if (
+        !useServerSession.getState().connected ||
+        targetKey(current.selection) !== targetKey(target)
+      )
+        return;
+      if (current.fileDirty) throw failure('draft_changed');
+      if (!snapshot.model?.model) {
         settings('model', target);
         return;
       }
-      await waitSelections(target);
-      const captured = useWorkspaceStore.getState().inputs[targetKey(target)] ?? input;
-      if (!capabilities.data) throw failure('invalid_response');
-      await admitSubmission(captured, capabilities.data);
+      const captured = current.inputs[targetKey(target)] ?? input;
+      await admitSubmission(captured, limits);
       const destination = await prepareSession(true);
       try {
         if (await send(destination, captured, reserve)) view('chat');

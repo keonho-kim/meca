@@ -208,7 +208,7 @@ Set `MECA_CREDENTIAL_KEYRING=1` when saving a credential to enable OS-backed pro
 
 Once initialized, the store continues using the keyring for new versions even if the variable is removed. Keys stored locally remain readable without the keyring. Preserve the OS keyring when moving or backing up an installation. Database backups alone cannot recover wrapped keys. Losing keyring access causes a failure and never silently creates a replacement key.
 
-Restore files under the account that runs MECA. Use private directories (`0700`) and database files (`0600`). If a required encryption key is lost and no backup exists, re-enter the affected credentials.
+Restore files under the account that runs MECA. On Unix, use `0700` for private directories and `0600` for databases. On Windows, restrict the access control list to the account running MECA, SYSTEM and local administrators. If a required encryption key is lost and no backup exists, re-enter the affected credentials.
 
 See [upgrade and cancellation](cli.md#upgrade) before replacing the executable or migrating saved conversations.
 

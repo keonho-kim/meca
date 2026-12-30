@@ -167,12 +167,25 @@ test('one submitted task writes the file without user interaction', async ({
   page,
   server: fixture,
 }) => {
-  await openChat(page, fixture);
+  const { promise: ready, resolve: release } = Promise.withResolvers<void>();
   let starts = 0;
-  page.on('request', (request) => {
-    if (request.url().endsWith('/v1/command') && request.postDataJSON()?.start) starts++;
+  let discovery = 0;
+  await page.route('**/v1/command', async (route) => {
+    const operation = route.request().postDataJSON();
+    if (operation.state?.sessionId) {
+      discovery++;
+      await ready;
+    }
+    if (operation.start) starts++;
+    await route.continue();
   });
-  await send(page, 'EFFECT_FIXTURE');
+  try {
+    await openChat(page, fixture);
+    await expect.poll(() => discovery).toBe(1);
+    await send(page, 'EFFECT_FIXTURE');
+  } finally {
+    release();
+  }
   await expect(page.locator('[data-testid="history-rows"]')).toContainText(
     'Completed: EFFECT_FIXTURE'
   );

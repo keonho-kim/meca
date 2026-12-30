@@ -56,13 +56,17 @@ export function useWorkspaceNavigation(connected: boolean) {
       navigate({ workspace: workspaces.data.defaultId, session: '' });
   }, [target.workspace, workspaces.data?.defaultId, navigate]);
   useLayoutEffect(() => {
-    useWorkspaceStore.getState().set({
+    const state = useWorkspaceStore.getState();
+    // Resolving the initial workspace is not a user-initiated conversation
+    // switch. Preserve a tab chosen while its identity was still loading.
+    const initial = !state.selection.workspace && !!target.workspace && !target.session;
+    state.set({
       selection: target,
       boardHidden: false,
       drafts: {},
       events: [],
       statistics: null,
-      mode: 'chat',
+      mode: initial ? state.mode : 'chat',
     });
   }, [target]);
   useEffect(() => {

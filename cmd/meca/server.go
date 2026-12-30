@@ -202,6 +202,8 @@ func serve(ctx context.Context, mode startup.Mode, cfg config.Config, home strin
 			}
 		}
 		if outputErr != nil {
+			// Report the failed handoff separately from its OS-specific I/O cause.
+			diagnostics.Log(ctx, diag.ResponseDeliveryFailed, "error_code", diag.DeliveryFailed)
 			startupErr = fault.New(diag.DeliveryFailed, diag.ServerStartupOutputFailed, outputErr)
 			cancelServer()
 		}

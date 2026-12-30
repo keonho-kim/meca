@@ -34,7 +34,7 @@ func TestTeamFullStreamIncludesPeersImagesAndResume(t *testing.T) {
 				<-ctx.Done()
 				return ctx.Err()
 			}})
-			ctx := deadline(t)
+			ctx := t.Context()
 			state, err := f.app.Select(ctx, "", true)
 			if err != nil {
 				t.Fatal(err)

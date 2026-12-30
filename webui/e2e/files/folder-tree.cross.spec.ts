@@ -12,20 +12,27 @@ test('folder tree opens one branch and navigates without a file mutation', async
   server,
 }) => {
   await mkdir(join(server.projectA, '00-breadcrumb/one/two'), { recursive: true });
-  let reads = 0;
-  page.on('request', (request) => {
-    if (request.url().endsWith('/v1/command') && request.postDataJSON()?.directory) reads++;
+  const { promise: registered, resolve: release } = Promise.withResolvers<void>();
+  const reads: string[] = [];
+  await page.route('**/v1/command', async (route) => {
+    const command = route.request().postDataJSON();
+    if (command.listWorkspaces) await registered;
+    if (command.directory) reads.push(command.workspaceId ?? '');
+    await route.continue();
   });
-  await connectBrowser(page, server);
-  await page.getByRole('tab', { name: '파일', exact: true }).click();
+  try {
+    await connectBrowser(page, server);
+    await page.getByRole('tab', { name: '파일', exact: true }).click();
+  } finally {
+    release();
+  }
   await expect(page.getByRole('button', { name: '00-breadcrumb', exact: true })).toBeVisible();
-  const listingReads = reads;
   await page.getByRole('button', { name: '폴더 트리', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '폴더 트리' });
   const tree = dialog.getByRole('tree');
   const branch = tree.getByRole('treeitem', { name: '00-breadcrumb', exact: true });
   await expect(branch).toBeVisible();
-  expect(reads).toBe(listingReads);
+  expect(reads).toEqual([expect.stringMatching(/./)]);
   await branch.click();
   const child = tree.getByRole('treeitem', { name: 'one', exact: true });
   await expect(child).toBeVisible();

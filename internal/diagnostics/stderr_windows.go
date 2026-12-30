@@ -11,9 +11,11 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/keonho-kim/meca/internal/diagnostics/catalog"
+	"golang.org/x/sys/windows"
 )
 
 type Stderr struct {
@@ -45,6 +47,9 @@ func (w *Stderr) Write(body []byte) (int, error) {
 			return 0, err
 		}
 		cmd := exec.Command(exe, stderrRelayArgument, strconv.Itoa(os.Getpid()))
+		// The parent owns console cancellation. Keep its helper alive until
+		// the final log records have been drained or the input pipe closes.
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 		cmd.Env = []string{"GOMAXPROCS=1"}
 		cmd.Stdout = os.Stderr
 		in, err := cmd.StdinPipe()

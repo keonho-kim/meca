@@ -23,7 +23,8 @@ func TestRegistryDoneWaitsForArchiveAndSurvivesAcknowledgement(t *testing.T) {
 	archiving, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
-	t.Cleanup(func() { unblock(); registry.End() })
+	defer registry.End()
+	defer unblock()
 	registry.Save = func(string, string, Output, error) error { close(archiving); <-release; return nil }
 	id, err := registry.Start(ctx, Command{Directory: t.TempDir(), Text: "echo finished", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil)
 	if err != nil {
@@ -65,7 +66,7 @@ func TestRegistryWaitDoesNotCancel(t *testing.T) {
 	release := filepath.Join(root, "release")
 	var registry Registry
 	registry.Begin(context.Background())
-	t.Cleanup(func() { registry.End() })
+	defer registry.End()
 	registry.Save = func(string, string, Output, error) error { return nil }
 	id, err := registry.Start(context.Background(), Command{Directory: root, Text: testfs.WaitForRelease, Env: os.Environ()}, CallIdentity{CallID: "call_1"}, nil)
 	if err != nil {
@@ -94,7 +95,7 @@ func TestRegistryOwnsCancellationAndCapacity(t *testing.T) {
 	var registry Registry
 	registry.Begin(context.Background())
 	registry.Save = func(string, string, Output, error) error { return nil }
-	t.Cleanup(func() { registry.End() })
+	defer registry.End()
 	for range 16 {
 		if _, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil); err != nil {
 			t.Fatal(err)
@@ -124,7 +125,7 @@ func TestRegistryWatcherCancellationLeavesCommandRunning(t *testing.T) {
 	var registry Registry
 	registry.Begin(context.Background())
 	registry.Save = func(string, string, Output, error) error { return nil }
-	t.Cleanup(func() { registry.End() })
+	defer registry.End()
 	id, err := registry.Start(context.Background(), Command{Directory: t.TempDir(), Text: "sleep 60", Env: os.Environ()}, CallIdentity{CallID: "call"}, nil)
 	if err != nil {
 		t.Fatal(err)

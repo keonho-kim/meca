@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
@@ -23,6 +22,7 @@ import (
 	"github.com/keonho-kim/meca/internal/commands/agentrequest"
 	"github.com/keonho-kim/meca/internal/commands/teamrequest"
 	"github.com/keonho-kim/meca/internal/provider/connection"
+	"github.com/keonho-kim/meca/internal/testfs"
 )
 
 type workTeamModel struct {
@@ -122,7 +122,7 @@ func (g *workTeamModel) Generate(ctx context.Context, request modelapi.Request, 
 		case 1:
 			name, args = "write_file", map[string]string{"path": "checks.txt", "content": "independent checks\n"}
 		case 2:
-			name, args = "execute_command", map[string]any{"command": "test -s shared.txt"}
+			name, args = "execute_command", map[string]any{"command": testfs.Shell("test -s shared.txt", "if ((Get-Item shared.txt).Length -eq 0) { exit 1 }")}
 		}
 	}
 	if name == "" {
@@ -138,8 +138,7 @@ func TestTeamRecoversFromDuplicateScopeAndSharesActualResult(t *testing.T) {
 	store, scope, service := testCollaboration(t, t.Context(), home, state, catalog, project)
 	names := seedPair(t, store)
 	g := &workTeamModel{names: names, steps: map[string]int{}, claimed: make(chan struct{}), waiting: make(chan struct{})}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx := t.Context()
 	writes, conflicts := 0, 0
 	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: cfg, Session: store.Session(), Selection: connection.Selection{Model: "fixture"}, Vault: scope.Vault}, Text: "Implement shared.txt and independent checks.txt together.", Generator: g}, func(event runrecord.Event) error {
 		if event.Agent == names[0] && event.Kind == "tool_succeeded" && event.Call != nil && event.Call.Name == "set_work" {

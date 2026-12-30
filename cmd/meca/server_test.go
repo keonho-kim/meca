@@ -179,10 +179,10 @@ func TestServerExecutable(t *testing.T) {
 	}
 	err = cmd.Wait()
 	waited = true
-	if err != nil {
-		t.Fatal(err)
-	}
 	<-readDone
+	if err != nil {
+		t.Fatalf("server shutdown: %v, %s", err, serverDiagnostics(diagnosticOutput.String()))
+	}
 	value := strings.TrimSpace(string(token))
 	if stdout.String() != "Server token: "+value+"\n" {
 		t.Fatal("server did not print its authenticated token exactly once to stdout")
@@ -211,8 +211,8 @@ func TestServerStartupOutputFailure(t *testing.T) {
 	command.Stdout = output
 	var diagnosticOutput bytes.Buffer
 	command.Stderr = &diagnosticOutput
-	if err := command.Run(); err == nil || ctx.Err() != nil || !strings.Contains(diagnosticOutput.String(), "delivery_failed") {
-		t.Fatal("server did not stop with a delivery failure when startup stdout was unavailable", err, ctx.Err())
+	if err := command.Run(); err == nil || ctx.Err() != nil || !strings.Contains(diagnosticOutput.String(), "response_delivery_failed") {
+		t.Fatal("server did not stop with a delivery failure when startup stdout was unavailable", err, ctx.Err(), serverDiagnostics(diagnosticOutput.String()))
 	}
 }
 
@@ -233,4 +233,20 @@ func TestServerBindFailureDoesNotPrintToken(t *testing.T) {
 	if err := command.Run(); err == nil || ctx.Err() != nil || output.Len() != 0 {
 		t.Fatal("failed server startup printed credentials or failed to stop", err, ctx.Err())
 	}
+}
+
+// Include only structured event names and codes when the CLI fails. Never
+// put the server's output, request paths or credentials in a public CI log.
+func serverDiagnostics(log string) []string {
+	var events []string
+	for line := range strings.SplitSeq(log, "\n") {
+		var event struct {
+			Name string `json:"msg"`
+			Code string `json:"error_code"`
+		}
+		if json.Unmarshal([]byte(line), &event) == nil && event.Name != "" {
+			events = append(events, event.Name+" "+event.Code)
+		}
+	}
+	return events
 }

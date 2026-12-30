@@ -65,6 +65,16 @@ Windows supports AMD64 only. To cross-build on another host, first generate the 
 
 [Windows verification](../.github/workflows/windows.yml) runs independently of distribution builds. It runs the source checks on a Windows x64 runner. Only the hosted runner opts into clipboard writes and [desktop integration checks](../scripts/test/windows.ps1), which install a disposable copy, verify startup and PATH ownership, remove that copy and exercise the managed browser. No Windows executable is published.
 
+### Native platform verification
+
+The [platform workflow](../.github/workflows/platforms.yml) runs on pushes to `feat/platform-verification` and supports manual dispatch. It has read-only repository permissions and does not publish binaries. Verify the run's commit before comparing results.
+
+- Windows AMD64 and Linux AMD64/ARM64 run the functional Go profile, the server build, concurrency checks, static analysis and dependency audits. The Go counters cover the host build and CLI subprocesses. The native desktop, browser and Playwright jobs report their own results separately.
+- Windows runs the [native installation checks](../scripts/test/windows.ps1), two Windows desktops and the managed Chromium pipe. Linux exercises two independent Xvfb sessions, clipboard transfers, mounted storage and recovery after access is restored. Both test the desktop build and its dependencies.
+- The AMD64 hosts run the full WebUI suite in Chromium, Firefox and WebKit. Browser fixtures close through a parent-owned pipe so the server can drain requests on each OS. All model responses come from test fixtures.
+
+POSIX installer scripts and executable upgrade handoffs run on their supported hosts. Windows tests verify that the source-only command cannot install a distribution. Archive validation, signature checks and credential selection still run there with local fixtures.
+
 ### Operating system boundaries
 
 The CLI, TUI, server, Single, Team and Swarm use the same request and action contracts. The host running MECA chooses the adapters, including for a remote WebUI client.

@@ -35,7 +35,9 @@ func SetRemovable(path string, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	sddl := "D:P(A;;FRFXWD;;;" + user.User.Sid.String() + ")"
+	// Explicitly deny DELETE and FILE_DELETE_CHILD even when the CI
+	// account has additional rights through its group memberships.
+	sddl := "D:P(D;;0x00010040;;;WD)(A;;FA;;;" + user.User.Sid.String() + ")"
 	if err := permissions(dir, sddl); err != nil {
 		return err
 	}

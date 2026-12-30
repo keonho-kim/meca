@@ -20,7 +20,7 @@ export function useFileEvents(workspace: string, folder: string, file: string, e
     [reconnecting, setReconnecting] = useState(false),
     [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || !workspace) return;
     let first = true;
     return subscribeEventStream({
       connect: async () => ({

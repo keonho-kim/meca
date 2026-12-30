@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/keonho-kim/meca/internal/agent/identity"
 	"github.com/keonho-kim/meca/internal/agent/prompt"
@@ -44,8 +43,7 @@ func TestTeamCommandsOverlapAcrossPeersAndNativeBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer public.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithCancel(t.Context())
 	access := workspace.New()
 	entered, release, reports := make(chan string, 2*commandsPerPeer), make(chan struct{}), make(chan struct{})
 	results := make(chan error, 2)

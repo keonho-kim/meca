@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	modelapi "github.com/keonho-kim/meca/internal/agent/model"
 	"github.com/keonho-kim/meca/internal/agent/modeltest"
@@ -105,8 +104,7 @@ func TestTeamInspectsAndCoordinatesWork(t *testing.T) {
 	names := seedPair(t, store)
 	model := &communicatingTeamModel{steps: map[string]int{}, names: names, bDiscussed: make(chan struct{})}
 	unclaimedRejected := false
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx := t.Context()
 	result, err := teamrequest.Execute(ctx, service, work.Team, agentrequest.Options{Runtime: agentrequest.Runtime{Config: configuration, Session: store.Session(), Selection: connection.Selection{Model: "test-model"}, Vault: scope.Vault}, Text: "Create a.txt and b.txt together; coordinate separate contributions.", Generator: model}, func(event runrecord.Event) error {
 		if event.Kind == "tool_interrupted" && event.ErrorCode == "team_work_conflict" {
 			unclaimedRejected = true
